@@ -2153,19 +2153,36 @@ export function createWorldRenderer(
     strikes.push(makeBolt(from, to, presentationTick, life));
   }
 
+  /** Lightning strikes one who is given a Spell, straight down from the top of the screen
+   * (carrier.cpp, FUN_0042b7a0). */
+  function strikeDown(id: number): void {
+    const unit = world.entities.get(id);
+
+    if (unit && !hiddenFrom(unit, viewer())) {
+      const { sx, sy } = unitSpot(unit);
+      const top = strikeG.toLocal({ x: 0, y: 0 }).y;
+      beam(
+        { x: sx, y: Math.min(top, sy - SKY_BOLT) },
+        { x: sx, y: sy },
+        undefined,
+        SPELL_BOLT_LIFE,
+      );
+    }
+  }
+
   /** The bolts of lightning, trembling, and gone when their points are. */
   function drawStrikes(dt: number): void {
     strikeG.clear();
 
     for (let i = strikes.length - 1; i >= 0; i--) {
       const strike = strikes[i]!;
-      const lines = boltLines(strike, presentationTick);
 
-      if (!lines.length) {
+      if (presentationTick >= strike.start + strike.life + 1) {
         strikes.splice(i, 1);
         continue;
       }
 
+      const lines = boltLines(strike, presentationTick);
       tremble(strike, dt);
 
       for (const edge of [true, false]) {
@@ -2356,6 +2373,7 @@ export function createWorldRenderer(
     placed,
     laid,
     twinkle,
+    strikeDown,
     capture,
     resetTime() {
       timeline.reset();

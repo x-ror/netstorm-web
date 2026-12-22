@@ -386,6 +386,24 @@ test('death/spell bursts initialize immediately and expired catch-up effects do 
   assert.equal(renderer.inspect().bursts.length, 0);
 });
 
+test('lightning strikes a carrier given a Spell for half a second, an enemy in glass unseen', () => {
+  const { world, renderer } = fixture();
+  const [own, enemy] = [1, 2].map((owner) => world.spawnTransport('sunwalker', owner, 40, 40));
+  enemy!.invisible = 10;
+  renderer.sync(1);
+  renderer.strikeDown(enemy!.id);
+  assert.equal(renderer.inspect().beams, 0);
+  renderer.strikeDown(own!.id);
+  renderer.sync(0);
+  assert.equal(renderer.inspect().beams, 1);
+  world.tick += 4;
+  renderer.sync(0);
+  assert.equal(renderer.inspect().beams, 1);
+  world.tick += 3;
+  renderer.sync(1);
+  assert.equal(renderer.inspect().beams, 0);
+});
+
 test('shots keep recorded target coordinates and survive removal in their launch tick', () => {
   const { world, renderer } = fixture();
   const gun = world.spawnBuilding('windarcher', 1, 40, 40);
