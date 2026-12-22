@@ -32,6 +32,46 @@ function run(world: World, ticks: number) {
 
 const crystalOf = (world: World, id: number | null) => world.entities.get(id!) as Crystal;
 
+test('a transport goes where it is sent, with whatever it holds', () => {
+  const world = mk();
+  const golem = world.spawnTransport('sunwalker', 1, 40, 30);
+  const go = (transport: number, x: number, y: number, player = 1) =>
+    world.apply({ t: 'moveTransport', player, transport, x, y });
+  assert.equal(go(golem.id, 45, 30), null);
+  run(world, 5 * TPS);
+  assert.deepEqual([golem.x, golem.y, golem.goal, golem.path.length], [45, 30, 'idle', 0]);
+
+  // Nowhere to walk, not its player's, not a transport at all: it stays as it is.
+  assert.equal(go(golem.id, 90, 30), 'no path');
+  assert.equal(go(golem.id, 41, 30, 2), 'bad target');
+  assert.equal(go(world.templeOf(1)!.id, 41, 30), 'bad target');
+
+  // The order ends an errand.
+  const geyser = world.addGeyser(60, 30, 400, false);
+  world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: geyser.id });
+  assert.equal(go(golem.id, 44, 30), null);
+  assert.deepEqual([golem.goal, golem.target], ['idle', null]);
+
+  // A crystal it takes along, and banks it only where the way ends at the Temple.
+  const crystal = world.spawnCrystal(golem, CRYSTAL_VALUE);
+  golem.carrying = crystal.id;
+  go(golem.id, 42, 30);
+  run(world, 5 * TPS);
+  assert.deepEqual([golem.x, golem.carrying, golem.goal], [42, crystal.id, 'idle']);
+  const temple = world.templeOf(1)!;
+  const { storm } = world.players.get(1)!;
+  assert.equal(go(golem.id, temple.x + temple.fx, temple.y + 1), null);
+  run(world, 40 * TPS);
+  assert.equal(golem.carrying, null);
+  assert.equal(world.players.get(1)!.storm, storm + CRYSTAL_VALUE);
+
+  // One that flies crosses open sky and waits over it.
+  const balloon = world.spawnTransport('sunballoon', 1, 40, 30);
+  assert.equal(go(balloon.id, 90, 30), null);
+  run(world, 60 * TPS);
+  assert.deepEqual([balloon.x, balloon.y], [90, 30]);
+});
+
 test('a Crab takes a captive Priest and stays; the robbed Golem stops; never its own Priest', () => {
   const world = mk();
   const golem = world.spawnTransport('sunwalker', 1, 40, 30);

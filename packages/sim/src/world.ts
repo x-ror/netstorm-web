@@ -42,7 +42,7 @@ import {
   salvage,
   upgradeWorkshop,
 } from './rules/building.js';
-import { tickTransport, collect, pickupCrystal, unload } from './rules/movement.js';
+import { tickTransport, collect, moveTransport, pickupCrystal, unload } from './rules/movement.js';
 import { tickPriest, movePriest } from './rules/priest.js';
 import { altarGift, capturePriest } from './rules/capture.js';
 import { castSpell, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
@@ -679,6 +679,8 @@ export class World {
         return pickupCrystal(this, c);
       case 'movePriest':
         return movePriest(this, c);
+      case 'moveTransport':
+        return moveTransport(this, c);
       case 'capturePriest':
         return capturePriest(this, c);
       case 'salvage':

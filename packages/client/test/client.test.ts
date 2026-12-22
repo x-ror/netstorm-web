@@ -9,6 +9,7 @@ import {
   loadDefs,
   REGROW_FRAMES,
   REGROW_TICKS,
+  TPS,
   type Difficulty,
 } from '@netstorm/sim';
 import {
@@ -155,6 +156,41 @@ test('the default match is the first mission on its own map', () => {
   // Everything the map lays stands on ground of its owner.
   for (const b of [...world.buildingsOf(ME), ...world.buildingsOf(ENEMY)]) {
     assert.ok(world.isOwnGround(b.owner, b.x, b.y), `${b.type} at ${b.x},${b.y}`);
+  }
+});
+
+test('the traitor of Enemy Territory is carried to the island of the player and saved', () => {
+  for (const mission of ['enemyterritory', 'enemyterritoryeasy', 'enemyterritoryhard']) {
+    const world = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, mission });
+    const traitor = world.priestOf(ENEMY)!;
+    const temple = world.templeOf(ME)!;
+    const raised = new Set<string>();
+    const events = () => {
+      const came: string[] = [];
+
+      for (let e = nextEvent(world, ME, raised); e; e = nextEvent(world, ME, raised)) {
+        came.push(e);
+      }
+
+      return came;
+    };
+    const play = (seconds: number) => {
+      for (let i = 0; i < seconds * TPS; i++) {
+        world.step();
+      }
+    };
+    assert.ok(!events().includes('ai2priestsaved'));
+    const { id } = world.spawnTransport('sunballoon', ME, traitor.x + 1, traitor.y);
+    const [x, y] = [temple.x + 1, temple.y + temple.fy];
+    const capture = { t: 'capturePriest', player: ME, transport: id, target: traitor.id } as const;
+    assert.equal(world.apply(capture), null, mission);
+    play(3);
+    assert.equal(traitor.carriedBy, id);
+    assert.equal(world.apply({ t: 'moveTransport', player: ME, transport: id, x, y }), null);
+    play(120);
+    assert.equal(world.apply({ t: 'dropCargo', player: ME, transport: id }), null);
+    assert.ok(events().includes('ai2priestsaved'), mission);
+    assert.equal(traitor.state, 'normal');
   }
 });
 
