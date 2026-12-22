@@ -22,6 +22,7 @@
  */
 import { hashWorld } from './checksum.js';
 import {
+  connectedToTemple,
   BRIDGE_SCAN,
   ageBridges,
   dropPiece,
@@ -571,6 +572,10 @@ export class World {
   /** The player's Temple: the building of class Energy. */
   templeOf(p: number): Building | undefined {
     return this.buildingsOf(p).find((b) => this.def(b.type).cls === 'Energy' && b.rising === 0);
+  }
+
+  attachedGround(p: number): Uint8Array | null {
+    return connectedToTemple(this, p);
   }
 
   /** Where the player's ground hangs together and his crystals go: his Temple and his Outposts,

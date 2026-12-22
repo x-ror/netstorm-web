@@ -195,21 +195,22 @@ export function pieceSite(
   // "There must be a continuous attachment from the Temple on your island to the bridge you are
   // laying down." A piece attaches only by its open ends: a side one of its cells joins on must
   // meet attached ground, and if that ground is bridge, a side that bridge cell joins on.
-  const connected = connectedToTemple(world, c.player);
   const links = rotateLinks(entry.piece, c.rot);
-  const touches =
-    connected !== null
-    && cells.some(([x, y], index) =>
-      DIRS.some(
-        ([dx, dy], dir) =>
-          (links[index]! & (1 << dir)) !== 0
-          && world.inside(x + dx, y + dy)
-          && connected[world.at(x + dx, y + dy)] === 1
-          && joins(world, world.at(x + dx, y + dy), oppositeDir(dir)),
-      ),
-    );
+  const met = cells.flatMap(([x, y], index) =>
+    DIRS.flatMap(([dx, dy], dir) =>
+      (links[index]! & (1 << dir)) !== 0
+      && friendlyGround(world, c.player, x + dx, y + dy)
+      && joins(world, world.at(x + dx, y + dy), oppositeDir(dir))
+        ? [world.at(x + dx, y + dy)]
+        : [],
+    ),
+  );
+  // Only a piece that meets such ground at all needs to know how far the attachment goes.
+  const attached = met.length ? world.attachedGround(c.player) : null;
 
-  return touches ? { cells, links } : { error: 'not connected' };
+  return attached && met.some((i) => attached[i] === 1)
+    ? { cells, links }
+    : { error: 'not connected' };
 }
 
 export function dropPiece(

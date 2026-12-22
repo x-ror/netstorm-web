@@ -45,11 +45,11 @@ import {
   type Facing,
 } from './state.js';
 import { joins } from './rules/bridges.js';
-import { canMake, refundOf, takesSlot } from './rules/building.js';
+import { canMake, energyIcons, refundOf, takesSlot } from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
-import { facesWhenLaid } from './rules/combat.js';
+import { facesWhenLaid, turns } from './rules/combat.js';
 import { boxOf, inArc, inCircle, inLine, sideOf } from './rules/reach.js';
 import type { DeepReadonly, WorldView } from './view.js';
 import type { Building, Crystal, Entity, Geyser, Living, Priest, Transport } from './state.js';
@@ -147,18 +147,32 @@ export function aiMove(
   memory?: AiMemory,
   explain?: AiExplain,
 ): Command[] {
-  return aiMoveOn(withBuildingsCached(world), options, memory, explain);
+  return aiMoveOn(withAnswersKept(world), options, memory, explain);
 }
 
 /**
- * The world as the move reads it, with `buildingsOf` answered once per side and group: a move
- * asks for a side's buildings hundreds of times (every `canBuild` looks for a Workshop and for
- * Energy) and changes nothing meanwhile, so the answer stays the same. The arrays are shared:
- * nothing here may sort or splice them.
+ * The world as the move reads it, with `buildingsOf` and `attachedGround` answered once per side
+ * and group: a move asks for a side's buildings hundreds of times (every `canBuild` looks for a
+ * Workshop and for Energy), and for its ground at every piece it tries, and changes nothing
+ * meanwhile, so the answer stays the same. The arrays are shared: nothing here may sort or splice
+ * them.
  */
-function withBuildingsCached(world: WorldView): WorldView {
+function withAnswersKept(world: WorldView): WorldView {
   const cache = new Map<string, ReturnType<WorldView['buildingsOf']>>();
+  const grounds = new Map<number, Uint8Array | null>();
   return Object.create(world, {
+    attachedGround: {
+      value(p: number) {
+        let ground = grounds.get(p);
+
+        if (ground === undefined) {
+          ground = world.attachedGround(p);
+          grounds.set(p, ground);
+        }
+
+        return ground;
+      },
+    },
     buildingsOf: {
       value(p: number, group?: UnitGroup) {
         const key = `${p}:${group ?? ''}`;
@@ -249,27 +263,63 @@ function aiMoveOn(
   // With a captive chained on the own Altar, or carried toward it, the Priest is for the ritual
   // alone: nothing is raised by him meanwhile, nor does he go collecting.
   move.ritual = captiveComing(world, me);
+  const captive = captures ? enemyPriest(world, me, 'down') : undefined;
+  const onFoot = captive !== undefined && reached !== null && within(world, reached, captive);
+  const ways = captive ? waysTo(world, me, move.threat, captive) : null;
+  const soonest =
+    captive && ways
+      ? transports
+          .filter((t) => t.carrying === null)
+          .reduce((least, t) => Math.min(least, catchSeconds(world, t, captive, ways)), Infinity)
+      : 0;
+  // The arm to his island is hundreds of cells long, a walk of minutes: a transport is bought by
+  // him then, and one that flies above all, which needs no way to him and none back.
+  const wantsCatcher = soonest > CATCH_SECONDS && options.collect !== false;
+  const wings = transports.some((t) => flies(world.def(t.type)));
+  const catchable =
+    captive !== undefined && (onFoot || wings || (wantsCatcher && knowsWings(world, me)));
+  /** Storm Power kept by this move for the next ones. */
+  let saving = 0;
+  /** What a transport for the capture costs, while there is none and one can be had. */
+  let catchFare = 0;
+  let fareHeld = 0;
+  /** The Workshop that gets a slot or its unit in this move for the capture. */
+  let shop: number | null = null;
+
+  // The capture is the game: its transport comes before all else, a lost Temple too, and its price
+  // is saved until there is enough.
+  if (captive && ways && wantsCatcher) {
+    catchFare = buyCatcher(world, move, captive, ways, soonest);
+    because('an enemy Priest is down and every transport far from him: one is bought by him');
+
+    if (!wings) {
+      const made = makeWings(world, move);
+      because('no Workshop makes a transport that flies to fetch him with: one shall');
+      shop = made.shop;
+      catchFare = Math.max(catchFare, made.fare);
+    }
+
+    fareHeld = Math.min(move.budget, catchFare);
+    saving += fareHeld;
+    move.budget -= fareHeld;
+    explain?.(`  ${fareHeld} kept toward a transport to fetch the enemy Priest with`);
+  }
+
   raiseTemple(world, move, memory);
   because('the Temple is lost: the Priest raises another, and its price is saved until then');
-  // An enemy Priest down within a step of walkable ground and no Altar to take him to: its price
+  // An enemy Priest down where a transport can get to him and no Altar to take him to: its price
   // is held from everything but a defence under fire, the defence reserve too, until the Altar
   // takes it.
-  const captive = captures ? enemyPriest(world, me, 'down') : undefined;
-  const within =
-    captive !== undefined
-    && reached !== null
-    && [[0, 0] as const, ...DIRS].some(
-      ([dx, dy]) =>
-        world.inside(captive.x + dx, captive.y + dy)
-        && reached[world.at(captive.x + dx, captive.y + dy)] === 1,
-    );
   // Or he is already in the hands of one of its transports, which only waits for an Altar.
   const held = [...world.entities.values()].some(
     (e) => e.kind === 'transport' && e.owner === me && holdsCaptive(world, e),
   );
   const altar = world.defs.get(ALTAR);
   const altarCost =
-    sacrifices && (within || held) && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR)
+    sacrifices
+    && (catchable || held)
+    && altar
+    && !world.buildingsOf(me).some((b) => b.type === ALTAR)
       ? altar.cost
       : 0;
   let altarHeld = 0;
@@ -288,6 +338,11 @@ function aiMoveOn(
   move.budget -= reserve;
   explain?.(`  ${reserve} held back for a defence`);
 
+  const rescue = Math.min(move.budget, freePriest(world, move, memory, bounds, reached));
+  because('the own Priest lies under enemy guns: guns that reach the ones on him');
+  saving += rescue;
+  move.budget -= rescue;
+
   if (defend > 0) {
     defendGround(world, move, pressure, bounds);
     because(`defence (wanted ${defend.toFixed(2)}): a gun where the enemy presses`);
@@ -301,7 +356,6 @@ function aiMoveOn(
   // Without a transport the side earns only by its Priest's walks: the first one comes before
   // everything but a defence, with nothing kept back, not even the reserve for a defence, and its
   // price is saved until it can be paid.
-  let saving = 0;
   const firstTransport = options.collect !== false && transports.length === 0;
 
   if (firstTransport) {
@@ -314,9 +368,10 @@ function aiMoveOn(
 
     if (move.commands.length === before) {
       const fares = transportKinds(world, me).map((def) => def.cost);
-      saving = fares.length ? Math.min(move.budget, Math.min(...fares)) : 0;
-      move.budget -= saving;
-      explain?.(`  no transport yet: ${saving} kept toward the first`);
+      const kept = fares.length ? Math.min(move.budget, Math.min(...fares)) : 0;
+      saving += kept;
+      move.budget -= kept;
+      explain?.(`  no transport yet: ${kept} kept toward the first`);
     }
   }
 
@@ -345,16 +400,11 @@ function aiMoveOn(
     because(`${transports.length} transports, ${wanted} wanted for ${mined} geysers`);
   }
 
-  // A captive to be had and no transport to carry him or no Altar to take him to, nor the Storm
-  // Power for them: what stands out of the fight is salvaged for it, since the capture is the game.
-  if (within) {
-    const fares =
-      options.collect !== false && transports.length === 0
-        ? transportKinds(world, me).map((def) => def.cost)
-        : [];
-    const fare = (fares.length ? Math.min(...fares) : 0) + altarCost;
-
-    if (fare > move.budget + altarHeld) {
+  // A captive to be had and no transport by him to carry him or no Altar to take him to, nor the
+  // Storm Power for them: what stands out of the fight is salvaged for it, since the capture is the
+  // game. With the Temple lost, its price is what is salvaged for.
+  if (catchable && home) {
+    if (catchFare + altarCost > move.budget + fareHeld + altarHeld) {
       fundCapture(world, move);
       because('an enemy Priest is down and no transport or Altar for him: salvaged for the fare');
     }
@@ -369,7 +419,7 @@ function aiMoveOn(
   because('a Spell on an Obelisk in reach: a transport fetches it');
   castSpells(world, move, transports);
   because('enough enemies in range of a carried Spell: cast');
-  equip(world, move, geysers.length === 0);
+  equip(world, move, geysers.length === 0 || (captures && (memory?.pushing ?? false)), shop);
   because('Workshops: a Workshop for a Fury it knows, filled slots, an Upgrade');
   // Toward the enemy once the economy is up, and the AI's guns outweigh his for the level.
   const ownDps = world.buildingsOf(me).reduce((sum, b) => sum + groundDps(world.def(b.type)), 0);
@@ -426,8 +476,11 @@ function aiMoveOn(
   // Not during a ritual, even once he stands by the Altar: a rune waits while he is away.
   if (priest?.state === 'normal' && !ward && !move.ritual && !priestBusy(world, move)) {
     const allowed = options.collect !== false && options.priestCollects !== false;
-    const sent = allowed && priestCollect(world, move, priest, geysers, home);
-    because('the Priest has nothing to build: he carries crystals from a geyser out of fire');
+    const sent =
+      allowed && priestCollect(world, move, priest, geysers, home, transports.length === 0);
+    because(
+      'the Priest has nothing to build: he carries crystals from a geyser out of fire, or comes home',
+    );
 
     if (explain && !sent) {
       let why = 'the mission keeps him from collecting';
@@ -625,7 +678,7 @@ function aiMoveOn(
     const marks: Mark[] = target.enemy ? enemyMarks(world, me, target) : [];
     const covering = world
       .buildingsOf(me)
-      .filter((b) => reachesAny(world.def(b.type), b.x, b.y, marks) !== false).length;
+      .filter((b) => marks.some((mark) => covers(world, b, mark))).length;
     // The bridge has come up to the enemy once a gun by its head would reach his Temple or his
     // Priest: the longest-ranged gun it knows, laid within the radius guns go from a head.
     const longest = knownShooters(world, me).reduce((most, def) => Math.max(most, def.range), 0);
@@ -640,7 +693,7 @@ function aiMoveOn(
     const templeMark = temple ? [{ x: temple.x, y: temple.y, fx: temple.fx, fy: temple.fy }] : [];
     const templeDps = world.buildingsOf(me).reduce((sum, b) => {
       const def = world.def(b.type);
-      return sum + (reachesAny(def, b.x, b.y, templeMark) !== false ? groundDps(def) : 0);
+      return sum + (templeMark.some((mark) => covers(world, b, mark)) ? groundDps(def) : 0);
     }, 0);
     const siege = atPriest && temple !== undefined && temple.hp > templeDps * params.siegeSeconds;
     const reasons = [
@@ -980,11 +1033,52 @@ function buildAltar(world: WorldView, move: Move): void {
   place(world, move, def, home ? centre(home) : priest, undefined, ALTAR_RADIUS);
 }
 
+/** Cells from his Temple within which the Priest collects while there are transports, and to which
+ * he comes back (invented). */
+const PRIEST_ROAM = 40;
+
 /**
- * Send the Priest to mine the geyser nearest home that he can walk to and the enemy's guns do not
- * reach; false when there is none. Far from home is no bar: a side that has spent its Storm Power
- * before buying a transport has only him to earn more, and he walks out of fire as he comes under
- * it.
+ * The Priest with nothing to do away from his Temple walks back to it, by a way no enemy gun
+ * reaches; one whose way guns have come up beside stops short of them. True when he is on his way.
+ */
+function comeHome(
+  world: WorldView,
+  move: Move,
+  priest: View<Priest>,
+  home: View<Building>,
+  safe: (path: readonly (readonly [number, number])[]) => boolean,
+): boolean {
+  const beside = (x: number, y: number) =>
+    x >= home.x - 1 && x <= home.x + home.fx && y >= home.y - 1 && y <= home.y + home.fy;
+  const clear = safe(priest.path);
+
+  if (distance(priest.x, priest.y, home.x, home.y) > PRIEST_ROAM) {
+    const bound = priest.path.at(-1);
+
+    if (clear && bound && beside(...bound)) {
+      return true;
+    }
+
+    const way = world.findPath(move.me, priest.x, priest.y, ([x, y]) => beside(x, y));
+    const end = way?.at(-1);
+
+    if (way && end && safe(way)) {
+      move.commands.push({ t: 'movePriest', player: move.me, x: end[0], y: end[1] });
+      return true;
+    }
+  }
+
+  if (!clear) {
+    move.commands.push({ t: 'movePriest', player: move.me, x: priest.x, y: priest.y });
+  }
+
+  return false;
+}
+
+/**
+ * Send the Priest to mine the geyser nearest home that he can walk to, with no enemy gun reaching
+ * it or the way there; false when there is none. Far from home is no bar for a side without a
+ * transport, which has only him to earn more; else he keeps near his Temple.
  */
 function priestCollect(
   world: WorldView,
@@ -992,6 +1086,7 @@ function priestCollect(
   priest: View<Priest>,
   reachable: View<Geyser>[],
   home: View<Building> | undefined,
+  roams: boolean,
 ): boolean {
   if (!home) {
     return false;
@@ -1014,25 +1109,33 @@ function priestCollect(
     return end !== undefined;
   }
 
-  const calm = reachable.filter((g) => move.threat[world.at(g.x, g.y)] === 0);
+  const calm = reachable.filter(
+    (g) =>
+      move.threat[world.at(g.x, g.y)] === 0
+      && (roams || distance(g.x, g.y, home.x, home.y) <= PRIEST_ROAM),
+  );
+  const safe = (path: readonly (readonly [number, number])[]) =>
+    path.every(([x, y]) => move.threat[world.at(x, y)] === 0);
+  const working = priest.goal === 'collect' || priest.goal === 'home';
 
   // Already mining one of them, or bringing its crystal home: left to it.
-  if (
-    (priest.goal === 'collect' || priest.goal === 'home')
-    && calm.some((g) => g.id === priest.target)
-  ) {
+  if (working && safe(priest.path) && calm.some((g) => g.id === priest.target)) {
     return true;
   }
 
   // Stable: the geysers are ordered nearest the Temple first.
-  const geyser = calm.find(
-    (g) =>
-      world.findPath(move.me, priest.x, priest.y, ([x, y]) => distance(x, y, g.x, g.y) === 1)
-      !== null,
-  );
+  const geyser = calm.find((g) => {
+    const way = world.findPath(
+      move.me,
+      priest.x,
+      priest.y,
+      ([x, y]) => distance(x, y, g.x, g.y) === 1,
+    );
+    return way !== null && safe(way);
+  });
 
   if (!geyser) {
-    return false;
+    return comeHome(world, move, priest, home, safe);
   }
 
   move.commands.push({ t: 'collect', player: move.me, transport: priest.id, geyser: geyser.id });
@@ -1071,17 +1174,17 @@ function slotRank(def: Readonly<UnitDef>): number {
 /**
  * Workshops: the Priest raises one near the Temple for a Fury the AI knows units of but has no
  * Workshop for, the free slots are filled with what no Workshop makes yet, and a Workshop whose
- * slots are all taken is Upgraded once Storm Power is plenty.
+ * slots are all taken is Upgraded once Storm Power is plenty. With `wings` a transport that flies
+ * is worth a slot too; the Workshop `taken` has had its order in this move.
  */
-function equip(world: WorldView, move: Move, stranded: boolean): void {
+function equip(world: WorldView, move: Move, wings: boolean, taken: number | null): void {
   const player = world.players.get(move.me)!;
   const mine = world.buildingsOf(move.me);
   // Only what it lays goes into a slot: a slot given to a blocker is a slot lost.
   const known = [...player.tech]
     .map((id) => world.defs.get(id))
     .filter(
-      (def): def is Readonly<UnitDef> =>
-        def !== undefined && takesSlot(def) && useful(def, stranded),
+      (def): def is Readonly<UnitDef> => def !== undefined && takesSlot(def) && useful(def, wings),
     );
   const workshops = mine.filter((b) => world.def(b.type).cls === 'Production');
   // A Generator alone is no Knowledge of its Fury, and the Sun's Workshop makes it as well.
@@ -1114,7 +1217,7 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
   let upgraded = missing !== undefined || workshops.some((b) => b.rising > 0);
 
   for (const b of workshops) {
-    if (b.rising > 0) {
+    if (b.rising > 0 || b.id === taken) {
       continue;
     }
 
@@ -1136,12 +1239,18 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
       .sort(slotOrder);
 
     // Next to its first shooter a Workshop makes the side's Generator, if none does yet: without
-    // it the guns reach no further than the Temple's Energy (invented).
-    const battery = batteryFor(world, move.me);
+    // it the guns reach no further than the Temple's Energy (invented). Guns of another Fury take
+    // their own Fury's Energy, which no Generator of the side's gives.
+    const fury = world.def(b.type).theme;
+    const armed = fury !== 'sun' && known.some((def) => def.theme === fury && slotRank(def) === 0);
 
-    if (battery && wanted.includes(battery)) {
-      wanted.splice(wanted.indexOf(battery), 1);
-      wanted.splice(b.slots.length === 0 ? 1 : 0, 0, battery);
+    for (const battery of batteries(world, move.me)) {
+      const needed = battery === batteryFor(world, move.me) || (armed && battery.theme === fury);
+
+      if (needed && wanted.includes(battery)) {
+        wanted.splice(wanted.indexOf(battery), 1);
+        wanted.splice(b.slots.length === 0 ? 1 : 0, 0, battery);
+      }
     }
 
     let free = WORKSHOP_SLOTS + b.upgrades - b.slots.length;
@@ -1341,7 +1450,8 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
   }
 }
 
-/** Send one transport for a downed enemy priest, unless one is already on its way to him. */
+/** Send the transports soonest with a downed enemy Priest for him, on foot where the ground leads
+ * to him, through the air anywhere, unless enough are already on their way. */
 function capture(world: WorldView, move: Move, transports: View<Transport>[]): void {
   const altar = world.buildingsOf(move.me).find((b) => b.type === ALTAR && b.rising === 0);
 
@@ -1370,44 +1480,17 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
     return;
   }
 
-  const going = transports.filter((t) => t.goal === 'capture' && t.target === captive.id).length;
-
-  if (going >= CATCHERS) {
-    return;
-  }
-
-  const home = world.templeOf(move.me);
-
-  // He has to be within a step of ground the transports can walk to: a bridge that merely lies
-  // beside his island does not lead onto it. An Altar can wait: he heals, but is held.
-  if (!home) {
-    return;
-  }
-
-  const reached = walkableFrom(world, move.me, home);
-  const near = (x: number, y: number): boolean =>
-    world.inside(x, y) && reached[world.at(x, y)] === 1;
-
-  if (
-    !near(captive.x, captive.y)
-    && !DIRS.some(([dx, dy]) => near(captive.x + dx, captive.y + dy))
-  ) {
-    return;
-  }
-
-  // He is up again within seconds: the transports with the shortest way to him go, idle or not,
-  // and more than one, in case the first is shot down on the way.
+  // He is up again within seconds: the transports that are soonest with him go, idle or not, on
+  // foot where ground leads to within a step of him, through the air anywhere; and more than one,
+  // in case the first is shot down on the way. An Altar can wait: he heals, but is held.
+  const ways = waysTo(world, move.me, move.threat, captive);
   const runners = transports
-    .filter((t) => t.carrying === null && t.goal !== 'capture')
-    .map((t) => ({
-      t,
-      way:
-        world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, captive.x, captive.y) <= 1)
-          ?.length ?? Infinity,
-    }))
-    .filter((r) => r.way < Infinity)
-    .sort((a, b) => a.way - b.way || a.t.id - b.t.id)
-    .slice(0, CATCHERS - going);
+    .filter((t) => t.carrying === null)
+    .map((t) => ({ t, time: catchSeconds(world, t, captive, ways) }))
+    .filter((r) => r.time < Infinity)
+    .sort((a, b) => a.time - b.time || a.t.id - b.t.id)
+    .slice(0, CATCHERS)
+    .filter(({ t }) => t.goal !== 'capture' || t.target !== captive.id);
 
   for (const { t } of runners) {
     move.commands.push({
@@ -1490,9 +1573,7 @@ function guardAltar(world: WorldView, move: Move): void {
   const at = centre(altar);
   const guards = world
     .buildingsOf(move.me)
-    .filter(
-      (b) => groundDps(world.def(b.type)) > 0 && reaches(world.def(b.type), b.x, b.y, at) !== false,
-    ).length;
+    .filter((b) => groundDps(world.def(b.type)) > 0 && covers(world, b, at)).length;
 
   for (let have = guards; have < move.params.altarGuards; have++) {
     if (
@@ -1534,6 +1615,161 @@ function newTransport(
       return;
     }
   }
+}
+
+/** Seconds a transport may be away from a downed Priest before one is bought nearer (invented). */
+const CATCH_SECONDS = 15;
+/** Bits of a cell's coordinates that name its block of four by four cells. */
+const BLOCK_BITS = 2;
+/** Seconds it counts for when the transport would have no way back it lives through (invented). */
+const NO_WAY_BACK = 600;
+/** Storm Power a second a side is taken to earn, for what waiting for a dearer transport costs. */
+const EARNED = 30;
+
+/** Seconds a transport needs to be a step from the captive; Infinity when it has no way to him, or
+ * none it would live through. */
+function catchSeconds(
+  world: WorldView,
+  from: { type: string; x: number; y: number; hp?: number },
+  captive: { x: number; y: number },
+  { steps, fire }: Ways,
+): number {
+  const def = world.def(from.type);
+
+  if (flies(def)) {
+    return distance(from.x, from.y, captive.x, captive.y) / def.speed;
+  }
+
+  const way = steps[world.at(from.x, from.y)]!;
+  const dies = fire[world.at(from.x, from.y)]! / def.speed >= (from.hp ?? def.hp);
+  return way < 0 || dies ? Infinity : way / def.speed;
+}
+
+/**
+ * A transport to fetch the captive with, laid on the own ground it is soonest there from and home
+ * again, the wait for its price counted: there well before the soonest the side has.
+ * Returns the price to be saved for it, 0 once it is laid or when none can be.
+ */
+function buyCatcher(
+  world: WorldView,
+  move: Move,
+  captive: { x: number; y: number },
+  ways: Ways,
+  soonest: number,
+): number {
+  const home = world.templeOf(move.me) ?? world.priestOf(move.me);
+  const kinds = transportKinds(world, move.me);
+  const sites: { def: Readonly<UnitDef>; x: number; y: number; time: number }[] = [];
+
+  for (let i = 0; i < W * H; i++) {
+    if (
+      world.terrain[i] !== Terrain.Island
+      || world.owner[i] !== move.me
+      || world.occupant[i]
+      || move.planned.has(i)
+      || move.threat[i]! > 0
+    ) {
+      continue;
+    }
+
+    const x = i % W;
+    const y = (i / W) | 0;
+
+    for (const def of kinds) {
+      const there = catchSeconds(world, { type: def.id, x, y }, captive, ways);
+
+      if (there + CATCH_SECONDS < soonest) {
+        const back = home
+          ? catchSeconds(world, { type: def.id, x: home.x - 1, y: home.y }, captive, ways)
+          : 0;
+        const wait = Math.max(0, def.cost - move.budget) / EARNED;
+        sites.push({ def, x, y, time: wait + there + Math.min(back, NO_WAY_BACK) });
+      }
+    }
+  }
+
+  sites.sort((a, b) => a.time - b.time || a.y - b.y || a.x - b.x || a.def.cost - b.def.cost);
+
+  // The Energy is the dear question: a block of cells where one had too little is not asked again.
+  const cold = new Set<string>();
+
+  for (const { def, x, y } of sites) {
+    const block = `${def.id}:${x >> BLOCK_BITS}:${y >> BLOCK_BITS}`;
+
+    if (cold.has(block)) {
+      continue;
+    }
+
+    const command = { t: 'build', player: move.me, type: def.id, x, y } as const;
+    // Beside a bridge as well, where nothing else is laid: it does not stay there.
+    const error = world.canBuild(command);
+
+    if (error === null) {
+      order(world, move, def, command);
+      return 0;
+    }
+
+    if (
+      (error === 'no storm power' || error === 'not ready')
+      && energyIcons(world, move.me, def, x, y).every(({ lit }) => lit)
+    ) {
+      return def.cost;
+    }
+
+    cold.add(block);
+  }
+
+  return 0;
+}
+
+/** Whether the side knows a transport that flies. */
+function knowsWings(world: WorldView, me: number): boolean {
+  return transportKinds(world, me).some(flies);
+}
+
+/**
+ * Have a Workshop make a transport that flies, if none does: in a free slot, else in the one an
+ * Upgrade gives. Returns the Workshop that gets the order, and the price of the transport to save
+ * while it is on its way into the slot.
+ */
+function makeWings(world: WorldView, move: Move): { shop: number | null; fare: number } {
+  const kinds = transportKinds(world, move.me)
+    .filter(flies)
+    .sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+  const shops = world
+    .buildingsOf(move.me)
+    .filter((b) => b.rising === 0 && world.def(b.type).cls === 'Production');
+
+  if (kinds.some((def) => shops.some((b) => b.slots.includes(def.id)))) {
+    return { shop: null, fare: 0 };
+  }
+
+  for (const def of kinds) {
+    for (const b of shops.filter((shop) => canMake(world.def(shop.type), def))) {
+      if (b.slots.length < WORKSHOP_SLOTS + b.upgrades) {
+        move.commands.push({ t: 'produce', player: move.me, workshop: b.id, type: def.id });
+        return { shop: b.id, fare: def.cost };
+      }
+
+      if (b.upgrading > 0) {
+        return { shop: null, fare: def.cost };
+      }
+
+      const cost = upgradeCost(world.def(b.type));
+
+      if (b.upgrades < MAX_UPGRADES) {
+        if (move.budget < cost) {
+          return { shop: null, fare: cost };
+        }
+
+        move.commands.push({ t: 'upgradeWorkshop', player: move.me, workshop: b.id });
+        move.budget -= cost;
+        return { shop: b.id, fare: def.cost };
+      }
+    }
+  }
+
+  return { shop: null, fare: 0 };
 }
 
 /** The transports a side knows how to make. */
@@ -1604,6 +1840,61 @@ function reachableGeysers(
     .sort((a, b) => distance(a.x, a.y, x, y) - distance(b.x, b.y, x, y) || a.id - b.id);
 }
 
+/** The ways on foot to a point: the steps from every cell to within a step of it, -1 where no way
+ * leads there, and the damage a second of the enemy's guns summed over the cells of the way. */
+type Ways = { steps: Int32Array; fire: Int32Array };
+
+/** The ways to the point. The grids are scratch, valid until the next call. */
+function waysTo(
+  world: WorldView,
+  me: number,
+  threat: ThreatMap,
+  to: { x: number; y: number },
+): Ways {
+  const { fire } = scratch;
+  const steps = scratch.steps.fill(-1);
+  const queue = scratch.queue;
+  let tail = 0;
+
+  for (const [dx, dy] of [[0, 0] as const, ...DIRS]) {
+    if (world.walkable(me, to.x + dx, to.y + dy)) {
+      const i = world.at(to.x + dx, to.y + dy);
+      steps[i] = 0;
+      fire[i] = threat[i]!;
+      queue[tail++] = i;
+    }
+  }
+
+  for (let head = 0; head < tail; head++) {
+    const i = queue[head]!;
+    const x = i % W;
+    const y = (i / W) | 0;
+
+    for (const [dir, [dx, dy]] of DIRS.entries()) {
+      if (
+        world.walkable(me, x + dx, y + dy)
+        && world.joined(x, y, dir)
+        && steps[world.at(x + dx, y + dy)] === -1
+      ) {
+        const j = world.at(x + dx, y + dy);
+        steps[j] = steps[i]! + 1;
+        fire[j] = fire[i]! + threat[j]!;
+        queue[tail++] = j;
+      }
+    }
+  }
+
+  return { steps, fire };
+}
+
+/** Whether a transport on foot gets to a step from the point: `reached` marks where it can walk. */
+function within(world: WorldView, reached: Uint8Array, at: { x: number; y: number }): boolean {
+  return [[0, 0] as const, ...DIRS].some(
+    ([dx, dy]) =>
+      world.inside(at.x + dx, at.y + dy) && reached[world.at(at.x + dx, at.y + dy)] === 1,
+  );
+}
+
 /** Cells a transport can walk to from beside a building, marked 1 in a scratch grid. */
 function walkableFrom(world: WorldView, me: number, from: View<Building>): Uint8Array {
   const reached = scratch.reached.fill(0);
@@ -1651,6 +1942,8 @@ const scratch = {
   queue: new Int32Array(W * H),
   order: new Int32Array(W * H),
   reached: new Uint8Array(W * H),
+  steps: new Int32Array(W * H),
+  fire: new Int32Array(W * H),
   /** The open sky (openSky), and the terrain revision it was found for. */
   open: new Uint8Array(W * H),
   openRevision: -1,
@@ -2577,18 +2870,20 @@ function bestUnit(
   const lines = built.filter((def) => def.group === 'cannon').length;
   const preferLine = lines < built.length - lines;
   const outranged = move.guns.reduce((most, b) => Math.max(most, world.def(b.type).range), 0);
-  // A gun of the side's own Fury needs a Generator of that Fury, which the Sun's guns do not: where
-  // none stands within reach of the head, the Sun's guns come first, so no Generator is raised for
-  // a gun that the Energy already there would not feed anyway.
-  const themed = mine.some((b) => {
-    const def = world.def(b.type);
-    return (
-      def.group === 'battery'
-      && def.theme === player.theme
-      && Math.max(Math.abs(b.x - head.x), Math.abs(b.y - head.y)) <= GENERATOR_SPACING
-    );
-  });
-  const unfed = (def: Readonly<UnitDef>) => (def.theme ?? 'sun') !== 'sun' && !themed;
+  // A gun of a Fury needs a Generator of that Fury, which the Sun's guns do not: where none stands
+  // within reach of the head, the Sun's guns come first, so no Generator is raised for a gun that
+  // the Energy already there would not feed anyway.
+  const furies = new Set(
+    mine
+      .filter(
+        (b) =>
+          world.def(b.type).group === 'battery'
+          && Math.max(Math.abs(b.x - head.x), Math.abs(b.y - head.y)) <= GENERATOR_SPACING,
+      )
+      .map((b) => world.def(b.type).theme),
+  );
+  const unfed = (def: Readonly<UnitDef>) =>
+    (def.theme ?? 'sun') !== 'sun' && !furies.has(def.theme);
   const shooters = known
     .filter(
       (def) =>
@@ -2630,6 +2925,11 @@ function bestUnit(
     }
 
     short ||= spot.noEnergy;
+
+    // Only this gun reaches the enemy from here, and the Energy about the head is not what it takes.
+    if (aims && spot.noEnergy && feed(world, move, def, head)) {
+      return true;
+    }
   }
 
   if (airBase()) {
@@ -2647,6 +2947,32 @@ function bestUnit(
   }
 
   return false;
+}
+
+/**
+ * A Generator by the head for the Energy icon this gun lacks there: of the Fury it names, or the
+ * side's own for one that takes any. One Generator a move.
+ */
+function feed(
+  world: WorldView,
+  move: Move,
+  gun: Readonly<UnitDef>,
+  head: { x: number; y: number },
+): boolean {
+  const dark = energyIcons(world, move.me, gun, head.x, head.y).find(({ lit }) => !lit);
+
+  if (move.energized || !dark) {
+    return false;
+  }
+
+  const battery =
+    dark.fury === 'sun'
+      ? batteryFor(world, move.me)
+      : batteries(world, move.me).find((def) => def.theme === dark.fury);
+
+  move.energized = battery !== undefined && place(world, move, battery, head).placed;
+  move.actions += move.energized ? 1 : 0;
+  return move.energized;
 }
 
 /**
@@ -2720,6 +3046,19 @@ function reaches(
 
 /** What a gun is aimed at: a cell, or a building by its first cell, footprint and height. */
 type Mark = { x: number; y: number; fx?: number; fy?: number; height?: number };
+
+/** Whether a gun that stands reaches the mark: one that keeps the side it was laid facing only on
+ * that side. */
+function covers(world: WorldView, b: View<Building>, mark: Mark): boolean {
+  const def = world.def(b.type);
+  const facing = reaches(def, b.x, b.y, mark);
+
+  if (facing === false || facing === undefined || turns(b.type)) {
+    return facing !== false;
+  }
+
+  return def.group === 'cannon' ? facing === b.facing : inArc(def, b.x, b.y, b.facing, mark);
+}
 
 /** The first of the marks a gun laid here reaches, with the facing for it; false if none. */
 function reachesAny(
@@ -2882,8 +3221,9 @@ function slotPieceFrom(
       if (
         touchesWalkable(world, me, cells, x, y)
         && cells.every(([dx, dy]) => !move.planned.has(world.at(x + dx, y + dy)))
-        && world.canDropPiece({ player: me, hand: index, x, y, rot }) === null
         && slotBeyond(world, move, cells, ends, x, y, shapes, ok)
+        // The dearest question last: it walks the whole of the side's ground.
+        && world.canDropPiece({ player: me, hand: index, x, y, rot }) === null
       ) {
         return { t: 'dropPiece', player: me, hand: index, x, y, rot };
       }
@@ -2957,32 +3297,35 @@ function footprintFree(
   return true;
 }
 
-/** Temples of the enemies near a mark (invented: within the attack's reach of it). */
-/** The enemy Temple the target is about, with its hit points. */
-function enemyTempleAt(world: WorldView, me: number, mark: { x: number; y: number }) {
-  for (const [id, other] of world.players) {
-    const temple = other.alive && world.hostile(id, me) ? world.templeOf(id) : undefined;
-
-    if (temple && distance(centre(temple).x, centre(temple).y, mark.x, mark.y) <= ATTACK_REACH) {
-      return temple;
-    }
-  }
-
-  return undefined;
-}
-
-function enemyTemples(world: WorldView, me: number, mark: { x: number; y: number }): Mark[] {
-  const temples: Mark[] = [];
+/** Temples of the enemies near a mark (invented: within the attack's reach of it, and as far as
+ * the longest gun fires, since the siege point lies that far off). */
+function templesNear(
+  world: WorldView,
+  me: number,
+  mark: { x: number; y: number },
+): View<Building>[] {
+  const temples: View<Building>[] = [];
+  const longest = knownShooters(world, me).reduce((most, def) => Math.max(most, def.range), 0);
+  const reach = Math.max(ATTACK_REACH, longest + UNIT_RADIUS);
 
   for (const [id, other] of world.players) {
     const temple = other.alive && world.hostile(id, me) ? world.templeOf(id) : undefined;
 
-    if (temple && distance(centre(temple).x, centre(temple).y, mark.x, mark.y) <= ATTACK_REACH) {
-      temples.push({ x: temple.x, y: temple.y, fx: temple.fx, fy: temple.fy });
+    if (temple && distance(centre(temple).x, centre(temple).y, mark.x, mark.y) <= reach) {
+      temples.push(temple);
     }
   }
 
   return temples;
+}
+
+/** The enemy Temple the target is about, with its hit points. */
+function enemyTempleAt(world: WorldView, me: number, mark: { x: number; y: number }) {
+  return templesNear(world, me, mark)[0];
+}
+
+function enemyTemples(world: WorldView, me: number, mark: { x: number; y: number }): Mark[] {
+  return templesNear(world, me, mark).map(({ x, y, fx, fy }) => ({ x, y, fx, fy }));
 }
 
 /**
@@ -3375,6 +3718,72 @@ function breach(
   }
 }
 
+/**
+ * The own Priest lies under enemy guns and never gets up while they fire: no captive of the side
+ * is sacrificed meanwhile, and any transport carries him off. So guns go where they reach the
+ * nearest of the guns on him, from by him or from the own ground nearest it; where no end of the
+ * bridge has room for one, a piece that makes room. Returns the price of a gun to be saved.
+ */
+function freePriest(
+  world: WorldView,
+  move: Move,
+  memory: AiMemory | undefined,
+  bounds: Bounds | null,
+  reached: Uint8Array | null,
+): number {
+  const priest = world.priestOf(move.me);
+
+  if (!priest || priest.state !== 'down' || !bounds || !reached) {
+    return 0;
+  }
+
+  const on = move.guns
+    .filter((b) => covers(world, b, priest))
+    .sort(
+      (a, b) =>
+        distance(a.x, a.y, priest.x, priest.y) - distance(b.x, b.y, priest.x, priest.y)
+        || a.id - b.id,
+    )[0];
+
+  if (!on) {
+    return 0;
+  }
+
+  const mark: Mark = { x: on.x, y: on.y, fx: on.fx, fy: on.fy };
+  const target: Target = { ...centre(on), enemy: true };
+  let covering = world
+    .buildingsOf(move.me)
+    .filter((b) => groundDps(world.def(b.type)) > 0 && covers(world, b, mark)).length;
+
+  const heads = headsNear(world, move.me, bounds, reached, [mark]);
+  const before = move.actions;
+
+  for (const head of [priest, ...heads]) {
+    while (
+      covering < GUARD
+      && move.actions < move.params.actionsPerMove
+      && bestUnit(world, move, head, target, [mark])
+    ) {
+      covering++;
+    }
+  }
+
+  if (covering > 0 || move.actions > before) {
+    return 0;
+  }
+
+  const guns = knownShooters(world, move.me).filter((def) => groundDps(def) > 0);
+  const far = guns.filter((def) => def.range >= world.def(on.type).range);
+  const fare = Math.min(...(far.length ? far : guns).map((def) => def.cost));
+  const piece = slotPiece(world, move, memory, heads, move.usedHands, [mark]);
+
+  if (piece) {
+    drop(world, move, piece);
+  }
+
+  return Number.isFinite(fare) ? fare : 0;
+}
+
 function defendGround(world: WorldView, move: Move, pressure: Press, bounds: Bounds | null): void {
   if (!pressure.source || !pressure.point || !bounds) {
     return;
@@ -3385,10 +3794,7 @@ function defendGround(world: WorldView, move: Move, pressure: Press, bounds: Bou
   // Guns already reaching the pressed ground.
   let covering = world
     .buildingsOf(move.me)
-    .filter(
-      (b) =>
-        groundDps(world.def(b.type)) > 0 && reaches(world.def(b.type), b.x, b.y, point) !== false,
-    ).length;
+    .filter((b) => groundDps(world.def(b.type)) > 0 && covers(world, b, point)).length;
 
   while (
     covering < GUARD
@@ -3599,20 +4005,28 @@ function lay(world: WorldView, move: Move, def: Readonly<UnitDef>, x: number, y:
     return false;
   }
 
+  order(world, move, def, command);
+  return true;
+}
+
+/** Add an order for a unit to the move, and keep its price and its cells from the rest of it. */
+function order(
+  world: WorldView,
+  move: Move,
+  def: Readonly<UnitDef>,
+  command: Extract<Command, { t: 'build' }>,
+): void {
   move.commands.push(command);
   move.budget -= def.cost;
   move.laid.add(def.id);
 
-  for (let fy = y; fy < y + def.footY; fy++) {
-    for (let fx = x; fx < x + def.footX; fx++) {
+  for (let fy = command.y; fy < command.y + def.footY; fy++) {
+    for (let fx = command.x; fx < command.x + def.footX; fx++) {
       move.planned.add(world.at(fx, fy));
     }
   }
-
-  return true;
 }
 
-/** A Generator by the head, of the AI's own Fury first. */
 /** The Generators the side can build, its own Fury's first. */
 function batteries(world: WorldView, me: number): Readonly<UnitDef>[] {
   const player = world.players.get(me)!;
@@ -3630,6 +4044,7 @@ function batteryFor(world: WorldView, me: number): Readonly<UnitDef> | undefined
   return batteries(world, me)[0];
 }
 
+/** A Generator by the head, of the AI's own Fury first. */
 function generator(world: WorldView, move: Move, head: { x: number; y: number }): boolean {
   for (const def of batteries(world, move.me)) {
     if (place(world, move, def, head).placed) {
@@ -3748,16 +4163,7 @@ function place(
     const error = world.canBuild(command);
 
     if (error === null) {
-      move.commands.push(command);
-      move.budget -= def.cost;
-      move.laid.add(def.id);
-
-      for (let fy = y; fy < y + def.footY; fy++) {
-        for (let fx = x; fx < x + def.footX; fx++) {
-          move.planned.add(world.at(fx, fy));
-        }
-      }
-
+      order(world, move, def, command);
       return { placed: true, noEnergy };
     }
 
