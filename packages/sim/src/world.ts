@@ -31,7 +31,7 @@ import {
 } from './rules/bridges.js';
 import { landShots, tickBuilding } from './rules/combat.js';
 import { FLYER_SCALE, flightTicks, tickAirBase, tickFlyer } from './rules/flyers.js';
-import { tickPlayer } from './rules/economy.js';
+import { pieceInterval, tickPlayer } from './rules/economy.js';
 import { campaignGeysers, tickGeysers } from './rules/geysers.js';
 import {
   energy,
@@ -53,13 +53,13 @@ import { flies, type DefTable, type UnitDef, type UnitGroup, type Theme } from '
 import {
   W,
   H,
-  PIECE_INTERVAL,
   GEYSER_STOCK,
   ENERGY_RANGE,
   PRIEST_HP,
   MAX_FACING,
   Terrain,
   isGround,
+  type Advantage,
   type Player,
   type Building,
   type Transport,
@@ -271,6 +271,7 @@ export class World {
     income = 0,
     altarLevel = 1,
     ai = false,
+    advantage: Advantage | null = null,
   ): Player {
     const p: Player = {
       id,
@@ -279,13 +280,15 @@ export class World {
       storm,
       tech: new Set(tech.map((t) => t.toLowerCase())),
       hand: [],
-      pieceTimer: PIECE_INTERVAL,
+      pieceTimer: pieceInterval(advantage),
       piecesDrawn: 0,
       refresh: [],
       clocks: [],
       alive: true,
       allies: [...allies].sort((a, b) => a - b),
       income,
+      start: storm,
+      advantage: advantage && { ...advantage },
       altarLevel,
       ai,
     };

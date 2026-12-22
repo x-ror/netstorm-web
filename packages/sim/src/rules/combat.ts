@@ -3,6 +3,7 @@ import { flies, type UnitDef } from '../defs.js';
 import { shakeBridges } from './bridges.js';
 import { tickUpgrade, workTicks } from './building.js';
 import { sacrificing } from './capture.js';
+import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { breakPrayer } from './spells.js';
 import {
@@ -553,7 +554,7 @@ function abandon(world: World, b: Building): void {
     world.invalidateTerrain();
   }
 
-  world.players.get(b.owner)!.storm += refund;
+  earn(world.players.get(b.owner)!, refund);
   world.emit({ what: 'salvaged', who: b.owner, data: { id: b.id, type: b.type, refund } });
 }
 
@@ -841,7 +842,7 @@ export function damage(
   const amountPaid = player ? Math.floor((value * world.killReward) / PER_CENT) : 0;
 
   if (player && amountPaid > 0) {
-    player.storm += amountPaid;
+    earn(player, amountPaid);
     world.emit({ what: 'reward', who: by, data: { id: entity.id, amount: amountPaid } });
   }
 

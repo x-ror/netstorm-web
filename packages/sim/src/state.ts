@@ -50,6 +50,10 @@ export const STARTING_GEYSERS = [0, 0.8, 1, 1.5, 5] as const;
 export const DEFAULT_UNIT_RATE = 8;
 export const DEFAULT_KILL_REWARD = 25;
 export const HAND_SIZE = 6; // the most bridge slots there can be, and the number in the campaign
+/** The bridge pieces a computer side of the highest rank holds. */
+export const MAX_HAND = 12;
+/** A side is given its income only while it has less than this above what it began with. */
+export const INCOME_ROOM = 1800;
 // Both as the original computes them (netstorm.game 10.82): mining a crystal subtracts the cost
 // in nugget.type from the geyser's stock, and the stock starts at the "Money per Geyser" option:
 // 2000, 3000, 4000 or 5000. The campaign has no options screen but starts with the options' own
@@ -336,6 +340,18 @@ export function rotatePiece(
   return out.map(([x, y]) => [x - mx, y - my]);
 }
 
+/** What a computer side of a high or a low rank has unlike the others (FUN_00405d00). */
+export interface Advantage {
+  /** Every Storm Power the side is given counts this many times. */
+  gain: number;
+  /** Seconds until a type it has laid can be laid again, whatever the battle's Unit Rate. */
+  unitSeconds: number;
+  /** Seconds between two bridge pieces its Temple draws. */
+  pieceSeconds: number;
+  /** Bridge pieces it holds at most. */
+  hand: number;
+}
+
 export interface Player {
   id: number; // 1..8 (0 = neutral)
   name: string;
@@ -354,8 +370,13 @@ export interface Player {
   alive: boolean;
   /** Players this one is allied with. Two sides are allies when either names the other. */
   allies: number[];
-  /** Storm Power the side is given every second: `aiMoneyRechargeRate` of a mission. */
+  /** Storm Power the side is given every second while it has less than INCOME_ROOM above what it
+   * began with: `aiMoneyRechargeRate` of a mission, or the rank of a computer side. */
   income: number;
+  /** The Storm Power it began with. */
+  start: number;
+  /** Null for a side that plays by the rates of the battle. */
+  advantage: Advantage | null;
   /** The Level of the player's Altar, kept between battles: an Altar built on the home island is
    * of it (player +0x71 of the original's core data). */
   altarLevel: number;

@@ -72,6 +72,10 @@ try {
     }
   });
   await page.goto(url, { waitUntil: 'networkidle' });
+  // Every page of the menu opens: the campaign's with its missions, the skirmish's with the ranks.
+  await page.getByRole('button', { name: /Місії/ }).click();
+  await page.locator('input[name=mission]').first().waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Назад' }).click();
   // The title screen opens on its categories; a skirmish starts from its own page.
   await page.getByRole('button', { name: /Сутичка/ }).click();
   await page.getByRole('button', { name: 'Почати' }).click();

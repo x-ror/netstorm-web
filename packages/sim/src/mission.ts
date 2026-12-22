@@ -7,7 +7,7 @@ import { growFarms } from './farms.js';
 import { skirmishTech, type SkirmishOptions, applyOptions, startBattle } from './scenario.js';
 import { isSpell } from './rules/spells.js';
 import { claimIsland } from './rules/bridges.js';
-import { DIRS, LINK_ALL, Terrain, W, isGround, type Facing } from './state.js';
+import { DIRS, LINK_ALL, Terrain, W, isGround, type Advantage, type Facing } from './state.js';
 
 /** A map as the original stores it. Positions are the far (south-east) cell of a footprint. */
 export interface MissionMap {
@@ -36,6 +36,8 @@ export interface MissionPlayer {
   altarLevel?: number;
   /** Played by the computer. */
   ai?: boolean;
+  /** What its rank gives a computer side. */
+  advantage?: Advantage;
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: the frame table of the original's bridge type */
@@ -136,6 +138,7 @@ export function createMission(
       settings.income,
       settings.altarLevel,
       settings.ai,
+      settings.advantage,
     );
   }
 

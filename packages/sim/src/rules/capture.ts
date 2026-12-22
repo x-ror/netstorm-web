@@ -2,6 +2,7 @@ import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import { shakeBridges } from './bridges.js';
 import { removeBuilding } from './combat.js';
+import { earn } from './economy.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 import {
   ALTAR_UPGRADE_SECONDS,
@@ -508,7 +509,7 @@ export function completeSacrifice(world: World, altar: Building): void {
   });
 
   if (gift === GIFT_STORM) {
-    sacrificer.storm += SACRIFICE_STORM;
+    earn(sacrificer, SACRIFICE_STORM);
   } else if (gift !== GIFT_UPGRADE) {
     sacrificer.tech.add(gift);
   }

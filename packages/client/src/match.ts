@@ -226,7 +226,8 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         const request: AiRequest = {
           due: schedule.request(world.tick, player),
           world: world.handoff(),
-          options: { ...side?.ai, player, difficulty: options.difficulty },
+          // The rank chosen is for a skirmish; a mission sets its own sides up.
+          options: { ...side?.ai, player, ...(mission ? {} : { difficulty: options.difficulty }) },
           seed: options.seed,
         };
         aiWorker.postMessage(request);

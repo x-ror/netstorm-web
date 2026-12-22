@@ -9,6 +9,7 @@ import {
   loadDefs,
   REGROW_FRAMES,
   REGROW_TICKS,
+  type Difficulty,
 } from '@netstorm/sim';
 import {
   hotFeet,
@@ -204,6 +205,24 @@ test('a skirmish starts with the Sun basics and what the Furies granted in the b
   assert.ok(!me.ai && enemy.ai);
   assert.ok(AI_ALIGNMENTS.some((a) => a.tech.every((id) => enemy.tech.has(id))));
   assert.ok(enemy.tech.has('suncannon'));
+});
+
+test('the rank of a skirmish gives the computer its rates, the player nothing', () => {
+  const fight = (difficulty: Difficulty) => {
+    const opts = { ...DEFAULT_OPTIONS, mode: 'skirmish' as const, difficulty };
+    const { players } = createMatchWorld(defs, maps, missions, opts);
+    return { me: players.get(ME)!, enemy: players.get(ENEMY)! };
+  };
+  const { storm } = DEFAULT_OPTIONS;
+  const lowest = fight('knight');
+  assert.equal(lowest.enemy.storm, storm);
+  assert.equal(lowest.enemy.income, 0);
+  assert.equal(lowest.enemy.advantage!.pieceSeconds, 10);
+  const highest = fight('immortal');
+  assert.equal(highest.enemy.storm, storm + 1600);
+  assert.equal(highest.enemy.income, 20);
+  assert.equal(highest.enemy.advantage!.gain, 2.5);
+  assert.deepEqual([highest.me.storm, highest.me.income, highest.me.advantage], [storm, 0, null]);
 });
 
 test('without a map, geysers that would cut into a home island are dropped', () => {
@@ -742,6 +761,8 @@ test('a mission gives its computer sides their orders, income and pace, and its 
   });
   assert.equal(side('enemyterritory', 3).delay, 4);
   assert.equal(side('guardmyback', 3).ai?.enemy, 2);
+  // "aiSalvageChance = 100": of 10,000, for a unit about to fall.
+  assert.equal(side('runforithard', 2).ai?.wreckChance, 100);
   // The first mission: one collector, one geyser, a Priest who carries no crystals, and the keys
   // this AI has no use for dropped.
   assert.deepEqual(side('thewarbegins', 2).ai, {
@@ -1004,8 +1025,10 @@ test('an emptied number field starts with nothing; a missing one keeps the defau
   const missing = normalizeOptions({}, missions);
   assert.deepEqual([missing.storm, missing.seed], [DEFAULT_OPTIONS.storm, DEFAULT_OPTIONS.seed]);
   assert.equal(normalizeOptions({ storm: 9e9 }, missions).storm, MAX_STORM);
-  assert.equal(normalizeOptions({ difficulty: 'hard' }, missions).difficulty, 'hard');
-  assert.equal(normalizeOptions({ difficulty: 'cheat' }, missions).difficulty, 'normal');
+  assert.equal(normalizeOptions({ difficulty: 'king' }, missions).difficulty, 'king');
+  assert.equal(normalizeOptions({ difficulty: 'cheat' }, missions).difficulty, 'knight');
+  // A level of before the nine ranks, as a browser may still remember it.
+  assert.equal(normalizeOptions({ difficulty: 'hard' }, missions).difficulty, 'prince');
   assert.equal(normalizeOptions({ opponent: 'watch' }, missions).opponent, 'watch');
   assert.equal(normalizeOptions({ islands: 9, startGeysers: 7 }, missions).islands, 9);
   assert.equal(
