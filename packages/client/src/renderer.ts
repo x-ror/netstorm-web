@@ -2254,6 +2254,11 @@ function footprintOf(
     return { x: entity.x, y: entity.y, w: entity.fx, h: entity.fy };
   }
 
+  // An Obelisk's picture hangs on the far corner of its cell, as a building's does.
+  if (entity.kind === 'obelisk') {
+    return { x: entity.x, y: entity.y, w: 1, h: 1 };
+  }
+
   // A geyser stands in the middle of its 3×3 islet (World.addGeyser).
   return entity.kind === 'geyser'
     ? { x: entity.x - 1, y: entity.y - 1, w: GEYSER_ISLAND_SIZE, h: GEYSER_ISLAND_SIZE }

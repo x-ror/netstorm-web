@@ -57,6 +57,14 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   thunderfactory: 4,
   sunfence: 9, // the post of a Sun Barricade, looping
   rainfence: 3, // the post of an Acid Barricade, spinning while it is joined
+  sunblocker: 1, // one picture each, so that they too hang on their hot spot
+  thunderblocker: 1,
+  thunderfence: 1,
+  windblocker: 4, // the Wind Tower, a picture for each way it faces
+  outpost: 1,
+  buried: 1, // an Obelisk
+  sunballoon: 1,
+  windballoon: 1,
   residence: 24, // six frames, lit and unlit, for each of Sun, Thunder, Wind and Rain
   edgefarm: 173, // the frames of isle.type, a farm on each rim frame, for each Fury
   fenceshield: 2, // a cell of a Sun Barricade's field: north-south, east-west
@@ -92,5 +100,18 @@ export const SHADOW_BASE: Readonly<Record<string, number>> = {
   windaviary: 7,
   rainaviary: 14,
   windarcher: 101,
+  sunfactory: 17,
+  windfactory: 5,
+  rainfactory: 13,
+  thunderfactory: 5,
+  sunfence: 10,
+  rainfence: 5,
+  sunblocker: 2,
+  thunderblocker: 2,
+  windblocker: 5,
+  outpost: 2,
+  buried: 3,
+  sunballoon: 2,
+  windballoon: 2,
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
