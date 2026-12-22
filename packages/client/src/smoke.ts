@@ -6,7 +6,7 @@
  * burning.ts counts it.
  */
 
-/* oxlint-disable no-magic-numbers -- the numbers of the Ice Cannon's Smoke */
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of the Ice Cannon's Smoke */
 const PUFFS = 10;
 /** The next puff comes 0.75 to 1 of the interval later. */
 const INTERVAL = 3;
@@ -21,20 +21,10 @@ const SPLIT = { life: 2, every: 3, shorter: 0.8 } as const;
 const MOST = 300;
 /** Palette 0x4d to 0x58: a dying puff the first, a new one the last. */
 const RAMP = [
-  0x366482,
-  0x3e7691,
-  0x4d8099,
-  0x60879f,
-  0x6694a3,
-  0x769ca5,
-  0x79aaa6,
-  0x7db0b3,
-  0x81c0b9,
-  0x8ebab7,
-  0x96c3c3,
-  0x9bd2ce,
+  0x366482, 0x3e7691, 0x4d8099, 0x60879f, 0x6694a3, 0x769ca5, 0x79aaa6, 0x7db0b3, 0x81c0b9,
+  0x8ebab7, 0x96c3c3, 0x9bd2ce,
 ] as const;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 export interface Puff {
   x: number;
@@ -72,7 +62,7 @@ export function blow(smoke: Smoke, dt: number, random: () => number = Math.rando
       life: LIFE,
     });
     smoke.left--;
-    // oxlint-disable-next-line no-magic-numbers -- 0.75 to 1 of the interval
+    // biome-ignore lint/style/noMagicNumbers: 0.75 to 1 of the interval
     smoke.next += INTERVAL * (0.75 + random() * 0.25);
   }
 
@@ -84,7 +74,8 @@ export function blow(smoke: Smoke, dt: number, random: () => number = Math.rando
     puff.y += puff.vy * dt;
 
     if (
-      puff.life > SPLIT.life && random() * SPLIT.every < dt
+      puff.life > SPLIT.life
+      && random() * SPLIT.every < dt
       && smoke.puffs.length + born.length < MOST
     ) {
       born.push({ x: puff.x, y: puff.y, vx: drift(random), vy: drift(random), life: puff.life });

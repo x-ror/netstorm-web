@@ -96,7 +96,7 @@ export function tickPriest(world: World, p: Priest): void {
 
 export function movePriest(
   world: World,
-  c: Extract<Command, { t: 'movePriest'; }>,
+  c: Extract<Command, { t: 'movePriest' }>,
 ): CommandError | null {
   const p = world.priestOf(c.player);
 
@@ -104,8 +104,13 @@ export function movePriest(
     return 'priest unavailable';
   }
 
-  const path = world.findPath(c.player, p.x, p.y, (cell) => cell[0] === c.x && cell[1] === c.y,
-    true);
+  const path = world.findPath(
+    c.player,
+    p.x,
+    p.y,
+    (cell) => cell[0] === c.x && cell[1] === c.y,
+    true,
+  );
 
   if (!path) {
     return 'no path';

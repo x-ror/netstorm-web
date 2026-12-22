@@ -52,19 +52,28 @@ const priestOf = (world: MissionWorld, player: DeepReadonly<Player>) =>
 
 /** In the original's order. A side with no Temple has lost it, and half of it, from the start. */
 const SIDE_EVENTS: readonly (readonly [string, Came])[] = [
-  ['templehalfdead', (world, p) => {
-    const temple = world.templeOf(p.id);
-    return !temple || temple.hp * 2 < temple.hpMax;
-  }],
+  [
+    'templehalfdead',
+    (world, p) => {
+      const temple = world.templeOf(p.id);
+      return !temple || temple.hp * 2 < temple.hpMax;
+    },
+  ],
   ['templedead', (world, p) => !world.templeOf(p.id)],
   ['priestdead', (_, p) => !p.alive],
-  ['priestcaptured', (world, p) => {
-    const state = priestOf(world, p)?.state;
-    return state === 'carried' || state === 'chained';
-  }],
+  [
+    'priestcaptured',
+    (world, p) => {
+      const state = priestOf(world, p)?.state;
+      return state === 'carried' || state === 'chained';
+    },
+  ],
   // Its Priest stands on ground of the player's.
-  ['priestsaved', (world, p, me) => {
-    const priest = priestOf(world, p);
-    return priest !== undefined && world.owner[world.at(priest.x, priest.y)] === me;
-  }],
+  [
+    'priestsaved',
+    (world, p, me) => {
+      const priest = priestOf(world, p);
+      return priest !== undefined && world.owner[world.at(priest.x, priest.y)] === me;
+    },
+  ],
 ];

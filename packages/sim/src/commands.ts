@@ -2,23 +2,23 @@ import { FACINGS, MAX_ID, MAX_PLAYERS, type Facing } from './state.js';
 import { choice, integer, keys, record, text } from './validation.js';
 
 export type Command =
-  | { t: 'dropPiece'; player: number; hand: number; x: number; y: number; rot: number; }
-  | { t: 'build'; player: number; type: string; x: number; y: number; facing?: Facing; }
-  | { t: 'collect'; player: number; transport: number; geyser: number; }
-  | { t: 'pickupCrystal'; player: number; transport: number; crystal: number; }
-  | { t: 'movePriest'; player: number; x: number; y: number; }
-  | { t: 'capturePriest'; player: number; transport: number; target: number; }
-  | { t: 'salvage'; player: number; target: number; }
-  | { t: 'meltdown'; player: number; target: number; }
-  | { t: 'takeSpell'; player: number; transport: number; obelisk: number; }
+  | { t: 'dropPiece'; player: number; hand: number; x: number; y: number; rot: number }
+  | { t: 'build'; player: number; type: string; x: number; y: number; facing?: Facing }
+  | { t: 'collect'; player: number; transport: number; geyser: number }
+  | { t: 'pickupCrystal'; player: number; transport: number; crystal: number }
+  | { t: 'movePriest'; player: number; x: number; y: number }
+  | { t: 'capturePriest'; player: number; transport: number; target: number }
+  | { t: 'salvage'; player: number; target: number }
+  | { t: 'meltdown'; player: number; target: number }
+  | { t: 'takeSpell'; player: number; transport: number; obelisk: number }
   /** `transport`: the caster, a transport or the player's Priest. */
-  | { t: 'castSpell'; player: number; transport: number; }
-  | { t: 'pray'; player: number; spell: string; }
+  | { t: 'castSpell'; player: number; transport: number }
+  | { t: 'pray'; player: number; spell: string }
   /** The gift of an Altar's next Sacrifice: its Upgrade (`upgrade`) or Knowledge. */
-  | { t: 'altarGift'; player: number; altar: number; gift: string; }
-  | { t: 'dropCargo'; player: number; transport: number; }
-  | { t: 'produce'; player: number; workshop: number; type: string; }
-  | { t: 'upgradeWorkshop'; player: number; workshop: number; };
+  | { t: 'altarGift'; player: number; altar: number; gift: string }
+  | { t: 'dropCargo'; player: number; transport: number }
+  | { t: 'produce'; player: number; workshop: number; type: string }
+  | { t: 'upgradeWorkshop'; player: number; workshop: number };
 
 export type CommandError =
   | 'no player'
@@ -48,28 +48,32 @@ export type CommandError =
   | 'priest unavailable'
   | 'target not incapacitated';
 
-export type CommandResult = { ok: true; } | { ok: false; error: CommandError; };
+export type CommandResult = { ok: true } | { ok: false; error: CommandError };
 
 /** Decode external commands before submitting them to the simulation. */
 export function parseCommand(raw: unknown): Command {
   const value = record(raw, 'command');
-  const t = choice(value.t, [
-    'dropPiece',
-    'build',
-    'collect',
-    'pickupCrystal',
-    'movePriest',
-    'capturePriest',
-    'salvage',
-    'meltdown',
-    'takeSpell',
-    'castSpell',
-    'pray',
-    'altarGift',
-    'dropCargo',
-    'produce',
-    'upgradeWorkshop',
-  ], 'command type');
+  const t = choice(
+    value.t,
+    [
+      'dropPiece',
+      'build',
+      'collect',
+      'pickupCrystal',
+      'movePriest',
+      'capturePriest',
+      'salvage',
+      'meltdown',
+      'takeSpell',
+      'castSpell',
+      'pray',
+      'altarGift',
+      'dropCargo',
+      'produce',
+      'upgradeWorkshop',
+    ],
+    'command type',
+  );
   const player = integer(value.player, 'command.player', 1, MAX_PLAYERS);
 
   switch (t) {
@@ -85,7 +89,7 @@ export function parseCommand(raw: unknown): Command {
       };
     case 'build': {
       keys(value, ['t', 'player', 'type', 'x', 'y', 'facing'], 'command');
-      const command: Extract<Command, { t: 'build'; }> = {
+      const command: Extract<Command, { t: 'build' }> = {
         t,
         player,
         type: text(value.type, 'command.type'),

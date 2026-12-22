@@ -37,7 +37,7 @@ export interface MissionPage {
   /** It holds `<$Config,Done{mission.fileName}=1>`: showing it completes the mission. */
   done?: boolean;
   /** `$Timeout`: the button pressed by itself after so many seconds of real time. */
-  timeout?: { seconds: number; button: MissionButton; };
+  timeout?: { seconds: number; button: MissionButton };
 }
 
 export interface Mission {
@@ -66,7 +66,7 @@ export interface Mission {
    */
   pages: Record<string, MissionPage>;
   /** The pages "[@N]" in the file's order: N seconds into the mission. */
-  timed: { at: number; page: string; }[];
+  timed: { at: number; page: string }[];
   /** `[Init]`'s `<$ViewSpot,(XxY)>`: the cell the view starts on. */
   view?: [number, number];
 }
@@ -76,7 +76,7 @@ export interface Mission {
 export function outcome(
   world: {
     winner: number | null;
-    players: ReadonlyMap<number, { alive: boolean; }>;
+    players: ReadonlyMap<number, { alive: boolean }>;
     hostile: (a: number, b: number) => boolean;
   },
   me: number,
@@ -158,10 +158,10 @@ export function slimUnits(raw: unknown): Record<string, unknown>[] {
   });
 }
 
-const HOT_FOOT_FIELDS = [['hotFootRatioX', 'hotfootratiox'], [
-  'hotFootRatioY',
-  'hotfootratioy',
-]] as const;
+const HOT_FOOT_FIELDS = [
+  ['hotFootRatioX', 'hotfootratiox'],
+  ['hotFootRatioY', 'hotfootratioy'],
+] as const;
 
 /**
  * Where the hot spot of each unit's pictures lies, as `hotFootRatioX` and `hotFootRatioY` of its
@@ -174,8 +174,8 @@ export function hotFeet(raw: unknown): ReadonlyMap<string, readonly [number, num
 
   for (const unit of Array.isArray(raw) ? raw : []) {
     const from = asRecord(unit);
-    const ratio = HOT_FOOT_FIELDS.map(([, wanted]) =>
-      Object.entries(from).find(([key]) => key.toLowerCase() === wanted)?.[1]
+    const ratio = HOT_FOOT_FIELDS.map(
+      ([, wanted]) => Object.entries(from).find(([key]) => key.toLowerCase() === wanted)?.[1],
     );
 
     if (typeof from.id === 'string' && ratio.some((value) => typeof value === 'number')) {
@@ -200,7 +200,7 @@ export function slimMaps(raw: unknown): Maps {
 
 /** Keep only the maps some mission is played on. */
 export function mapsOf(missions: Mission[], maps: Maps): Maps {
-  return Object.fromEntries(missions.flatMap((m) => maps[m.map] ? [[m.map, maps[m.map]!]] : []));
+  return Object.fromEntries(missions.flatMap((m) => (maps[m.map] ? [[m.map, maps[m.map]!]] : [])));
 }
 
 const SIDES = 8;
@@ -208,7 +208,10 @@ const SIDES = 8;
 /** A list like "sunWalker;rainBattery" or "2;3" of a mission header. */
 function items(value: unknown): string[] | undefined {
   return typeof value === 'string' && value.trim()
-    ? value.split(';').map((item) => item.trim()).filter(Boolean)
+    ? value
+        .split(';')
+        .map((item) => item.trim())
+        .filter(Boolean)
     : undefined;
 }
 
@@ -302,7 +305,7 @@ export function translateMissions(raw: unknown, translation: unknown): unknown {
         (Array.isArray(list) ? list : []).map((button) =>
           Array.isArray(button)
             ? [labels[String(button[0])] ?? button[0], ...button.slice(1)]
-            : button
+            : button,
         ),
       ]),
     );
@@ -331,7 +334,7 @@ export interface Chapter {
   text: string;
   /** Its missions in order, each with the mission completed before it can be played (its
    * `$Checked` line's last field, `{DoneTheWarBegins}`), or null for none. */
-  missions: { id: string; after: string | null; }[];
+  missions: { id: string; after: string | null }[];
 }
 
 /**
@@ -342,7 +345,8 @@ export interface Chapter {
  */
 export function campaignOf(raw: unknown): Chapter[] {
   const chapters: Chapter[] = [];
-  const files = (Array.isArray(raw) ? raw : []).map(asRecord)
+  const files = (Array.isArray(raw) ? raw : [])
+    .map(asRecord)
     .filter((file) => /^offical\d+$/.test(String(file.file)))
     .sort((a, b) => String(a.file).localeCompare(String(b.file)));
 
@@ -350,11 +354,12 @@ export function campaignOf(raw: unknown): Chapter[] {
     const title = String(asRecord(file.header).title ?? '');
     const level = /^(.*?)\s*\((Easy|Normal|Hard)\)$/.exec(title);
     const overview = text(asRecord(file.sections), 'Overview');
-    const missions = [...overview.matchAll(/^\$Checked=[^,]*,MissionBegin,([^,]+),[^,]*,(.*)$/gm)]
-      .map(([, id, after]) => ({
-        id: id!.trim().toLowerCase(),
-        after: /\{Done(.+)\}/i.exec(after ?? '')?.[1]?.toLowerCase() ?? null,
-      }));
+    const missions = [
+      ...overview.matchAll(/^\$Checked=[^,]*,MissionBegin,([^,]+),[^,]*,(.*)$/gm),
+    ].map(([, id, after]) => ({
+      id: id!.trim().toLowerCase(),
+      after: /\{Done(.+)\}/i.exec(after ?? '')?.[1]?.toLowerCase() ?? null,
+    }));
 
     if (!level || !missions.length) {
       continue;
@@ -364,7 +369,13 @@ export function campaignOf(raw: unknown): Chapter[] {
       id: String(file.file),
       name: level[1]!,
       difficulty: level[2]!.toLowerCase() as Chapter['difficulty'],
-      text: reflow(overview.split('\n').filter((line) => !/^\s*[{$]/.test(line)).join('\n').trim()),
+      text: reflow(
+        overview
+          .split('\n')
+          .filter((line) => !/^\s*[{$]/.test(line))
+          .join('\n')
+          .trim(),
+      ),
       missions,
     });
   }
@@ -408,8 +419,10 @@ export function slimMissions(raw: unknown, maps: Maps): Mission[] {
       aiDelay: Number(header.aiTimeBetweenMoves) || DEFAULT_AI_DELAY,
       sides: sidesOf(header),
       // "A1." is the second page of the briefing.
-      briefing: [text(sections, 'A.'), text(sections, 'A1.')].filter(Boolean)
-        .map((page) => reflow(withoutTitle(page, header.title as string))).join('\n\n'),
+      briefing: [text(sections, 'A.'), text(sections, 'A1.')]
+        .filter(Boolean)
+        .map((page) => reflow(withoutTitle(page, header.title as string)))
+        .join('\n\n'),
       anyCapture: Number(header.allowAnyCapture) === 1,
       moreGeysers: Number(header.moreGeysers) === 1,
       ...scriptOf(goals, sections),
@@ -453,18 +466,18 @@ function scriptOf(
     const page: MissionPage = {
       text: body,
       buttons: buttonsOf(goals, first),
-      ...(commands.some(([name, arg]) =>
-          name?.toLowerCase() === 'config' && /^Done/i.test(arg ?? '')
-        )
+      ...(commands.some(
+        ([name, arg]) => name?.toLowerCase() === 'config' && /^Done/i.test(arg ?? ''),
+      )
         ? { done: true }
         : {}),
       ...(timeout.length >= 2
         ? {
-          timeout: {
-            seconds: Number(timeout[0]),
-            button: { label: '', action: timeout[1]!, arg: timeout[2] ?? '' },
-          },
-        }
+            timeout: {
+              seconds: Number(timeout[0]),
+              button: { label: '', action: timeout[1]!, arg: timeout[2] ?? '' },
+            },
+          }
         : {}),
     };
 
@@ -487,7 +500,7 @@ function buttonsOf(goals: Record<string, unknown>, section: string): MissionButt
   return (Array.isArray(raw) ? raw : []).flatMap((button) =>
     Array.isArray(button) && button.length >= 2
       ? [{ label: String(button[0]), action: String(button[1]), arg: String(button[2] ?? '') }]
-      : []
+      : [],
   );
 }
 
@@ -496,7 +509,11 @@ function text(sections: Record<string, unknown>, name: string): string {
   return typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : '';
 }
 
-const titleKey = (line: string) => line.trim().toLowerCase().replace(/[\s!.?:]+$/, '');
+const titleKey = (line: string) =>
+  line
+    .trim()
+    .toLowerCase()
+    .replace(/[\s!.?:]+$/, '');
 
 /** Drop a first line that repeats the mission title, which the menu shows as a heading. Case,
  * spacing and closing punctuation may differ ("Capture The Priest!" for "Capture The Priest"). */
@@ -517,12 +534,14 @@ const ATTRIBUTION = /^--\s*[A-Z]/;
  * Only line-end whitespace is touched, so spacing inside a line stays.
  */
 export function reflow(body: string): string {
-  return body.replace(/\r\n?/g, '\n')
+  return body
+    .replace(/\r\n?/g, '\n')
     .split(/\n[ \t]*\n/)
     .map((paragraph) => {
-      const lines = paragraph.split('\n').map((line) => line.trimEnd()).filter((line) =>
-        line.trim()
-      );
+      const lines = paragraph
+        .split('\n')
+        .map((line) => line.trimEnd())
+        .filter((line) => line.trim());
 
       if (lines[0]?.trimStart().startsWith('"')) {
         return lines.join('\n');
@@ -547,6 +566,6 @@ export function reflow(body: string): string {
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : {};
 }

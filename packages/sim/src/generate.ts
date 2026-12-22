@@ -20,7 +20,7 @@ export interface GenerateOptions {
   sides: readonly [GeneratedSide, GeneratedSide];
 }
 
-/* oxlint-disable no-magic-numbers -- the layout of an invented map maker */
+/* biome-ignore-start lint/style/noMagicNumbers: the layout of an invented map maker */
 const CHUNK = 16;
 /** Chunks the builder works in: 1 to 14. */
 const FIRST_CHUNK = 1;
@@ -39,26 +39,26 @@ const TEMPLE_H = 6;
 const TEMPLE_MARGIN = 2;
 const TRIES = 400;
 const PRIEST = 'priest';
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 const chunkKey = (cx: number, cy: number): number => cy * CHUNK + cx;
 
 /** mulberry32, the same as World.rng's, on its own seed: the world's numbers are not touched. */
-function random(state: { s: number; }): number {
-  /* oxlint-disable no-magic-numbers -- mulberry32 */
+function random(state: { s: number }): number {
+  /* biome-ignore-start lint/style/noMagicNumbers: mulberry32 */
   state.s = (state.s + 0x6d2b79f5) >>> 0;
   let t = state.s;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  /* oxlint-enable no-magic-numbers */
+  /* biome-ignore-end lint/style/noMagicNumbers: see above */
 }
 
-const between = (rng: { s: number; }, lo: number, hi: number): number =>
+const between = (rng: { s: number }, lo: number, hi: number): number =>
   lo + Math.floor(random(rng) * (hi - lo + 1));
 
 export function generateMap(seed: number, options: GenerateOptions): MissionMap {
-  const rng = { s: (seed >>> 0) || 1 };
+  const rng = { s: seed >>> 0 || 1 };
   const specs: IslandSpec[] = [];
   const taken = new Set<number>(); // chunks an island has, and the ring of chunks about it
 
@@ -87,7 +87,8 @@ export function generateMap(seed: number, options: GenerateOptions): MissionMap 
       shape: HOME_SHAPES[between(rng, 0, HOME_SHAPES.length - 1)]!,
       cx: between(rng, cx0, Math.min(cx1, LAST_CHUNK - HOME_SPAN + 1)),
       cy: between(rng, cy0, Math.min(cy1, LAST_CHUNK - HOME_SPAN + 1)),
-      seed: between(rng, 0, 255), // oxlint-disable-line no-magic-numbers -- a seed byte
+      // biome-ignore lint/style/noMagicNumbers: a seed byte
+      seed: between(rng, 0, 255),
     };
     claim(spec);
   }
@@ -98,7 +99,8 @@ export function generateMap(seed: number, options: GenerateOptions): MissionMap 
       shape: between(rng, 0, ISLAND_SHAPE_COUNT - 1),
       cx: between(rng, FIRST_CHUNK, LAST_CHUNK),
       cy: between(rng, FIRST_CHUNK, LAST_CHUNK),
-      seed: between(rng, 0, 255), // oxlint-disable-line no-magic-numbers -- a seed byte
+      // biome-ignore lint/style/noMagicNumbers: a seed byte
+      seed: between(rng, 0, 255),
     });
   }
 

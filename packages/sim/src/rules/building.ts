@@ -23,7 +23,7 @@ import { homeIsland } from './capture.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
 
-export function energy(world: WorldView, p: number): { own: number; total: number; } {
+export function energy(world: WorldView, p: number): { own: number; total: number } {
   const pl = world.players.get(p);
 
   if (!pl) {
@@ -63,7 +63,7 @@ export function energy(world: WorldView, p: number): { own: number; total: numbe
 
 export function canBuild(
   world: WorldView,
-  command: { player: number; type: string; x: number; y: number; facing?: number; },
+  command: { player: number; type: string; x: number; y: number; facing?: number },
 ): CommandError | null {
   const player = world.players.get(command.player);
 
@@ -156,7 +156,10 @@ function builderPath(
   }
 
   const beside = (cx: number, cy: number) =>
-    cx >= x - 1 && cx <= x + def.footX && cy >= y - 1 && cy <= y + def.footY
+    cx >= x - 1
+    && cx <= x + def.footX
+    && cy >= y - 1
+    && cy <= y + def.footY
     && (cx < x || cx >= x + def.footX || cy < y || cy >= y + def.footY);
 
   return world.findPath(player, p.x, p.y, (cell) => beside(cell[0], cell[1]), true);
@@ -191,9 +194,7 @@ export function makerError(world: WorldView, player: number, def: UnitDef): Comm
   }
 
   if (def.id === GOLEM) {
-    return world.templeOf(player)
-      ? null
-      : 'no temple';
+    return world.templeOf(player) ? null : 'no temple';
   }
 
   const workshops = workshopsFor(world, player, def);
@@ -220,8 +221,13 @@ function workshopsFor(world: WorldView, player: number, def: UnitDef) {
  * from the units in the original's Workshop menu ("a line seperator between generators and
  * units", DevLog); that they take no slot is our reading (`?`). */
 export function takesSlot(def: UnitDef): boolean {
-  return def.level > 0 && def.id !== GOLEM && !PRIEST_BUILT.has(def.cls)
-    && def.group !== 'battery' && BUILDABLE.has(def.cls);
+  return (
+    def.level > 0
+    && def.id !== GOLEM
+    && !PRIEST_BUILT.has(def.cls)
+    && def.group !== 'battery'
+    && BUILDABLE.has(def.cls)
+  );
 }
 
 /** Where the Storm Power Stream of a unit comes from: the nearest of the player's Workshops that
@@ -246,23 +252,28 @@ export function makerOf(
 
   const away = (b: DeepReadonly<Building>) =>
     (b.x + b.fx / 2 - x - def.footX / 2) ** 2 + (b.y + b.fy / 2 - y - def.footY / 2) ** 2;
-  return workshopsFor(world, player, def)
-    .filter((b) => !takesSlot(def) || b.slots.includes(def.id))
-    .sort((a, b) => away(a) - away(b) || a.id - b.id)[0] ?? null;
+  return (
+    workshopsFor(world, player, def)
+      .filter((b) => !takesSlot(def) || b.slots.includes(def.id))
+      .sort((a, b) => away(a) - away(b) || a.id - b.id)[0] ?? null
+  );
 }
 
 /** Why a unit cannot be put into a free Production Slot of the Workshop, or null. "Each Workshop
  * can only build the units corresponding to its alignment", and only what the player knows. */
 export function canProduce(
   world: WorldView,
-  command: { player: number; workshop: number; type: string; },
+  command: { player: number; workshop: number; type: string },
 ): CommandError | null {
   const b = world.entities.get(command.workshop);
   const maker = b?.kind === 'building' ? world.defs.get(b.type) : undefined;
   const def = world.defs.get(command.type);
 
   if (
-    b?.kind !== 'building' || !maker || maker.cls !== 'Production' || b.owner !== command.player
+    b?.kind !== 'building'
+    || !maker
+    || maker.cls !== 'Production'
+    || b.owner !== command.player
     || b.rising > 0
   ) {
     return 'bad target';
@@ -284,10 +295,7 @@ export function canProduce(
 }
 
 /** "Once you've chosen what a Workshop will build, you can't change it." */
-export function produce(
-  world: World,
-  c: Extract<Command, { t: 'produce'; }>,
-): CommandError | null {
+export function produce(world: World, c: Extract<Command, { t: 'produce' }>): CommandError | null {
   const error = canProduce(world, c);
 
   if (error) {
@@ -302,13 +310,15 @@ export function produce(
 /** Why the Workshop cannot be Upgraded now, or null. */
 export function canUpgrade(
   world: WorldView,
-  command: { player: number; workshop: number; },
+  command: { player: number; workshop: number },
 ): CommandError | null {
   const b = world.entities.get(command.workshop);
 
   if (
-    b?.kind !== 'building' || world.defs.get(b.type)?.cls !== 'Production'
-    || b.owner !== command.player || b.rising > 0
+    b?.kind !== 'building'
+    || world.defs.get(b.type)?.cls !== 'Production'
+    || b.owner !== command.player
+    || b.rising > 0
   ) {
     return 'bad target';
   }
@@ -331,7 +341,7 @@ export function canUpgrade(
  * at once and done UPGRADE_SECONDS later. */
 export function upgradeWorkshop(
   world: World,
-  c: Extract<Command, { t: 'upgradeWorkshop'; }>,
+  c: Extract<Command, { t: 'upgradeWorkshop' }>,
 ): CommandError | null {
   const error = canUpgrade(world, c);
 
@@ -379,7 +389,9 @@ function transportSiteError(
   y: number,
 ): CommandError | null {
   if (
-    !world.inside(x, y) || world.occupant[world.at(x, y)] || world.priestAt(x, y)
+    !world.inside(x, y)
+    || world.occupant[world.at(x, y)]
+    || world.priestAt(x, y)
     || world.residenceAt(x, y)
   ) {
     return 'blocked';
@@ -418,7 +430,6 @@ export function energyNeed(def: UnitDef): string {
     return own;
   }
 
-  // oxlint-disable-next-line no-magic-numbers -- level 2
   return def.level === 2 ? own + ANY : own + own + ANY;
 }
 
@@ -457,9 +468,8 @@ function hasEnergy(world: WorldView, player: number, def: UnitDef, x: number, y:
   }
 
   for (const icon of need) {
-    const at = icon === ANY
-      ? (sources.includes(ANY) ? sources.indexOf(ANY) : sources.length - 1)
-      : sources.indexOf(icon);
+    const found = sources.indexOf(icon);
+    const at = icon === ANY && found < 0 ? sources.length - 1 : found;
 
     if (at < 0) {
       return false;
@@ -492,7 +502,9 @@ function siteError(
   for (let y = y0; y < y0 + def.footY; y++) {
     for (let x = x0; x < x0 + def.footX; x++) {
       if (
-        !world.inside(x, y) || world.occupant[world.at(x, y)] || world.priestAt(x, y)
+        !world.inside(x, y)
+        || world.occupant[world.at(x, y)]
+        || world.priestAt(x, y)
         || world.residenceAt(x, y)
       ) {
         return 'blocked';
@@ -501,11 +513,14 @@ function siteError(
       const terrain = world.terrain[world.at(x, y)];
 
       if (
-        isBridge(terrain) || terrain === Terrain.EdgeFarm
-        || (terrain === Terrain.Island && !world.isOwnGround(player, x, y)
+        isBridge(terrain)
+        || terrain === Terrain.EdgeFarm
+        || (terrain === Terrain.Island
+          && !world.isOwnGround(player, x, y)
           // An ally's island takes the unit if his ground joins it to the player's own.
-          && !(allied(x, y)
-            && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1)
+          && !(
+            allied(x, y) && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1
+          )
           // An Outpost may also go up on an island nobody owns, which is how it is taken.
           && !(def.id === OUTPOST && world.owner[world.at(x, y)] === 0))
       ) {
@@ -548,7 +563,7 @@ function siteError(
   return offBridge ? null : 'not connected';
 }
 
-export function build(world: World, c: Extract<Command, { t: 'build'; }>): CommandError | null {
+export function build(world: World, c: Extract<Command, { t: 'build' }>): CommandError | null {
   const pl = world.players.get(c.player)!;
 
   const error = world.canBuild(c);
@@ -612,7 +627,7 @@ export function build(world: World, c: Extract<Command, { t: 'build'; }>): Comma
 /** "You may Salvage any unit and recoup 25% of the Storm Power you spent to build it. If the unit has
  * been damaged, you will recoup less... If the damage goes beyond half of the unit's hit points you
  * will recoup no Storm Power at all." Salvaging does not cause an explosion. */
-export function salvage(world: World, c: Extract<Command, { t: 'salvage'; }>): CommandError | null {
+export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): CommandError | null {
   const unit = world.entities.get(c.target);
 
   if (!unit || (unit.kind !== 'building' && unit.kind !== 'transport') || unit.owner !== c.player) {
@@ -620,9 +635,8 @@ export function salvage(world: World, c: Extract<Command, { t: 'salvage'; }>): C
   }
 
   const def = world.def(unit.type);
-  const refund = unit.hp * 2 < unit.hpMax
-    ? 0
-    : Math.floor((def.cost * REFUND_SHARE * unit.hp) / unit.hpMax);
+  const refund =
+    unit.hp * 2 < unit.hpMax ? 0 : Math.floor((def.cost * REFUND_SHARE * unit.hp) / unit.hpMax);
 
   if (unit.kind === 'building') {
     removeBuilding(world, unit);
@@ -649,14 +663,19 @@ const MELTDOWN_DAMAGE = 100;
  */
 export function meltdown(
   world: World,
-  c: Extract<Command, { t: 'meltdown'; }>,
+  c: Extract<Command, { t: 'meltdown' }>,
 ): CommandError | null {
   const b = world.building(c.target);
   const def = b && world.def(b.type);
 
   if (
-    !b || !def || b.owner !== c.player || def.group !== 'battery' || def.theme === 'sun'
-    || b.rising > 0 || b.hp * 2 <= b.hpMax
+    !b
+    || !def
+    || b.owner !== c.player
+    || def.group !== 'battery'
+    || def.theme === 'sun'
+    || b.rising > 0
+    || b.hp * 2 <= b.hpMax
   ) {
     return 'bad target';
   }
@@ -669,8 +688,8 @@ export function meltdown(
   for (const e of world.entities.values()) {
     const width = e.kind === 'building' ? e.fx : 1;
     const height = e.kind === 'building' ? e.fy : 1;
-    const beside = e.x + width >= b.x && e.x <= b.x + b.fx && e.y + height >= b.y
-      && e.y <= b.y + b.fy;
+    const beside =
+      e.x + width >= b.x && e.x <= b.x + b.fx && e.y + height >= b.y && e.y <= b.y + b.fy;
 
     if (beside && 'owner' in e && world.hostile(b.owner, e.owner)) {
       damage(world, b.owner, e, MELTDOWN_DAMAGE);

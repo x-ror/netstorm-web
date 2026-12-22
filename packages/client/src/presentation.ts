@@ -33,7 +33,7 @@ export type VisualState = 'idle' | 'walking' | 'turning' | 'firing' | 'construct
 
 /** State entry is tick-owned. Repeated render calls never advance a turn or restart a sequence. */
 export class VisualStates {
-  private readonly entries = new Map<number, { state: VisualState; entered: number; }>();
+  private readonly entries = new Map<number, { state: VisualState; entered: number }>();
 
   enter(id: number, state: VisualState, tick: number): number {
     const previous = this.entries.get(id);

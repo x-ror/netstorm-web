@@ -1,5 +1,5 @@
 import { mount, unmount } from 'svelte';
-import { type WorldView } from '@netstorm/sim';
+import type { WorldView } from '@netstorm/sim';
 import type { Atlas } from './assets.js';
 import { hudModel, type HudActions, type LogLine } from './hud-model.js';
 import type { UiState } from './ui-state.js';
@@ -18,14 +18,11 @@ export function createHud(
   /** The computer plays a side: its reasons can be copied. */
   aiLog: boolean,
 ) {
-  const hud = contract('Hud',
-    mount(typed<HudProps, HudExports>(Hud), { target: root, props: { atlas, actions } }), [
-    'update',
-    'addLog',
-    'showPage',
-    'hidePage',
-    'openContext',
-  ]);
+  const hud = contract(
+    'Hud',
+    mount(typed<HudProps, HudExports>(Hud), { target: root, props: { atlas, actions } }),
+    ['update', 'addLog', 'showPage', 'hidePage', 'openContext'],
+  );
 
   return {
     render(): void {

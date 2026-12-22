@@ -19,11 +19,11 @@
 - `npm run check` — lint, формат, typecheck, тести, збірка, звіт про розмір. Запускати перед комітом.
 - `npm run test:browser` — smoke у Chromium, включно з replay.
 - `npm test` — тести симуляції й чистих модулів клієнта (без браузера).
-- `npm run lint:fix`, `npm run format` — автовиправлення oxlint і dprint.
+- `npm run lint:fix`, `npm run format` — автовиправлення Biome.
 
 ## Правила роботи з кодом
 
 - Симуляція детермінована: без `Math.random()`, `Date.now()` і часу кадру; випадковість лише через `World.rng`.
 - Зміна поведінки правил або полів стану потребує підняття `RULES_VERSION` / `SNAPSHOT_VERSION` у `packages/sim/src/snapshot.ts` і оновлення зафіксованих хешів у `packages/sim/test/architecture.test.ts`.
-- Стиль тримають oxlint і dprint: дужки в усіх блоках, порожні рядки навколо блоків, без магічних чисел у `src`.
+- Стиль тримає Biome (`biome.json`): дужки в усіх блоках, порожні рядки навколо блоків (плагін `scripts/blank-lines.js`, без автовиправлення), без магічних чисел у `src`.
 - Коміти — Conventional Commits, перевіряються хуком.

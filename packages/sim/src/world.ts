@@ -451,9 +451,7 @@ export class World {
 
   isOwnGround(p: number, x: number, y: number): boolean {
     return (
-      this.inside(x, y)
-      && isGround(this.terrain[this.at(x, y)])
-      && this.owner[this.at(x, y)] === p
+      this.inside(x, y) && isGround(this.terrain[this.at(x, y)]) && this.owner[this.at(x, y)] === p
     );
   }
 
@@ -472,8 +470,12 @@ export class World {
 
     const from = this.at(x, y);
     const to = this.at(nx, ny);
-    return isGround(this.terrain[from]) && isGround(this.terrain[to])
-      && joins(this, from, dir) && joins(this, to, oppositeDir(dir));
+    return (
+      isGround(this.terrain[from])
+      && isGround(this.terrain[to])
+      && joins(this, from, dir)
+      && joins(this, to, oppositeDir(dir))
+    );
   }
 
   /** Walkable for a transport/priest: any island or bridge cell, whoever owns it, but the inside
@@ -503,7 +505,9 @@ export class World {
   priestAt(x: number, y: number, among: readonly Priest[] = this.priests): Priest | undefined {
     for (const p of among) {
       if (
-        p.x === x && p.y === y && (p.state === 'normal' || p.state === 'down')
+        p.x === x
+        && p.y === y
+        && (p.state === 'normal' || p.state === 'down')
         && this.entities.get(p.id) === p
       ) {
         return p;
@@ -522,8 +526,8 @@ export class World {
 
   /** Whether (x, y) lies under a Residence, where nothing can be built. */
   residenceAt(x: number, y: number): boolean {
-    return this.residences.some(([rx, ry]) =>
-      x >= rx && x < rx + RESIDENCE_FOOT && y >= ry && y < ry + RESIDENCE_FOOT
+    return this.residences.some(
+      ([rx, ry]) => x >= rx && x < rx + RESIDENCE_FOOT && y >= ry && y < ry + RESIDENCE_FOOT,
     );
   }
 
@@ -568,8 +572,8 @@ export class World {
   /** Where the player's ground hangs together and his crystals go: his Temple and his Outposts,
    * once built. An Outpost gives what a Temple gives its island. */
   depotsOf(p: number): Building[] {
-    return this.buildingsOf(p).filter((b) =>
-      b.rising === 0 && (this.def(b.type).cls === 'Energy' || b.type === OUTPOST)
+    return this.buildingsOf(p).filter(
+      (b) => b.rising === 0 && (this.def(b.type).cls === 'Energy' || b.type === OUTPOST),
     );
   }
 
@@ -585,7 +589,7 @@ export class World {
     return r;
   }
 
-  energy(p: number): { own: number; total: number; } {
+  energy(p: number): { own: number; total: number } {
     return energy(this, p);
   }
 
@@ -811,8 +815,8 @@ export class World {
     const reach = this.def(building.type).range + Math.max(building.fx, building.fy) + 1;
     const cx = building.x + (building.fx >> 1);
     const cy = building.y + (building.fy >> 1);
-    const near = this.priests.filter((p) =>
-      Math.abs(p.x - cx) <= reach && Math.abs(p.y - cy) <= reach
+    const near = this.priests.filter(
+      (p) => Math.abs(p.x - cx) <= reach && Math.abs(p.y - cy) <= reach,
     );
     tickBuilding(this, building, (owner, x, y) => this.enemyAt(owner, x, y, near));
 
@@ -830,8 +834,11 @@ export class World {
     const occ = this.entities.get(this.occupant[this.at(x, y)] ?? 0);
 
     if (
-      occ?.kind === 'building' && this.hostile(me, occ.owner) && occ.invisible === 0
-      && occ.regrow === 0 && occ.rising === 0
+      occ?.kind === 'building'
+      && this.hostile(me, occ.owner)
+      && occ.invisible === 0
+      && occ.regrow === 0
+      && occ.rising === 0
     ) {
       return occ;
     }
@@ -848,7 +855,9 @@ export class World {
       for (const transport of transports) {
         // An Aerial Transport is not found on the ground: only what shoots at the air sees it.
         if (
-          this.hostile(me, transport.owner) && transport.hp > 0 && transport.invisible === 0
+          this.hostile(me, transport.owner)
+          && transport.hp > 0
+          && transport.invisible === 0
           && this.entities.has(transport.id)
           && !flies(this.def(transport.type))
         ) {
@@ -882,10 +891,7 @@ export class World {
 
   /** The way of a transport or a Priest to the nearest cell that meets `goal`: over ground and
    * joined bridge for those on foot, over anything for an Aerial Transport. */
-  wayOf(
-    e: Transport | Priest,
-    goal: (c: [number, number]) => boolean,
-  ): [number, number][] | null {
+  wayOf(e: Transport | Priest, goal: (c: [number, number]) => boolean): [number, number][] | null {
     return e.kind === 'transport' && flies(this.def(e.type))
       ? airPath(e.x, e.y, goal)
       : this.findPath(e.owner, e.x, e.y, goal, e.kind === 'priest');

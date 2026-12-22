@@ -4,20 +4,24 @@ import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 
 const url = 'http://127.0.0.1:4173/';
-const server = spawn(process.execPath, [
-  'node_modules/vite/bin/vite.js',
-  'preview',
-  'packages/client',
-  '--host',
-  '127.0.0.1',
-  '--port',
-  '4173',
-  '--strictPort',
-], {
-  cwd: new URL('../', import.meta.url),
-  env: process.env,
-  stdio: 'pipe',
-});
+const server = spawn(
+  process.execPath,
+  [
+    'node_modules/vite/bin/vite.js',
+    'preview',
+    'packages/client',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    '4173',
+    '--strictPort',
+  ],
+  {
+    cwd: new URL('../', import.meta.url),
+    env: process.env,
+    stdio: 'pipe',
+  },
+);
 let browser;
 let serverOutput = '';
 server.stdout.on('data', (data) => {
@@ -47,7 +51,8 @@ try {
   }
 
   assert.ok(ready, `Preview did not start: ${serverOutput}`);
-  const executablePath = process.env.CHROMIUM_PATH
+  const executablePath =
+    process.env.CHROMIUM_PATH
     ?? (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
   browser = await chromium.launch({
     executablePath,
@@ -110,19 +115,24 @@ try {
   // Selecting a carrier and clicking a geyser orders it to collect; the geyser is not bridged
   // yet, so the order comes back refused in the log.
   const screenOf = (x, y) =>
-    page.evaluate(([cx, cy]) => {
-      const { camera } = window.ns;
-      return {
-        x: camera.x + (cx + 0.5) * 16 * camera.scale.x,
-        y: camera.y + (cy + 0.5) * 11 * camera.scale.y,
-      };
-    }, [x, y]);
+    page.evaluate(
+      ([cx, cy]) => {
+        const { camera } = window.ns;
+        return {
+          x: camera.x + (cx + 0.5) * 16 * camera.scale.x,
+          y: camera.y + (cy + 0.5) * 11 * camera.scale.y,
+        };
+      },
+      [x, y],
+    );
   // The first mission gives the player no transport; the Priest fetches crystals as one does.
   const transport = await page.evaluate(() => {
     const { world, camera } = window.ns;
     const t = world.priestOf(1);
-    camera.position.set(640 - (t.x + 0.5) * 16 * camera.scale.x,
-      400 - (t.y + 0.5) * 11 * camera.scale.y);
+    camera.position.set(
+      640 - (t.x + 0.5) * 16 * camera.scale.x,
+      400 - (t.y + 0.5) * 11 * camera.scale.y,
+    );
     return { id: t.id, x: t.x, y: t.y };
   });
   let point = await screenOf(transport.x, transport.y);
@@ -132,12 +142,17 @@ try {
     const { world, camera } = window.ns;
     // A geyser out in the open sky, not one that happens to sit on the island.
     const open = (e) =>
-      [[-2, 0], [2, 0], [0, -2], [0, 2]].every(([dx, dy]) =>
-        world.terrain[(e.y + dy) * 256 + e.x + dx] === 0
-      );
+      [
+        [-2, 0],
+        [2, 0],
+        [0, -2],
+        [0, 2],
+      ].every(([dx, dy]) => world.terrain[(e.y + dy) * 256 + e.x + dx] === 0);
     const g = [...world.entities.values()].find((e) => e.kind === 'geyser' && open(e));
-    camera.position.set(640 - (g.x + 0.5) * 16 * camera.scale.x,
-      400 - (g.y + 0.5) * 11 * camera.scale.y);
+    camera.position.set(
+      640 - (g.x + 0.5) * 16 * camera.scale.x,
+      400 - (g.y + 0.5) * 11 * camera.scale.y,
+    );
     return { x: g.x, y: g.y };
   });
   point = await screenOf(geyser.x, geyser.y);
@@ -243,21 +258,23 @@ try {
         const after = cameraTools.cellAt(camera, 640, 400);
         samples.push({
           scale: camera.scale.x * devicePixelRatio,
-          snapped: Math.abs(camera.x * devicePixelRatio - Math.round(camera.x * devicePixelRatio))
-            < 1e-8,
+          snapped:
+            Math.abs(camera.x * devicePixelRatio - Math.round(camera.x * devicePixelRatio)) < 1e-8,
           error: Math.hypot(before.x - after.x, before.y - after.y),
         });
       }
 
       camera.scale.set(1 / devicePixelRatio);
       const touch = (type, id, x) =>
-        app.canvas.dispatchEvent(new PointerEvent(type, {
-          pointerId: id,
-          pointerType: 'touch',
-          clientX: x,
-          clientY: 400,
-          bubbles: true,
-        }));
+        app.canvas.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: id,
+            pointerType: 'touch',
+            clientX: x,
+            clientY: 400,
+            bubbles: true,
+          }),
+        );
       touch('pointerdown', 101, 640);
       touch('pointerdown', 102, 740);
       touch('pointermove', 102, 820);
@@ -265,7 +282,10 @@ try {
       touch('pointerup', 102, 820);
       return { samples, pinchScale: camera.scale.x * devicePixelRatio };
     });
-    assert.deepEqual(pixels.samples.map((sample) => sample.scale), [0.5, 1, 2, 3, 4, 4]);
+    assert.deepEqual(
+      pixels.samples.map((sample) => sample.scale),
+      [0.5, 1, 2, 3, 4, 4],
+    );
     assert.ok(pixels.samples.every((sample) => sample.snapped && sample.error <= 1));
     assert.equal(pixels.pinchScale, 2);
     await pixelPage.close();

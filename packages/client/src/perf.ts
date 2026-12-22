@@ -7,13 +7,7 @@ const P95 = 0.95;
 const P99 = 0.99;
 
 export type Metric =
-  | 'frame'
-  | 'simulationTick'
-  | 'ai'
-  | 'pathfinding'
-  | 'renderSync'
-  | 'render'
-  | 'drawCalls';
+  'frame' | 'simulationTick' | 'ai' | 'pathfinding' | 'renderSync' | 'render' | 'drawCalls';
 const METRICS: readonly Metric[] = [
   'frame',
   'simulationTick',
@@ -30,7 +24,7 @@ const WORLD_HOOKS: readonly (readonly [method: string, metric: Metric])[] = [
 const GL_DRAWS = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'];
 
 type AnyFunction = (...args: unknown[]) => unknown;
-type RendererLike = { render?: AnyFunction; gl?: Record<string, unknown>; };
+type RendererLike = { render?: AnyFunction; gl?: Record<string, unknown> };
 
 export interface Summary {
   samples: number;
@@ -63,14 +57,17 @@ function summarize(values: readonly number[]): Summary {
 export class PerformanceMonitor {
   private readonly samples = new Map<Metric, number[]>(METRICS.map((metric) => [metric, []]));
   private readonly next = new Map<Metric, number>();
-  private readonly heap: { elapsedMs: number; bytes: number; }[] = [];
+  private readonly heap: { elapsedMs: number; bytes: number }[] = [];
   private readonly restore: (() => void)[] = [];
   private readonly startedAt = performance.now();
   private lastFrameAt = this.startedAt;
   private lastHeapAt = this.startedAt;
   private drawCalls = 0;
 
-  constructor(private readonly world: World, renderer?: object) {
+  constructor(
+    private readonly world: World,
+    renderer?: object,
+  ) {
     const target = world as unknown as Record<string, unknown>;
 
     for (const [method, metric] of WORLD_HOOKS) {
@@ -99,7 +96,7 @@ export class PerformanceMonitor {
     this.lastFrameAt = now;
 
     if (now - this.lastHeapAt >= HEAP_EVERY_MS) {
-      const bytes = (performance as { memory?: { usedJSHeapSize?: number; }; }).memory
+      const bytes = (performance as { memory?: { usedJSHeapSize?: number } }).memory
         ?.usedJSHeapSize;
 
       if (typeof bytes === 'number') {

@@ -9,10 +9,10 @@ import {
 
 /** What a left click on the map does. */
 export type Tool =
-  | { kind: 'select'; }
-  | { kind: 'piece'; hand: number; }
-  | { kind: 'build'; type: string; }
-  | { kind: 'salvage'; };
+  | { kind: 'select' }
+  | { kind: 'piece'; hand: number }
+  | { kind: 'build'; type: string }
+  | { kind: 'salvage' };
 
 /** Client-only state of the local player's interface. Never part of the simulation or replay. */
 export interface UiState {
@@ -22,7 +22,7 @@ export interface UiState {
   /** Facing of the cannon being placed. */
   facing: Facing;
   selected: number | null;
-  hover: { x: number; y: number; };
+  hover: { x: number; y: number };
   paused: boolean;
   /** Sound is off. */
   muted: boolean;
@@ -31,7 +31,7 @@ export interface UiState {
   /** The computer plays every side: the screen only looks on and gives no orders. */
   watching: boolean;
   /** The window of a Sacrifice's gift, open on the player's Altar until a tick. */
-  gift: { altar: number; until: number; } | null;
+  gift: { altar: number; until: number } | null;
 }
 
 export function createUiState(viewer = 1): UiState {
@@ -76,7 +76,7 @@ export function hasFacing(def: Readonly<UnitDef>): boolean {
 }
 
 /** Top-left cell of a footprint centred on the cursor. */
-export function anchorFor(def: Readonly<UnitDef>, x: number, y: number): { x: number; y: number; } {
+export function anchorFor(def: Readonly<UnitDef>, x: number, y: number): { x: number; y: number } {
   return { x: x - Math.floor((def.footX - 1) / 2), y: y - Math.floor((def.footY - 1) / 2) };
 }
 

@@ -5,7 +5,7 @@
 
 import { TPS } from '../state.js';
 
-/* oxlint-disable no-magic-numbers -- tables and constants read from GunAnim.cpp */
+/* biome-ignore-start lint/style/noMagicNumbers: tables and constants read from GunAnim.cpp */
 
 /** Seconds a Sun Cannon takes over one frame of its turn. */
 export const SUN_CANNON_STEP = 0.2;
@@ -32,7 +32,7 @@ export function sunCannonTurn(from: number, facing: number): number[] {
   const path = [from];
   const row = SUN_CANNON_TURNS[facing]!;
 
-  for (let at = from; path.length <= row.length;) {
+  for (let at = from; path.length <= row.length; ) {
     const next = row[at] ?? ARRIVED;
 
     if (next === ARRIVED) {
@@ -113,9 +113,7 @@ function run(slot: number, bearing: number, until: number, at?: (slot: number) =
     shown = sprung ? ARM_SLOTS + ((armAt(angle) + 2) % ARM_SLOTS) : armAt(angle);
     at?.(shown);
 
-    if (
-      thrown >= 0 && speed <= ARM.slow && Math.abs((angle % 360) - ARM.rest) < ARM.slack
-    ) {
+    if (thrown >= 0 && speed <= ARM.slow && Math.abs((angle % 360) - ARM.rest) < ARM.slack) {
       break;
     }
   }
@@ -153,26 +151,7 @@ export function compassTo(fromX: number, fromY: number, toX: number, toY: number
  * five frames of a shot to each, a facing every fifth. It turns one bearing per 0.1 s.
  */
 export const CROSSBOW_BEARINGS = [
-  0,
-  21,
-  35,
-  52,
-  71,
-  86,
-  97,
-  115,
-  121,
-  148,
-  180,
-  205,
-  237,
-  256,
-  272,
-  282,
-  291,
-  314,
-  328,
-  345,
+  0, 21, 35, 52, 71, 86, 97, 115, 121, 148, 180, 205, 237, 256, 272, 282, 291, 314, 328, 345,
 ] as const;
 export const CROSSBOW_PER_FACING = 5;
 export const CROSSBOW_STEP = 0.1;
@@ -213,3 +192,4 @@ export function iceShotTick(k: number): number {
 
 /** The Thunder Cannon charges for 3.5 s and fires; 0.125 s later it is back at rest. */
 export const THUNDER_CANNON = { release: 3.5, cycle: 3.625, frame: 0.5 } as const;
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

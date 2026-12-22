@@ -18,7 +18,7 @@ import {
   type SpellOption,
   type Theme,
 } from '@netstorm/sim';
-import { type Mission } from './game-data.js';
+import type { Mission } from './game-data.js';
 import { m } from './paraglide/messages.js';
 
 /** The options of a skirmish, what the start screen sets and the match reads; no DOM here. */
@@ -79,9 +79,9 @@ export const OPPONENTS: readonly Opponent[] = ['ai', 'idle', 'watch'];
 export function opponentOf(options: Pick<MatchOptions, 'mode' | 'opponent'>): Opponent {
   return options.mode === 'mission' ? 'ai' : options.opponent;
 }
-/* oxlint-disable no-magic-numbers -- the choices the menu offers */
+/* biome-ignore-start lint/style/noMagicNumbers: the choices the menu offers */
 export const ISLAND_COUNTS: readonly number[] = [2, 4, 6, 9];
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 export const BRIDGE_LABELS: Record<BridgeSet, () => string> = {
   standard: m.bridges_standard,
   traditional: m.bridges_traditional,
@@ -170,14 +170,14 @@ export function normalizeOptions(
     enemyTheme: isTheme(raw.enemyTheme) ? raw.enemyTheme : d.enemyTheme,
     mission: missions.some((entry) => entry.id === mission)
       ? mission
-      : missions[0]?.id ?? d.mission,
+      : (missions[0]?.id ?? d.mission),
     storm: clamp(given(raw.storm, d.storm), MAX_STORM, d.storm),
     seed: clamp(given(raw.seed, d.seed), MAX_SEED, d.seed),
     opponent: OPPONENTS.find((id) => id === raw.opponent) ?? d.opponent,
     islands: oneOf(ISLAND_COUNTS, Number(raw.islands), d.islands),
     startGeysers: oneOf(STARTING_GEYSERS, Number(raw.startGeysers), d.startGeysers),
-    geyserPlacement: GEYSER_PLACEMENTS.find((id) => id === raw.geyserPlacement)
-      ?? d.geyserPlacement,
+    geyserPlacement:
+      GEYSER_PLACEMENTS.find((id) => id === raw.geyserPlacement) ?? d.geyserPlacement,
     geyserInterval: oneOf(GEYSER_INTERVALS, Number(raw.geyserInterval), d.geyserInterval),
     geyserRespawn: oneOf(GEYSER_RESPAWNS, Number(raw.geyserRespawn), d.geyserRespawn),
     spells: SPELL_OPTIONS.find((id) => id === raw.spells) ?? d.spells,

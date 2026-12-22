@@ -54,14 +54,14 @@ export function rejection(err: string): string {
 
 /** The classes of the units' .type files, as the panels name them. */
 const CLASSES: Readonly<Record<string, () => string>> = {
-  'Shooter': m.class_shooter,
-  'Defense': m.class_defense,
+  Shooter: m.class_shooter,
+  Defense: m.class_defense,
   'Anti-Air': m.class_anti_air,
   'Source of Energy': m.class_source_of_energy,
   'Air Attack Base': m.class_air_attack_base,
-  'Production': m.class_production,
-  'Energy': m.class_energy,
-  'Altar': m.class_altar,
+  Production: m.class_production,
+  Energy: m.class_energy,
+  Altar: m.class_altar,
   'Ground Transport': m.class_ground_transport,
   'Aerial Transport': m.class_aerial_transport,
   'Aerial Attack': m.class_aerial_attack,
@@ -72,9 +72,9 @@ const CLASSES: Readonly<Record<string, () => string>> = {
   'Offsensive Spell': m.class_offensive_spell,
   'Summons Spell': m.class_summons_spell,
   'Source of Storm Power': m.class_source_of_storm_power,
-  'Bridge': m.class_bridge,
-  'Residence': m.class_residence,
-  'Spell': m.class_spell,
+  Bridge: m.class_bridge,
+  Residence: m.class_residence,
+  Spell: m.class_spell,
 };
 
 /** Every message by its key, for the names looked up by a unit's id. */
@@ -101,7 +101,7 @@ export function describeEvent(
   world: WorldView,
   me: number,
   event: SimEvent,
-): { text: string; tone: Tone; } | null {
+): { text: string; tone: Tone } | null {
   const mine = event.who === me;
   const name = (type: string) => unitName(type, world.defs.get(type)?.name ?? type);
   const player = (id: number) => world.players.get(id)?.name ?? m.player_number({ id });
@@ -110,9 +110,9 @@ export function describeEvent(
     case 'rejected':
       return mine
         ? {
-          text: `${COMMANDS[event.data.cmd]?.() ?? event.data.cmd}: ${rejection(event.data.err)}`,
-          tone: 'bad',
-        }
+            text: `${COMMANDS[event.data.cmd]?.() ?? event.data.cmd}: ${rejection(event.data.err)}`,
+            tone: 'bad',
+          }
         : null;
     case 'too early':
       return mine ? { text: m.event_too_early(), tone: 'bad' } : null;
@@ -128,9 +128,7 @@ export function describeEvent(
         ? { text: m.event_producing({ name: name(event.data.type) }), tone: 'info' }
         : null;
     case 'upgrade':
-      return mine
-        ? { text: m.event_upgraded({ level: event.data.level }), tone: 'good' }
-        : null;
+      return mine ? { text: m.event_upgraded({ level: event.data.level }), tone: 'good' } : null;
     case 'altar upgrade':
       return mine
         ? { text: m.event_altar_upgraded({ level: event.data.level }), tone: 'good' }
@@ -147,14 +145,12 @@ export function describeEvent(
     case 'salvaged':
       return mine
         ? {
-          text: m.event_salvaged({ name: name(event.data.type), refund: event.data.refund }),
-          tone: 'info',
-        }
+            text: m.event_salvaged({ name: name(event.data.type), refund: event.data.refund }),
+            tone: 'info',
+          }
         : null;
     case 'spell':
-      return mine
-        ? { text: m.event_spell({ name: name(event.data.spell) }), tone: 'good' }
-        : null;
+      return mine ? { text: m.event_spell({ name: name(event.data.spell) }), tone: 'good' } : null;
     case 'cast':
       return {
         text: mine
@@ -171,9 +167,9 @@ export function describeEvent(
       if (friend) {
         return mine
           ? {
-            text: m.event_ally_aboard(),
-            tone: 'good',
-          }
+              text: m.event_ally_aboard(),
+              tone: 'good',
+            }
           : null;
       }
 

@@ -15,7 +15,7 @@ const FLYER_OF: Readonly<Record<string, string>> = {
   windaviary: DUST_DEVIL,
   rainaviary: MAN_O_WAR,
 };
-/* oxlint-disable no-magic-numbers -- timings read from the original */
+/* biome-ignore-start lint/style/noMagicNumbers: timings read from the original */
 /** Seconds a base takes to send up a flyer once it has none: the length of its animation. */
 const LAUNCH_SECONDS: Readonly<Record<string, number>> = {
   sunaviary: 5,
@@ -34,7 +34,7 @@ const EXTRA_RANGE = 1;
  * Transports are only targeted by one": the original gives one to anything a single cell big. */
 const ATTACKERS_ON_UNIT = 1;
 const ATTACKERS_ON_BUILDING = 3;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** Cells around the middle of an air base within which its flyer hunts, or null for anything that
  * sends up no flyer. A Man o' War looks around itself, but it hovers over its base between kills. */

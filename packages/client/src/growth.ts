@@ -7,7 +7,7 @@
  * ramp. Time is in tenths of a second, as burning.ts counts it.
  */
 
-/* oxlint-disable no-magic-numbers -- the numbers of BuildSlow, and RGBA bytes */
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of BuildSlow, and RGBA bytes */
 /** Life of a pixel shown: 2 to 9 tenths (BuildSlow). */
 const LIFE = { least: 2, most: 9 } as const;
 /** The edge holds at most this many pixels, or a sixth of the picture's. */
@@ -28,7 +28,7 @@ const RAMP: readonly (readonly [number, number, number])[] = [
     return [v, v, v] as const;
   }),
 ];
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 const NONE = 0;
 const EDGE = 1;

@@ -49,7 +49,7 @@ function atlases(): ReturnType<typeof buildAtlas> {
   const manifest: Manifest = JSON.parse(
     readFileSync(new URL('./public/data/sprites.json', import.meta.url), 'utf8'),
   );
-  const wanted = new Map<string, { file: string; offset?: [number, number]; }>();
+  const wanted = new Map<string, { file: string; offset?: [number, number] }>();
 
   for (const [key, type, gif, frame] of TEXTURES) {
     const entry = selectFrame(manifest, type, gif, frame);
@@ -77,8 +77,9 @@ function gameAssets(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = (req.url?.split('?')[0] ?? '').replace(/^\//, '');
-        const name = /^data\/(units|maps|missions|missions-uk|campaign|campaign-uk)\.json$/
-          .exec(path)?.[1];
+        const name = /^data\/(units|maps|missions|missions-uk|campaign|campaign-uk)\.json$/.exec(
+          path,
+        )?.[1];
 
         if (name) {
           res.setHeader('Content-Type', 'application/json');
@@ -123,7 +124,7 @@ function gameAssets(): Plugin {
 
       // The sounds and their index, as scripts/sounds.py left them in `public`.
       const sounds = readFileSync(new URL('./public/data/sounds.json', import.meta.url), 'utf8');
-      const heard = (JSON.parse(sounds) as { files: Record<string, [string, number]>; }).files;
+      const heard = (JSON.parse(sounds) as { files: Record<string, [string, number]> }).files;
       this.emitFile({ type: 'asset', fileName: 'data/sounds.json', source: sounds });
 
       for (const [file] of Object.values(heard)) {
@@ -163,9 +164,12 @@ export default defineConfig(({ command }) => ({
   publicDir: command === 'build' ? false : 'public',
   plugins: [
     // The texts of the interface, from messages/{locale}.json (inlang); the menu picks the locale.
+    // The layout is the one `npm run i18n` writes into the same folder for the tests, which run
+    // without Vite; the plugin's own default, virtual modules, would rewrite those files.
     paraglideVitePlugin({
       project: './project.inlang',
       outdir: './src/paraglide',
+      outputStructure: 'message-modules',
       strategy: ['globalVariable', 'baseLocale'],
       emitTsDeclarations: true,
     }),

@@ -4,7 +4,7 @@
  * PNG is read and written here with node:zlib alone; the sprites are 8-bit RGBA or palette PNGs
  * without interlacing, which is all this reads.
  */
-/* oxlint-disable no-magic-numbers -- the numbers of the PNG format */
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of the PNG format */
 import { deflateSync, inflateSync } from 'node:zlib';
 
 export interface Picture {
@@ -95,7 +95,7 @@ export function decodePng(file: Uint8Array): Picture {
   let height = 0;
   let kind = RGBA;
 
-  for (let at = SIGNATURE.length; at < file.length;) {
+  for (let at = SIGNATURE.length; at < file.length; ) {
     const size = view.getUint32(at);
     const name = String.fromCharCode(...file.subarray(at + 4, at + 8));
     const body = file.subarray(at + 8, at + 8 + size);
@@ -139,7 +139,10 @@ function chunk(name: string, body: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + body.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, body.length);
-  out.set([...name].map((letter) => letter.charCodeAt(0)), 4);
+  out.set(
+    [...name].map((letter) => letter.charCodeAt(0)),
+    4,
+  );
   out.set(body, 8);
   view.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)));
   return out;
@@ -147,17 +150,18 @@ function chunk(name: string, body: Uint8Array): Uint8Array {
 
 /** The colours of a picture as a palette and an index per pixel, or null for more than 256. Every
  * clear pixel shares one entry, whatever colour it carries. */
-function paletted(pixels: Uint8Array): { colours: number[]; indices: Uint8Array; } | null {
+function paletted(pixels: Uint8Array): { colours: number[]; indices: Uint8Array } | null {
   const colours: number[] = [];
   const seen = new Map<number, number>();
   const indices = new Uint8Array(pixels.length / 4);
 
   for (let i = 0; i < indices.length; i++) {
     const alpha = pixels[i * 4 + 3]!;
-    const colour = alpha === 0
-      ? 0
-      : ((pixels[i * 4]! << 24) | (pixels[i * 4 + 1]! << 16) | (pixels[i * 4 + 2]! << 8) | alpha)
-        >>> 0;
+    const colour =
+      alpha === 0
+        ? 0
+        : ((pixels[i * 4]! << 24) | (pixels[i * 4 + 1]! << 16) | (pixels[i * 4 + 2]! << 8) | alpha)
+          >>> 0;
     let index = seen.get(colour);
 
     if (index === undefined) {
@@ -196,12 +200,14 @@ export function encodePng({ width, height, pixels }: Picture): Uint8Array {
 
   const extra = palette
     ? [
-      chunk('PLTE',
-        Uint8Array.from(
-          palette.colours.flatMap((c) => [c >>> 24, (c >>> 16) & 255, (c >>> 8) & 255]),
-        )),
-      chunk('tRNS', Uint8Array.from(palette.colours.map((c) => c & 255))),
-    ]
+        chunk(
+          'PLTE',
+          Uint8Array.from(
+            palette.colours.flatMap((c) => [c >>> 24, (c >>> 16) & 255, (c >>> 8) & 255]),
+          ),
+        ),
+        chunk('tRNS', Uint8Array.from(palette.colours.map((c) => c & 255))),
+      ]
     : [];
   return Buffer.concat([
     SIGNATURE,
@@ -225,9 +231,9 @@ export function pack(pictures: readonly Picture[]): {
   atlases: Picture[];
   places: [atlas: number, x: number, y: number][];
 } {
-  const order = pictures.map((_, i) => i).sort((a, b) =>
-    pictures[b]!.height - pictures[a]!.height || a - b
-  );
+  const order = pictures
+    .map((_, i) => i)
+    .sort((a, b) => pictures[b]!.height - pictures[a]!.height || a - b);
   const places: [number, number, number][] = [];
   const heights: number[] = [];
   let atlas = 0;
@@ -271,8 +277,10 @@ export function pack(pictures: readonly Picture[]): {
     const { width, height, pixels } = pictures[i]!;
 
     for (let row = 0; row < height; row++) {
-      atlases[sheet]!.pixels.set(pixels.subarray(row * width * 4, (row + 1) * width * 4),
-        ((py + row) * SIDE + px) * 4);
+      atlases[sheet]!.pixels.set(
+        pixels.subarray(row * width * 4, (row + 1) * width * 4),
+        ((py + row) * SIDE + px) * 4,
+      );
     }
   }
 
@@ -285,9 +293,9 @@ export function pack(pictures: readonly Picture[]): {
  * a file. Keys that share a file share its place.
  */
 export function buildAtlas(
-  wanted: ReadonlyMap<string, { file: string; offset?: [number, number]; }>,
+  wanted: ReadonlyMap<string, { file: string; offset?: [number, number] }>,
   read: (file: string) => Uint8Array,
-): { atlas: Atlas; files: Map<string, Uint8Array>; } {
+): { atlas: Atlas; files: Map<string, Uint8Array> } {
   const names = [...new Set([...wanted.values()].map((entry) => entry.file))].sort();
   const pictures = names.map((name) => decodePng(read(name)));
   const { atlases, places } = pack(pictures);
@@ -302,3 +310,4 @@ export function buildAtlas(
 
   return { atlas: { atlases: [...files.keys()], frames }, files };
 }
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

@@ -57,10 +57,15 @@ test('an Outpost takes a neutral island, takes crystals, and the most Outposts d
 });
 
 test('a skirmish gives its sides the Outpost; nobody builds on an island warded by one', () => {
-  const world = createSkirmish(defs, 7, [
-    { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
-    { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
-  ], []);
+  const world = createSkirmish(
+    defs,
+    7,
+    [
+      { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
+      { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
+    ],
+    [],
+  );
   assert.ok(world.players.get(1)!.tech.has('outpost'));
   world.players.get(1)!.storm = 5000;
   assert.equal(world.canBuild({ player: 1, type: 'outpost', x: 115, y: 42 }), 'blocked');

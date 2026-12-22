@@ -14,12 +14,14 @@ export class StreamBatch {
   private positions = new Float32Array(INITIAL_CAPACITY * VERTEX_VALUES);
 
   constructor(parent: Container, color: number, alpha: number) {
-    this.mesh = parent.addChild(new MeshSimple({
-      texture: Texture.WHITE,
-      vertices: this.positions,
-      uvs: new Float32Array(this.positions.length),
-      indices: new Uint32Array(this.capacity * INDICES),
-    }));
+    this.mesh = parent.addChild(
+      new MeshSimple({
+        texture: Texture.WHITE,
+        vertices: this.positions,
+        uvs: new Float32Array(this.positions.length),
+        indices: new Uint32Array(this.capacity * INDICES),
+      }),
+    );
     this.mesh.tint = color;
     this.mesh.alpha = alpha;
     this.mesh.visible = false;
@@ -51,7 +53,7 @@ export class StreamBatch {
     const ny = length > 0 ? ((ax - bx) * width) / (length * 2) : 0;
     const offset = this.used++ * VERTEX_VALUES;
     // Four x/y pairs, clockwise around the segment.
-    /* oxlint-disable no-magic-numbers */
+    /* biome-ignore-start lint/style/noMagicNumbers: places of the pairs in the buffer */
     this.positions[offset] = ax + nx;
     this.positions[offset + 1] = ay + ny;
     this.positions[offset + 2] = bx + nx;
@@ -60,7 +62,7 @@ export class StreamBatch {
     this.positions[offset + 5] = by - ny;
     this.positions[offset + 6] = ax - nx;
     this.positions[offset + 7] = ay - ny;
-    /* oxlint-enable no-magic-numbers */
+    /* biome-ignore-end lint/style/noMagicNumbers: see above */
   }
 
   finish(): void {
@@ -81,7 +83,7 @@ export class StreamBatch {
     for (let i = 0; i < this.capacity; i++) {
       const vertex = i * VERTICES;
       // Two triangles for each quad.
-      // oxlint-disable-next-line no-magic-numbers
+      // biome-ignore lint/style/noMagicNumbers: the corners of a quad
       indices.set([vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3], i * INDICES);
       uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * VERTEX_VALUES);
     }

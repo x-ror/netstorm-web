@@ -41,7 +41,7 @@ export interface AiParams {
   siegeSeconds: number;
 }
 
-/* oxlint-disable no-magic-numbers -- the tuning table of an invented opponent */
+/* biome-ignore-start lint/style/noMagicNumbers: the tuning table of an invented opponent */
 export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
   easy: {
     moveSeconds: 8,
@@ -92,4 +92,4 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     siegeSeconds: 120,
   },
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

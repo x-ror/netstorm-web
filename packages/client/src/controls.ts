@@ -122,13 +122,14 @@ export function createControls(options: {
 
   function salvage(entity: View | undefined): void {
     if (
-      (entity?.kind === 'building' || entity?.kind === 'transport') && entity.owner === ui.viewer
+      (entity?.kind === 'building' || entity?.kind === 'transport')
+      && entity.owner === ui.viewer
     ) {
       submit({ t: 'salvage', player: ui.viewer, target: entity.id });
     }
   }
 
-  function handIndex(tool: Extract<Tool, { kind: 'piece'; }>): number {
+  function handIndex(tool: Extract<Tool, { kind: 'piece' }>): number {
     return Math.min(tool.hand, world.players.get(ui.viewer)!.hand.length - 1);
   }
 
@@ -223,7 +224,8 @@ export function createControls(options: {
       const friend = target.kind === 'priest' && !world.hostile(ui.viewer, target.owner);
 
       if (
-        selected.kind === 'transport' && target.kind === 'priest'
+        selected.kind === 'transport'
+        && target.kind === 'priest'
         && (friend ? world.anyCapture : target.state === 'down')
       ) {
         submit({ t: 'capturePriest', player: ui.viewer, transport, target: target.id });
@@ -272,10 +274,16 @@ export function createControls(options: {
   }
 
   // --- pointer: mouse, pen and touch
-  const pointers = new Map<number, { x: number; y: number; }>();
-  let press:
-    | { id: number; button: number; x: number; y: number; cx: number; cy: number; moved: boolean; }
-    | null = null;
+  const pointers = new Map<number, { x: number; y: number }>();
+  let press: {
+    id: number;
+    button: number;
+    x: number;
+    y: number;
+    cx: number;
+    cy: number;
+    moved: boolean;
+  } | null = null;
   let pinch: number | null = null; // distance between two touches
   let hold: ReturnType<typeof setTimeout> | undefined;
 
@@ -285,78 +293,86 @@ export function createControls(options: {
   };
 
   app.canvas.addEventListener('contextmenu', (ev) => ev.preventDefault(), { signal });
-  app.canvas.addEventListener('pointerdown', (ev) => {
-    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-
-    clearTimeout(hold);
-
-    if (pointers.size === 2) {
-      pinch = distance();
-      press = null;
-      return;
-    }
-
-    press = {
-      id: ev.pointerId,
-      button: ev.button,
-      x: ev.clientX,
-      y: ev.clientY,
-      cx: camera.x,
-      cy: camera.y,
-      moved: false,
-    };
-
-    if (ev.pointerType === 'touch') {
-      const held = press;
-      hold = setTimeout(() => {
-        if (press === held && !held.moved) {
-          press = null; // the finger lifting later is not a tap
-          secondary(held.x, held.y);
-        }
-      }, LONG_PRESS);
-    }
-  }, { signal });
-
-  window.addEventListener('pointermove', (ev) => {
-    if (pointers.has(ev.pointerId)) {
+  app.canvas.addEventListener(
+    'pointerdown',
+    (ev) => {
       pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    }
 
-    if (pinch !== null && pointers.size === 2) {
-      const now = distance();
-      const [a, b] = [...pointers.values()];
-      // The zoom goes by levels: a step each time the fingers have moved far enough apart.
-      const ratio = now / (pinch || now);
+      clearTimeout(hold);
 
-      if (ratio > PINCH_STEP || ratio < 1 / PINCH_STEP) {
-        zoomAt(camera, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2, ratio);
-        pinch = now;
+      if (pointers.size === 2) {
+        pinch = distance();
+        press = null;
+        return;
       }
 
-      return;
-    }
+      press = {
+        id: ev.pointerId,
+        button: ev.button,
+        x: ev.clientX,
+        y: ev.clientY,
+        cx: camera.x,
+        cy: camera.y,
+        moved: false,
+      };
 
-    if (press && press.id === ev.pointerId) {
-      const dx = ev.clientX - press.x;
-      const dy = ev.clientY - press.y;
-      press.moved ||= Math.hypot(dx, dy) > DRAG_THRESHOLD;
-      // The left mouse button keeps clicking; other buttons and a finger drag the camera.
-      const pans = press.button !== 0 || ev.pointerType === 'touch';
-
-      if (pans && press.moved) {
-        moveCamera(camera, press.cx + dx, press.cy + dy);
+      if (ev.pointerType === 'touch') {
+        const held = press;
+        hold = setTimeout(() => {
+          if (press === held && !held.moved) {
+            press = null; // the finger lifting later is not a tap
+            secondary(held.x, held.y);
+          }
+        }, LONG_PRESS);
       }
-    }
+    },
+    { signal },
+  );
 
-    if (ev.target === app.canvas) {
-      const cell = cellAt(camera, ev.clientX, ev.clientY);
-
-      if (cell.x !== ui.hover.x || cell.y !== ui.hover.y) {
-        ui.hover = cell;
-        drawOverlay();
+  window.addEventListener(
+    'pointermove',
+    (ev) => {
+      if (pointers.has(ev.pointerId)) {
+        pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       }
-    }
-  }, { signal });
+
+      if (pinch !== null && pointers.size === 2) {
+        const now = distance();
+        const [a, b] = [...pointers.values()];
+        // The zoom goes by levels: a step each time the fingers have moved far enough apart.
+        const ratio = now / (pinch || now);
+
+        if (ratio > PINCH_STEP || ratio < 1 / PINCH_STEP) {
+          zoomAt(camera, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2, ratio);
+          pinch = now;
+        }
+
+        return;
+      }
+
+      if (press && press.id === ev.pointerId) {
+        const dx = ev.clientX - press.x;
+        const dy = ev.clientY - press.y;
+        press.moved ||= Math.hypot(dx, dy) > DRAG_THRESHOLD;
+        // The left mouse button keeps clicking; other buttons and a finger drag the camera.
+        const pans = press.button !== 0 || ev.pointerType === 'touch';
+
+        if (pans && press.moved) {
+          moveCamera(camera, press.cx + dx, press.cy + dy);
+        }
+      }
+
+      if (ev.target === app.canvas) {
+        const cell = cellAt(camera, ev.clientX, ev.clientY);
+
+        if (cell.x !== ui.hover.x || cell.y !== ui.hover.y) {
+          ui.hover = cell;
+          drawOverlay();
+        }
+      }
+    },
+    { signal },
+  );
 
   const release = (ev: PointerEvent) => {
     pointers.delete(ev.pointerId);
@@ -389,10 +405,14 @@ export function createControls(options: {
   window.addEventListener('pointerup', release, { signal });
   window.addEventListener('pointercancel', release, { signal });
 
-  app.canvas.addEventListener('wheel', (ev) => {
-    ev.preventDefault();
-    zoomAt(camera, ev.clientX, ev.clientY, ev.deltaY < 0 ? ZOOM_IN : ZOOM_OUT);
-  }, { signal, passive: false });
+  app.canvas.addEventListener(
+    'wheel',
+    (ev) => {
+      ev.preventDefault();
+      zoomAt(camera, ev.clientX, ev.clientY, ev.deltaY < 0 ? ZOOM_IN : ZOOM_OUT);
+    },
+    { signal, passive: false },
+  );
 
   /** Whether the tool in hand is a unit that is aimed when it is laid. */
   function aiming(): boolean {
@@ -407,13 +427,21 @@ export function createControls(options: {
     ArrowDown: [0, -1],
   };
   const panKeys = new Set<string>();
-  let pointer: { x: number; y: number; } | undefined;
-  app.canvas.addEventListener('pointermove', (ev) => {
-    pointer = { x: ev.clientX, y: ev.clientY };
-  }, { signal });
-  app.canvas.addEventListener('pointerleave', () => {
-    pointer = undefined;
-  }, { signal });
+  let pointer: { x: number; y: number } | undefined;
+  app.canvas.addEventListener(
+    'pointermove',
+    (ev) => {
+      pointer = { x: ev.clientX, y: ev.clientY };
+    },
+    { signal },
+  );
+  app.canvas.addEventListener(
+    'pointerleave',
+    () => {
+      pointer = undefined;
+    },
+    { signal },
+  );
   let motionX = camera.x;
   let motionY = camera.y;
   let displayedX = camera.x;
@@ -445,9 +473,9 @@ export function createControls(options: {
       }
 
       const length = Math.max(1, Math.hypot(dx, dy));
-      const travel = PAN_SPEED * Math.max(0, Math.min(CAMERA_MAX_DELTA, deltaMS)) / MS_PER_SECOND;
-      motionX += dx * travel / length;
-      motionY += dy * travel / length;
+      const travel = (PAN_SPEED * Math.max(0, Math.min(CAMERA_MAX_DELTA, deltaMS))) / MS_PER_SECOND;
+      motionX += (dx * travel) / length;
+      motionY += (dy * travel) / length;
       moveCamera(camera, motionX, motionY);
     }
 
@@ -464,46 +492,50 @@ export function createControls(options: {
     }
   }
 
-  window.addEventListener('keydown', (ev) => {
-    if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) {
-      return;
-    }
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) {
+        return;
+      }
 
-    const key = ev.key.toLowerCase();
-    const slot = Number(ev.key);
-    const pan = PAN[ev.key];
+      const key = ev.key.toLowerCase();
+      const slot = Number(ev.key);
+      const pan = PAN[ev.key];
 
-    if (pan) {
-      panKeys.add(ev.key);
-      ev.preventDefault();
-    } else if ((key === 'r' || key === 'к') && !aiming()) {
-      ui.rot = (ui.rot + 1) & ROTATION_MASK;
-      sounds.play('rotatepiece');
-    } else if (key === 'r' || key === 'к' || key === 'f' || key === 'а') {
-      // R turns whatever is in hand, a gun as well as a piece; F turns the gun alone.
-      ui.facing = ((ui.facing + 1) & ROTATION_MASK) as Facing;
-    } else if (key === 'escape') {
-      cancel();
-    } else if (key === ' ') {
-      ev.preventDefault();
-      options.togglePause();
-    } else if (key === 'delete') {
-      salvage(ui.selected === null ? undefined : world.entities.get(ui.selected));
-    } else if (key === 'tab' && ui.watching) {
-      ev.preventDefault();
-      options.nextViewer();
-      return;
-    } else if (ui.watching) {
-      return;
-    } else if (Number.isInteger(slot) && slot >= 1 && slot <= world.bridgeSlots) {
-      ui.tool = { kind: 'piece', hand: slot - 1 };
-    } else {
-      return;
-    }
+      if (pan) {
+        panKeys.add(ev.key);
+        ev.preventDefault();
+      } else if ((key === 'r' || key === 'к') && !aiming()) {
+        ui.rot = (ui.rot + 1) & ROTATION_MASK;
+        sounds.play('rotatepiece');
+      } else if (key === 'r' || key === 'к' || key === 'f' || key === 'а') {
+        // R turns whatever is in hand, a gun as well as a piece; F turns the gun alone.
+        ui.facing = ((ui.facing + 1) & ROTATION_MASK) as Facing;
+      } else if (key === 'escape') {
+        cancel();
+      } else if (key === ' ') {
+        ev.preventDefault();
+        options.togglePause();
+      } else if (key === 'delete') {
+        salvage(ui.selected === null ? undefined : world.entities.get(ui.selected));
+      } else if (key === 'tab' && ui.watching) {
+        ev.preventDefault();
+        options.nextViewer();
+        return;
+      } else if (ui.watching) {
+        return;
+      } else if (Number.isInteger(slot) && slot >= 1 && slot <= world.bridgeSlots) {
+        ui.tool = { kind: 'piece', hand: slot - 1 };
+      } else {
+        return;
+      }
 
-    changed();
-    drawOverlay();
-  }, { signal });
+      changed();
+      drawOverlay();
+    },
+    { signal },
+  );
 
   // --- overlay: placement ghost, energy circles, selection
   function drawGhost(): void {
@@ -519,7 +551,8 @@ export function createControls(options: {
       cells = piece
         ? rotatePiece(PIECES[piece.piece]!, ui.rot).map(([dx, dy]) => [x + dx, y + dy])
         : [];
-      error = piece !== undefined
+      error =
+        piece !== undefined
         && world.canDropPiece({ player: ui.viewer, hand: handIndex(tool), x, y, rot: ui.rot })
           !== null;
 
@@ -530,12 +563,13 @@ export function createControls(options: {
     } else if (tool.kind === 'build') {
       const def = world.def(tool.type);
       const anchor = anchorFor(def, x, y);
-      error = world.canBuild({
-        player: ui.viewer,
-        type: def.id,
-        ...anchor,
-        ...(hasFacing(def) ? { facing: ui.facing } : {}),
-      }) !== null;
+      error =
+        world.canBuild({
+          player: ui.viewer,
+          type: def.id,
+          ...anchor,
+          ...(hasFacing(def) ? { facing: ui.facing } : {}),
+        }) !== null;
       cells = Array.from({ length: def.footX * def.footY }, (_, index) => [
         anchor.x + (index % def.footX),
         anchor.y + Math.floor(index / def.footX),
@@ -553,7 +587,6 @@ export function createControls(options: {
     const style = { color: error ? COLOR.invalid : COLOR.valid, alpha: GHOST_ALPHA };
 
     for (const [cx, cy] of cells) {
-      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- Pixi fills geometry with a paint style, not an array.
       overlay.poly(cellPoly(cx, cy)).fill(style);
     }
 
@@ -565,7 +598,8 @@ export function createControls(options: {
   /** Draw the cells of a piece with their Bridge frames, top row first; false if the frames are
    * not there to draw with. */
   function drawPlanks(cells: [number, number][], links: number[], error: boolean): boolean {
-    const rows = cells.map((cell, i) => [cell, links[i]!] as const)
+    const rows = cells
+      .map((cell, i) => [cell, links[i]!] as const)
       .sort(([a], [b]) => a[1] - b[1] || a[0] - b[0]);
 
     for (const [[cx, cy], joins] of rows) {
@@ -614,12 +648,14 @@ export function createControls(options: {
     const hunt = huntRadius(def.id, (type) => world.def(type));
 
     if (def.cls === 'Energy' || def.group === 'battery') {
-      overlay.ellipse(middle.sx, middle.sy, world.energyRange * TW, world.energyRange * TH)
+      overlay
+        .ellipse(middle.sx, middle.sy, world.energyRange * TW, world.energyRange * TH)
         .stroke({ color: COLOR.energy, alpha: REACH_ALPHA, width: 1 });
     }
 
     if (hunt !== null) {
-      overlay.ellipse(middle.sx, middle.sy, hunt * TW, hunt * TH)
+      overlay
+        .ellipse(middle.sx, middle.sy, hunt * TW, hunt * TH)
         .stroke({ color: COLOR.reach, alpha: REACH_ALPHA, width: 1 });
     }
 
@@ -637,8 +673,10 @@ export function createControls(options: {
       const reach = def.range;
       const spread = reach * ARC_TAN;
       const corner = (side: number) =>
-        project(cx + CELL_HALF + ax * reach - ay * spread * side,
-          cy + CELL_HALF + ay * reach + ax * spread * side);
+        project(
+          cx + CELL_HALF + ax * reach - ay * spread * side,
+          cy + CELL_HALF + ay * reach + ax * spread * side,
+        );
       const tip = project(cx + CELL_HALF, cy + CELL_HALF);
       const left = corner(-1);
       const right = corner(1);
@@ -647,7 +685,8 @@ export function createControls(options: {
     }
 
     if (def.group !== 'cannon') {
-      overlay.poly(rectPoly(cx - def.range, cy - def.range, def.range * 2 + 1, def.range * 2 + 1))
+      overlay
+        .poly(rectPoly(cx - def.range, cy - def.range, def.range * 2 + 1, def.range * 2 + 1))
         .stroke(style);
       return;
     }
@@ -671,7 +710,8 @@ export function createControls(options: {
       }
 
       const centre = project(building.x + building.fx / 2, building.y + building.fy / 2);
-      overlay.ellipse(centre.sx, centre.sy, rx, ry)
+      overlay
+        .ellipse(centre.sx, centre.sy, rx, ry)
         .stroke({ color: COLOR.energy, alpha: ENERGY_ALPHA, width: 1 });
     }
   }
@@ -707,7 +747,6 @@ export function createControls(options: {
     if ('path' in selected) {
       for (const [px, py] of selected.path) {
         const { sx, sy } = project(px + 1 / 2, py + 1 / 2);
-        // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- Pixi fills geometry with a paint style, not an array.
         overlay.circle(sx, sy, PATH_DOT).fill({ color: COLOR.path, alpha: GHOST_ALPHA });
       }
     }

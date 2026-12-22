@@ -38,13 +38,19 @@ const idle = process.env.IDLE === '1';
 
 // Several seeds run as one process each, on their own cores; each prints its match whole.
 if (seeds.length > 1) {
-  const runs = seeds.map((seed) =>
-    new Promise<string>((resolve) => {
-      execFile(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url)], {
-        env: { ...process.env, SEEDS: String(seed) },
-        maxBuffer: 1 << 24, // oxlint-disable-line no-magic-numbers -- 16 MiB of output
-      }, (error, stdout, stderr) => resolve(stdout + stderr + (error ? `\n${error.message}` : '')));
-    })
+  const runs = seeds.map(
+    (seed) =>
+      new Promise<string>((resolve) => {
+        execFile(
+          process.execPath,
+          ['--import', 'tsx', fileURLToPath(import.meta.url)],
+          {
+            env: { ...process.env, SEEDS: String(seed) },
+            maxBuffer: 1 << 24, // 16 MiB of output
+          },
+          (error, stdout, stderr) => resolve(stdout + stderr + (error ? `\n${error.message}` : '')),
+        );
+      }),
   );
 
   for (const run of runs) {
@@ -57,35 +63,49 @@ if (seeds.length > 1) {
 for (const seed of seeds) {
   const map = generateMap(seed, {
     islands: ISLANDS,
-    sides: [{ id: 1, theme: 'wind' }, { id: 2, theme: 'rain' }],
+    sides: [
+      { id: 1, theme: 'wind' },
+      { id: 2, theme: 'rain' },
+    ],
   });
   // A skirmish as the menu makes one: a multiplayer battle's geysers and start, each computer
   // side knowing the start and one of the original's alignments.
-  const world = createMission(defs, seed, map, (id) => ({
-    name: `S${id}`,
-    theme: id === 1 ? 'wind' : 'rain',
-    storm: STORM,
-    tech: [
-      ...MULTIPLAYER_TECH,
-      ...aiAlignment(1 + ((seed * 7 + id * 3) % AI_ALIGNMENTS.length)).tech,
-    ],
-    ai: !(idle && id === 2),
-  }), { multiplayer: {} });
+  const world = createMission(
+    defs,
+    seed,
+    map,
+    (id) => ({
+      name: `S${id}`,
+      theme: id === 1 ? 'wind' : 'rain',
+      storm: STORM,
+      tech: [
+        ...MULTIPLAYER_TECH,
+        ...aiAlignment(1 + ((seed * 7 + id * 3) % AI_ALIGNMENTS.length)).tech,
+      ],
+      ai: !(idle && id === 2),
+    }),
+    { multiplayer: {} },
+  );
   const memories = new Map(SIDES.map((p) => [p, createAiMemory(seed + p)]));
-  const stats = Object.fromEntries(SIDES.map((p) => [p, {
-    moves: 0,
-    laid: 0,
-    /** Moves with a full hand and no piece laid. */
-    stuck: 0,
-    rejected: 0,
-    lost: 0,
-    spent: 0,
-    /** Ticks a captive lay chained on this side's Altar, and of them the ticks its own Priest
-     * stood away from it, which pause the ritual. */
-    ritual: 0,
-    away: 0,
-    built: {} as Record<string, number>,
-  }]));
+  const stats = Object.fromEntries(
+    SIDES.map((p) => [
+      p,
+      {
+        moves: 0,
+        laid: 0,
+        /** Moves with a full hand and no piece laid. */
+        stuck: 0,
+        rejected: 0,
+        lost: 0,
+        spent: 0,
+        /** Ticks a captive lay chained on this side's Altar, and of them the ticks its own Priest
+         * stood away from it, which pause the ritual. */
+        ritual: 0,
+        away: 0,
+        built: {} as Record<string, number>,
+      },
+    ]),
+  );
   const spent = { 1: 0, 2: 0 };
   const lastStorm = { 1: STORM, 2: STORM };
   console.log(`=== seed ${seed}: ${idle ? `${levels[0]} vs idle` : levels.join(' vs ')} ===`);
@@ -130,9 +150,10 @@ for (const seed of seeds) {
 
     for (const p of SIDES) {
       const captive = world.priestOf(SIDES.length + 1 - p);
-      const altar = captive?.state === 'chained' && captive.chainedAt !== null
-        ? world.entities.get(captive.chainedAt)
-        : undefined;
+      const altar =
+        captive?.state === 'chained' && captive.chainedAt !== null
+          ? world.entities.get(captive.chainedAt)
+          : undefined;
       const sacrificer = world.priestOf(p);
 
       if (altar?.kind === 'building' && altar.owner === p && sacrificer) {
@@ -147,21 +168,20 @@ for (const seed of seeds) {
         const buildings = world.buildingsOf(p);
         const guns = buildings.filter((b) => world.def(b.type).dps > 0).length;
         const entities = [...world.entities.values()];
-        const geysers = entities.filter((e) =>
-          e.kind === 'geyser' && e.stock > 0 && world.owner[world.at(e.x, e.y)] === p
+        const geysers = entities.filter(
+          (e) => e.kind === 'geyser' && e.stock > 0 && world.owner[world.at(e.x, e.y)] === p,
         ).length;
-        const transports = entities.filter((e) =>
-          e.kind === 'transport' && e.owner === p
-        ).length;
+        const transports = entities.filter((e) => e.kind === 'transport' && e.owner === p).length;
         const priest = world.priestOf(p);
         const income = player.storm - lastStorm[p] + spent[p];
         lastStorm[p] = player.storm;
         stats[p]!.spent += spent[p];
-        const line = `S${p} storm ${player.storm} +${income}/min geysers ${geysers} transports `
+        const line =
+          `S${p} storm ${player.storm} +${income}/min geysers ${geysers} transports `
           + `${transports} guns ${guns} buildings ${buildings.length} priest `
-          + `${priest?.state ?? '-'}/${priest?.hp ?? '-'} hand ${
-            player.hand.map((h) => h.piece).join(' ')
-          }`;
+          + `${priest?.state ?? '-'}/${priest?.hp ?? '-'} hand ${player.hand
+            .map((h) => h.piece)
+            .join(' ')}`;
         spent[p] = 0;
         return line;
       });

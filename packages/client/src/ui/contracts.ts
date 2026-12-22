@@ -44,9 +44,7 @@ export type MenuProps = {
 export function typed<
   Props extends Record<string, unknown>,
   Exports extends Record<string, unknown>,
->(
-  component: unknown,
-): Component<Props, Exports> {
+>(component: unknown): Component<Props, Exports> {
   return component as Component<Props, Exports>;
 }
 

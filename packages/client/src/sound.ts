@@ -34,7 +34,7 @@ const FAR_OFF_MIN_MS = 20_000;
 const FAR_OFF_SPREAD_MS = 40_000;
 
 /** Where something sounds, in the pixels the map is drawn in. */
-export type Place = { x: number; y: number; };
+export type Place = { x: number; y: number };
 
 export interface Sounds {
   /** Play a sound by its name; an unknown name is silence. With a place, it fades with distance. */
@@ -120,11 +120,13 @@ export function createSounds(index: SoundIndex): Sounds {
     if (!found) {
       const file = index.files[name];
       const ctx = audio();
-      found = file && ctx
-        ? fetch(file[0]).then((response) => response.arrayBuffer())
-          .then((bytes) => ctx.decodeAudioData(bytes))
-          .catch(() => undefined)
-        : Promise.resolve(undefined);
+      found =
+        file && ctx
+          ? fetch(file[0])
+              .then((response) => response.arrayBuffer())
+              .then((bytes) => ctx.decodeAudioData(bytes))
+              .catch(() => undefined)
+          : Promise.resolve(undefined);
       buffers.set(name, found);
     }
 
@@ -133,10 +135,13 @@ export function createSounds(index: SoundIndex): Sounds {
   const release = (name: string) => voices.set(name, Math.max(0, (voices.get(name) ?? 1) - 1));
   // Which far-off sound comes and when is chance: it is only heard, never part of the battle.
   const later = () => {
-    farOff = setTimeout(() => {
-      sounds.play(FAR_OFF[Math.floor(Math.random() * FAR_OFF.length)]);
-      later();
-    }, FAR_OFF_MIN_MS + Math.random() * FAR_OFF_SPREAD_MS);
+    farOff = setTimeout(
+      () => {
+        sounds.play(FAR_OFF[Math.floor(Math.random() * FAR_OFF.length)]);
+        later();
+      },
+      FAR_OFF_MIN_MS + Math.random() * FAR_OFF_SPREAD_MS,
+    );
   };
   const sounds: Sounds = {
     get muted() {
@@ -157,7 +162,9 @@ export function createSounds(index: SoundIndex): Sounds {
       const now = performance.now();
 
       if (
-        !file || muted || now - (last.get(name!) ?? -Infinity) < MIN_GAP_MS
+        !file
+        || muted
+        || now - (last.get(name!) ?? -Infinity) < MIN_GAP_MS
         || (voices.get(name!) ?? 0) >= MAX_VOICES
       ) {
         return;

@@ -36,8 +36,10 @@ test('a transport takes a Spell at an Obelisk and pays Storm Power for every cas
   const golem = world.spawnTransport('sunwalker', 1, 50, 50);
   const cast = () => world.apply({ t: 'castSpell', player: 1, transport: golem.id });
   assert.equal(cast(), 'bad target');
-  assert.equal(world.apply({ t: 'takeSpell', player: 1, transport: golem.id, obelisk: obelisk.id }),
-    null);
+  assert.equal(
+    world.apply({ t: 'takeSpell', player: 1, transport: golem.id, obelisk: obelisk.id }),
+    null,
+  );
   run(world, 20 * TPS);
   assert.equal(golem.spell, 'bombexplodelarge');
   // The Obelisk is picked up with its Spell: it is gone from the map.
@@ -153,7 +155,10 @@ test('Graviton brings down what flies; the Summons Spells call up flyers', () =>
   cast();
   run(world, CAST);
   const mine = [...world.entities.values()].filter((e) => e.kind === 'flyer' && e.owner === 1);
-  assert.deepEqual(mine.map((f) => f.kind === 'flyer' && f.type), Array(6).fill('windflyer'));
+  assert.deepEqual(
+    mine.map((f) => f.kind === 'flyer' && f.type),
+    Array(6).fill('windflyer'),
+  );
 });
 
 test('lightning and falling rock are drawn from the world rng, and Bridge Harden hardens', () => {
@@ -186,13 +191,10 @@ test('a map sets up its Obelisks, and a snapshot keeps the Spell of a transport'
     islands: [],
     geysers: [],
     bridges: [],
-    units: [['windvortex', 1, 40, 40, 0], ['bombheal', 0, 60, 60, 0]] as [
-      string,
-      number,
-      number,
-      number,
-      number,
-    ][],
+    units: [
+      ['windvortex', 1, 40, 40, 0],
+      ['bombheal', 0, 60, 60, 0],
+    ] as [string, number, number, number, number][],
   };
   const world = createMission(defs, 1, map, () => ({ name: 'A', theme: 'wind', storm: 0 }));
   const obelisk = [...world.entities.values()].find((e) => e.kind === 'obelisk');

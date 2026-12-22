@@ -2,7 +2,7 @@
   import type { Planks } from '../hud-model.js';
 
   /** A piece drawn with the frames of the bridge it will be: cells cut out of the atlas. */
-  let { piece }: { piece: Planks; } = $props();
+  let { piece }: { piece: Planks } = $props();
 </script>
 
 <span class="planks" style:width="{piece.width}px" style:height="{piece.height}px">

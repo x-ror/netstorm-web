@@ -19,7 +19,7 @@ export function paintOf(key: string): 'rim' | 'rail' | null {
   return key.startsWith('slot:bridge:') || key.startsWith('slot:bridgeconnector:') ? 'rail' : null;
 }
 
-/* oxlint-disable no-magic-numbers -- colours measured on the original's screen */
+/* biome-ignore-start lint/style/noMagicNumbers: colours measured on the original's screen */
 const rgb = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
 const BLUE = [
   rgb(39, 48, 81),
@@ -65,7 +65,7 @@ const RAIL: readonly [number, number, number][] = [
   [rgb(82, 90, 99), BLUE[4], RED_RAIL],
   [rgb(82, 82, 107), BLUE[5], RED_RAIL],
 ];
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 const TABLES = {
   rim: { blue: table(RIM, 1), red: table(RIM, 2) },

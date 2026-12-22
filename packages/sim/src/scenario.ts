@@ -118,7 +118,7 @@ export const MULTIPLAYER_TECH: readonly string[] = [
  * What a computer player knows in a multiplayer battle: one of these alignments, drawn at random
  * (FUN_00405d00, "%s of Summer" and so on). A draw past the fifteen gives the Sun one.
  */
-export const AI_ALIGNMENTS: readonly { name: string; tech: readonly string[]; }[] = [
+export const AI_ALIGNMENTS: readonly { name: string; tech: readonly string[] }[] = [
   [
     'Summer',
     'sunWalker;sunCannon;sunArcher;windBattery;windWalker;windBalloon;windBlocker;windAviary',
@@ -182,7 +182,7 @@ export const AI_ALIGNMENTS: readonly { name: string; tech: readonly string[]; }[
 /** The alignment of a draw from 1: the AI Difficulty sets how many there are to draw from. The
  * lowest draws 1 to 150, the next 1 to 25, the rest 1 to 16, so the weaker the computer, the
  * likelier it is all Sun. */
-export function aiAlignment(draw: number): { name: string; tech: readonly string[]; } {
+export function aiAlignment(draw: number): { name: string; tech: readonly string[] } {
   return AI_ALIGNMENTS[Math.min(draw, AI_ALIGNMENTS.length) - 1]!;
 }
 
@@ -241,10 +241,15 @@ export function createSkirmish(
   }
 
   for (const p of players) {
-    w.addPlayer(p.id, p.name, p.theme, p.storm ?? DEFAULT_STORM,
-      p.tech ?? [...skirmishTech(defs, p.theme), OUTPOST, DEVASTATION]);
+    w.addPlayer(
+      p.id,
+      p.name,
+      p.theme,
+      p.storm ?? DEFAULT_STORM,
+      p.tech ?? [...skirmishTech(defs, p.theme), OUTPOST, DEVASTATION],
+    );
 
-    // oxlint-disable no-magic-numbers -- starting base layout, offsets from the player origin
+    // biome-ignore-start lint/style/noMagicNumbers: starting base layout, offsets from the player origin
     w.addIsland(p.x - 10, p.y - 8, 21, 17, p.id);
     w.spawnBuilding(`${p.theme}vortex`, p.id, p.x - 4, p.y - 3); // temple
     w.spawnBuilding('altar', p.id, p.x + 2, p.y - 7);
@@ -252,7 +257,7 @@ export function createSkirmish(
     w.addPriest(p.id, p.x, p.y + 6);
     const transportType = startingTransport(p.theme);
     w.spawnTransport(transportType, p.id, p.x + 1, p.y + 6);
-    // oxlint-enable no-magic-numbers
+    // biome-ignore-end lint/style/noMagicNumbers: see above
   }
 
   for (const [x, y] of geysers) {

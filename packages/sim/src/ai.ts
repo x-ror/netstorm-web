@@ -220,15 +220,17 @@ function aiMoveOn(
   // is held from everything but a defence under fire, the defence reserve too, until the Altar
   // takes it.
   const captive = options.capture === false ? undefined : enemyPriest(world, me, 'down');
-  const within = captive !== undefined && reached !== null
-    && [[0, 0] as const, ...DIRS].some(([dx, dy]) =>
-      world.inside(captive.x + dx, captive.y + dy)
-      && reached[world.at(captive.x + dx, captive.y + dy)] === 1
+  const within =
+    captive !== undefined
+    && reached !== null
+    && [[0, 0] as const, ...DIRS].some(
+      ([dx, dy]) =>
+        world.inside(captive.x + dx, captive.y + dy)
+        && reached[world.at(captive.x + dx, captive.y + dy)] === 1,
     );
   const altar = world.defs.get(ALTAR);
-  const altarCost = within && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR)
-    ? altar.cost
-    : 0;
+  const altarCost =
+    within && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR) ? altar.cost : 0;
   let altarHeld = 0;
   const holdAltar = () => {
     const more = Math.min(move.budget, altarCost - altarHeld);
@@ -252,11 +254,13 @@ function aiMoveOn(
 
     told = move.commands.length;
   };
-  explain?.(`[${(world.tick / TPS).toFixed(1)}s] side ${me} (${params.moveSeconds}s moves): `
-    + `Storm Power ${player.storm}, ${reserve} held back for a defence; `
-    + `defence wanted ${defend.toFixed(2)} (under fire: ${pressure.fired}, `
-    + `losses: ${pressure.losses}, enemy ground ${pressure.approach ?? 'none'} cells near of `
-    + `${ALARM_DISTANCE}); geysers reached: ${geysers.length}; transports: ${transports.length}`);
+  explain?.(
+    `[${(world.tick / TPS).toFixed(1)}s] side ${me} (${params.moveSeconds}s moves): `
+      + `Storm Power ${player.storm}, ${reserve} held back for a defence; `
+      + `defence wanted ${defend.toFixed(2)} (under fire: ${pressure.fired}, `
+      + `losses: ${pressure.losses}, enemy ground ${pressure.approach ?? 'none'} cells near of `
+      + `${ALARM_DISTANCE}); geysers reached: ${geysers.length}; transports: ${transports.length}`,
+  );
 
   shelter(world, move);
   because('the Priest stands under enemy guns: he walks out of their reach');
@@ -322,9 +326,10 @@ function aiMoveOn(
   // A captive to be had and no transport to carry him or no Altar to take him to, nor the Storm
   // Power for them: what stands out of the fight is salvaged for it, since the capture is the game.
   if (within) {
-    const fares = options.collect !== false && transports.length === 0
-      ? transportKinds(world, me).map((def) => def.cost)
-      : [];
+    const fares =
+      options.collect !== false && transports.length === 0
+        ? transportKinds(world, me).map((def) => def.cost)
+        : [];
     const fare = (fares.length ? Math.min(...fares) : 0) + altarCost;
 
     if (fare > move.budget + altarHeld) {
@@ -347,17 +352,19 @@ function aiMoveOn(
   // Toward the enemy once the economy is up, and the AI's guns outweigh his for the level.
   const ownDps = world.buildingsOf(me).reduce((sum, b) => sum + groundDps(world.def(b.type)), 0);
   const enemyDps = move.guns.reduce((sum, b) => sum + groundDps(world.def(b.type)), 0);
-  const attack = (geysers.length >= (options.geysers ?? ENOUGH_GEYSERS)
-    || player.storm >= ATTACK_STORM)
+  const attack =
+    (geysers.length >= (options.geysers ?? ENOUGH_GEYSERS) || player.storm >= ATTACK_STORM)
     && pushing(ownDps, enemyDps, params.pushRatio, memory?.pushing ?? false);
 
   if (memory) {
     memory.pushing = attack;
   }
 
-  explain?.(`  push for the enemy: ${attack} (geysers ${geysers.length} of `
-    + `${options.geysers ?? ENOUGH_GEYSERS} or Storm Power ${ATTACK_STORM}; ground guns `
-    + `${ownDps.toFixed(1)} against his ${enemyDps.toFixed(1)}, ${params.pushRatio}× wanted)`);
+  explain?.(
+    `  push for the enemy: ${attack} (geysers ${geysers.length} of `
+      + `${options.geysers ?? ENOUGH_GEYSERS} or Storm Power ${ATTACK_STORM}; ground guns `
+      + `${ownDps.toFixed(1)} against his ${enemyDps.toFixed(1)}, ${params.pushRatio}× wanted)`,
+  );
 
   // The Altar is for a captive alone: it is raised once the push for the enemy begins, or his
   // Priest is already down, which leaves its ten seconds to rise before a carrier comes with him.
@@ -404,9 +411,10 @@ function aiMoveOn(
       let why = 'the mission keeps him from collecting';
 
       if (allowed) {
-        why = priest.goal === 'idle'
-          ? 'no geyser he can walk to is out of enemy fire'
-          : `he goes on with his ${priest.goal}`;
+        why =
+          priest.goal === 'idle'
+            ? 'no geyser he can walk to is out of enemy fire'
+            : `he goes on with his ${priest.goal}`;
       }
 
       explain(`  the Priest (at ${priest.x},${priest.y}) has no order this move: ${why}`);
@@ -418,7 +426,7 @@ function aiMoveOn(
 
   let target: Target | undefined;
   let head: Head | null = null;
-  let first: { target: Target; head: Head | null; heads: Head[]; } | null = null;
+  let first: { target: Target; head: Head | null; heads: Head[] } | null = null;
   let unitHeads: Head[] = [];
   let laidPieces = 0;
   /** A geyser the bridge has come up to with no piece in hand to join it: the hand is cycled. */
@@ -440,7 +448,7 @@ function aiMoveOn(
     const field = skyField(world, move, candidate);
     const heads = bounds && reached ? bridgeHeads(world, me, field, bounds, reached) : [];
     first ??= { target: candidate, head: heads[0] ?? null, heads };
-    let piece: Extract<Command, { t: 'dropPiece'; }> | null = null;
+    let piece: Extract<Command, { t: 'dropPiece' }> | null = null;
 
     // A bridge that has come up to the enemy grows no further toward him: a piece into the sky
     // about him would only take the room the guns need. But a gun stands only off an open end of
@@ -462,13 +470,14 @@ function aiMoveOn(
       // Near enough to the enemy's Temple that a piece could end where a gun reaches it: such a
       // piece before any that merely comes nearer: the shore by his Temple may lie in a notch
       // that no bridge end can face straight on.
-      const temples = candidate.enemy && options.attack !== false
-        ? enemyTemples(world, me, candidate)
-        : [];
+      const temples =
+        candidate.enemy && options.attack !== false ? enemyTemples(world, me, candidate) : [];
       const longest = knownShooters(world, me).reduce((most, def) => Math.max(most, def.range), 0);
-      const near = heads.slice(0, SLOT_HEADS).filter((from) =>
-        temples.some((temple) => nearRect(from, temple) <= longest + SEARCH_RADIUS)
-      );
+      const near = heads
+        .slice(0, SLOT_HEADS)
+        .filter((from) =>
+          temples.some((temple) => nearRect(from, temple) <= longest + SEARCH_RADIUS),
+        );
 
       if (near.length && !anyFit(world, move, near[0]!, temples)) {
         piece = slotPiece(world, move, memory, near, move.usedHands, temples);
@@ -486,9 +495,10 @@ function aiMoveOn(
       for (const from of piece ? [] : froms) {
         // Told to keep off the enemy's island, it lays no bridge toward him; he still decides
         // where its units go.
-        piece = reached && !(candidate.enemy && options.attack === false)
-          ? bestPiece(world, move, from, field, reached, move.usedHands, Infinity)
-          : null;
+        piece =
+          reached && !(candidate.enemy && options.attack === false)
+            ? bestPiece(world, move, from, field, reached, move.usedHands, Infinity)
+            : null;
 
         if (piece) {
           break;
@@ -518,11 +528,15 @@ function aiMoveOn(
   // The Temple draws a piece only into a free slot: a full hand of pieces that come nearer to no
   // target would stop the bridge for good. The one that fits worst goes to the back of the island,
   // where it is in nobody's way, and the next second a new one comes.
-  const grows = joinWanted
+  const grows =
+    joinWanted
     ?? (first && !(first.target.enemy && options.attack === false) ? first.target : null);
 
   if (
-    (laidPieces === 0 || joinWanted) && grows && bounds && reached
+    (laidPieces === 0 || joinWanted)
+    && grows
+    && bounds
+    && reached
     && player.hand.length - move.usedHands.size >= world.bridgeSlots - 1
   ) {
     const dump = dumpPiece(world, move, skyField(world, move, grows), grows, bounds, reached);
@@ -546,9 +560,10 @@ function aiMoveOn(
   // nothing to shoot at. A geyser takes guns only in a defence, once the enemy is at it.
   if (target && !target.enemy) {
     const foe = targets.find((t) => t.enemy);
-    const heads = foe && bounds && reached
-      ? bridgeHeads(world, me, skyField(world, move, foe), bounds, reached)
-      : [];
+    const heads =
+      foe && bounds && reached
+        ? bridgeHeads(world, me, skyField(world, move, foe), bounds, reached)
+        : [];
     target = foe;
     head = heads[0] ?? null;
     unitHeads = heads;
@@ -566,8 +581,10 @@ function aiMoveOn(
   if (target?.enemy && bounds && reached && home) {
     const marks = enemyMarks(world, me, target);
     // Only ground on the enemy's side of the Temple: a gun behind it faces nothing.
-    const ownFar = marks.reduce((least, mark) => Math.min(least, farRect(centre(home), mark)),
-      Infinity);
+    const ownFar = marks.reduce(
+      (least, mark) => Math.min(least, farRect(centre(home), mark)),
+      Infinity,
+    );
     const gunHeads = headsNear(world, me, bounds, reached, marks).filter((h) => h.need < ownFar);
 
     if (gunHeads.length) {
@@ -584,14 +601,14 @@ function aiMoveOn(
     // who keeps out of the fire is still brought down once his Temple, which heals him past half,
     // is gone. Then the Storm Power waits for the capture.
     const marks: Mark[] = target.enemy ? enemyMarks(world, me, target) : [];
-    const covering = world.buildingsOf(me).filter((b) =>
-      reachesAny(world.def(b.type), b.x, b.y, marks) !== false
-    ).length;
+    const covering = world
+      .buildingsOf(me)
+      .filter((b) => reachesAny(world.def(b.type), b.x, b.y, marks) !== false).length;
     // The bridge has come up to the enemy once a gun by its head would reach his Temple or his
     // Priest: the longest-ranged gun it knows, laid within the radius guns go from a head.
     const longest = knownShooters(world, me).reduce((most, def) => Math.max(most, def.range), 0);
-    const atPriest = target.enemy
-      && marks.some((mark) => nearRect(head, mark) <= longest + UNIT_RADIUS);
+    const atPriest =
+      target.enemy && marks.some((mark) => nearRect(head, mark) <= longest + UNIT_RADIUS);
 
     // His Temple heals him and has thousands of hit points: once the guns reach it, more come
     // until they bring it down within the level's siegeSeconds, whatever its number on the
@@ -617,9 +634,11 @@ function aiMoveOn(
       ...(hoards ? [`Storm Power ${move.budget} is more than it can use otherwise`] : []),
     ];
     const at = `the head at ${head.x},${head.y} toward ${describeTarget(target)}`;
-    explain?.(reasons.length
-      ? `  wants guns at ${at}: ${reasons.join('; ')}`
-      : `  no guns at ${at}: ${shooters} shooters, no hoard, the enemy Priest not in reach`);
+    explain?.(
+      reasons.length
+        ? `  wants guns at ${at}: ${reasons.join('; ')}`
+        : `  no guns at ${at}: ${shooters} shooters, no hoard, the enemy Priest not in reach`,
+    );
 
     if (reasons.length) {
       // As many as the level lays in a move, each of another type: the refresh after a unit
@@ -676,7 +695,8 @@ function aiMoveOn(
 
 /** A command as a line of the AI's reasons: its kind and its fields but the player. */
 function describeCommand(command: Command): string {
-  const fields = Object.entries(command).filter(([key]) => key !== 't' && key !== 'player')
+  const fields = Object.entries(command)
+    .filter(([key]) => key !== 't' && key !== 'player')
     .map(([key, value]) => `${key} ${String(value)}`);
   return `${command.t} ${fields.join(', ')}`;
 }
@@ -751,10 +771,13 @@ function shelter(world: WorldView, move: Move): void {
     return;
   }
 
-  const safe = world.findPath(move.me, priest.x, priest.y,
+  const safe = world.findPath(
+    move.me,
+    priest.x,
+    priest.y,
     ([x, y]) =>
-      move.threat[world.at(x, y)] === 0 && !world.occupant[world.at(x, y)]
-      && !world.priestAt(x, y));
+      move.threat[world.at(x, y)] === 0 && !world.occupant[world.at(x, y)] && !world.priestAt(x, y),
+  );
   const end = safe?.at(-1);
 
   if (end) {
@@ -763,8 +786,8 @@ function shelter(world: WorldView, move: Move): void {
   }
 }
 
-type Head = { x: number; y: number; need: number; };
-type Bounds = { x0: number; y0: number; x1: number; y1: number; };
+type Head = { x: number; y: number; need: number };
+type Bounds = { x0: number; y0: number; x1: number; y1: number };
 
 /** Send each idle transport to the reachable geyser the fewest transports work, nearest first. */
 function collect(
@@ -793,8 +816,8 @@ function collect(
 
   // A crystal lying on the ground is Storm Power for the taking: the nearest idle transport that
   // can walk to it fetches it before it goes mining.
-  const loose = [...world.entities.values()].filter((e): e is View<Crystal> =>
-    e.kind === 'crystal' && e.carriedBy === null
+  const loose = [...world.entities.values()].filter(
+    (e): e is View<Crystal> => e.kind === 'crystal' && e.carriedBy === null,
   );
 
   // One on its way to a geyser, with guns now on the way that would kill it before it is there:
@@ -802,12 +825,14 @@ function collect(
   // takes a little fire; the sum of the damage per second along its way, at its pace, is the
   // measure, against its hit points.
   const fire = (t: View<Transport>, path: readonly (readonly [number, number])[]): number =>
-    path.reduce((sum, [x, y]) => sum + move.threat[world.at(x, y)]!, 0)
-    / world.def(t.type).speed;
+    path.reduce((sum, [x, y]) => sum + move.threat[world.at(x, y)]!, 0) / world.def(t.type).speed;
 
   for (const t of transports) {
     if (
-      !avoidDanger || t.goal !== 'collect' || t.carrying !== null || flies(world.def(t.type))
+      !avoidDanger
+      || t.goal !== 'collect'
+      || t.carrying !== null
+      || flies(world.def(t.type))
       || fire(t, t.path) < t.hp
     ) {
       continue;
@@ -834,8 +859,8 @@ function collect(
       continue;
     }
 
-    const crystal = loose.find((c) =>
-      world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, c.x, c.y) <= 1) !== null
+    const crystal = loose.find(
+      (c) => world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, c.x, c.y) <= 1) !== null,
     );
 
     if (crystal) {
@@ -853,9 +878,10 @@ function collect(
     // part of the island. One on foot is offered only the geysers it has a way to.
     const geysers = flies(world.def(t.type))
       ? flown
-      : walked.filter((g) =>
-        world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, g.x, g.y) === 1) !== null
-      );
+      : walked.filter(
+          (g) =>
+            world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, g.x, g.y) === 1) !== null,
+        );
 
     if (!geysers.length) {
       continue;
@@ -878,7 +904,9 @@ function buildAltar(world: WorldView, move: Move): void {
   const home = world.templeOf(move.me);
 
   if (
-    !def || !priest || world.buildingsOf(move.me).some((b) => b.type === ALTAR)
+    !def
+    || !priest
+    || world.buildingsOf(move.me).some((b) => b.type === ALTAR)
     || priestBusy(world, move)
   ) {
     return;
@@ -932,9 +960,10 @@ function priestCollect(
   }
 
   // Stable: the geysers are ordered nearest the Temple first.
-  const geyser = calm.find((g) =>
-    world.findPath(move.me, priest.x, priest.y, ([x, y]) => distance(x, y, g.x, g.y) === 1)
-      !== null
+  const geyser = calm.find(
+    (g) =>
+      world.findPath(move.me, priest.x, priest.y, ([x, y]) => distance(x, y, g.x, g.y) === 1)
+      !== null,
   );
 
   if (!geyser) {
@@ -947,17 +976,21 @@ function priestCollect(
 
 /** Whether the Priest is on his way to a site, or is sent to one this move. */
 function priestBusy(world: WorldView, move: Move): boolean {
-  return move.fleeing || world.buildingsOf(move.me).some((b) => b.builder !== null)
-    || move.commands.some((c) =>
-      c.t === 'build' && PRIEST_BUILT.has(world.defs.get(c.type)?.cls ?? '')
-    );
+  return (
+    move.fleeing
+    || world.buildingsOf(move.me).some((b) => b.builder !== null)
+    || move.commands.some(
+      (c) => c.t === 'build' && PRIEST_BUILT.has(world.defs.get(c.type)?.cls ?? ''),
+    )
+  );
 }
 
 /** Units the AI puts into Production Slots first: shooters that hit the ground, then air bases,
  * then the rest; lower levels and cheaper ones first. */
 function slotOrder(a: Readonly<UnitDef>, b: Readonly<UnitDef>): number {
-  return slotRank(a) - slotRank(b) || a.level - b.level || a.cost - b.cost
-    || a.id.localeCompare(b.id);
+  return (
+    slotRank(a) - slotRank(b) || a.level - b.level || a.cost - b.cost || a.id.localeCompare(b.id)
+  );
 }
 
 const FIGHTS = 1; // slot ranks up to this one are worth an Upgrade
@@ -981,8 +1014,9 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
   // Only what it lays goes into a slot: a slot given to a blocker is a slot lost.
   const known = [...player.tech]
     .map((id) => world.defs.get(id))
-    .filter((def): def is Readonly<UnitDef> =>
-      def !== undefined && takesSlot(def) && useful(def, stranded)
+    .filter(
+      (def): def is Readonly<UnitDef> =>
+        def !== undefined && takesSlot(def) && useful(def, stranded),
     );
   const workshops = mine.filter((b) => world.def(b.type).cls === 'Production');
   const missing = [...new Set(known.map((def) => def.theme ?? 'sun'))]
@@ -999,7 +1033,10 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
     .reduce((least, def) => Math.min(least, def.cost), Infinity);
 
   if (
-    missing && priest && !priestBusy(world, move) && !move.ritual
+    missing
+    && priest
+    && !priestBusy(world, move)
+    && !move.ritual
     && move.budget >= missing.cost + cheapest
   ) {
     place(world, move, missing, home ? centre(home) : priest, undefined, ALTAR_RADIUS);
@@ -1031,7 +1068,8 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
     }
 
     if (
-      !upgraded && free === 0
+      !upgraded
+      && free === 0
       && wanted.some((def) => !made.has(def.id) && slotRank(def) <= FIGHTS)
       && b.upgrades < MAX_UPGRADES
       && move.budget >= upgradeCost(world.def(b.type)) + UPGRADE_SAVINGS
@@ -1043,13 +1081,13 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
   }
 }
 
-/* oxlint-disable no-magic-numbers -- thresholds of an invented opponent */
+/* biome-ignore-start lint/style/noMagicNumbers: thresholds of an invented opponent */
 /**
  * When a Spell is worth its Storm Power to the AI, given what stands in its range: enemies and
  * friends on the ground and in the air, and friends with less than half of their hit points. All
  * invented. Spells that are missing here (Invisibility, Bridge Harden) the AI does not use.
  */
-type Reach = { foes: number; friends: number; foesAir: number; friendsAir: number; hurt: number; };
+type Reach = { foes: number; friends: number; foesAir: number; friendsAir: number; hurt: number };
 const STRIKE = (r: Reach) => r.foes >= 2 && r.foes > r.friends * 2;
 const SUMMON = (r: Reach) => r.foes >= 1;
 const SPELL_USE: Readonly<Record<string, (r: Reach) => boolean>> = {
@@ -1071,7 +1109,7 @@ const SPELL_USE: Readonly<Record<string, (r: Reach) => boolean>> = {
   bombiimano: SUMMON,
   bombiiimano: SUMMON,
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** A transport, or the Priest, that may hold and cast a Spell. */
 type Caster = View<Transport> | View<Priest>;
@@ -1085,9 +1123,16 @@ function prayForDevastation(world: WorldView, move: Move): void {
   const p = world.priestOf(move.me);
 
   if (
-    !p || !prayable(world).includes(DEVASTATION) || p.state !== 'normal' || p.praying > 0
-    || p.casting > 0 || p.spell !== null || p.path.length > 0 || p.goal !== 'idle'
-    || move.ritual || priestBusy(world, move)
+    !p
+    || !prayable(world).includes(DEVASTATION)
+    || p.state !== 'normal'
+    || p.praying > 0
+    || p.casting > 0
+    || p.spell !== null
+    || p.path.length > 0
+    || p.goal !== 'idle'
+    || move.ritual
+    || priestBusy(world, move)
     || move.commands.some((c) => c.t === 'movePriest' || ('transport' in c && c.transport === p.id))
   ) {
     return;
@@ -1130,9 +1175,8 @@ function inRange(world: WorldView, t: Caster, range: number): Reach {
 function castSpells(world: WorldView, move: Move, transports: View<Transport>[]): void {
   const priest = world.priestOf(move.me);
   // The Priest casts what he prayed for like a transport, standing on his feet.
-  const casters: Caster[] = priest?.state === 'normal' && priest.praying === 0
-    ? [...transports, priest]
-    : transports;
+  const casters: Caster[] =
+    priest?.state === 'normal' && priest.praying === 0 ? [...transports, priest] : transports;
 
   for (const t of casters) {
     const def = t.spell === null ? undefined : world.defs.get(t.spell);
@@ -1188,15 +1232,18 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
   const mine = world.buildingsOf(move.me);
 
   if (
-    !def || !reached || !world.players.get(move.me)!.tech.has(OUTPOST) || move.ritual
+    !def
+    || !reached
+    || !world.players.get(move.me)!.tech.has(OUTPOST)
+    || move.ritual
     || move.budget < def.cost + TRANSPORT_SAVINGS
     || mine.some((b) => b.type === OUTPOST && b.rising > 0)
   ) {
     return;
   }
 
-  const free = reached.findIndex((walked, i) =>
-    walked === 1 && world.terrain[i] === Terrain.Island && world.owner[i] === 0
+  const free = reached.findIndex(
+    (walked, i) => walked === 1 && world.terrain[i] === Terrain.Island && world.owner[i] === 0,
   );
 
   if (free >= 0) {
@@ -1255,8 +1302,9 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
     .filter((t) => t.carrying === null && t.goal !== 'capture')
     .map((t) => ({
       t,
-      way: world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, captive.x, captive.y) <= 1)
-        ?.length ?? Infinity,
+      way:
+        world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, captive.x, captive.y) <= 1)
+          ?.length ?? Infinity,
     }))
     .filter((r) => r.way < Infinity)
     .sort((a, b) => a.way - b.way || a.t.id - b.t.id)
@@ -1288,9 +1336,10 @@ function guardAltar(world: WorldView, move: Move): void {
   }
 
   const at = centre(altar);
-  const guards =
-    world.buildingsOf(move.me).filter((b) =>
-      groundDps(world.def(b.type)) > 0 && reaches(world.def(b.type), b.x, b.y, at) !== false
+  const guards = world
+    .buildingsOf(move.me)
+    .filter(
+      (b) => groundDps(world.def(b.type)) > 0 && reaches(world.def(b.type), b.x, b.y, at) !== false,
     ).length;
 
   for (let have = guards; have < move.params.altarGuards; have++) {
@@ -1320,9 +1369,11 @@ function newTransport(
   const kinds = transportKinds(world, move.me)
     .filter((def) => move.budget >= def.cost + savings)
     // With no geyser to walk to, one that flies comes first; otherwise the fastest on foot.
-    .sort((a, b) =>
-      Number(flies(b) === stranded) - Number(flies(a) === stranded)
-      || b.speed - a.speed || a.id.localeCompare(b.id)
+    .sort(
+      (a, b) =>
+        Number(flies(b) === stranded) - Number(flies(a) === stranded)
+        || b.speed - a.speed
+        || a.id.localeCompare(b.id),
     );
   const around = { x: home.x + home.fx, y: home.y + home.fy };
 
@@ -1337,8 +1388,9 @@ function newTransport(
 function transportKinds(world: WorldView, me: number): Readonly<UnitDef>[] {
   return [...world.players.get(me)!.tech]
     .map((id) => world.defs.get(id))
-    .filter((def): def is Readonly<UnitDef> =>
-      def?.cls === 'Ground Transport' || def?.cls === 'Aerial Transport'
+    .filter(
+      (def): def is Readonly<UnitDef> =>
+        def?.cls === 'Ground Transport' || def?.cls === 'Aerial Transport',
     );
 }
 
@@ -1354,7 +1406,7 @@ function owned<T extends Entity>(world: WorldView, me: number, kind: T['kind']):
   return out;
 }
 
-function centre(b: View<Building>): { x: number; y: number; } {
+function centre(b: View<Building>): { x: number; y: number } {
   return { x: b.x + (b.fx >> 1), y: b.y + (b.fy >> 1) };
 }
 
@@ -1387,11 +1439,15 @@ function reachableGeysers(
 ): View<Geyser>[] {
   const { x, y } = centre(home);
   return [...world.entities.values()]
-    .filter((e): e is View<Geyser> =>
-      e.kind === 'geyser' && e.stock > 0 && world.owner[world.at(e.x, e.y)] === me
-      && DIRS.some(([dx, dy]) =>
-        world.inside(e.x + dx, e.y + dy) && reached[world.at(e.x + dx, e.y + dy)] === 1
-      )
+    .filter(
+      (e): e is View<Geyser> =>
+        e.kind === 'geyser'
+        && e.stock > 0
+        && world.owner[world.at(e.x, e.y)] === me
+        && DIRS.some(
+          ([dx, dy]) =>
+            world.inside(e.x + dx, e.y + dy) && reached[world.at(e.x + dx, e.y + dy)] === 1,
+        ),
     )
     .sort((a, b) => distance(a.x, a.y, x, y) - distance(b.x, b.y, x, y) || a.id - b.id);
 }
@@ -1418,7 +1474,8 @@ function walkableFrom(world: WorldView, me: number, from: View<Building>): Uint8
 
     for (const [dir, [dx, dy]] of DIRS.entries()) {
       if (
-        world.walkable(me, x + dx, y + dy) && world.joined(x, y, dir)
+        world.walkable(me, x + dx, y + dy)
+        && world.joined(x, y, dir)
         && !reached[world.at(x + dx, y + dy)]
       ) {
         reached[world.at(x + dx, y + dy)] = 1;
@@ -1459,11 +1516,11 @@ function ownBounds(world: WorldView, me: number): Bounds | null {
 
       bounds = bounds
         ? {
-          x0: Math.min(bounds.x0, x),
-          y0: Math.min(bounds.y0, y),
-          x1: Math.max(bounds.x1, x),
-          y1: Math.max(bounds.y1, y),
-        }
+            x0: Math.min(bounds.x0, x),
+            y0: Math.min(bounds.y0, y),
+            x1: Math.max(bounds.x1, x),
+            y1: Math.max(bounds.y1, y),
+          }
         : { x0: x, y0: y, x1: x, y1: y };
     }
   }
@@ -1478,7 +1535,9 @@ function enemyPriest(
 ): View<Priest> | undefined {
   for (const entity of world.entities.values()) {
     if (
-      entity.kind === 'priest' && world.hostile(entity.owner, me) && entity.state === state
+      entity.kind === 'priest'
+      && world.hostile(entity.owner, me)
+      && entity.state === state
       && entity.invisible === 0
     ) {
       return entity;
@@ -1498,8 +1557,8 @@ function enemyPriest(
  */
 function fundCapture(world: WorldView, move: Move): void {
   const mine = world.buildingsOf(move.me);
-  const hostile = [...world.entities.values()].filter((e) =>
-    'owner' in e && world.hostile(e.owner, move.me)
+  const hostile = [...world.entities.values()].filter(
+    (e) => 'owner' in e && world.hostile(e.owner, move.me),
   );
   const idle = (b: View<Building>): boolean => {
     const def = world.def(b.type);
@@ -1507,16 +1566,23 @@ function fundCapture(world: WorldView, move: Move): void {
     if (def.group === 'battery') {
       return !mine.some((other) => {
         const kind = world.def(other.type);
-        return other.id !== b.id && kind.group !== 'battery' && kind.level > 0
-          && Math.hypot(other.x + other.fx / 2 - b.x - b.fx / 2,
-              other.y + other.fy / 2 - b.y - b.fy / 2)
-            <= world.energyRange;
+        return (
+          other.id !== b.id
+          && kind.group !== 'battery'
+          && kind.level > 0
+          && Math.hypot(
+            other.x + other.fx / 2 - b.x - b.fx / 2,
+            other.y + other.fy / 2 - b.y - b.fy / 2,
+          ) <= world.energyRange
+        );
       });
     }
 
     const reach = IDLE_REACH * def.range;
-    return groundDps(def) > 0
-      && !hostile.some((e) => Math.max(Math.abs(e.x - b.x), Math.abs(e.y - b.y)) <= reach);
+    return (
+      groundDps(def) > 0
+      && !hostile.some((e) => Math.max(Math.abs(e.x - b.x), Math.abs(e.y - b.y)) <= reach)
+    );
   };
   const spare = mine
     .filter((b) => b.rising === 0 && landlocked(world, b) && idle(b))
@@ -1530,51 +1596,64 @@ function fundCapture(world: WorldView, move: Move): void {
 /** Whether an enemy Priest is chained on an own Altar, or carried toward one by an own transport. */
 function captiveComing(world: WorldView, me: number): boolean {
   const chained = enemyPriest(world, me, 'chained');
-  const onOwn = chained?.chainedAt !== null && chained !== undefined
-    ? world.entities.get(chained.chainedAt)
-    : undefined;
+  const onOwn =
+    chained?.chainedAt !== null && chained !== undefined
+      ? world.entities.get(chained.chainedAt)
+      : undefined;
 
   if (onOwn?.kind === 'building' && onOwn.owner === me) {
     return true;
   }
 
   const carried = enemyPriest(world, me, 'carried');
-  const carrier = carried?.carriedBy !== null && carried !== undefined
-    ? world.entities.get(carried.carriedBy)
-    : undefined;
-  return carrier?.kind === 'transport' && carrier.owner === me
-    && world.buildingsOf(me).some((b) => b.type === ALTAR && b.rising === 0);
+  const carrier =
+    carried?.carriedBy !== null && carried !== undefined
+      ? world.entities.get(carried.carriedBy)
+      : undefined;
+  return (
+    carrier?.kind === 'transport'
+    && carrier.owner === me
+    && world.buildingsOf(me).some((b) => b.type === ALTAR && b.rising === 0)
+  );
 }
 
 function wardSpot(
   world: WorldView,
   me: number,
   threat: ThreatMap,
-): { x: number; y: number; } | null {
+): { x: number; y: number } | null {
   const chained = enemyPriest(world, me, 'chained');
   const carried = enemyPriest(world, me, 'carried');
-  const carrier = carried?.carriedBy === null || carried === undefined
-    ? undefined
-    : world.entities.get(carried.carriedBy);
+  const carrier =
+    carried?.carriedBy === null || carried === undefined
+      ? undefined
+      : world.entities.get(carried.carriedBy);
   // The Altar he is chained on, or the own Altar a carrier of his is bound for: the Priest is
   // there before the captive, so no second of the ritual is lost to his walk.
-  const altar = chained && chained.chainedAt !== null
-    ? world.entities.get(chained.chainedAt)
-    : (carrier?.kind === 'transport' && carrier.owner === me
+  const bound =
+    carrier?.kind === 'transport' && carrier.owner === me
       ? world.buildingsOf(me).find((b) => b.type === ALTAR && b.rising === 0)
-      : undefined);
+      : undefined;
+  const altar =
+    chained && chained.chainedAt !== null ? world.entities.get(chained.chainedAt) : bound;
   const priest = world.priestOf(me);
 
   // Nor while the Altar is under fire: the ritual waits until the ground around it is held.
   if (
-    !altar || altar.kind !== 'building' || altar.owner !== me || priest?.state !== 'normal'
+    !altar
+    || altar.kind !== 'building'
+    || altar.owner !== me
+    || priest?.state !== 'normal'
     || threat[world.at(altar.x, altar.y)]! > 0
   ) {
     return null;
   }
 
   const beside = (x: number, y: number) =>
-    x >= altar.x - 1 && x <= altar.x + altar.fx && y >= altar.y - 1 && y <= altar.y + altar.fy
+    x >= altar.x - 1
+    && x <= altar.x + altar.fx
+    && y >= altar.y - 1
+    && y <= altar.y + altar.fy
     && !(x >= altar.x && x < altar.x + altar.fx && y >= altar.y && y < altar.y + altar.fy);
 
   if (beside(priest.x, priest.y)) {
@@ -1584,7 +1663,9 @@ function wardSpot(
   for (let y = altar.y - 1; y <= altar.y + altar.fy; y++) {
     for (let x = altar.x - 1; x <= altar.x + altar.fx; x++) {
       if (
-        beside(x, y) && world.walkable(me, x, y) && !world.occupant[world.at(x, y)]
+        beside(x, y)
+        && world.walkable(me, x, y)
+        && !world.occupant[world.at(x, y)]
         && !world.priestAt(x, y)
       ) {
         return { x, y };
@@ -1596,7 +1677,7 @@ function wardSpot(
 }
 
 /** `exact`: the bridge is to end beside this very cell, for a gun to stand there. */
-type Target = { x: number; y: number; enemy: boolean; temple?: boolean; exact?: boolean; };
+type Target = { x: number; y: number; enemy: boolean; temple?: boolean; exact?: boolean };
 
 /** Cells of the Temple's distance that weigh as much as one cell of bridge in a geyser's worth: a
  * transport walks there and back for every crystal (invented). */
@@ -1664,11 +1745,16 @@ function siegePoint(
   // A cell beside own ground that joins toward it takes a gun at once, whatever sky it lies in:
   // the own bridge may have walled the shore off from the open sky. Such a cell comes first.
   const besideOwn = (x: number, y: number): boolean =>
-    reached !== null && DIRS.some(([dx, dy], dir) => {
+    reached !== null
+    && DIRS.some(([dx, dy], dir) => {
       const nx = x + dx;
       const ny = y + dy;
-      return world.inside(nx, ny) && world.owner[world.at(nx, ny)] === me
-        && reached[world.at(nx, ny)] === 1 && joins(world, world.at(nx, ny), oppositeDir(dir));
+      return (
+        world.inside(nx, ny)
+        && world.owner[world.at(nx, ny)] === me
+        && reached[world.at(nx, ny)] === 1
+        && joins(world, world.at(nx, ny), oppositeDir(dir))
+      );
     });
   /** Sky a bridge can still come to: in the open, or beside own ground already. */
   const reachable = (x: number, y: number): boolean =>
@@ -1676,7 +1762,9 @@ function siegePoint(
     && (open[world.at(x, y)] === 1 || besideOwn(x, y));
 
   if (
-    kept && reachable(kept.x, kept.y) && !memory.badSieges.has(world.at(kept.x, kept.y))
+    kept
+    && reachable(kept.x, kept.y)
+    && !memory.badSieges.has(world.at(kept.x, kept.y))
     && ((kept.x >= temple.x && kept.x <= x1) || (kept.y >= temple.y && kept.y <= y1))
     && nearRect(kept, { x: temple.x, y: temple.y, fx: temple.fx, fy: temple.fy }) <= range - 1
   ) {
@@ -1765,10 +1853,13 @@ function bridgeTargets(
 ): Target[] {
   const me = move.me;
   // The side a mission names as this one's enemy comes first while it stands.
-  const chosen = prefer !== undefined && world.players.get(prefer)?.alive
-      && world.hostile(prefer, me) && world.templeOf(prefer)
-    ? prefer
-    : undefined;
+  const chosen =
+    prefer !== undefined
+    && world.players.get(prefer)?.alive
+    && world.hostile(prefer, me)
+    && world.templeOf(prefer)
+      ? prefer
+      : undefined;
   const home = world.templeOf(me);
 
   if (!home) {
@@ -1778,13 +1869,14 @@ function bridgeTargets(
   const from = centre(home);
   const byDistance = (a: Target, b: Target) =>
     distance(a.x, a.y, from.x, from.y) - distance(b.x, b.y, from.x, from.y);
-  const geysers: { target: Target; worth: number; }[] = [];
+  const geysers: { target: Target; worth: number }[] = [];
   const enemies: Target[] = [];
 
   if (!attack || move.params.bridgeHeads > 1) {
     for (const entity of world.entities.values()) {
       if (
-        entity.kind !== 'geyser' || entity.stock <= 0
+        entity.kind !== 'geyser'
+        || entity.stock <= 0
         || world.owner[world.at(entity.x, entity.y)]
       ) {
         continue;
@@ -1798,7 +1890,8 @@ function bridgeTargets(
 
       geysers.push({
         target: { x: entity.x, y: entity.y, enemy: false },
-        worth: entity.stock
+        worth:
+          entity.stock
           / (bridge + 1 + distance(entity.x, entity.y, from.x, from.y) / WALK_PER_BRIDGE),
       });
     }
@@ -1815,8 +1908,13 @@ function bridgeTargets(
     // the bridge goes for the shore nearest it and the guns reach both. A side whose Temple fell
     // still has its Priest to be taken.
     if (enemy) {
-      enemies.push(siegePoint(world, me, home, enemy, reached, reach, memory)
-        ?? { ...centre(enemy), enemy: true, temple: true });
+      enemies.push(
+        siegePoint(world, me, home, enemy, reached, reach, memory) ?? {
+          ...centre(enemy),
+          enemy: true,
+          temple: true,
+        },
+      );
     } else if (priest && priest.state !== 'carried') {
       enemies.push({ x: priest.x, y: priest.y, enemy: true });
     }
@@ -1828,8 +1926,9 @@ function bridgeTargets(
   // headed for where he was, until he strays.
   if (memory && nearest[0] && !nearest[0].temple) {
     const mark = memory.mark;
-    const near = mark && Math.max(Math.abs(mark.x - nearest[0].x), Math.abs(mark.y - nearest[0].y))
-        <= MARK_DRIFT;
+    const near =
+      mark
+      && Math.max(Math.abs(mark.x - nearest[0].x), Math.abs(mark.y - nearest[0].y)) <= MARK_DRIFT;
     memory.mark = near ? mark : { x: nearest[0].x, y: nearest[0].y };
     nearest[0] = { ...memory.mark, enemy: true };
   }
@@ -1840,7 +1939,7 @@ function bridgeTargets(
 
 /** The bridge it takes to come within GEYSER_REACH of a geyser, from the field of bridge costs
  * out from own ground; -1 when the sky does not lead there. */
-function bridgeTo(world: WorldView, reach: Int32Array, g: { x: number; y: number; }): number {
+function bridgeTo(world: WorldView, reach: Int32Array, g: { x: number; y: number }): number {
   let least = -1;
 
   for (let y = g.y - GEYSER_REACH; y <= g.y + GEYSER_REACH; y++) {
@@ -1861,12 +1960,7 @@ function bridgeTo(world: WorldView, reach: Int32Array, g: { x: number; y: number
  * walkable ground on a side it joins on, then the same walk as skyField. The grid is scratch,
  * valid until the next call.
  */
-function reachField(
-  world: WorldView,
-  move: Move,
-  reached: Uint8Array,
-  bounds: Bounds,
-): Int32Array {
+function reachField(world: WorldView, move: Move, reached: Uint8Array, bounds: Bounds): Int32Array {
   const field = scratch.reach.fill(-1);
   const queue = scratch.queue;
   let tail = 0;
@@ -1882,8 +1976,10 @@ function reachField(
         const ny = y + dy;
 
         if (
-          world.inside(nx, ny) && world.terrain[world.at(nx, ny)] === Terrain.Sky
-          && field[world.at(nx, ny)] === -1 && joins(world, world.at(x, y), dir)
+          world.inside(nx, ny)
+          && world.terrain[world.at(nx, ny)] === Terrain.Sky
+          && field[world.at(nx, ny)] === -1
+          && joins(world, world.at(x, y), dir)
         ) {
           field[world.at(nx, ny)] = 0;
           queue[tail++] = world.at(nx, ny);
@@ -1926,7 +2022,11 @@ function openSky(world: WorldView): Uint8Array {
         const j = ny * W + nx;
 
         if (
-          nx >= 0 && ny >= 0 && nx < W && ny < H && world.terrain[j] === Terrain.Sky
+          nx >= 0
+          && ny >= 0
+          && nx < W
+          && ny < H
+          && world.terrain[j] === Terrain.Sky
           && seen[j] === was
         ) {
           seen[j] = mark;
@@ -1981,18 +2081,12 @@ function skyField(world: WorldView, move: Move, target: Target): Int32Array {
   // Only the open sky counts: an island may hold a pond of sky within it, nearer the target than
   // its shore, and a bridge from that pond leads nowhere.
   const open = openSky(world);
+  const reach = target.enemy ? ENEMY_REACH : GEYSER_REACH;
 
-  for (
-    let radius = target.exact ? 0 : (target.enemy ? ENEMY_REACH : GEYSER_REACH);
-    tail === 0 && radius <= MAX_REACH;
-    radius++
-  ) {
+  for (let radius = target.exact ? 0 : reach; tail === 0 && radius <= MAX_REACH; radius++) {
     for (let y = target.y - radius; y <= target.y + radius; y++) {
       for (let x = target.x - radius; x <= target.x + radius; x++) {
-        if (
-          world.inside(x, y) && field[world.at(x, y)] === -1
-          && open[world.at(x, y)] === 1
-        ) {
+        if (world.inside(x, y) && field[world.at(x, y)] === -1 && open[world.at(x, y)] === 1) {
           field[world.at(x, y)] = 0;
           queue[tail++] = world.at(x, y);
         }
@@ -2034,9 +2128,10 @@ function bridgeHeads(
       // Bridge goes on only from a side the cell joins on: any side of island ground, the open
       // ends of a bridge cell.
       for (const [dir, [dx, dy]] of DIRS.entries()) {
-        const step = world.inside(x + dx, y + dy) && joins(world, world.at(x, y), dir)
-          ? field[world.at(x + dx, y + dy)]!
-          : -1;
+        const step =
+          world.inside(x + dx, y + dy) && joins(world, world.at(x, y), dir)
+            ? field[world.at(x + dx, y + dy)]!
+            : -1;
 
         if (step >= 0) {
           all.push({ x, y, need: step + 1 });
@@ -2057,8 +2152,8 @@ function bridgeHeads(
     }
 
     if (
-      heads.every((kept) =>
-        Math.max(Math.abs(kept.x - head.x), Math.abs(kept.y - head.y)) > SEARCH_RADIUS
+      heads.every(
+        (kept) => Math.max(Math.abs(kept.x - head.x), Math.abs(kept.y - head.y)) > SEARCH_RADIUS,
       )
     ) {
       heads.push(head);
@@ -2077,10 +2172,10 @@ function bestPiece(
   reached: Uint8Array,
   used: ReadonlySet<number>,
   bar: number,
-): Extract<Command, { t: 'dropPiece'; }> | null {
+): Extract<Command, { t: 'dropPiece' }> | null {
   const me = move.me;
   const hand = world.players.get(me)!.hand;
-  let best: Extract<Command, { t: 'dropPiece'; }> | null = null;
+  let best: Extract<Command, { t: 'dropPiece' }> | null = null;
   // A piece must bring the bridge nearer than its nearest head is now, wherever it is laid from.
   let bestNeed = Math.min(head.need, bar);
 
@@ -2131,10 +2226,10 @@ function dumpPiece(
   world: WorldView,
   move: Move,
   field: Int32Array,
-  target: { x: number; y: number; },
+  target: { x: number; y: number },
   bounds: Bounds,
   reached: Uint8Array,
-): Extract<Command, { t: 'dropPiece'; }> | null {
+): Extract<Command, { t: 'dropPiece' }> | null {
   const me = move.me;
   const hand = world.players.get(me)!.hand;
   const heads = bridgeHeads(world, me, field, bounds, reached);
@@ -2177,18 +2272,23 @@ function dumpPiece(
   }
 
   const clear = (x: number, y: number) =>
-    heads.slice(0, 2).every((head) =>
-      Math.max(Math.abs(head.x - x), Math.abs(head.y - y)) >= DUMP_CLEARANCE
-    );
-  const backs: { x: number; y: number; far: number; }[] = [];
+    heads
+      .slice(0, 2)
+      .every((head) => Math.max(Math.abs(head.x - x), Math.abs(head.y - y)) >= DUMP_CLEARANCE);
+  const backs: { x: number; y: number; far: number }[] = [];
 
   for (let y = bounds.y0; y <= bounds.y1; y++) {
     for (let x = bounds.x0; x <= bounds.x1; x++) {
       const i = y * W + x;
-      const shore = world.owner[i] === me && reached[i] === 1 && clear(x, y)
-        && DIRS.some(([dx, dy], dir) =>
-          world.inside(x + dx, y + dy) && world.terrain[world.at(x + dx, y + dy)] === Terrain.Sky
-          && joins(world, i, dir)
+      const shore =
+        world.owner[i] === me
+        && reached[i] === 1
+        && clear(x, y)
+        && DIRS.some(
+          ([dx, dy], dir) =>
+            world.inside(x + dx, y + dy)
+            && world.terrain[world.at(x + dx, y + dy)] === Terrain.Sky
+            && joins(world, i, dir),
         );
 
       if (shore) {
@@ -2242,8 +2342,11 @@ function needAfter(
     const cy = y + ey + DIRS[dir]![1];
     // Ground a transport could stand on and that takes the join from this side: not a unit's
     // islet, and not the flank of someone's bridge.
-    return world.walkable(me, cx, cy) && reached[world.at(cx, cy)] !== 1
-      && joins(world, world.at(cx, cy), oppositeDir(dir));
+    return (
+      world.walkable(me, cx, cy)
+      && reached[world.at(cx, cy)] !== 1
+      && joins(world, world.at(cx, cy), oppositeDir(dir))
+    );
   });
 
   if (joinsNewGround) {
@@ -2280,7 +2383,7 @@ function touchesWalkable(
       const cx = x + dx + nx;
       const cy = y + dy + ny;
       return world.isOwnGround(me, cx, cy) && world.walkable(me, cx, cy);
-    })
+    }),
   );
 }
 
@@ -2288,7 +2391,7 @@ function touchesWalkable(
 function bestUnit(
   world: WorldView,
   move: Move,
-  head: { x: number; y: number; },
+  head: { x: number; y: number },
   target: Target,
   aims?: readonly Mark[],
   radius = UNIT_RADIUS,
@@ -2299,24 +2402,30 @@ function bestUnit(
     .filter((def): def is Readonly<UnitDef> => def !== undefined && def.level > 0);
   const mine = world.buildingsOf(move.me);
   // An air base where its flyers reach the enemy from: they hunt around the place they start.
-  const bases = known.filter((def) => def.group === 'aviary')
+  const bases = known
+    .filter((def) => def.group === 'aviary')
     .sort((a, b) => b.range - a.range || a.id.localeCompare(b.id));
   const near = Math.max(Math.abs(head.x - target.x), Math.abs(head.y - target.y));
   // An air base comes after the guns: its flyers harass, a gun that reaches the Priest wins.
   const airBase = () =>
     bases.some((def) => {
       const have = mine.filter((b) => world.def(b.type).group === 'aviary').length;
-      return target.enemy && have < AIR_BASES && near <= def.range
-        && place(world, move, def, head).placed;
+      return (
+        target.enemy
+        && have < AIR_BASES
+        && near <= def.range
+        && place(world, move, def, head).placed
+      );
     });
 
   // A gun that hits only the air is worth its price once the enemy flies.
   const air = enemyFlies(world, move.me);
   // Alternate cannons, which fire along a line, with shooters that cover a square around them, so
   // a priest standing off the cannons' lines is still hit.
-  const built = world.buildingsOf(move.me).map((b) => world.def(b.type)).filter((def) =>
-    def.dps > 0
-  );
+  const built = world
+    .buildingsOf(move.me)
+    .map((b) => world.def(b.type))
+    .filter((def) => def.dps > 0);
   const lines = built.filter((def) => def.group === 'cannon').length;
   const preferLine = lines < built.length - lines;
   const outranged = move.guns.reduce((most, b) => Math.max(most, world.def(b.type).range), 0);
@@ -2325,23 +2434,29 @@ function bestUnit(
   // a gun that the Energy already there would not feed anyway.
   const themed = mine.some((b) => {
     const def = world.def(b.type);
-    return def.group === 'battery' && def.theme === player.theme
-      && Math.max(Math.abs(b.x - head.x), Math.abs(b.y - head.y)) <= GENERATOR_SPACING;
+    return (
+      def.group === 'battery'
+      && def.theme === player.theme
+      && Math.max(Math.abs(b.x - head.x), Math.abs(b.y - head.y)) <= GENERATOR_SPACING
+    );
   });
   const unfed = (def: Readonly<UnitDef>) => (def.theme ?? 'sun') !== 'sun' && !themed;
   const shooters = known
-    .filter((def) =>
-      def.dps > 0 && def.range > 0 && def.group !== 'fence' && (air || def.group !== 'anti-air')
+    .filter(
+      (def) =>
+        def.dps > 0 && def.range > 0 && def.group !== 'fence' && (air || def.group !== 'anti-air'),
     )
-    .sort((a, b) =>
-      Number(air && b.group === 'anti-air') - Number(air && a.group === 'anti-air')
-      || Number(unfed(a)) - Number(unfed(b))
-      // One that reaches as far as the enemy's guns, where there is one: it fires first.
-      || Number(b.range >= outranged) - Number(a.range >= outranged)
-      || Number((b.group === 'cannon') === preferLine)
-        - Number((a.group === 'cannon') === preferLine)
-      // The most damage for the Storm Power, not the dearest.
-      || worth(b) - worth(a) || a.id.localeCompare(b.id)
+    .sort(
+      (a, b) =>
+        Number(air && b.group === 'anti-air') - Number(air && a.group === 'anti-air')
+        || Number(unfed(a)) - Number(unfed(b))
+        // One that reaches as far as the enemy's guns, where there is one: it fires first.
+        || Number(b.range >= outranged) - Number(a.range >= outranged)
+        || Number((b.group === 'cannon') === preferLine)
+          - Number((a.group === 'cannon') === preferLine)
+        // The most damage for the Storm Power, not the dearest.
+        || worth(b) - worth(a)
+        || a.id.localeCompare(b.id),
     );
   const facing = toward(head, target);
   let short = false;
@@ -2351,8 +2466,15 @@ function bestUnit(
     // range of him, a cannon on his row or column; otherwise the move keeps the Storm Power and
     // the bridge goes on. A defence, or a gun bought with a hoard, stands wherever there is room.
     const fit = aims ? (x: number, y: number) => reachesAny(def, x, y, aims) : undefined;
-    const spot = place(world, move, def, head, facesWhenLaid(def) ? facing : undefined, radius,
-      fit);
+    const spot = place(
+      world,
+      move,
+      def,
+      head,
+      facesWhenLaid(def) ? facing : undefined,
+      radius,
+      fit,
+    );
 
     if (spot.placed) {
       move.actions++;
@@ -2389,8 +2511,8 @@ function bestUnit(
 function carryEnergy(
   world: WorldView,
   move: Move,
-  head: { x: number; y: number; },
-  target: { x: number; y: number; },
+  head: { x: number; y: number },
+  target: { x: number; y: number },
 ): boolean {
   if (move.energized || powered(world, move.me, head, GENERATOR_SPACING)) {
     return false;
@@ -2456,18 +2578,19 @@ function reaches(
 
   // A cannon's line runs along its column or row and must cross the footprint within range.
   if (dx === 0 && dy > 0 && dy <= def.range) {
-    return y0 < cy ? 0 : 2; // oxlint-disable-line no-magic-numbers -- N, S
+    return y0 < cy ? 0 : 2; // N, S
   }
 
   if (dy === 0 && dx > 0 && dx <= def.range) {
-    return x0 > cx ? 1 : 3; // oxlint-disable-line no-magic-numbers -- E, W
+    // biome-ignore lint/style/noMagicNumbers: E, W
+    return x0 > cx ? 1 : 3;
   }
 
   return false;
 }
 
 /** What a gun is aimed at: a cell, or a building by its top-left cell and footprint. */
-type Mark = { x: number; y: number; fx?: number; fy?: number; };
+type Mark = { x: number; y: number; fx?: number; fy?: number };
 
 /** The first of the marks a gun laid here reaches, with the facing for it; false if none. */
 function reachesAny(
@@ -2492,7 +2615,7 @@ function reachesAny(
 function anyFit(
   world: WorldView,
   move: Move,
-  head: { x: number; y: number; },
+  head: { x: number; y: number },
   marks: Mark[],
 ): boolean {
   const room = new Set<CommandError | null>([null, 'no storm power', 'not ready', 'no energy']);
@@ -2500,7 +2623,8 @@ function anyFit(
   for (const def of knownShooters(world, move.me)) {
     for (const [x, y] of nearby(head, UNIT_RADIUS)) {
       if (
-        reachesAny(def, x, y, marks) !== false && clearOfBridges(world, def, x, y, move.planned)
+        reachesAny(def, x, y, marks) !== false
+        && clearOfBridges(world, def, x, y, move.planned)
         && room.has(world.canBuild({ player: move.me, type: def.id, x, y }))
       ) {
         return true;
@@ -2518,9 +2642,11 @@ const SLOT_RETRY_MOVES = 3;
 
 /** Add a drop of a piece to the move, naming it by where it will be in the hand by then, and
  * keep its cells from anything else the move lays. */
-function drop(world: WorldView, move: Move, piece: Extract<Command, { t: 'dropPiece'; }>): void {
-  const shape = rotatePiece(PIECES[world.players.get(move.me)!.hand[piece.hand]!.piece]!,
-    piece.rot);
+function drop(world: WorldView, move: Move, piece: Extract<Command, { t: 'dropPiece' }>): void {
+  const shape = rotatePiece(
+    PIECES[world.players.get(move.me)!.hand[piece.hand]!.piece]!,
+    piece.rot,
+  );
 
   for (const [dx, dy] of shape) {
     move.planned.add(world.at(piece.x + dx, piece.y + dy));
@@ -2539,9 +2665,9 @@ function drop(world: WorldView, move: Move, piece: Extract<Command, { t: 'dropPi
 function stubFor(
   world: WorldView,
   move: Move,
-  site: { x: number; y: number; },
+  site: { x: number; y: number },
   def: Readonly<UnitDef>,
-): Extract<Command, { t: 'dropPiece'; }> | null {
+): Extract<Command, { t: 'dropPiece' }> | null {
   const hand = world.players.get(move.me)!.hand;
 
   for (let index = 0; index < hand.length; index++) {
@@ -2569,7 +2695,7 @@ function slotPiece(
   heads: Head[],
   used: ReadonlySet<number>,
   marks: Mark[],
-): Extract<Command, { t: 'dropPiece'; }> | null {
+): Extract<Command, { t: 'dropPiece' }> | null {
   const retry = SLOT_RETRY_MOVES * move.params.moveSeconds * TPS;
 
   if (memory && world.tick - memory.slotLook < retry) {
@@ -2579,8 +2705,9 @@ function slotPiece(
   const me = move.me;
   const hand = world.players.get(me)!.hand;
   // One shooter for each footprint there is: the room is the same for the rest.
-  const shapes = [...new Map(knownShooters(world, me).map((d) => [`${d.footX}x${d.footY}`, d]))
-    .values()];
+  const shapes = [
+    ...new Map(knownShooters(world, me).map((d) => [`${d.footX}x${d.footY}`, d])).values(),
+  ];
   const reachesMarks: SiteOk = (def, ax, ay) => reachesAny(def, ax, ay, marks) !== false;
 
   for (const head of heads.slice(0, SLOT_HEADS)) {
@@ -2614,7 +2741,7 @@ function slotPieceFrom(
   index: number,
   shapes: readonly Readonly<UnitDef>[],
   ok: SiteOk,
-): Extract<Command, { t: 'dropPiece'; }> | null {
+): Extract<Command, { t: 'dropPiece' }> | null {
   const me = move.me;
   const piece = world.players.get(me)!.hand[index]!.piece;
 
@@ -2651,8 +2778,10 @@ function slotBeyond(
 ): boolean {
   const taken = new Set(cells.map(([dx, dy]) => world.at(x + dx, y + dy)));
   const free = (cx: number, cy: number): boolean =>
-    world.inside(cx, cy) && world.terrain[world.at(cx, cy)] === Terrain.Sky
-    && !world.occupant[world.at(cx, cy)] && !move.planned.has(world.at(cx, cy))
+    world.inside(cx, cy)
+    && world.terrain[world.at(cx, cy)] === Terrain.Sky
+    && !world.occupant[world.at(cx, cy)]
+    && !move.planned.has(world.at(cx, cy))
     && !taken.has(world.at(cx, cy));
 
   return ends.some(([ex, ey, dir]) => {
@@ -2701,7 +2830,7 @@ function footprintFree(
 
 /** Temples of the enemies near a mark (invented: within the attack's reach of it). */
 /** The enemy Temple the target is about, with its hit points. */
-function enemyTempleAt(world: WorldView, me: number, mark: { x: number; y: number; }) {
+function enemyTempleAt(world: WorldView, me: number, mark: { x: number; y: number }) {
   for (const [id, other] of world.players) {
     const temple = other.alive && world.hostile(id, me) ? world.templeOf(id) : undefined;
 
@@ -2713,7 +2842,7 @@ function enemyTempleAt(world: WorldView, me: number, mark: { x: number; y: numbe
   return undefined;
 }
 
-function enemyTemples(world: WorldView, me: number, mark: { x: number; y: number; }): Mark[] {
+function enemyTemples(world: WorldView, me: number, mark: { x: number; y: number }): Mark[] {
   const temples: Mark[] = [];
 
   for (const [id, other] of world.players) {
@@ -2749,14 +2878,18 @@ function headsNear(
         continue;
       }
 
-      const shore = DIRS.some(([dx, dy], dir) =>
-        world.inside(x + dx, y + dy) && world.terrain[world.at(x + dx, y + dy)] === Terrain.Sky
-        && joins(world, i, dir)
+      const shore = DIRS.some(
+        ([dx, dy], dir) =>
+          world.inside(x + dx, y + dy)
+          && world.terrain[world.at(x + dx, y + dy)] === Terrain.Sky
+          && joins(world, i, dir),
       );
 
       if (shore) {
-        const need = marks.reduce((least, mark) => Math.min(least, farRect({ x, y }, mark)),
-          Infinity);
+        const need = marks.reduce(
+          (least, mark) => Math.min(least, farRect({ x, y }, mark)),
+          Infinity,
+        );
         all.push({ x, y, need });
       }
     }
@@ -2771,8 +2904,8 @@ function headsNear(
     }
 
     if (
-      heads.every((kept) =>
-        Math.max(Math.abs(kept.x - head.x), Math.abs(kept.y - head.y)) > SEARCH_RADIUS
+      heads.every(
+        (kept) => Math.max(Math.abs(kept.x - head.x), Math.abs(kept.y - head.y)) > SEARCH_RADIUS,
       )
     ) {
       heads.push(head);
@@ -2802,7 +2935,7 @@ function enemyMarks(world: WorldView, me: number, target: Target): Mark[] {
 /** The square of the straight distance from a point to the nearest cell of a mark's footprint:
  * for ordering ground by how near it is, where a square gun's measure would call a whole side of an
  * island equally near. */
-function farRect(from: { x: number; y: number; }, mark: Mark): number {
+function farRect(from: { x: number; y: number }, mark: Mark): number {
   const x1 = mark.x + (mark.fx ?? 1) - 1;
   const y1 = mark.y + (mark.fy ?? 1) - 1;
   const dx = Math.max(mark.x - from.x, 0, from.x - x1);
@@ -2811,7 +2944,7 @@ function farRect(from: { x: number; y: number; }, mark: Mark): number {
 }
 
 /** Cells from a point to the nearest cell of a mark's footprint, as a square gun measures. */
-function nearRect(from: { x: number; y: number; }, mark: Mark): number {
+function nearRect(from: { x: number; y: number }, mark: Mark): number {
   const x1 = mark.x + (mark.fx ?? 1) - 1;
   const y1 = mark.y + (mark.fy ?? 1) - 1;
   const dx = Math.max(mark.x - from.x, 0, from.x - x1);
@@ -2835,8 +2968,12 @@ function enemyGuns(
 
   for (const e of world.entities.values()) {
     if (
-      e.kind === 'building' && world.hostile(e.owner, me) && e.invisible === 0 && e.hp > 0
-      && groundDps(world.def(e.type)) > 0 && seen(e)
+      e.kind === 'building'
+      && world.hostile(e.owner, me)
+      && e.invisible === 0
+      && e.hp > 0
+      && groundDps(world.def(e.type)) > 0
+      && seen(e)
     ) {
       guns.push(e);
     }
@@ -2865,8 +3002,8 @@ function underFire(move: Move, b: View<Building>, world: WorldView): boolean {
  */
 /** The pressure, with where to meet it: the own cell to defend and the enemy to face. */
 type Press = Pressure & {
-  point: { x: number; y: number; } | null;
-  source: { x: number; y: number; } | null;
+  point: { x: number; y: number } | null;
+  source: { x: number; y: number } | null;
 };
 
 function sense(
@@ -2877,7 +3014,8 @@ function sense(
 ): Press {
   const mine = world.buildingsOf(move.me);
   const priest = world.priestOf(move.me);
-  const shot = mine.find((b) => underFire(move, b, world))
+  const shot =
+    mine.find((b) => underFire(move, b, world))
     ?? (priest && move.threat[world.at(priest.x, priest.y)]! > 0 ? priest : undefined);
   let losses = 0;
 
@@ -2900,7 +3038,7 @@ function sense(
   // What to face: the gun firing on us, else the bridge coming, else the gun nearest the latest
   // loss; and where to stand against it.
   const loss = memory?.losses.at(-1);
-  let source: { x: number; y: number; } | null = null;
+  let source: { x: number; y: number } | null = null;
 
   if (shot) {
     source = nearestGun(move, shot);
@@ -2921,7 +3059,7 @@ function sense(
   };
 }
 
-function nearestGun(move: Move, to: { x: number; y: number; }): { x: number; y: number; } | null {
+function nearestGun(move: Move, to: { x: number; y: number }): { x: number; y: number } | null {
   let best: View<Building> | null = null;
   let least = Infinity;
 
@@ -2945,7 +3083,7 @@ function nearestEnemyBridge(
   world: WorldView,
   me: number,
   bounds: Bounds,
-): { enemy: { x: number; y: number; }; own: { x: number; y: number; }; distance: number; } | null {
+): { enemy: { x: number; y: number }; own: { x: number; y: number }; distance: number } | null {
   const steps = scratch.field.fill(-1);
   const from = scratch.queue;
   const queue = scratch.order;
@@ -3027,10 +3165,11 @@ function breach(
   const bridge = pressure.source;
   const blastReaches = (b: View<Building>) =>
     Math.max(Math.abs(b.x + (b.fx >> 1) - bridge.x), Math.abs(b.y + (b.fy >> 1) - bridge.y))
-      <= BLAST_REACH;
+    <= BLAST_REACH;
   // Whatever own building already stands within the blast's reach, the cheapest, is the charge:
   // a gun the defence laid there serves as well as a unit raised for it.
-  const standing = world.buildingsOf(me)
+  const standing = world
+    .buildingsOf(me)
     .filter((b) => b.rising === 0 && blastReaches(b) && world.def(b.type).createsIsland)
     .sort((a, b) => world.def(a.type).cost - world.def(b.type).cost || a.id - b.id);
 
@@ -3053,14 +3192,15 @@ function breach(
 
   const cheapest = [...world.players.get(me)!.tech]
     .map((id) => world.defs.get(id))
-    .filter((def): def is Readonly<UnitDef> =>
-      def !== undefined && def.createsIsland && def.level > 0 && def.group !== 'aviary'
+    .filter(
+      (def): def is Readonly<UnitDef> =>
+        def !== undefined && def.createsIsland && def.level > 0 && def.group !== 'aviary',
     )
     .sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
   // Within reach of the blast: the unit's centre no farther than the blast reaches from the bridge.
   const near = (x: number, y: number, def: Readonly<UnitDef>) =>
     Math.max(Math.abs(x + (def.footX >> 1) - bridge.x), Math.abs(y + (def.footY >> 1) - bridge.y))
-        <= BLAST_REACH
+    <= BLAST_REACH
       ? undefined
       : false;
 
@@ -3115,13 +3255,16 @@ function defendGround(world: WorldView, move: Move, pressure: Press, bounds: Bou
   const target: Target = { ...pressure.source, enemy: true };
   const point = pressure.point;
   // Guns already reaching the pressed ground.
-  let covering =
-    world.buildingsOf(move.me).filter((b) =>
-      groundDps(world.def(b.type)) > 0 && reaches(world.def(b.type), b.x, b.y, point) !== false
+  let covering = world
+    .buildingsOf(move.me)
+    .filter(
+      (b) =>
+        groundDps(world.def(b.type)) > 0 && reaches(world.def(b.type), b.x, b.y, point) !== false,
     ).length;
 
   while (
-    covering < GUARD && move.actions < move.params.actionsPerMove
+    covering < GUARD
+    && move.actions < move.params.actionsPerMove
     && bestUnit(world, move, point, target)
   ) {
     covering++;
@@ -3165,8 +3308,8 @@ function salvageIdle(
   defend: number,
 ): void {
   const guns = world.buildingsOf(move.me).filter((b) => groundDps(world.def(b.type)) > 0);
-  const hostile = [...world.entities.values()].filter((e) =>
-    'owner' in e && world.hostile(e.owner, move.me)
+  const hostile = [...world.entities.values()].filter(
+    (e) => 'owner' in e && world.hostile(e.owner, move.me),
   );
 
   for (const id of memory.idle.keys()) {
@@ -3185,8 +3328,8 @@ function salvageIdle(
       continue;
     }
 
-    const busy = hostile.some((e) =>
-      Math.max(Math.abs(e.x - gun.x), Math.abs(e.y - gun.y)) <= reach
+    const busy = hostile.some(
+      (e) => Math.max(Math.abs(e.x - gun.x), Math.abs(e.y - gun.y)) <= reach,
     );
 
     if (busy || underFire(move, gun, world)) {
@@ -3212,9 +3355,13 @@ function salvageIdle(
 function knownShooters(world: WorldView, me: number): Readonly<UnitDef>[] {
   return [...world.players.get(me)!.tech]
     .map((id) => world.defs.get(id))
-    .filter((def): def is Readonly<UnitDef> =>
-      def !== undefined && def.dps > 0 && def.range > 0 && def.group !== 'fence'
-      && def.group !== 'anti-air'
+    .filter(
+      (def): def is Readonly<UnitDef> =>
+        def !== undefined
+        && def.dps > 0
+        && def.range > 0
+        && def.group !== 'fence'
+        && def.group !== 'anti-air',
     );
 }
 
@@ -3237,23 +3384,26 @@ function enemyFlies(world: WorldView, me: number): boolean {
  * Close the bridge head with a barrier: a second post in line with one that stands alone, or a
  * first post by the head. Posts of the AI's own Fury come first, the Sun Barricade after them.
  */
-function barrier(world: WorldView, move: Move, head: { x: number; y: number; }): void {
+function barrier(world: WorldView, move: Move, head: { x: number; y: number }): void {
   const player = world.players.get(move.me)!;
   const posts = world.buildingsOf(move.me).filter((b) => world.def(b.type).group === 'fence');
   const kinds = [...player.tech]
     .map((id) => world.defs.get(id))
     .filter((def): def is Readonly<UnitDef> => def?.group === 'fence')
-    .sort((a, b) =>
-      Number(b.theme === player.theme) - Number(a.theme === player.theme)
-      || a.id.localeCompare(b.id)
+    .sort(
+      (a, b) =>
+        Number(b.theme === player.theme) - Number(a.theme === player.theme)
+        || a.id.localeCompare(b.id),
     );
 
   // Two posts of one kind on one row or column, in range of each other, make a barrier.
   const paired = (post: View<Building>) =>
-    posts.some((other) =>
-      other !== post && other.type === post.type
-      && (other.x === post.x || other.y === post.y)
-      && distance(other.x, other.y, post.x, post.y) <= world.def(post.type).range
+    posts.some(
+      (other) =>
+        other !== post
+        && other.type === post.type
+        && (other.x === post.x || other.y === post.y)
+        && distance(other.x, other.y, post.x, post.y) <= world.def(post.type).range,
     );
   const alone = posts.find((post) => !paired(post));
 
@@ -3282,7 +3432,9 @@ function lay(world: WorldView, move: Move, def: Readonly<UnitDef>, x: number, y:
 
   // Nor on the cells of the piece laid this move, which canBuild does not see yet.
   if (
-    def.cost > move.budget || move.laid.has(def.id) || world.canBuild(command) !== null
+    def.cost > move.budget
+    || move.laid.has(def.id)
+    || world.canBuild(command) !== null
     || !clearOfBridges(world, def, x, y, move.planned)
   ) {
     return false;
@@ -3308,9 +3460,10 @@ function batteries(world: WorldView, me: number): Readonly<UnitDef>[] {
   return [...player.tech]
     .map((id) => world.defs.get(id))
     .filter((def): def is Readonly<UnitDef> => def?.group === 'battery')
-    .sort((a, b) =>
-      Number(b.theme === player.theme) - Number(a.theme === player.theme)
-      || a.id.localeCompare(b.id)
+    .sort(
+      (a, b) =>
+        Number(b.theme === player.theme) - Number(a.theme === player.theme)
+        || a.id.localeCompare(b.id),
     );
 }
 
@@ -3318,7 +3471,7 @@ function batteryFor(world: WorldView, me: number): Readonly<UnitDef> | undefined
   return batteries(world, me)[0];
 }
 
-function generator(world: WorldView, move: Move, head: { x: number; y: number; }): boolean {
+function generator(world: WorldView, move: Move, head: { x: number; y: number }): boolean {
   for (const def of batteries(world, move.me)) {
     if (place(world, move, def, head).placed) {
       return true;
@@ -3332,10 +3485,10 @@ function generator(world: WorldView, move: Move, head: { x: number; y: number; }
 function poweredHead(
   world: WorldView,
   me: number,
-  target: { x: number; y: number; },
+  target: { x: number; y: number },
   bounds: Bounds,
-): { x: number; y: number; } | null {
-  let best: { x: number; y: number; } | null = null;
+): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
   let bestDistance = Infinity;
 
   for (let y = bounds.y0; y <= bounds.y1; y++) {
@@ -3343,7 +3496,9 @@ function poweredHead(
       const d = distance(x, y, target.x, target.y);
 
       if (
-        d < bestDistance && world.owner[y * W + x] === me && world.walkable(me, x, y)
+        d < bestDistance
+        && world.owner[y * W + x] === me
+        && world.walkable(me, x, y)
         && powered(world, me, { x, y }, GENERATOR_SPACING)
       ) {
         best = { x, y };
@@ -3361,7 +3516,7 @@ function poweredHead(
 function powered(
   world: WorldView,
   me: number,
-  at: { x: number; y: number; },
+  at: { x: number; y: number },
   range: number,
 ): boolean {
   for (const b of world.buildingsOf(me)) {
@@ -3389,11 +3544,11 @@ function place(
   world: WorldView,
   move: Move,
   def: Readonly<UnitDef>,
-  head: { x: number; y: number; },
+  head: { x: number; y: number },
   facing?: Facing,
   radius = UNIT_RADIUS,
   fit?: (x: number, y: number) => Facing | undefined | false,
-): { placed: boolean; noEnergy: boolean; } {
+): { placed: boolean; noEnergy: boolean } {
   let noEnergy = false;
 
   if (def.cost > move.budget || move.laid.has(def.id)) {
@@ -3450,7 +3605,9 @@ function place(
     noEnergy ||= error === 'no energy';
 
     if (
-      error === 'no storm power' || error === 'not ready' || error === 'no workshop'
+      error === 'no storm power'
+      || error === 'not ready'
+      || error === 'no workshop'
       || error === 'not in production'
     ) {
       return { placed: false, noEnergy };
@@ -3479,10 +3636,11 @@ function clearOfBridges(
       }
 
       sky += world.terrain[world.at(x, y)] === Terrain.Sky ? 1 : 0;
-      nearBridge ||= DIRS.some(([dx, dy]) =>
-        world.inside(x + dx, y + dy)
-        && (isBridge(world.terrain[world.at(x + dx, y + dy)])
-          || planned.has(world.at(x + dx, y + dy)))
+      nearBridge ||= DIRS.some(
+        ([dx, dy]) =>
+          world.inside(x + dx, y + dy)
+          && (isBridge(world.terrain[world.at(x + dx, y + dy)])
+            || planned.has(world.at(x + dx, y + dy))),
       );
     }
   }
@@ -3491,7 +3649,7 @@ function clearOfBridges(
 }
 
 /** Cells around a centre in rings of growing radius, nearest first. */
-function nearby(head: { x: number; y: number; }, radius: number): [number, number][] {
+function nearby(head: { x: number; y: number }, radius: number): [number, number][] {
   const cells: [number, number][] = [[head.x, head.y]];
 
   for (let r = 1; r <= radius; r++) {
@@ -3508,7 +3666,7 @@ function nearby(head: { x: number; y: number; }, radius: number): [number, numbe
 }
 
 /** The facing (N, E, S, W) that points most directly from one cell to another. */
-function toward(from: { x: number; y: number; }, to: { x: number; y: number; }): Facing {
+function toward(from: { x: number; y: number }, to: { x: number; y: number }): Facing {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   let best = 0;

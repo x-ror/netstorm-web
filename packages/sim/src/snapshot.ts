@@ -41,7 +41,7 @@ import {
 export const SNAPSHOT_VERSION = 41;
 export const RULES_VERSION = 76;
 
-export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[]; };
+export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
 /** JSON-safe authoritative state. Array order preserves Map insertion order. */
 export interface WorldSnapshot {
@@ -60,7 +60,7 @@ export interface WorldSnapshot {
   anyCapture: boolean;
   multiplayer: boolean;
   spells: SpellOption;
-  obelisks: { left: number; next: number; };
+  obelisks: { left: number; next: number };
   geysers: GeyserState;
   terrain: number[];
   owner: number[];
@@ -77,30 +77,34 @@ export interface WorldSnapshot {
 
 function parseDef(raw: unknown): UnitDef {
   const value = record(raw, 'definition');
-  keys(value, [
-    'id',
-    'name',
-    'cls',
-    'theme',
-    'level',
-    'cost',
-    'hp',
-    'range',
-    'dps',
-    'footX',
-    'footY',
-    'speed',
-    'group',
-    'delay',
-    'lifeSpan',
-    'airRange',
-    'airDamage',
-    'createsIsland',
-    'castTime',
-    'prayTime',
-    'effectTime',
-    'spawns',
-  ], 'definition');
+  keys(
+    value,
+    [
+      'id',
+      'name',
+      'cls',
+      'theme',
+      'level',
+      'cost',
+      'hp',
+      'range',
+      'dps',
+      'footX',
+      'footY',
+      'speed',
+      'group',
+      'delay',
+      'lifeSpan',
+      'airRange',
+      'airDamage',
+      'createsIsland',
+      'castTime',
+      'prayTime',
+      'effectTime',
+      'spawns',
+    ],
+    'definition',
+  );
   const id = text(value.id, 'definition.id');
 
   if (!id || id !== id.toLowerCase()) {
@@ -111,9 +115,10 @@ function parseDef(raw: unknown): UnitDef {
     id,
     name: text(value.name, 'definition.name'),
     cls: choice(value.cls, UNIT_CLASSES, 'definition.cls'),
-    theme: value.theme === null
-      ? null
-      : choice(value.theme, ['sun', 'wind', 'rain', 'thunder'], 'definition.theme'),
+    theme:
+      value.theme === null
+        ? null
+        : choice(value.theme, ['sun', 'wind', 'rain', 'thunder'], 'definition.theme'),
     level: integer(value.level, 'definition.level'),
     cost: finite(value.cost, 'definition.cost'),
     hp: finite(value.hp, 'definition.hp'),
@@ -149,15 +154,11 @@ function parsePath(raw: unknown): [number, number][] {
 
 function parseEntity(raw: unknown): Entity {
   const value = record(raw, 'entity');
-  const kind = choice(value.kind, [
-    'building',
-    'transport',
-    'priest',
-    'crystal',
-    'geyser',
-    'flyer',
-    'obelisk',
-  ], 'entity.kind');
+  const kind = choice(
+    value.kind,
+    ['building', 'transport', 'priest', 'crystal', 'geyser', 'flyer', 'obelisk'],
+    'entity.kind',
+  );
   const id = integer(value.id, 'entity.id', 1, MAX_ID);
   const x = integer(value.x, 'entity.x', 0, W - 1);
   const y = integer(value.y, 'entity.y', 0, H - 1);
@@ -204,27 +205,31 @@ function parseEntity(raw: unknown): Entity {
   const invisible = integer(value.invisible, 'entity.invisible', 0);
 
   if (kind === 'building') {
-    keys(value, [
-      ...living,
-      'type',
-      'fx',
-      'fy',
-      'facing',
-      'target',
-      'cooldown',
-      'barrel',
-      'lastShot',
-      'burst',
-      'killer',
-      'islet',
-      'regrow',
-      'rising',
-      'builder',
-      'slots',
-      'upgrades',
-      'upgrading',
-      'gift',
-    ], 'building');
+    keys(
+      value,
+      [
+        ...living,
+        'type',
+        'fx',
+        'fy',
+        'facing',
+        'target',
+        'cooldown',
+        'barrel',
+        'lastShot',
+        'burst',
+        'killer',
+        'islet',
+        'regrow',
+        'rising',
+        'builder',
+        'slots',
+        'upgrades',
+        'upgrading',
+        'gift',
+      ],
+      'building',
+    );
     return {
       id,
       kind,
@@ -257,19 +262,23 @@ function parseEntity(raw: unknown): Entity {
   }
 
   if (kind === 'flyer') {
-    keys(value, [
-      ...living,
-      'type',
-      'px',
-      'py',
-      'home',
-      'hx',
-      'hy',
-      'target',
-      'life',
-      'cooldown',
-      'returning',
-    ], 'flyer');
+    keys(
+      value,
+      [
+        ...living,
+        'type',
+        'px',
+        'py',
+        'home',
+        'hx',
+        'hy',
+        'target',
+        'life',
+        'cooldown',
+        'returning',
+      ],
+      'flyer',
+    );
     return {
       id,
       kind,
@@ -294,19 +303,23 @@ function parseEntity(raw: unknown): Entity {
   }
 
   if (kind === 'transport') {
-    keys(value, [
-      ...living,
-      'type',
-      'carrying',
-      'path',
-      'move',
-      'goal',
-      'target',
-      'spell',
-      'casting',
-      'aloft',
-      'climbing',
-    ], 'transport');
+    keys(
+      value,
+      [
+        ...living,
+        'type',
+        'carrying',
+        'path',
+        'move',
+        'goal',
+        'target',
+        'spell',
+        'casting',
+        'aloft',
+        'climbing',
+      ],
+      'transport',
+    );
     return {
       id,
       kind,
@@ -319,15 +332,11 @@ function parseEntity(raw: unknown): Entity {
       carrying: nullableId(value.carrying, 'transport.carrying'),
       path: parsePath(value.path),
       move: integer(value.move, 'transport.move'),
-      goal: choice(value.goal, [
-        'idle',
-        'collect',
-        'pickup',
-        'home',
-        'capture',
-        'altar',
-        'obelisk',
-      ], 'transport.goal'),
+      goal: choice(
+        value.goal,
+        ['idle', 'collect', 'pickup', 'home', 'capture', 'altar', 'obelisk'],
+        'transport.goal',
+      ),
       target: nullableId(value.target, 'transport.target'),
       spell: value.spell === null ? null : text(value.spell, 'transport.spell'),
       casting: integer(value.casting, 'transport.casting', 0),
@@ -338,23 +347,27 @@ function parseEntity(raw: unknown): Entity {
     };
   }
 
-  keys(value, [
-    ...living,
-    'state',
-    'carriedBy',
-    'chainedAt',
-    'runes',
-    'runeTimer',
-    'path',
-    'move',
-    'carrying',
-    'goal',
-    'target',
-    'spell',
-    'prayer',
-    'praying',
-    'casting',
-  ], 'priest');
+  keys(
+    value,
+    [
+      ...living,
+      'state',
+      'carriedBy',
+      'chainedAt',
+      'runes',
+      'runeTimer',
+      'path',
+      'move',
+      'carrying',
+      'goal',
+      'target',
+      'spell',
+      'prayer',
+      'praying',
+      'casting',
+    ],
+    'priest',
+  );
   return {
     id,
     kind,
@@ -384,8 +397,11 @@ function parseEntity(raw: unknown): Entity {
 
 function parseShot(raw: unknown): Shot {
   const value = record(raw, 'shot');
-  keys(value, ['gun', 'target', 'x', 'y', 'amount', 'leave', 'land', 'blocked', 'ricochet'],
-    'shot');
+  keys(
+    value,
+    ['gun', 'target', 'x', 'y', 'amount', 'leave', 'land', 'blocked', 'ricochet'],
+    'shot',
+  );
   const gun = parseEntity(value.gun);
 
   if (gun.kind !== 'building') {
@@ -417,22 +433,26 @@ function parseResidence(raw: unknown): [number, number] {
 
 function parsePlayer(raw: unknown): SnapshotPlayer {
   const value = record(raw, 'player');
-  keys(value, [
-    'id',
-    'name',
-    'theme',
-    'storm',
-    'tech',
-    'hand',
-    'pieceTimer',
-    'piecesDrawn',
-    'refresh',
-    'alive',
-    'allies',
-    'income',
-    'altarLevel',
-    'ai',
-  ], 'player');
+  keys(
+    value,
+    [
+      'id',
+      'name',
+      'theme',
+      'storm',
+      'tech',
+      'hand',
+      'pieceTimer',
+      'piecesDrawn',
+      'refresh',
+      'alive',
+      'allies',
+      'income',
+      'altarLevel',
+      'ai',
+    ],
+    'player',
+  );
   const tech = list(value.tech, 'player.tech').map((entry) => text(entry, 'technology'));
   unique(tech, (entry) => entry, 'technology');
   return {
@@ -461,7 +481,7 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
     }),
     alive: boolean(value.alive, 'player.alive'),
     allies: list(value.allies, 'player.allies').map((ally) =>
-      integer(ally, 'player.ally', 1, MAX_PLAYERS)
+      integer(ally, 'player.ally', 1, MAX_PLAYERS),
     ),
     income: finite(value.income, 'player.income'),
     altarLevel: integer(value.altarLevel, 'player.altarLevel', 1, MAX_ALTAR_UPGRADES + 1),
@@ -493,7 +513,7 @@ function grid(raw: unknown, label: string, max: number): number[] {
   return values.map((value) => integer(value, label, 0, max));
 }
 
-function parseObelisks(raw: unknown): { left: number; next: number; } {
+function parseObelisks(raw: unknown): { left: number; next: number } {
   const value = record(raw, 'obelisks');
   keys(value, ['left', 'next'], 'obelisks');
   return { left: integer(value.left, 'obelisks.left'), next: integer(value.next, 'obelisks.next') };
@@ -501,17 +521,11 @@ function parseObelisks(raw: unknown): { left: number; next: number; } {
 
 function parseGeysers(raw: unknown): GeyserState {
   const value = record(raw, 'geysers');
-  keys(value, [
-    'placement',
-    'interval',
-    'respawn',
-    'floor',
-    'pool',
-    'loose',
-    'next',
-    'made',
-    'seed',
-  ], 'geysers');
+  keys(
+    value,
+    ['placement', 'interval', 'respawn', 'floor', 'pool', 'loose', 'next', 'made', 'seed'],
+    'geysers',
+  );
   const pool = list(value.pool, 'geysers.pool').map((p) => integer(p, 'geysers.pool', -MAX_UINT32));
 
   if (pool.length !== GEYSER_ZONES + 1) {
@@ -535,35 +549,39 @@ function parseGeysers(raw: unknown): GeyserState {
 /** Validate and detach all data. Cross-reference invariants are checked by World.fromSnapshot. */
 export function parseSnapshot(raw: unknown): WorldSnapshot {
   const value = record(raw, 'snapshot');
-  keys(value, [
-    'formatVersion',
-    'rulesVersion',
-    'tick',
-    'rngState',
-    'nextId',
-    'winner',
-    'bridgeSet',
-    'bridgeSlots',
-    'unitRate',
-    'killReward',
-    'geyserStock',
-    'energyRange',
-    'anyCapture',
-    'multiplayer',
-    'spells',
-    'obelisks',
-    'geysers',
-    'terrain',
-    'owner',
-    'links',
-    'wear',
-    'occupant',
-    'defs',
-    'entities',
-    'shots',
-    'residences',
-    'players',
-  ], 'snapshot');
+  keys(
+    value,
+    [
+      'formatVersion',
+      'rulesVersion',
+      'tick',
+      'rngState',
+      'nextId',
+      'winner',
+      'bridgeSet',
+      'bridgeSlots',
+      'unitRate',
+      'killReward',
+      'geyserStock',
+      'energyRange',
+      'anyCapture',
+      'multiplayer',
+      'spells',
+      'obelisks',
+      'geysers',
+      'terrain',
+      'owner',
+      'links',
+      'wear',
+      'occupant',
+      'defs',
+      'entities',
+      'shots',
+      'residences',
+      'players',
+    ],
+    'snapshot',
+  );
 
   if (value.formatVersion !== SNAPSHOT_VERSION || value.rulesVersion !== RULES_VERSION) {
     throw new TypeError('Unsupported snapshot or rules version');

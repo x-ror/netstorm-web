@@ -28,19 +28,27 @@ import { equipWorkshops } from './workshops.js';
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));
 const defs = loadDefs(read('units'));
-const forts = read('forts') as Record<string, { geysers: [number, number][]; }>;
+const forts = read('forts') as Record<string, { geysers: [number, number][] }>;
 // The geysers of The War Begins! that do not fall on the two rectangular home islands.
 const geysers = forts.thewarbegins!.geysers.filter(([x, y]) =>
-  [[70, 150], [150, 90]].every(([hx, hy]) => Math.abs(x - hx!) > 13 || Math.abs(y - hy!) > 11)
+  [
+    [70, 150],
+    [150, 90],
+  ].every(([hx, hy]) => Math.abs(x - hx!) > 13 || Math.abs(y - hy!) > 11),
 );
 const MOVE = 6 * TPS;
 const LIMIT = 30 * 60 * TPS;
 
 const mk = () =>
-  createSkirmish(defs, 42, [
-    { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
-    { id: 2, name: 'AI', theme: 'rain', x: 150, y: 90 },
-  ], geysers);
+  createSkirmish(
+    defs,
+    42,
+    [
+      { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
+      { id: 2, name: 'AI', theme: 'rain', x: 150, y: 90 },
+    ],
+    geysers,
+  );
 
 test('the AI wins against an idle player, and its recorded commands replay exactly', () => {
   const match = new ReplayRecorder(mk());
@@ -59,11 +67,12 @@ test('the AI wins against an idle player, and its recorded commands replay exact
     // A move never spends more Storm Power than the AI has.
     const cost = commands.reduce(
       (sum, command) =>
-        sum + (command.t === 'build' ? defs.get(command.type)!.cost : 0)
+        sum
+        + (command.t === 'build' ? defs.get(command.type)!.cost : 0)
         + (command.t === 'upgradeWorkshop'
           ? upgradeCost(
-            defs.get((match.view().entities.get(command.workshop) as { type: string; }).type)!,
-          )
+              defs.get((match.view().entities.get(command.workshop) as { type: string }).type)!,
+            )
           : 0),
       0,
     );
@@ -224,7 +233,10 @@ test('the AI builds its Altar once it pushes for the enemy or his Priest is down
   }
 
   const built = world.buildingsOf(2).filter((b) => b.type === 'altar');
-  assert.deepEqual(built.map((b) => b.rising), [0]);
+  assert.deepEqual(
+    built.map((b) => b.rising),
+    [0],
+  );
   assert.ok(!aiMove(world, { player: 2 }).some((c) => c.t === 'build' && c.type === 'altar'));
 });
 
@@ -242,8 +254,8 @@ test('with no geyser to walk to, the AI buys a transport that flies and sends it
   // A Cloud Floater takes Energy of three sources: the Temple and two Generators.
   world.spawnBuilding('rainbattery', 2, 141, 83);
   world.spawnBuilding('rainbattery', 2, 145, 83);
-  const order = aiMove(world, { player: 2 }).find((c) =>
-    c.t === 'build' && c.type === 'rainballoon'
+  const order = aiMove(world, { player: 2 }).find(
+    (c) => c.t === 'build' && c.type === 'rainballoon',
   );
   assert.ok(order);
   world.step([order]);
@@ -264,8 +276,8 @@ test('the AI sets a second fence post in line with one that stands alone', () =>
   world.spawnBuilding('suncannon', 2, 149, 83);
   const post = world.spawnBuilding('rainfence', 2, temple.x - 5, temple.y + 8);
   // Told it has geysers enough, it turns to the enemy, and closes its bridge head.
-  const orders = aiMove(world, { player: 2, geysers: 0 }).filter((c) =>
-    c.t === 'build' && c.type === 'rainfence'
+  const orders = aiMove(world, { player: 2, geysers: 0 }).filter(
+    (c) => c.t === 'build' && c.type === 'rainfence',
   );
   assert.equal(orders.length, 1);
   const second = orders[0]!;
@@ -274,10 +286,15 @@ test('the AI sets a second fence post in line with one that stands alone', () =>
 
 // A Thunder side with Energy enough for a Vander Tower by its Temple.
 const thunder = () => {
-  const world = createSkirmish(defs, 42, [
-    { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
-    { id: 2, name: 'AI', theme: 'thunder', x: 150, y: 90, storm: 9000 },
-  ], geysers);
+  const world = createSkirmish(
+    defs,
+    42,
+    [
+      { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
+      { id: 2, name: 'AI', theme: 'thunder', x: 150, y: 90, storm: 9000 },
+    ],
+    geysers,
+  );
   world.spawnBuilding('thunderbattery', 2, 141, 83);
   world.spawnBuilding('thunderbattery', 2, 145, 83);
   return equipWorkshops(world);
@@ -299,12 +316,15 @@ test('the AI fetches a Spell it can walk to, casts it at the enemy, and raises a
   const golem = [...world.entities.values()].find((e) => e.kind === 'transport' && e.owner === 2)!;
   const obelisk = world.addObelisk(152, 96, 'bombIIMano');
   const orders = () => aiMove(world.view(), { player: 2 });
-  assert.deepEqual(orders().find((c) => c.t === 'takeSpell'), {
-    t: 'takeSpell',
-    player: 2,
-    transport: golem.id,
-    obelisk: obelisk.id,
-  });
+  assert.deepEqual(
+    orders().find((c) => c.t === 'takeSpell'),
+    {
+      t: 'takeSpell',
+      player: 2,
+      transport: golem.id,
+      obelisk: obelisk.id,
+    },
+  );
   assert.ok(!orders().some((c) => c.t === 'castSpell'));
 
   // With the Spell and an enemy unit within its range of 28, it casts; with nothing there, not.
@@ -314,11 +334,14 @@ test('the AI fetches a Spell it can walk to, casts it at the enemy, and raises a
 
   assert.ok(!orders().some((c) => c.t === 'takeSpell' || c.t === 'castSpell'));
   world.spawnBuilding('sunblocker', 1, 165, 105);
-  assert.deepEqual(orders().find((c) => c.t === 'castSpell'), {
-    t: 'castSpell',
-    player: 2,
-    transport: golem.id,
-  });
+  assert.deepEqual(
+    orders().find((c) => c.t === 'castSpell'),
+    {
+      t: 'castSpell',
+      player: 2,
+      transport: golem.id,
+    },
+  );
   ai.storm = 900; // a Wave costs 1000
   assert.ok(!orders().some((c) => c.t === 'castSpell'));
 
@@ -372,10 +395,15 @@ test('a side with an income is given its Storm Power every second', () => {
 
 test('with the geysers it is asked for, the AI bridges to the enemy, unless told to keep off him', () => {
   // Two islands close enough for a bridge to be worth starting.
-  const world = createSkirmish(defs, 42, [
-    { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
-    { id: 2, name: 'AI', theme: 'rain', x: 100, y: 150 },
-  ], []);
+  const world = createSkirmish(
+    defs,
+    42,
+    [
+      { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
+      { id: 2, name: 'AI', theme: 'rain', x: 100, y: 150 },
+    ],
+    [],
+  );
 
   // The AI lays a piece once it has hardened in the window.
   for (let i = 0; i < 20 * TPS; i++) {
@@ -405,8 +433,8 @@ test("under the enemy's guns the Priest walks out of their reach and builds noth
   assert.ok(!easy.some((c) => c.t === 'movePriest'));
   world.step([]);
   assert.ok(
-    aiMove(world.view(), { player: 2, difficulty: 'hard' }, memory).some((c) =>
-      c.t === 'movePriest'
+    aiMove(world.view(), { player: 2, difficulty: 'hard' }, memory).some(
+      (c) => c.t === 'movePriest',
     ),
   );
 });
@@ -454,9 +482,9 @@ test('a Production Slot never goes to a blocker, and an Aerial Transport only wh
   world.players.get(2)!.storm = 5000;
   world.players.get(2)!.tech.add('rainblocker');
   world.spawnBuilding('rainfactory', 2, 141, 83);
-  const made = aiMove(world.view(), { player: 2 }).flatMap((
-    c,
-  ) => (c.t === 'produce' ? [c.type] : []));
+  const made = aiMove(world.view(), { player: 2 }).flatMap((c) =>
+    c.t === 'produce' ? [c.type] : [],
+  );
   assert.ok(made.length > 0);
   assert.ok(!made.includes('rainblocker'));
   assert.ok(!made.includes('rainballoon'));
@@ -471,11 +499,13 @@ test('hoarded Storm Power buys several shooters a move, each of another type', (
   world.spawnBuilding('rainbattery', 2, 127, 98);
   const guns = (difficulty: 'easy' | 'hard') =>
     aiMove(world.view(), { player: 2, difficulty }).flatMap((c) =>
-      c.t === 'build' && defs.get(c.type)!.dps > 0 ? [c.type] : []
+      c.t === 'build' && defs.get(c.type)!.dps > 0 ? [c.type] : [],
     );
   const hard = guns('hard');
-  assert.ok(hard.length >= 2,
-    `hard laid ${JSON.stringify(aiMove(world.view(), { player: 2, difficulty: 'hard' }))}`);
+  assert.ok(
+    hard.length >= 2,
+    `hard laid ${JSON.stringify(aiMove(world.view(), { player: 2, difficulty: 'hard' }))}`,
+  );
   assert.equal(new Set(hard).size, hard.length);
   assert.ok(guns('easy').length <= 2);
 });
@@ -509,8 +539,8 @@ test('an enemy bridge coming within the alarm of its island gets a gun on that s
   world.spawnBuilding('suncannon', 2, 141, 83);
   world.spawnBuilding('suncannon', 2, 145, 83);
   world.spawnBuilding('suncannon', 2, 149, 83);
-  const quiet = aiMove(world.view(), { player: 2 }).filter((c) =>
-    c.t === 'build' && defs.get(c.type)!.dps > 0
+  const quiet = aiMove(world.view(), { player: 2 }).filter(
+    (c) => c.t === 'build' && defs.get(c.type)!.dps > 0,
   );
   assert.equal(quiet.length, 0);
 
@@ -521,11 +551,14 @@ test('an enemy bridge coming within the alarm of its island gets a gun on that s
   }
 
   world.invalidateTerrain();
-  const guns = aiMove(world.view(), { player: 2 }).filter((c) =>
-    c.t === 'build' && defs.get(c.type)!.dps > 0
+  const guns = aiMove(world.view(), { player: 2 }).filter(
+    (c) => c.t === 'build' && defs.get(c.type)!.dps > 0,
   );
   assert.ok(guns.length >= 1);
-  assert.ok(guns.every((c) => c.t === 'build' && c.x >= 150), JSON.stringify(guns));
+  assert.ok(
+    guns.every((c) => c.t === 'build' && c.x >= 150),
+    JSON.stringify(guns),
+  );
   assert.equal(defendScore({ fired: false, losses: 0, approach: null }), 0);
   assert.ok(defendScore({ fired: false, losses: 0, approach: 6 }) > 0.5);
   assert.equal(defendScore({ fired: true, losses: 0, approach: null }), 1);
@@ -537,8 +570,8 @@ test('a building under fire gets a gun beside it that reaches the gun firing', (
   world.spawnBuilding('rainbattery', 2, 141, 83);
   // An Ice Cannon of the idle side, out in the sky, firing west along the battery's row.
   world.spawnBuilding('raincannon', 1, 170, 83, 3);
-  const guns = aiMove(world.view(), { player: 2 }).filter((c) =>
-    c.t === 'build' && defs.get(c.type)!.dps > 0
+  const guns = aiMove(world.view(), { player: 2 }).filter(
+    (c) => c.t === 'build' && defs.get(c.type)!.dps > 0,
   );
   assert.ok(guns.length >= 1, 'a gun is laid');
   // Its guns reach 8, 22 and 32 cells; the first laid is of the kind that reaches the cannon, by
@@ -616,18 +649,26 @@ test("a push waits for the guns to outweigh the enemy's, and holds on once begun
 test('the bridge goes for the geyser nearest by the sky, not by the map', () => {
   // An island of the AI's at (100, 100), a geyser 12 cells east of it behind a wall of neutral
   // island that runs the whole way across, and one 20 cells south in open sky.
-  const world = createSkirmish(defs, 1, [
-    { id: 1, name: 'Idle', theme: 'wind', x: 200, y: 200 },
-    { id: 2, name: 'AI', theme: 'rain', x: 100, y: 100 },
-  ], [[120, 100], [100, 128]]);
+  const world = createSkirmish(
+    defs,
+    1,
+    [
+      { id: 1, name: 'Idle', theme: 'wind', x: 200, y: 200 },
+      { id: 2, name: 'AI', theme: 'rain', x: 100, y: 100 },
+    ],
+    [
+      [120, 100],
+      [100, 128],
+    ],
+  );
   world.addIsland(112, 60, 3, 80, 0);
 
   for (let i = 0; i < 20 * TPS; i++) {
     world.step();
   }
 
-  const pieces = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter((c) =>
-    c.t === 'dropPiece'
+  const pieces = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+    (c) => c.t === 'dropPiece',
   );
   assert.ok(pieces.length >= 1);
   const south = pieces[0]!;
@@ -635,10 +676,18 @@ test('the bridge goes for the geyser nearest by the sky, not by the map', () => 
 });
 
 test('Hard grows two bridges a move, from two pieces of its hand, and the drops both land', () => {
-  const world = createSkirmish(defs, 1, [
-    { id: 1, name: 'Idle', theme: 'wind', x: 200, y: 200 },
-    { id: 2, name: 'AI', theme: 'rain', x: 100, y: 100 },
-  ], [[100, 130], [130, 100]]);
+  const world = createSkirmish(
+    defs,
+    1,
+    [
+      { id: 1, name: 'Idle', theme: 'wind', x: 200, y: 200 },
+      { id: 2, name: 'AI', theme: 'rain', x: 100, y: 100 },
+    ],
+    [
+      [100, 130],
+      [130, 100],
+    ],
+  );
 
   for (let i = 0; i < 20 * TPS; i++) {
     world.step();
@@ -651,8 +700,10 @@ test('Hard grows two bridges a move, from two pieces of its hand, and the drops 
   const several = drops('hard');
   assert.ok(several.length >= 2, JSON.stringify(several));
   world.step(several);
-  assert.ok(world.drainEvents().every((e) => !(e.what === 'rejected' && e.who === 2)),
-    'both drops land');
+  assert.ok(
+    world.drainEvents().every((e) => !(e.what === 'rejected' && e.who === 2)),
+    'both drops land',
+  );
 });
 
 test("the bridge heads for the enemy's Temple; without one, for where his Priest was until he strays", () => {
@@ -665,8 +716,8 @@ test("the bridge heads for the enemy's Temple; without one, for where his Priest
   // The siege point: a cell on one of the Temple's rows or columns, for a cannon's line.
   const at = lines.map((line) => /the enemy at (\d+),(\d+)/.exec(line)).find((m) => m)!;
   const [x, y] = [Number(at[1]), Number(at[2])];
-  const onLine = (x >= temple.x && x < temple.x + temple.fx)
-    || (y >= temple.y && y < temple.y + temple.fy);
+  const onLine =
+    (x >= temple.x && x < temple.x + temple.fx) || (y >= temple.y && y < temple.y + temple.fy);
   assert.ok(onLine, lines.join('\n'));
   assert.equal(memory.mark, null);
   // His Temple gone, his Priest is the target, where he was until he strays.
@@ -719,8 +770,8 @@ test('a transport leaves a geyser under fire alone while another remains, unless
   world.spawnBuilding('sunarcher', 1, hot.x + 2, hot.y + 2);
   const t = world.spawnTransport('rainwalker', 2, temple.x - 2, temple.y - 2);
   const to = (options: object) =>
-    aiMove(world.view(), { player: 2, ...options }).find((c) =>
-      c.t === 'collect' && c.transport === t.id
+    aiMove(world.view(), { player: 2, ...options }).find(
+      (c) => c.t === 'collect' && c.transport === t.id,
     );
   const careful = to({});
   assert.ok(careful?.t === 'collect' && careful.geyser === calm.id);
@@ -742,9 +793,12 @@ test('guns stand about the Altar while a captive is chained on it, on Hard', () 
   priest.x = altar.x + 3;
   priest.y = altar.y + 3;
   const guards = (difficulty: 'easy' | 'hard') =>
-    aiMove(world.view(), { player: 2, difficulty }).filter((c) =>
-      c.t === 'build' && defs.get(c.type)!.dps > 0 && Math.abs(c.x - 153) <= 12
-      && Math.abs(c.y - 97) <= 12
+    aiMove(world.view(), { player: 2, difficulty }).filter(
+      (c) =>
+        c.t === 'build'
+        && defs.get(c.type)!.dps > 0
+        && Math.abs(c.x - 153) <= 12
+        && Math.abs(c.y - 97) <= 12,
     );
   assert.ok(guards('hard').length >= 1);
   assert.equal(guards('easy').length, 0);
@@ -768,8 +822,8 @@ test("Easy lays one gun on the enemy's Priest and waits; Hard keeps laying until
   // One Disc Thrower already in reach of him.
   world.spawnBuilding('sunarcher', 2, priest.x - 1, 161);
   const laid = (difficulty: 'easy' | 'hard') =>
-    aiMove(world.view(), { player: 2, difficulty, geysers: 0 }).filter((c) =>
-      c.t === 'build' && defs.get(c.type)!.dps > 0 && c.y >= 159
+    aiMove(world.view(), { player: 2, difficulty, geysers: 0 }).filter(
+      (c) => c.t === 'build' && defs.get(c.type)!.dps > 0 && c.y >= 159,
     );
   assert.equal(laid('easy').length, 0);
   assert.ok(laid('hard').length >= 1);
@@ -788,8 +842,8 @@ test('with nothing to build the Priest carries crystals from a safe geyser, unle
   assert.equal(threatMap(world.view(), 2)[world.at(priest.x, priest.y)], 0);
   assert.ok(threatMap(world.view(), 2)[world.at(hot.x, hot.y)]! > 0);
   const sent = (options: object) =>
-    aiMove(world.view(), { player: 2, ...options }).find((c) =>
-      c.t === 'collect' && c.transport === priest.id
+    aiMove(world.view(), { player: 2, ...options }).find(
+      (c) => c.t === 'collect' && c.transport === priest.id,
     );
   const order = sent({});
   assert.ok(order?.t === 'collect' && order.geyser === calm.id);
@@ -811,8 +865,8 @@ test('the Priest beside the Altar of a chained captive stays there and does not 
   priest.x = altar.x - 1;
   priest.y = altar.y;
   const orders = () =>
-    aiMove(world.view(), { player: 2 }).filter((c) =>
-      (c.t === 'collect' && c.transport === priest.id) || c.t === 'movePriest'
+    aiMove(world.view(), { player: 2 }).filter(
+      (c) => (c.t === 'collect' && c.transport === priest.id) || c.t === 'movePriest',
     );
   // With no captive he goes mining, so the refusal below is the ritual's.
   assert.ok(orders().some((c) => c.t === 'collect'));
@@ -834,12 +888,15 @@ test('guns go to the side facing the enemy, not by the geysers the bridge grows 
   // A geyser in the sky on the far side of the AI from the enemy: the bridge goes for it first.
   world.addGeyser(temple.x + 20, temple.y - 14, 2000);
   const memory = createAiMemory();
-  const guns: { x: number; y: number; }[] = [];
+  const guns: { x: number; y: number }[] = [];
 
   for (let i = 0; i < 2 * 60 * TPS; i++) {
     const commands = i % MOVE === 0 ? aiMove(world.view(), { player: 2 }, memory) : [];
-    guns.push(...commands.filter((c) => c.t === 'build' && defs.get(c.type)!.dps > 0)
-      .map((c) => c as { x: number; y: number; }));
+    guns.push(
+      ...commands
+        .filter((c) => c.t === 'build' && defs.get(c.type)!.dps > 0)
+        .map((c) => c as { x: number; y: number }),
+    );
     world.step(commands);
   }
 
@@ -853,7 +910,7 @@ test('guns go to the side facing the enemy, not by the geysers the bridge grows 
 test('a side with no transport buys its first before its guns, without savings, or saves for it', () => {
   const world = equipWorkshops(mk());
   const fare = Math.min(defs.get('sunwalker')!.cost, defs.get('rainwalker')!.cost);
-  const isTransport = (c: { t: string; type?: string; }) =>
+  const isTransport = (c: { t: string; type?: string }) =>
     c.t === 'build' && defs.get(c.type!)!.cls.endsWith('Transport');
   // The skirmish gives each side a transport: this one has lost it.
   const given = [...world.entities.values()].find((e) => e.kind === 'transport' && e.owner === 2)!;
@@ -870,10 +927,17 @@ test('a side with no transport buys its first before its guns, without savings, 
 
 test('a full hand that comes nearer to nothing is rid of its worst piece, at the back of the island', () => {
   // No geyser to grow toward: the enemy is the only target.
-  const world = equipWorkshops(createSkirmish(defs, 42, [
-    { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
-    { id: 2, name: 'AI', theme: 'rain', x: 150, y: 90 },
-  ], []));
+  const world = equipWorkshops(
+    createSkirmish(
+      defs,
+      42,
+      [
+        { id: 1, name: 'Idle', theme: 'wind', x: 70, y: 150 },
+        { id: 2, name: 'AI', theme: 'rain', x: 150, y: 90 },
+      ],
+      [],
+    ),
+  );
   world.players.get(2)!.storm = 0; // nothing to build, so the move is about the hand alone
   const priest = world.priestOf(1)!;
   // The AI's ground has come up to the siege point beside the enemy's island, on his Temple's
@@ -884,19 +948,30 @@ test('a full hand that comes nearer to nothing is rid of its worst piece, at the
   world.invalidateTerrain();
   world.spawnBuilding('sunarcher', 2, priest.x - 1, 161);
   const player = world.players.get(2)!;
-  player.hand = Array.from({ length: world.bridgeSlots },
-    (_, i) => ({ piece: i + 2, age: PIECE_HARDEN }));
-  const drops = aiMove(world.view(), { player: 2, difficulty: 'hard', geysers: 0 })
-    .filter((c) => c.t === 'dropPiece');
+  player.hand = Array.from({ length: world.bridgeSlots }, (_, i) => ({
+    piece: i + 2,
+    age: PIECE_HARDEN,
+  }));
+  const drops = aiMove(world.view(), { player: 2, difficulty: 'hard', geysers: 0 }).filter(
+    (c) => c.t === 'dropPiece',
+  );
   // The dump, far from the enemy; a stub for a Generator along the arm may come with it.
-  assert.ok(drops.some((drop) => drop.y < 140),
-    `far from the enemy at ${priest.y}: ${JSON.stringify(drops)}`);
+  assert.ok(
+    drops.some((drop) => drop.y < 140),
+    `far from the enemy at ${priest.y}: ${JSON.stringify(drops)}`,
+  );
   world.step(drops);
-  assert.ok(world.drainEvents().every((e) => !(e.what === 'rejected' && e.who === 2)),
-    'the drops land');
+  assert.ok(
+    world.drainEvents().every((e) => !(e.what === 'rejected' && e.who === 2)),
+    'the drops land',
+  );
   // Told to keep off the enemy, with him the only target, the hand is left alone.
-  assert.equal(aiMove(world.view(), { player: 2, difficulty: 'hard', geysers: 0, attack: false })
-    .filter((c) => c.t === 'dropPiece').length, 0);
+  assert.equal(
+    aiMove(world.view(), { player: 2, difficulty: 'hard', geysers: 0, attack: false }).filter(
+      (c) => c.t === 'dropPiece',
+    ).length,
+    0,
+  );
 });
 
 test('an enemy bridge within the alarm is broken: a cheap unit beside it, salvaged once it stands', () => {
@@ -923,11 +998,10 @@ test('an enemy bridge within the alarm is broken: a cheap unit beside it, salvag
 
   // A piece toward the bridge, the unit at its end, the salvage once it stands: within a minute.
   for (let i = 0; i < 90 * TPS && !blasted; i++) {
-    const commands = i % (3 * TPS) === 0
-      ? aiMove(world.view(), { player: 2, difficulty: 'hard' }, memory)
-      : [];
-    built ||= commands.some((c) =>
-      c.t === 'build' && Math.abs(c.x + 1 - 162) <= 2 && Math.abs(c.y + 1 - 88) <= 2
+    const commands =
+      i % (3 * TPS) === 0 ? aiMove(world.view(), { player: 2, difficulty: 'hard' }, memory) : [];
+    built ||= commands.some(
+      (c) => c.t === 'build' && Math.abs(c.x + 1 - 162) <= 2 && Math.abs(c.y + 1 - 88) <= 2,
     );
     blasted ||= commands.some((c) => c.t === 'salvage');
     world.step(commands);
@@ -937,8 +1011,11 @@ test('an enemy bridge within the alarm is broken: a cheap unit beside it, salvag
   assert.ok(built, 'a unit within the blast of the bridge');
   assert.ok(blasted, 'salvaged once it stood');
   assert.equal(memory.breach, null);
-  assert.ok(!aiMove(world.view(), { player: 2, difficulty: 'easy' }, createAiMemory())
-    .some((c) => c.t === 'salvage'));
+  assert.ok(
+    !aiMove(world.view(), { player: 2, difficulty: 'easy' }, createAiMemory()).some(
+      (c) => c.t === 'salvage',
+    ),
+  );
 });
 
 test('with an enemy Priest down and no transport, an idle Generator on the island is salvaged for the fare', () => {
@@ -954,18 +1031,21 @@ test('with an enemy Priest down and no transport, an idle Generator on the islan
   world.addIsland(60, 160, 26, 8, 2);
   world.invalidateTerrain();
   const spare = world.spawnBuilding('sunbattery', 2, 155, 92); // deep on the island, powering nothing
-  const transports = [...world.entities.values()].filter((e) =>
-    e.kind === 'transport' && e.owner === 2
+  const transports = [...world.entities.values()].filter(
+    (e) => e.kind === 'transport' && e.owner === 2,
   );
 
   for (const t of transports) {
     world.entities.delete(t.id);
   }
 
-  const salvage = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter((c) =>
-    c.t === 'salvage'
+  const salvage = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+    (c) => c.t === 'salvage',
   );
-  assert.deepEqual(salvage.map((c) => c.target), [spare.id]);
+  assert.deepEqual(
+    salvage.map((c) => c.target),
+    [spare.id],
+  );
 });
 
 test("with an enemy Priest down in reach and no Altar, the Altar's price goes to nothing else", () => {
@@ -981,10 +1061,13 @@ test("with an enemy Priest down in reach and no Altar, the Altar's price goes to
   world.addIsland(60, 160, 26, 8, 2);
   world.invalidateTerrain();
   // Not even the reserve for a defence nobody calls for keeps it.
-  const builds = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter((c) =>
-    c.t === 'build'
+  const builds = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+    (c) => c.t === 'build',
   );
-  assert.deepEqual(builds.map((c) => c.t === 'build' && c.type), ['altar']);
+  assert.deepEqual(
+    builds.map((c) => c.t === 'build' && c.type),
+    ['altar'],
+  );
 });
 
 test('a transport on its way to a geyser turns for another when guns on the way would kill it', () => {
@@ -1003,8 +1086,9 @@ test('a transport on its way to a geyser turns for another when guns on the way 
     world.spawnBuilding('sunarcher', 1, 156, 84 + i * 2);
   }
 
-  const orders = aiMove(world.view(), { player: 2, difficulty: 'hard' })
-    .filter((c) => c.t === 'collect' && c.transport === t.id);
+  const orders = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+    (c) => c.t === 'collect' && c.transport === t.id,
+  );
   assert.equal(orders.length, 1, JSON.stringify(orders));
   assert.ok(orders[0]!.t === 'collect' && orders[0].geyser === far.id);
 });

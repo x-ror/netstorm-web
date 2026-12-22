@@ -108,9 +108,7 @@ export function claimIsland(world: World, player: number, x: number, y: number):
     const [cx, cy] = queue[head]!;
     const i = world.inside(cx, cy) ? world.at(cx, cy) : -1;
 
-    if (
-      i < 0 || seen.has(i) || world.terrain[i] !== Terrain.Island || world.owner[i] !== 0
-    ) {
+    if (i < 0 || seen.has(i) || world.terrain[i] !== Terrain.Island || world.owner[i] !== 0) {
       continue;
     }
 
@@ -123,16 +121,20 @@ export function claimIsland(world: World, player: number, x: number, y: number):
   }
 
   const islets = geyserIslets(world, region);
-  const reached = islets && x >= 0 && y >= 0
-    ? islets.filter((g) => Math.abs(g.x - x) <= ISLET_REACH && Math.abs(g.y - y) <= ISLET_REACH)
-    : [];
-  const taken = reached.length > 0
-    ? region.filter((i) =>
-      reached.some((g) =>
-        Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH
-      )
-    )
-    : region;
+  const reached =
+    islets && x >= 0 && y >= 0
+      ? islets.filter((g) => Math.abs(g.x - x) <= ISLET_REACH && Math.abs(g.y - y) <= ISLET_REACH)
+      : [];
+  const taken =
+    reached.length > 0
+      ? region.filter((i) =>
+          reached.some(
+            (g) =>
+              Math.abs(g.x - (i % W)) <= ISLET_REACH
+              && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
+          ),
+        )
+      : region;
 
   for (const i of taken) {
     world.owner[i] = player;
@@ -144,8 +146,8 @@ const ISLET_REACH = 1;
 
 /** The geysers whose islets make up the whole of the cells, or null when some cell lies outside
  * every geyser's islet (the ground is an island of its own, with or without geysers on it). */
-function geyserIslets(world: World, cells: number[]): { x: number; y: number; }[] | null {
-  const geysers: { x: number; y: number; }[] = [];
+function geyserIslets(world: World, cells: number[]): { x: number; y: number }[] | null {
+  const geysers: { x: number; y: number }[] = [];
   const inside = new Set(cells);
 
   for (const e of world.entities.values()) {
@@ -155,15 +157,16 @@ function geyserIslets(world: World, cells: number[]): { x: number; y: number; }[
   }
 
   const covered = cells.every((i) =>
-    geysers.some((g) =>
-      Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH
-    )
+    geysers.some(
+      (g) =>
+        Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
+    ),
   );
   return geysers.length > 1 && covered ? geysers : null;
 }
 
 export type PieceCommand = Pick<
-  Extract<Command, { t: 'dropPiece'; }>,
+  Extract<Command, { t: 'dropPiece' }>,
   'player' | 'hand' | 'x' | 'y' | 'rot'
 >;
 
@@ -172,15 +175,15 @@ export type PieceCommand = Pick<
 export function pieceSite(
   world: WorldView,
   c: PieceCommand,
-): { cells: [number, number][]; links: number[]; } | { error: CommandError; } {
+): { cells: [number, number][]; links: number[] } | { error: CommandError } {
   const entry = world.players.get(c.player)?.hand[c.hand];
 
   if (entry === undefined) {
     return { error: 'no piece' };
   }
 
-  const cells = rotatePiece(PIECES[entry.piece]!, c.rot).map(([dx, dy]) =>
-    [c.x + dx, c.y + dy] as [number, number]
+  const cells = rotatePiece(PIECES[entry.piece]!, c.rot).map(
+    ([dx, dy]) => [c.x + dx, c.y + dy] as [number, number],
   );
 
   for (const [x, y] of cells) {
@@ -194,14 +197,16 @@ export function pieceSite(
   // meet attached ground, and if that ground is bridge, a side that bridge cell joins on.
   const connected = connectedToTemple(world, c.player);
   const links = rotateLinks(entry.piece, c.rot);
-  const touches = connected !== null
+  const touches =
+    connected !== null
     && cells.some(([x, y], index) =>
-      DIRS.some(([dx, dy], dir) =>
-        (links[index]! & (1 << dir)) !== 0
-        && world.inside(x + dx, y + dy)
-        && connected[world.at(x + dx, y + dy)] === 1
-        && joins(world, world.at(x + dx, y + dy), oppositeDir(dir))
-      )
+      DIRS.some(
+        ([dx, dy], dir) =>
+          (links[index]! & (1 << dir)) !== 0
+          && world.inside(x + dx, y + dy)
+          && connected[world.at(x + dx, y + dy)] === 1
+          && joins(world, world.at(x + dx, y + dy), oppositeDir(dir)),
+      ),
     );
 
   return touches ? { cells, links } : { error: 'not connected' };
@@ -209,7 +214,7 @@ export function pieceSite(
 
 export function dropPiece(
   world: World,
-  c: Extract<Command, { t: 'dropPiece'; }>,
+  c: Extract<Command, { t: 'dropPiece' }>,
 ): CommandError | null {
   const pl = world.players.get(c.player)!;
   const site = pieceSite(world, c);
@@ -555,7 +560,8 @@ function flee(world: World, i: number): void {
 
   // ponytail: scans every entity when a cell gets this worn; use the cell index if it shows up.
   for (const e of world.entities.values()) {
-    const minds = (e.kind === 'priest' && e.state === 'normal')
+    const minds =
+      (e.kind === 'priest' && e.state === 'normal')
       || (e.kind === 'transport' && e.type === CRYSTAL_CRAB && e.goal === 'idle');
 
     if (!minds || e.x !== x || e.y !== y || e.path.length > 0) {
@@ -567,7 +573,8 @@ function flee(world: World, i: number): void {
     for (let cy = y - FLEE_REACH; cy <= y + FLEE_REACH; cy++) {
       for (let cx = x - FLEE_REACH; cx <= x + FLEE_REACH; cx++) {
         if (
-          (cx !== x || cy !== y) && world.walkable(e.owner, cx, cy)
+          (cx !== x || cy !== y)
+          && world.walkable(e.owner, cx, cy)
           && !dangerous(world, world.at(cx, cy))
         ) {
           spots.push([cx, cy, (cx - x) ** 2 + (cy - y) ** 2]);
@@ -578,8 +585,13 @@ function flee(world: World, i: number): void {
     spots.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
 
     for (const [cx, cy] of spots) {
-      const path = world.findPath(e.owner, x, y, (cell) => cell[0] === cx && cell[1] === cy,
-        e.kind === 'priest');
+      const path = world.findPath(
+        e.owner,
+        x,
+        y,
+        (cell) => cell[0] === cx && cell[1] === cy,
+        e.kind === 'priest',
+      );
 
       if (path) {
         e.path = path;

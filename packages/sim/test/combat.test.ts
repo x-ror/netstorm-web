@@ -14,7 +14,7 @@ const defs = loadDefs(
 
 /** A Sun Cannon with its barrel already raised to its facing, as the tests before its turning
  * expect: it fires at once. */
-function aimed<T extends { type: string; facing: number; barrel: number; }>(b: T): T {
+function aimed<T extends { type: string; facing: number; barrel: number }>(b: T): T {
   b.barrel = SUN_CANNON_RAISED[b.facing]!;
   return b;
 }
@@ -107,8 +107,12 @@ test('indexed combat matches full scans through moving, stacked, blocked and des
       world.spawnBuilding(row % 2 ? 'sunarcher' : 'suncannon', 1, 30, 20 + row * 10, 1);
 
       for (let i = 0; i < 10; i++) {
-        const transport = world.spawnTransport('sunwalker', i % 3 === 0 ? 1 : 2, 35 + i,
-          21 + row * 10);
+        const transport = world.spawnTransport(
+          'sunwalker',
+          i % 3 === 0 ? 1 : 2,
+          35 + i,
+          21 + row * 10,
+        );
         transport.path = [
           [transport.x, transport.y + 1],
           [transport.x + 1, transport.y + 1],
@@ -392,11 +396,18 @@ test('transports cut across island ground diagonally, but step onto bridge strai
   world.addPlayer(1, 'Blue', 'wind', 0, []);
   world.addIsland(0, 0, 20, 20, 1);
   // Three diagonal steps instead of six straight ones.
-  assert.deepEqual(world.findPath(1, 2, 2, to(5, 5)), [[3, 3], [4, 4], [5, 5]]);
+  assert.deepEqual(world.findPath(1, 2, 2, to(5, 5)), [
+    [3, 3],
+    [4, 4],
+    [5, 5],
+  ]);
   // A bridge off the east shore (x = 19) is entered straight on, never across its corner.
   world.terrain[5 * 256 + 20] = 2;
   world.owner[5 * 256 + 20] = 1;
-  assert.deepEqual(world.findPath(1, 19, 4, to(20, 5)), [[19, 5], [20, 5]]);
+  assert.deepEqual(world.findPath(1, 19, 4, to(20, 5)), [
+    [19, 5],
+    [20, 5],
+  ]);
   // The inside of a building in the way of one of the straight steps closes the diagonal past it;
   // the edge of its footprint does not.
   aimed(world.spawnBuilding('suncannon', 1, 10, 9));
@@ -578,8 +589,10 @@ test('a Bulf takes two crystals from a geyser at once', () => {
   const bulf = world.spawnTransport('bulf', 1, 30, 30);
   const geyser = world.addGeyser(60, 40);
   const stock = geyser.stock;
-  assert.equal(world.apply({ t: 'collect', player: 1, transport: bulf.id, geyser: geyser.id }),
-    null);
+  assert.equal(
+    world.apply({ t: 'collect', player: 1, transport: bulf.id, geyser: geyser.id }),
+    null,
+  );
 
   while (bulf.carrying === null) {
     world.step();
@@ -655,8 +668,10 @@ test('the Priest carries crystals like a transport, and drops his load when he g
   world.spawnBuilding('windvortex', 1, 20, 20);
   const priest = world.addPriest(1, 30, 30);
   const geyser = world.addGeyser(40, 30);
-  assert.equal(world.apply({ t: 'collect', player: 1, transport: priest.id, geyser: geyser.id }),
-    null);
+  assert.equal(
+    world.apply({ t: 'collect', player: 1, transport: priest.id, geyser: geyser.id }),
+    null,
+  );
 
   while (world.players.get(1)!.storm === 0) {
     world.step();
@@ -686,8 +701,10 @@ test('a unit takes ten seconds to build, gains hit points evenly and does nothin
   world.spawnBuilding('windvortex', 1, 20, 36);
   equipWorkshops(world);
   const target = world.spawnTransport('sunwalker', 2, 60, 40);
-  assert.equal(world.apply({ t: 'build', player: 1, type: 'suncannon', x: 40, y: 39, facing: 1 }),
-    null);
+  assert.equal(
+    world.apply({ t: 'build', player: 1, type: 'suncannon', x: 40, y: 39, facing: 1 }),
+    null,
+  );
   const cannon = world.buildingsOf(1).find((b) => b.type === 'suncannon')!;
   assert.equal(cannon.hp, 1);
 
@@ -779,7 +796,7 @@ test('a site the Priest does not reach is taken away and paid back', () => {
   assert.equal(world.players.get(1)!.storm, 5000);
 });
 
-const flyerOf = (world: World, base: { id: number; }) =>
+const flyerOf = (world: World, base: { id: number }) =>
   [...world.entities.values()].find((e): e is Flyer => e.kind === 'flyer' && e.home === base.id);
 const run = (world: World, secondsToRun: number) => {
   for (let i = 0; i < secondsToRun * TPS; i++) {
@@ -911,16 +928,22 @@ test('an Aerial Transport flies over the sky to a geyser and back', () => {
   const balloon = world.spawnTransport('sunballoon', 1, 25, 40);
   const golem = world.spawnTransport('sunwalker', 1, 25, 42);
   const geyser = world.addGeyser(60, 40); // on an islet of its own, no bridge to it
-  assert.equal(world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: geyser.id }),
-    'no path');
-  assert.equal(world.apply({ t: 'collect', player: 1, transport: balloon.id, geyser: geyser.id }),
-    null);
+  assert.equal(
+    world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: geyser.id }),
+    'no path',
+  );
+  assert.equal(
+    world.apply({ t: 'collect', player: 1, transport: balloon.id, geyser: geyser.id }),
+    null,
+  );
   run(world, 40);
   assert.ok(world.players.get(1)!.storm >= 200);
   assert.equal(balloon.hp, balloon.hpMax);
   // It flies a straight line, not all its diagonal steps first: no cell is a cell off the line.
-  const way = world.wayOf(balloon,
-    (cell) => cell[0] === balloon.x + 12 && cell[1] === balloon.y + 4)!;
+  const way = world.wayOf(
+    balloon,
+    (cell) => cell[0] === balloon.x + 12 && cell[1] === balloon.y + 4,
+  )!;
   assert.equal(way.length, 12);
 
   for (const [index, [x, y]] of way.entries()) {
@@ -1036,7 +1059,7 @@ test('a Meltdown costs the Generator, hurts the enemy beside it and breaks the b
   assert.equal(world.terrain[world.at(35, 40)], 0);
 });
 
-const lost = (b: { hp: number; hpMax: number; }) => b.hpMax - b.hp;
+const lost = (b: { hp: number; hpMax: number }) => b.hpMax - b.hp;
 
 test('an Ice Cannon throws ricochets to the side, missiles of their own that deal 12 each', () => {
   const world = mk();
@@ -1133,8 +1156,10 @@ test('a geyser spent on an island is gone; one in open sky stays, empty', () => 
   world.spawnBuilding('windvortex', 1, 10, 10);
   const inland = world.addGeyser(30, 30, 200, false);
   const golem = world.spawnTransport('sunwalker', 1, 28, 30);
-  assert.equal(world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: inland.id }),
-    null);
+  assert.equal(
+    world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: inland.id }),
+    null,
+  );
 
   // It takes the last crystal: the geyser is gone and its ground is free, while the Golem carries
   // the crystal home with nowhere to go back to. The state stays sound all the while.
@@ -1162,8 +1187,10 @@ test('a geyser spent on an island is gone; one in open sky stays, empty', () => 
     world.owner[world.at(x, 30)] = 1;
   }
 
-  assert.equal(world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: adrift.id }),
-    null);
+  assert.equal(
+    world.apply({ t: 'collect', player: 1, transport: golem.id, geyser: adrift.id }),
+    null,
+  );
 
   for (let i = 0; i < 90 * TPS; i++) {
     world.step();

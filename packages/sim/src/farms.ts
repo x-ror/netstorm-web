@@ -8,7 +8,7 @@ import { syncRand } from './rng.js';
 import { H, W } from './state.js';
 import { islandChunks, shapeCells, type IslandSpec } from './terrain.js';
 
-/* oxlint-disable no-magic-numbers -- the constants of FUN_00402890 */
+/* biome-ignore-start lint/style/noMagicNumbers: the constants of FUN_00402890 */
 const CHUNK = 16;
 /** Seeds tried for each island, and the box filled about a seed that took. */
 const TRIES = 30000;
@@ -21,9 +21,14 @@ const PAD_BASE = 10;
 const COVERAGE_PART = 25;
 /** The seed of an island's farms: its Rand Seed times this. */
 const SEED_STEP = 0x4d;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
-const DIAGONALS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+const DIAGONALS = [
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+] as const;
 
 /**
  * The cells of Edge Farm on the islands `ground` holds (island index per cell, -1 for sky).
@@ -60,9 +65,10 @@ export function growFarms(
       continue;
     }
 
-    const per = coverage === undefined
-      ? CAMPAIGN_PER_CHUNK
-      : Math.trunc(((MAP_PAD + PAD_BASE) * coverage) / COVERAGE_PART);
+    const per =
+      coverage === undefined
+        ? CAMPAIGN_PER_CHUNK
+        : Math.trunc(((MAP_PAD + PAD_BASE) * coverage) / COVERAGE_PART);
     const target = shapeCells(spec.shape).length * per;
     const xs = chunks.map(([cx]) => cx);
     const ys = chunks.map(([, cy]) => cy);
@@ -77,14 +83,19 @@ export function growFarms(
     // made of it (FUN_00401960: a diagonal off the island between two sides on it).
     const takes = (x: number, y: number) => {
       if (
-        x < 0 || y < 0 || x >= W || y >= H || ground[y * W + x] !== id || farms.has(y * W + x)
+        x < 0
+        || y < 0
+        || x >= W
+        || y >= H
+        || ground[y * W + x] !== id
+        || farms.has(y * W + x)
         || !rim(x, y)
       ) {
         return false;
       }
 
-      return DIAGONALS.every(([dx, dy]) =>
-        isle(x + dx, y + dy) || !isle(x + dx, y) || !isle(x, y + dy)
+      return DIAGONALS.every(
+        ([dx, dy]) => isle(x + dx, y + dy) || !isle(x + dx, y) || !isle(x, y + dy),
       );
     };
 

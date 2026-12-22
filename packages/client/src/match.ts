@@ -54,7 +54,7 @@ const SACRIFICE_CRY = 4;
 const SACRIFICE_THUNDER = 2.8;
 
 /** The middle of a map cell, in the pixels the map is drawn in: where its sound is made. */
-function cellMiddle(cell: { x: number; y: number; }): { x: number; y: number; } {
+function cellMiddle(cell: { x: number; y: number }): { x: number; y: number } {
   const { sx, sy } = project(cell.x + HALF_CELL, cell.y + HALF_CELL);
   return { x: sx, y: sy };
 }
@@ -84,9 +84,10 @@ export interface GameData {
 export async function runMatch(root: HTMLElement, data: GameData, options: MatchOptions) {
   const world = createMatchWorld(data.defs, data.maps, data.missions, options);
   // A skirmish borrows the map's geysers alone: no script, no goals, no orders for the computer.
-  const mission = options.mode === 'mission'
-    ? data.missions.find((entry) => entry.id === options.mission)
-    : undefined;
+  const mission =
+    options.mode === 'mission'
+      ? data.missions.find((entry) => entry.id === options.mission)
+      : undefined;
   const match = new ReplayRecorder(world);
   const view = match.view();
   const commands: Command[] = [];
@@ -99,8 +100,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   // A sound is as loud as its place is near the middle of the screen, measured on the map.
   data.sounds.heard = (at) =>
     loudness(
-      Math.hypot(at.x - (window.innerWidth / 2 - camera.x) / camera.scale.x,
-        at.y - (window.innerHeight / 2 - camera.y) / camera.scale.y),
+      Math.hypot(
+        at.x - (window.innerWidth / 2 - camera.x) / camera.scale.x,
+        at.y - (window.innerHeight / 2 - camera.y) / camera.scale.y,
+      ),
     );
   // And it comes from the side of the screen it is on.
   data.sounds.side = (at) =>
@@ -144,11 +147,22 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   const ghost = new Container();
   camera.addChild(terrainG, ground, entityLayer, bars, ghost, overlay);
   // `?perf=1`: time the match; read the numbers with `ns.perf()` (docs/architecture.md).
-  const perf = new URLSearchParams(location.search).get('perf') === '1'
-    ? new PerformanceMonitor(world, app.renderer)
-    : undefined;
-  const renderer = createWorldRenderer(view, () => ui.viewer, terrainG, ground, entityLayer, bars,
-    data.textures, data.sounds, data.hotFeet, data.burning);
+  const perf =
+    new URLSearchParams(location.search).get('perf') === '1'
+      ? new PerformanceMonitor(world, app.renderer)
+      : undefined;
+  const renderer = createWorldRenderer(
+    view,
+    () => ui.viewer,
+    terrainG,
+    ground,
+    entityLayer,
+    bars,
+    data.textures,
+    data.sounds,
+    data.hotFeet,
+    data.burning,
+  );
 
   root.hidden = false;
   let leave: ((next?: string) => void) | undefined;
@@ -188,11 +202,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     for (const player of world.players.keys()) {
       const side = mission?.sides[player];
       const delay = mission
-        ? side?.delay ?? mission.aiDelay ?? DEFAULT_AI_DELAY
+        ? (side?.delay ?? mission.aiDelay ?? DEFAULT_AI_DELAY)
         : DIFFICULTY[options.difficulty].moveSeconds;
       // The sides take their turns on successive ticks, so that no frame carries every move.
-      const due = computer(player)
-        && (world.tick - player) % Math.max(1, Math.round(delay * TPS)) === 0;
+      const due =
+        computer(player) && (world.tick - player) % Math.max(1, Math.round(delay * TPS)) === 0;
 
       if (due && aiWorker) {
         const request: AiRequest = {
@@ -201,7 +215,6 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
           options: { ...side?.ai, player, difficulty: options.difficulty },
           seed: options.seed,
         };
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's
         aiWorker.postMessage(request);
       }
     }
@@ -259,42 +272,49 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
     hud.log([{ id: logId++, time: formatTime(world.tick), text: said, tone: 'info' }]);
   };
-  const hud = createHud(root, view, ui, {
-    setTool: (tool) => controls.setTool(tool),
-    togglePause,
-    toggleSound: () => {
-      ui.muted = !ui.muted;
-      data.sounds.muted = ui.muted;
-      data.sounds.ambience(true); // start the wind again, or still it
-      hud.render();
-    },
-    salvageSelected: () => controls.salvageSelected(),
-    produceSelected: (type) => controls.produceSelected(type),
-    upgradeSelected: () => controls.upgradeSelected(),
-    meltdownSelected: () => controls.meltdownSelected(),
-    castSelected: () => controls.castSelected(),
-    gift: (gift) => {
-      if (ui.gift) {
-        commands.push({ t: 'altarGift', player: ui.viewer, altar: ui.gift.altar, gift });
-        ui.gift = null;
+  const hud = createHud(
+    root,
+    view,
+    ui,
+    {
+      setTool: (tool) => controls.setTool(tool),
+      togglePause,
+      toggleSound: () => {
+        ui.muted = !ui.muted;
+        data.sounds.muted = ui.muted;
+        data.sounds.ambience(true); // start the wind again, or still it
         hud.render();
-      }
+      },
+      salvageSelected: () => controls.salvageSelected(),
+      produceSelected: (type) => controls.produceSelected(type),
+      upgradeSelected: () => controls.upgradeSelected(),
+      meltdownSelected: () => controls.meltdownSelected(),
+      castSelected: () => controls.castSelected(),
+      gift: (gift) => {
+        if (ui.gift) {
+          commands.push({ t: 'altarGift', player: ui.viewer, altar: ui.gift.altar, gift });
+          ui.gift = null;
+          hud.render();
+        }
+      },
+      giftSelected: (gift) => {
+        if (ui.selected !== null) {
+          commands.push({ t: 'altarGift', player: ui.viewer, altar: ui.selected, gift });
+        }
+      },
+      pray: (spell) => void commands.push({ t: 'pray', player: ui.viewer, spell }),
+      dropSelected: () => controls.dropSelected(),
+      deliverSelected: () => controls.deliverSelected(),
+      view: lookThrough,
+      copyAiLog: () => void copyAiLog(),
+      page: (button) => press(shown[button]),
+      // In a mission the menu holds what the original's does there (FUN_00506820): the objectives
+      // again, the mission from the start, and leaving it; in a skirmish it leaves.
+      exit: () => (mission ? show('', missionMenu()) : leave?.()),
     },
-    giftSelected: (gift) => {
-      if (ui.selected !== null) {
-        commands.push({ t: 'altarGift', player: ui.viewer, altar: ui.selected, gift });
-      }
-    },
-    pray: (spell) => void commands.push({ t: 'pray', player: ui.viewer, spell }),
-    dropSelected: () => controls.dropSelected(),
-    deliverSelected: () => controls.deliverSelected(),
-    view: lookThrough,
-    copyAiLog: () => void copyAiLog(),
-    page: (button) => press(shown[button]),
-    // In a mission the menu holds what the original's does there (FUN_00506820): the objectives
-    // again, the mission from the start, and leaving it; in a skirmish it leaves.
-    exit: () => (mission ? show('', missionMenu()) : leave?.()),
-  }, data.atlas, [...world.players.keys()].some(computer));
+    data.atlas,
+    [...world.players.keys()].some(computer),
+  );
   const controls = createControls({
     world: view,
     ui,
@@ -346,12 +366,13 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   /** Whether the player's Altar holds a captive with a rune warded (FUN_00454cb0). */
   function sacrificing(): boolean {
     for (const e of world.entities.values()) {
-      const altar = e.kind === 'priest' && e.chainedAt !== null
-        ? world.entities.get(e.chainedAt)
-        : undefined;
+      const altar =
+        e.kind === 'priest' && e.chainedAt !== null ? world.entities.get(e.chainedAt) : undefined;
 
       if (
-        altar?.kind === 'building' && altar.owner === ui.viewer && e.kind === 'priest'
+        altar?.kind === 'building'
+        && altar.owner === ui.viewer
+        && e.kind === 'priest'
         && e.runes > 0
       ) {
         return true;
@@ -362,7 +383,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   }
 
   /** Sounds due a while after what made them, by the tick they are due. */
-  const echoes: { tick: number; name: string; }[] = [];
+  const echoes: { tick: number; name: string }[] = [];
 
   function later(name: string, seconds: number): void {
     echoes.push({ tick: world.tick + Math.round(seconds * TPS), name });
@@ -392,8 +413,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       // to its owner.
       case 'upgrade': {
         const workshop = world.entities.get(event.data.workshop);
-        sounds.play('upgradedone',
-          workshop?.kind === 'building' ? cellMiddle(workshop) : undefined);
+        sounds.play(
+          'upgradedone',
+          workshop?.kind === 'building' ? cellMiddle(workshop) : undefined,
+        );
         return sounds.play(mine ? 'upgradecomplete' : undefined);
       }
       case 'spell':
@@ -410,8 +433,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       // FUN_004558e0): for an Upgrade priestSacrifice4.wav at 1.5 s, else priestSacrifice2.wav at
       // 4 s, and thunderCrack.wav at 2.8 s either way.
       case 'sacrifice':
-        later(event.data.gift === GIFT_UPGRADE ? 'priestsacrifice4' : 'priestsacrifice2',
-          event.data.gift === GIFT_UPGRADE ? UPGRADE_CRY : SACRIFICE_CRY);
+        later(
+          event.data.gift === GIFT_UPGRADE ? 'priestsacrifice4' : 'priestsacrifice2',
+          event.data.gift === GIFT_UPGRADE ? UPGRADE_CRY : SACRIFICE_CRY,
+        );
         later('thundercrack', SACRIFICE_THUNDER);
         return sounds.play('itisdone2');
       case 'bridge cracked':
@@ -436,7 +461,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       } else if (event.what === 'salvaged') {
         renderer.collapse(event.data.id);
       } else if (
-        event.what === 'chained' && event.who === ui.viewer && world.multiplayer && !ui.watching
+        event.what === 'chained'
+        && event.who === ui.viewer
+        && world.multiplayer
+        && !ui.watching
       ) {
         // "SacrificeMenu": the gift is chosen in a window for 15 s (its $Timeout).
         ui.gift = { altar: event.data.altar, until: world.tick + GIFT_SECONDS * TPS };
@@ -451,7 +479,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       } else if (event.what === 'bridge') {
         renderer.placed(event.data);
       } else if (
-        event.what === 'sacrifice' && event.who === ME && world.multiplayer && !ui.watching
+        event.what === 'sacrifice'
+        && event.who === ME
+        && world.multiplayer
+        && !ui.watching
       ) {
         // What the Furies gave is the player's for the battles to come.
         saveProfile(world.players.get(ME)!);
@@ -468,12 +499,14 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   function watchHome(): void {
     if (alarm(ui.viewer)) {
       data.sounds.play('islandunderattack');
-      hud.log([{
-        id: logId++,
-        time: formatTime(world.tick),
-        text: m.event_island_attacked(),
-        tone: 'bad',
-      }]);
+      hud.log([
+        {
+          id: logId++,
+          time: formatTime(world.tick),
+          text: m.event_island_attacked(),
+          tone: 'bad',
+        },
+      ]);
     }
   }
 
@@ -490,7 +523,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   const me = world.priestOf(ME)!;
   // "[Init]"'s <$ViewSpot,(XxY)> puts the view where the mission wants it; else on the Priest.
   centerOn(camera, mission?.view?.[0] ?? me.x, mission?.view?.[1] ?? me.y);
-  (window as unknown as { ns: unknown; }).ns = {
+  (window as unknown as { ns: unknown }).ns = {
     world,
     match,
     playReplay,
@@ -561,14 +594,18 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       timeout = setTimeout(() => press(button), page.timeout.seconds * MS_PER_SECOND);
     }
 
-    hud.showPage(title, page.text, shown.map((button) => button.label));
+    hud.showPage(
+      title,
+      page.text,
+      shown.map((button) => button.label),
+    );
   }
 
   /** Do what a button of the script says (guide.cpp, FUN_0047b540, FUN_0047b3c0). */
   function press(button: MissionButton | undefined): void {
     clearTimeout(timeout);
     const arg = button?.arg.toLowerCase() ?? '';
-    const next = button?.action === 'Tell' ? mission?.pages[arg] ?? TELL[arg] : undefined;
+    const next = button?.action === 'Tell' ? (mission?.pages[arg] ?? TELL[arg]) : undefined;
 
     if (next) {
       show('', next);
@@ -667,19 +704,21 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     controls.updateCamera(t.deltaMS);
 
     perf?.frame();
-    const steps = ui.paused ? 0 : clock.advance(t.deltaMS, () => {
-      const stepped = perf ? perf.measure('simulationTick', stepWorld) : stepWorld();
+    const steps = ui.paused
+      ? 0
+      : clock.advance(t.deltaMS, () => {
+          const stepped = perf ? perf.measure('simulationTick', stepWorld) : stepWorld();
 
-      if (!stepped) {
-        return false;
-      }
+          if (!stepped) {
+            return false;
+          }
 
-      takeEvents();
-      watchHome();
-      echo();
-      renderer.capture();
-      return true;
-    });
+          takeEvents();
+          watchHome();
+          echo();
+          renderer.capture();
+          return true;
+        });
     takeEvents();
 
     if (perf) {
@@ -738,7 +777,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   aiWorker?.terminate();
   app.destroy(true, { children: true });
   root.hidden = true;
-  delete (window as unknown as { ns?: unknown; }).ns;
+  delete (window as unknown as { ns?: unknown }).ns;
   return next;
 }
 

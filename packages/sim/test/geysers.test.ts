@@ -15,15 +15,24 @@ import {
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
 );
-const sides = [{ id: 1, theme: 'wind' }, { id: 2, theme: 'rain' }] as const;
+const sides = [
+  { id: 1, theme: 'wind' },
+  { id: 2, theme: 'rain' },
+] as const;
 
 function battle(geysers = {}) {
   const map = generateMap(42, { islands: 4, sides });
-  return createMission(defs, 42, map, (id) => ({
-    name: String(id),
-    theme: id === 1 ? 'wind' : 'rain',
-    storm: 5000,
-  }), { multiplayer: geysers });
+  return createMission(
+    defs,
+    42,
+    map,
+    (id) => ({
+      name: String(id),
+      theme: id === 1 ? 'wind' : 'rain',
+      storm: 5000,
+    }),
+    { multiplayer: geysers },
+  );
 }
 
 const geysersOf = (world: World) =>
@@ -50,7 +59,10 @@ test('a battle starts with geysers by each home and over the map, and keeps more
   }
 
   // The same seed makes the same battle.
-  assert.deepEqual(geysersOf(battle()).map((g) => [g.x, g.y]), geysers.map((g) => [g.x, g.y]));
+  assert.deepEqual(
+    geysersOf(battle()).map((g) => [g.x, g.y]),
+    geysers.map((g) => [g.x, g.y]),
+  );
 });
 
 test('Balanced: a pair of geysers comes up every Geyser Interval while the pool holds two', () => {
@@ -105,7 +117,7 @@ test('a multiplayer battle grows Edge Farms on the rims of its islands; nothing 
     const [x, y] = [i % 256, Math.floor(i / 256)];
     // On the rim: sky somewhere about it, and nobody's.
     const around = [-1, 0, 1].flatMap((dy) =>
-      [-1, 0, 1].map((dx) => world.terrain[(y + dy) * 256 + x + dx])
+      [-1, 0, 1].map((dx) => world.terrain[(y + dy) * 256 + x + dx]),
     );
     assert.ok(around.includes(Terrain.Sky));
     assert.equal(world.owner[i], 0);
@@ -114,10 +126,15 @@ test('a multiplayer battle grows Edge Farms on the rims of its islands; nothing 
 
   // The same seed grows the same farms; the campaign's maps grow none.
   const again = battle();
-  assert.deepEqual(farms,
-    [...again.terrain.keys()].filter((i) => again.terrain[i] === Terrain.EdgeFarm));
+  assert.deepEqual(
+    farms,
+    [...again.terrain.keys()].filter((i) => again.terrain[i] === Terrain.EdgeFarm),
+  );
   const map = generateMap(42, { islands: 4, sides });
-  const campaign = createMission(defs, 42, map,
-    (id) => ({ name: String(id), theme: 'wind', storm: 0 }));
+  const campaign = createMission(defs, 42, map, (id) => ({
+    name: String(id),
+    theme: 'wind',
+    storm: 0,
+  }));
   assert.ok(!campaign.terrain.includes(Terrain.EdgeFarm));
 });

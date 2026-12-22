@@ -25,7 +25,10 @@ export interface Rect {
 }
 
 // Each post looks east and south for a partner, so a pair makes one barrier.
-const LOOKS: readonly (readonly [number, number])[] = [[1, 0], [0, 1]];
+const LOOKS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [0, 1],
+];
 
 function standing(e: Entity, type: string): e is Building {
   return e.kind === 'building' && e.type === type && e.hp > 0 && e.rising === 0;
@@ -161,9 +164,8 @@ export function fieldStop(
 
       // Where the two lines meet, as a share of the way from the shooter to its target.
       const across = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
-      const share = across === 0
-        ? 0
-        : ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / across;
+      const share =
+        across === 0 ? 0 : ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / across;
 
       if (share < nearest) {
         nearest = share;

@@ -148,8 +148,8 @@ const CORNERS: typeof SIDES = [
 ];
 const LOW_HP = 0.35;
 const AIR_Z = 1e6; // above any screen row
-type Point = { x: number; y: number; };
-type Stream = { points: Point[]; cells: number[]; start: number; };
+type Point = { x: number; y: number };
+type Stream = { points: Point[]; cells: number[]; start: number };
 const BOLT_SPEED = 18; // cells a second: `speed` of manabolt.type
 const STREAM_EVERY = 5; // ticks between the streaks of a Storm Power Stream (ours)
 const STREAK_CELLS = 4; // cells a streak of the stream is long (ours)
@@ -162,7 +162,10 @@ function isLand(terrain: number | undefined): boolean {
 }
 
 function pointAt(points: readonly Point[], cells: readonly number[], d: number): Point {
-  const i = Math.max(1, cells.findIndex((c) => c >= d));
+  const i = Math.max(
+    1,
+    cells.findIndex((c) => c >= d),
+  );
   const a = points[i - 1]!;
   const b = points[i] ?? a;
   const span = cells[i]! - cells[i - 1]!;
@@ -197,7 +200,7 @@ const PROGRESS_COLOR = 0xbfe9ff;
 const DEVIL_FORMS_WEST = -1.4;
 /** Ticks between two bursts of an Ice Cannon, the four shots of one being within a second. */
 const SMOKE_GAP = 10;
-/* oxlint-disable no-magic-numbers -- slots of fenceshield.type and range.type */
+/* biome-ignore-start lint/style/noMagicNumbers: slots of fenceshield.type and range.type */
 /** The picture of a cell of a barrier's field, by the way it runs and the tick. An Acid
  * Barricade's wide group F along the board's x and tall group D along its y is read off the
  * pictures' shapes (`?`). */
@@ -207,11 +210,11 @@ const FIELD_SLOTS: Readonly<
   sunfence: (along) => ['fenceshield', along === 'y' ? 0 : 1],
   rainfence: (along, tick) => ['range', (along === 'x' ? 50 : 38) + (Math.floor(tick / 5) % 5)],
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** What a building has left of its construction, or of an Upgrade: a Workshop being Upgraded is
  * built anew over itself, so it shows the same progress. */
-function workOf(b: DeepReadonly<Building>): { left: number; whole: number; } | null {
+function workOf(b: DeepReadonly<Building>): { left: number; whole: number } | null {
   if (b.rising > 0) {
     return { left: b.rising, whole: BUILD_SECONDS };
   }
@@ -238,8 +241,8 @@ export function createWorldRenderer(
   const bars = barsLayer.addChild(new Graphics());
   const movingBars = barsLayer.addChild(new Container());
   const streamG = barsLayer.addChild(new Container());
-  const streamBatches = STREAK_STROKES.map(({ alpha }) =>
-    new StreamBatch(streamG, COLOR.stream, alpha)
+  const streamBatches = STREAK_STROKES.map(
+    ({ alpha }) => new StreamBatch(streamG, COLOR.stream, alpha),
   );
   const polishG = barsLayer.addChild(new Container());
   const healthBars = new Map<number, Graphics>();
@@ -279,12 +282,15 @@ export function createWorldRenderer(
   }
 
   /** Minimal previous-tick placements, including targets removed by an instant shot. */
-  const placements = new Map<number, {
-    at: Point;
-    type: string;
-    height: number;
-    entity: DeepReadonly<Entity>;
-  }>();
+  const placements = new Map<
+    number,
+    {
+      at: Point;
+      type: string;
+      height: number;
+      entity: DeepReadonly<Entity>;
+    }
+  >();
   // --- terrain: a tile per cell, a cliff face under each southern rim, colours where tiles are missing
   const tiles: Sprite[] = [];
 
@@ -313,8 +319,11 @@ export function createWorldRenderer(
         // The frame is a cell and the face under it, hung on a hot spot nine rows down its side.
         if (isBridge(terrain)) {
           const strength = STRENGTHS[terrain] ?? 'whole';
-          const slot = bridgeSlot(world.links[y * W + x]!, strength,
-            (x * SCATTER_X) ^ (y * SCATTER_Y));
+          const slot = bridgeSlot(
+            world.links[y * W + x]!,
+            strength,
+            (x * SCATTER_X) ^ (y * SCATTER_Y),
+          );
           const plank = painted(`slot:bridge:${slot}`, owner);
           const hang = plank && hotSpots.get(plank);
 
@@ -329,12 +338,12 @@ export function createWorldRenderer(
         }
 
         const sides = isLand(terrain) ? skyAround(x, y, SIDES) : 0;
-        const shore = sides || !isLand(terrain)
-          ? shoreFrame(sides, 0, x + y)
-          : shoreFrame(0, skyAround(x, y, CORNERS), x + y);
-        const texture = (shore === undefined
-          ? undefined
-          : painted(`shore:${groundSet(owner)}:${shore}`, owner))
+        const shore =
+          sides || !isLand(terrain)
+            ? shoreFrame(sides, 0, x + y)
+            : shoreFrame(0, skyAround(x, y, CORNERS), x + y);
+        const texture =
+          (shore === undefined ? undefined : painted(`shore:${groundSet(owner)}:${shore}`, owner))
           ?? textures.get(tileKey(terrain, owner, x, y));
         // The southern rim frames carry their own rock face.
         const faced = shore !== undefined && (sides & SKY.south) !== 0;
@@ -362,9 +371,10 @@ export function createWorldRenderer(
 
         // An Edge Farm takes the place of its rim frame, in the colours of the island's ground
         // (edgefarm.type follows isle.type frame for frame), hung on the frame's hot spot.
-        const farm = terrain === Terrain.EdgeFarm && shore !== undefined
-          ? textures.get(`slot:edgefarm:${FARM_SLOTS[groundSet(farmOwner(x, y))]?.[shore]}`)
-          : undefined;
+        const farm =
+          terrain === Terrain.EdgeFarm && shore !== undefined
+            ? textures.get(`slot:edgefarm:${FARM_SLOTS[groundSet(farmOwner(x, y))]?.[shore]}`)
+            : undefined;
         const farmSpot = farm && hotSpots.get(farm);
         const tile = new Sprite(farm && farmSpot ? farm : texture);
 
@@ -373,8 +383,10 @@ export function createWorldRenderer(
           tile.position.set(sx + TW - 1, sy + TH - 1);
         } else {
           // A rim frame is cut down to its picture: it keeps to the side its ground is on.
-          tile.position.set(sides & SKY.west ? sx + TW - texture.width : sx,
-            sides & SKY.north ? sy + TH - texture.height : sy);
+          tile.position.set(
+            sides & SKY.west ? sx + TW - texture.width : sx,
+            sides & SKY.north ? sy + TH - texture.height : sy,
+          );
         }
 
         ground.addChild(tile);
@@ -449,8 +461,9 @@ export function createWorldRenderer(
       return textures.get(key);
     }
 
-    return textures.get(`${key}:${world.hostile(viewer(), owner) ? 'red' : 'blue'}`)
-      ?? textures.get(key);
+    return (
+      textures.get(`${key}:${world.hostile(viewer(), owner) ? 'red' : 'blue'}`) ?? textures.get(key)
+    );
   }
 
   /** The owner of the island an Edge Farm grows on: "the alignment of that Temple grows into the
@@ -468,12 +481,15 @@ export function createWorldRenderer(
   }
 
   /** Buildings going up, each with the picture it grows into and the texture drawn meanwhile. */
-  const growths = new Map<number, {
-    growth: Growth;
-    context: CanvasRenderingContext2D;
-    image: ImageData;
-    texture: Texture;
-  }>();
+  const growths = new Map<
+    number,
+    {
+      growth: Growth;
+      context: CanvasRenderingContext2D;
+      image: ImageData;
+      texture: Texture;
+    }
+  >();
 
   /** A building going up shows the pixels of it the work has brought so far (growth.ts). */
   function grow(b: DeepReadonly<Building>, sprite: Sprite, dt: number): void {
@@ -550,7 +566,7 @@ export function createWorldRenderer(
    * are scattered by place. */
   function residenceSlot(x: number, y: number): number {
     const theme = world.players.get(world.owner[y * W + x]!)?.theme ?? 'sun';
-    return RESIDENCE_FURIES.indexOf(theme) * RESIDENCE_FRAMES + (x + y) % RESIDENCE_FRAMES;
+    return RESIDENCE_FURIES.indexOf(theme) * RESIDENCE_FRAMES + ((x + y) % RESIDENCE_FRAMES);
   }
 
   function groundSet(owner: number): string {
@@ -632,7 +648,7 @@ export function createWorldRenderer(
   };
   const shadows = new Map<number, Sprite>();
   /** Where each unit was drawn on the previous tick and this one: between ticks it glides. */
-  const glides = new Map<number, { from: Point; to: Point; }>();
+  const glides = new Map<number, { from: Point; to: Point }>();
   /** Altars with a captive on them. */
   const holding = new Set<number>();
   entityLayer.sortableChildren = true;
@@ -657,8 +673,10 @@ export function createWorldRenderer(
       rising.add(entity.id);
     } else if (rising.delete(entity.id)) {
       stopGrowing(entity.id);
-      sounds.play(unitSound(sounds.index, entity.type, 'built') ?? 'builddone',
-        centres.get(entity.id));
+      sounds.play(
+        unitSound(sounds.index, entity.type, 'built') ?? 'builddone',
+        centres.get(entity.id),
+      );
     }
   }
 
@@ -706,10 +724,13 @@ export function createWorldRenderer(
 
   /** Sparks of a unit on fire, from the streaks laid on its picture the first time it burns. */
   function throwSparks(entity: DeepReadonly<Entity>, sprite: Sprite | Graphics, dt: number): void {
-    const streaks = 'type' in entity && 'hp' in entity && burning.has(entity.type)
-        && !(entity.kind === 'building' && (entity.rising > 0 || entity.regrow > 0))
-      ? streaksOf(entity.hp, entity.hpMax)
-      : 0;
+    const streaks =
+      'type' in entity
+      && 'hp' in entity
+      && burning.has(entity.type)
+      && !(entity.kind === 'building' && (entity.rising > 0 || entity.regrow > 0))
+        ? streaksOf(entity.hp, entity.hpMax)
+        : 0;
 
     if (streaks === 0 || !(sprite instanceof Sprite)) {
       return;
@@ -727,8 +748,13 @@ export function createWorldRenderer(
       }
     }
 
-    burn(sparks, laid.slice(0, streaks).flat(), sprite.x - sprite.anchor.x * sprite.width,
-      sprite.y - sprite.anchor.y * sprite.height, dt);
+    burn(
+      sparks,
+      laid.slice(0, streaks).flat(),
+      sprite.x - sprite.anchor.x * sprite.width,
+      sprite.y - sprite.anchor.y * sprite.height,
+      dt,
+    );
   }
 
   function drawSparks(): void {
@@ -746,8 +772,9 @@ export function createWorldRenderer(
 
     for (const { x, y, life } of sparks) {
       // Five pixels of one colour: a square of two by two and one over it.
-      fireG.rect(Math.round(x), Math.round(y) - 1, 2, 2).rect(Math.round(x), Math.round(y) - 2, 1,
-        1)
+      fireG
+        .rect(Math.round(x), Math.round(y) - 1, 2, 2)
+        .rect(Math.round(x), Math.round(y) - 2, 1, 1)
         .fill(sparkColour(life));
     }
   }
@@ -781,14 +808,19 @@ export function createWorldRenderer(
         barrels.set(entity.id, slot[1]);
 
         if (
-          before !== undefined && before !== slot[1] && Math.max(before, slot[1]) < SUN_CANNON_FIRE
+          before !== undefined
+          && before !== slot[1]
+          && Math.max(before, slot[1]) < SUN_CANNON_FIRE
         ) {
-          sounds.play(`suncannonraiselower${1 + Math.floor(Math.random() * RAISE_SOUNDS)}`,
-            centres.get(entity.id));
+          sounds.play(
+            `suncannonraiselower${1 + Math.floor(Math.random() * RAISE_SOUNDS)}`,
+            centres.get(entity.id),
+          );
         }
       }
 
-      const texture = (slot ? textures.get(`slot:${slot[0]}:${slot[1]}`) : undefined)
+      const texture =
+        (slot ? textures.get(`slot:${slot[0]}:${slot[1]}`) : undefined)
         ?? textures.get(textureKey(entity));
 
       if (!sprite) {
@@ -798,9 +830,9 @@ export function createWorldRenderer(
           sprite = newSprite;
         } else {
           const marker = new Graphics();
-          marker.circle(0, 0, MARKER_RADIUS).fill(
-            entity.kind === 'building' ? COLOR.buildingMarker : COLOR.unitMarker,
-          );
+          marker
+            .circle(0, 0, MARKER_RADIUS)
+            .fill(entity.kind === 'building' ? COLOR.buildingMarker : COLOR.unitMarker);
           sprite = marker;
         }
 
@@ -846,7 +878,7 @@ export function createWorldRenderer(
       // Large things stand on the bottom edge of their footprint, units on the middle of their cell.
       const foot = footprintOf(entity);
       // A slot hangs on the hot spot its type sets in the far cell of the footprint.
-      const [inX, inY] = bySpot && foot ? hotFeet.get(kindOf(entity)) ?? [0, 0] : [0, 0];
+      const [inX, inY] = bySpot && foot ? (hotFeet.get(kindOf(entity)) ?? [0, 0]) : [0, 0];
       const { sx, sy } = foot
         ? project(foot.x + (bySpot ? foot.w - inX : foot.w / 2), foot.y + foot.h - inY)
         : unitSpot(entity);
@@ -897,7 +929,9 @@ export function createWorldRenderer(
         constructionBars.set(entity.id, graphic);
         graphic.clear();
         const share = Math.max(0, 1 - work.left / (work.whole * TPS));
-        graphic.moveTo(-BAR_WIDTH / 2, 0).lineTo(-BAR_WIDTH / 2 + BAR_WIDTH * share, 0)
+        graphic
+          .moveTo(-BAR_WIDTH / 2, 0)
+          .lineTo(-BAR_WIDTH / 2 + BAR_WIDTH * share, 0)
           .stroke({ color: PROGRESS_COLOR, width: 1 });
       } else if (line) {
         line.destroy();
@@ -908,8 +942,11 @@ export function createWorldRenderer(
     for (const [id, sprite] of sprites) {
       if (!world.entities.has(id)) {
         if (holding.delete(id)) {
-          burst({ type: 'altar', ...SACRIFICE }, sprite.position,
-            groups.get(id)?.zIndex ?? sprite.zIndex);
+          burst(
+            { type: 'altar', ...SACRIFICE },
+            sprite.position,
+            groups.get(id)?.zIndex ?? sprite.zIndex,
+          );
         }
 
         sprite.destroy();
@@ -974,15 +1011,13 @@ export function createWorldRenderer(
    * starts, so a bridge that falls meanwhile does not turn it: so the author of this project saw it
    * in the original. How either is drawn is ours (`?`).
    */
-  const bolts: { sprite: Sprite; from: Point; to: Point; start: number; ticks: number; }[] = [];
+  const bolts: { sprite: Sprite; from: Point; to: Point; start: number; ticks: number }[] = [];
   /** The stream to each building site: its way in screen points with the cells walked to each. */
   const streams = new Map<number, Stream>();
 
   function flyBolts(): void {
     for (const b of world.entities.values()) {
-      if (
-        b.kind !== 'building' || b.rising === 0 || b.builder !== null || streams.has(b.id)
-      ) {
+      if (b.kind !== 'building' || b.rising === 0 || b.builder !== null || streams.has(b.id)) {
         continue;
       }
 
@@ -1027,7 +1062,9 @@ export function createWorldRenderer(
       const far = Math.hypot(e.x + e.fx / 2 - spot.x, e.y + e.fy / 2 - spot.y);
 
       if (
-        def && (def.cls === 'Energy' || def.group === 'battery') && e.rising === 0
+        def
+        && (def.cls === 'Energy' || def.group === 'battery')
+        && e.rising === 0
         && far <= bestFar
       ) {
         best = e;
@@ -1064,9 +1101,7 @@ export function createWorldRenderer(
 
   /** The way of the stream to a site: walked from the Workshop that makes the unit, or straight
    * where none does (a Temple, a Workshop and an Altar are the Priest's work) or no way leads. */
-  function streamTo(
-    b: DeepReadonly<Building>,
-  ): Stream {
+  function streamTo(b: DeepReadonly<Building>): Stream {
     const maker = makerOf(world, b.owner, b.type, b.x, b.y);
     const end: [number, number] = [b.x + b.fx / 2, b.y + b.fy / 2];
 
@@ -1105,8 +1140,12 @@ export function createWorldRenderer(
       return;
     }
 
-    const first = firstEmission(now, start, ((length + STREAK_CELLS) * TPS) / BOLT_SPEED,
-      STREAM_EVERY);
+    const first = firstEmission(
+      now,
+      start,
+      ((length + STREAK_CELLS) * TPS) / BOLT_SPEED,
+      STREAM_EVERY,
+    );
 
     for (let sent = first; sent <= now; sent += STREAM_EVERY) {
       const head = ((now - sent) * BOLT_SPEED) / TPS;
@@ -1130,15 +1169,20 @@ export function createWorldRenderer(
         for (let i = 1; i < line.length; i++) {
           const from = line[i - 1]!;
           const to = line[i]!;
-          streamBatches[stroke]!.segment(from.x, from.y - STREAM_LIFT, to.x, to.y - STREAM_LIFT,
-            width);
+          streamBatches[stroke]!.segment(
+            from.x,
+            from.y - STREAM_LIFT,
+            to.x,
+            to.y - STREAM_LIFT,
+            width,
+          );
         }
       }
     }
   }
 
   /** Runs of frames played once at a place: explosions, the sacrifice, the mark of a Spell. */
-  const bursts: (Burst & { at: Point; z: number; start: number; sprite?: Sprite; })[] = [];
+  const bursts: (Burst & { at: Point; z: number; start: number; sprite?: Sprite })[] = [];
 
   function burst(run: Burst, at: Point, z: number): void {
     bursts.push({ ...run, at: { x: at.x, y: at.y }, z, start: world.tick });
@@ -1180,7 +1224,8 @@ export function createWorldRenderer(
     }
 
     for (const e of world.entities.values()) {
-      const flying = e.kind === 'flyer'
+      const flying =
+        e.kind === 'flyer'
         || (e.kind === 'transport' && world.defs.get(e.type)?.group === 'balloon');
       const near = Math.hypot(e.x - by.x, e.y - by.y) <= range;
 
@@ -1194,8 +1239,12 @@ export function createWorldRenderer(
 
       if (show.bolt && !flying) {
         const at = middle(e);
-        beam(show.bolt === 'sky' ? { x: at.x, y: at.y - SKY_BOLT } : middle(by), at, 'thundercrack',
-          SPELL_BOLT_LIFE);
+        beam(
+          show.bolt === 'sky' ? { x: at.x, y: at.y - SKY_BOLT } : middle(by),
+          at,
+          'thundercrack',
+          SPELL_BOLT_LIFE,
+        );
       }
     }
   }
@@ -1214,8 +1263,8 @@ export function createWorldRenderer(
     for (const { from, to } of barriers(world)) {
       const a = sprites.get(from.id);
       const b = sprites.get(to.id);
-      const pulsed = from.type === 'thunderfence'
-        && from.cooldown > (cooldowns.get(from.id) ?? Infinity);
+      const pulsed =
+        from.type === 'thunderfence' && from.cooldown > (cooldowns.get(from.id) ?? Infinity);
 
       if (a && b && pulsed) {
         beam({ x: a.x, y: a.y - a.height / 2 }, { x: b.x, y: b.y - b.height / 2 });
@@ -1228,9 +1277,10 @@ export function createWorldRenderer(
         continue;
       }
 
-      const [x0, y0] = along === 'x'
-        ? [from.x + from.fx, from.y + (from.fy >> 1)]
-        : [from.x + (from.fx >> 1), from.y + from.fy];
+      const [x0, y0] =
+        along === 'x'
+          ? [from.x + from.fx, from.y + (from.fy >> 1)]
+          : [from.x + (from.fx >> 1), from.y + from.fy];
       const end = along === 'x' ? to.x : to.y;
 
       for (let at = along === 'x' ? x0 : y0; at < end; at++) {
@@ -1273,7 +1323,7 @@ export function createWorldRenderer(
    * A Sun Cannon's shells: no picture, but a fiery tail of sparks (FieryTail of netstorm.game)
    * along their way, and the small explosion where they land.
    */
-  const shells: { from: Point; to: Point; start: number; land: number; blocked: boolean; }[] = [];
+  const shells: { from: Point; to: Point; start: number; land: number; blocked: boolean }[] = [];
   /** Shots fired whose missile has yet to leave the gun. */
   const launches: {
     shooter: string;
@@ -1322,20 +1372,20 @@ export function createWorldRenderer(
       // A gun's missile leaves from the launch point of the frame it fires on, from the hot spot
       // its frames are drawn at; a Whirligig drops its bomb from where it hangs.
       const muzzle = entity.kind === 'building' && from ? muzzleOf(entity, from) : null;
-      const start = muzzle ?? (bomber
-        ? { x: from?.x ?? previous!.at.x, y: (from?.y ?? previous!.at.y) - BOMB_DROP }
-        : {
-          x: middle(entity).x,
-          y: (from?.y ?? previous!.at.y) - (from?.height ?? previous!.height) * TRACER_LIFT,
-        });
+      const start =
+        muzzle
+        ?? (bomber
+          ? { x: from?.x ?? previous!.at.x, y: (from?.y ?? previous!.at.y) - BOMB_DROP }
+          : {
+              x: middle(entity).x,
+              y: (from?.y ?? previous!.at.y) - (from?.height ?? previous!.height) * TRACER_LIFT,
+            });
       // The shot this gun fired this tick: its copy of the gun has the cooldown it has now. A Sun
       // Cannon's cooldown also goes up as it starts to turn, with no shot.
       let shot: (typeof world.shots)[number] | undefined;
 
       for (const sent of world.shots) {
-        if (
-          sent.gun.id === entity.id && !sent.ricochet && sent.gun.cooldown === entity.cooldown
-        ) {
+        if (sent.gun.id === entity.id && !sent.ricochet && sent.gun.cooldown === entity.cooldown) {
           shot = sent;
         }
       }
@@ -1352,15 +1402,21 @@ export function createWorldRenderer(
         const foot = !shot.blocked && target ? footprintOf(target) : null;
         const [w, h] = [foot?.w ?? 1, foot?.h ?? 1];
         // A cannon's missile stops at the near side of its target, where it touches it.
-        const [px, py] = nearSide(shot.x, shot.y, w, h,
-          cannon && entity.kind === 'building' ? entity.facing : -1);
+        const [px, py] = nearSide(
+          shot.x,
+          shot.y,
+          w,
+          h,
+          cannon && entity.kind === 'building' ? entity.facing : -1,
+        );
         const point = project(px, py);
         endpoint = { x: point.sx, y: point.sy };
       }
 
       // An Ice Cannon blows smoke out of its muzzle as its burst begins (Smoke, FUN_004d6e30).
       if (
-        entity.kind === 'building' && entity.type === 'raincannon'
+        entity.kind === 'building'
+        && entity.type === 'raincannon'
         && world.tick - (smoked.get(entity.id) ?? -Infinity) > SMOKE_GAP
       ) {
         smoked.set(entity.id, world.tick);
@@ -1383,7 +1439,7 @@ export function createWorldRenderer(
       });
     }
 
-    for (let i = 0; i < launches.length;) {
+    for (let i = 0; i < launches.length; ) {
       const launch = launches[i]!;
 
       if (launch.leave > world.tick) {
@@ -1413,9 +1469,12 @@ export function createWorldRenderer(
       const sprite = entityLayer.addChild(new Sprite(first));
       sprite.zIndex = AIR_Z;
       // The speed is in cells; a cell is TW pixels wide. A bomb takes at least its six frames.
-      const ticks = flight
-        || Math.max(missile.blast ? missile.frames : 1,
-          Math.round((far / TW / missileSpeed(shooter)) * TPS));
+      const ticks =
+        flight
+        || Math.max(
+          missile.blast ? missile.frames : 1,
+          Math.round((far / TW / missileSpeed(shooter)) * TPS),
+        );
       missiles.push({ sprite, shooter, from, to, start: world.tick, ticks, blocked });
       return;
     }
@@ -1456,7 +1515,7 @@ export function createWorldRenderer(
       return null;
     }
 
-    const [footX, footY] = b.type === 'sunarcher' ? hotFeet.get(b.type) ?? [0, 0] : [0, 0];
+    const [footX, footY] = b.type === 'sunarcher' ? (hotFeet.get(b.type) ?? [0, 0]) : [0, 0];
     return {
       x: sprite.x + point[0] + Math.trunc(footX * TW),
       y: sprite.y + point[1] + Math.trunc(footY * TH),
@@ -1613,19 +1672,23 @@ export function createWorldRenderer(
   }
 
   /** A cell of bridge that falls rains down in its pixels (Fall); `bridgeFall.wav` is the event's. */
-  function fell(cell: { x: number; y: number; }): void {
+  function fell(cell: { x: number; y: number }): void {
     const plank = textures.get('slot:bridge:0');
     const hang = plank && hotSpots.get(plank);
 
     if (plank && hang) {
       const { sx, sy } = project(cell.x, cell.y);
-      crumble(pieces, plank, sx + TW - 1 - hang.x * plank.width,
-        sy + BRIDGE_DROP - hang.y * plank.height);
+      crumble(
+        pieces,
+        plank,
+        sx + TW - 1 - hang.x * plank.width,
+        sy + BRIDGE_DROP - hang.y * plank.height,
+      );
     }
   }
 
   /** The islet under a unit laid off a bridge rains down with it, cell by cell (IslandDropper). */
-  function isletFell(rect: { x: number; y: number; w: number; h: number; }): void {
+  function isletFell(rect: { x: number; y: number; w: number; h: number }): void {
     const rock = textures.get(`ground:neutral:${GROUND_FRAMES[0]}`);
 
     if (!rock) {
@@ -1651,8 +1714,13 @@ export function createWorldRenderer(
 
   function breakUp(sprite: Sprite | Graphics, falls: boolean): void {
     if (sprite instanceof Sprite) {
-      shatter(pieces, sprite.texture, sprite.x - sprite.anchor.x * sprite.width,
-        sprite.y - sprite.anchor.y * sprite.height, falls);
+      shatter(
+        pieces,
+        sprite.texture,
+        sprite.x - sprite.anchor.x * sprite.width,
+        sprite.y - sprite.anchor.y * sprite.height,
+        falls,
+      );
     }
   }
 
@@ -1732,8 +1800,10 @@ export function createWorldRenderer(
 
       for (const { from, to, start, land } of shells) {
         const done = Math.min(1, Math.max(0, (presentationTick - start) / (land - start)));
-        throwTail({ x: from.x + (to.x - from.x) * done, y: from.y + (to.y - from.y) * done },
-          Math.round(dt * TAIL_PER_TENTH));
+        throwTail(
+          { x: from.x + (to.x - from.x) * done, y: from.y + (to.y - from.y) * done },
+          Math.round(dt * TAIL_PER_TENTH),
+        );
       }
 
       const poseAlpha = Math.min(1, presentationTick - world.tick);
@@ -1745,8 +1815,10 @@ export function createWorldRenderer(
           continue;
         }
 
-        sprite.position.set(from.x + (to.x - from.x) * poseAlpha,
-          from.y + (to.y - from.y) * poseAlpha);
+        sprite.position.set(
+          from.x + (to.x - from.x) * poseAlpha,
+          from.y + (to.y - from.y) * poseAlpha,
+        );
         overlays.get(id)?.position.copyFrom(sprite.position);
         shadows.get(id)?.position.copyFrom(sprite.position);
         displayedDepth(id, sprite, world.entities.get(id)?.kind === 'flyer');
@@ -1763,7 +1835,9 @@ export function createWorldRenderer(
         throwSparks(entity, sprite, dt);
 
         if (
-          entity.kind === 'building' && entity.type === 'raincannon' && entity.rising === 0
+          entity.kind === 'building'
+          && entity.type === 'raincannon'
+          && entity.rising === 0
           && sprite instanceof Sprite
         ) {
           const texture = textures.get(
@@ -1796,9 +1870,8 @@ export function createWorldRenderer(
           }
         }
 
-        const top = sprite instanceof Sprite
-          ? sprite.y - sprite.height * sprite.anchor.y
-          : sprite.y;
+        const top =
+          sprite instanceof Sprite ? sprite.y - sprite.height * sprite.anchor.y : sprite.y;
         const health = healthBars.get(entity.id);
 
         if (health) {
@@ -1818,8 +1891,10 @@ export function createWorldRenderer(
         // Current-tick projectile interpolation: endpoints are never extrapolated. Removal and
         // impact remain tick-owned, unlike the adjacent-sample (one-tick-latent) entity pose.
         const done = progress(presentationTick, effect.start, effect.ticks);
-        effect.sprite.position.set(effect.from.x + (effect.to.x - effect.from.x) * done,
-          effect.from.y + (effect.to.y - effect.from.y) * done);
+        effect.sprite.position.set(
+          effect.from.x + (effect.to.x - effect.from.x) * done,
+          effect.from.y + (effect.to.y - effect.from.y) * done,
+        );
       }
 
       for (const batch of streamBatches) {
@@ -1837,9 +1912,10 @@ export function createWorldRenderer(
       for (let i = placementsAccent.length - 1; i >= 0; i--) {
         const accent = placementsAccent[i]!;
         const done = progress(presentationTick, accent.start, PLACE_TICKS);
-        const gone = accent.entity === undefined
-          ? !isBridge(world.terrain[world.at(accent.x, accent.y)]!)
-          : !world.entities.has(accent.entity);
+        const gone =
+          accent.entity === undefined
+            ? !isBridge(world.terrain[world.at(accent.x, accent.y)]!)
+            : !world.entities.has(accent.entity);
 
         if (done >= 1 || gone) {
           accent.graphic?.destroy();
@@ -1849,7 +1925,8 @@ export function createWorldRenderer(
 
         if (!accent.graphic) {
           const { sx, sy } = project(accent.x, accent.y);
-          accent.graphic = polishG.addChild(new Graphics())
+          accent.graphic = polishG
+            .addChild(new Graphics())
             .rect(sx, sy, accent.w * TW, accent.h * TH)
             .stroke({ color: PROGRESS_COLOR, width: 1 });
         }
@@ -1864,7 +1941,8 @@ export function createWorldRenderer(
 function drawBar(graphics: Graphics, share: number): void {
   const left = -BAR_WIDTH / 2;
   graphics.rect(left, 0, BAR_WIDTH, BAR_HEIGHT).fill(COLOR.barBack);
-  graphics.rect(left, 0, BAR_WIDTH * Math.max(0, share), BAR_HEIGHT)
+  graphics
+    .rect(left, 0, BAR_WIDTH * Math.max(0, share), BAR_HEIGHT)
     .fill(share < LOW_HP ? COLOR.barLow : COLOR.barGood);
 }
 
@@ -1876,7 +1954,7 @@ function middle(entity: DeepReadonly<Entity>): Point {
 }
 
 /** Where a unit of one cell is drawn: a flyer at its exact place, the rest mid-cell. */
-function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number; } {
+function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number } {
   if (entity.kind === 'flyer') {
     return project(entity.px / FLYER_SCALE, entity.py / FLYER_SCALE);
   }
@@ -1884,15 +1962,17 @@ function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number; } {
   // A walker is drawn on its way to the next cell of its path, as far as its move has come.
   const [nx, ny] = ('path' in entity && entity.path[0]) || [entity.x, entity.y];
   const share = 'path' in entity ? stepShare(entity) : 0;
-  return project(entity.x + (nx - entity.x) * share + CELL_CENTER,
-    entity.y + (ny - entity.y) * share + CELL_CENTER);
+  return project(
+    entity.x + (nx - entity.x) * share + CELL_CENTER,
+    entity.y + (ny - entity.y) * share + CELL_CENTER,
+  );
 }
 
 /** Cells a building or a geyser's islet covers; the sprite stands on their bottom edge, which
  * also orders drawing so that nearer things cover those behind. */
 function footprintOf(
   entity: DeepReadonly<Entity>,
-): { x: number; y: number; w: number; h: number; } | null {
+): { x: number; y: number; w: number; h: number } | null {
   if (entity.kind === 'building') {
     return { x: entity.x, y: entity.y, w: entity.fx, h: entity.fy };
   }

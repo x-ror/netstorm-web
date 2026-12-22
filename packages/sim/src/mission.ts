@@ -38,7 +38,7 @@ export interface MissionPlayer {
   ai?: boolean;
 }
 
-/* oxlint-disable no-magic-numbers -- the frame table of the original's bridge type */
+/* biome-ignore-start lint/style/noMagicNumbers: the frame table of the original's bridge type */
 /**
  * The frames of the bridge type in the order of bridge.type: the letter of each (the sides it
  * joins on) and whether it is a normal, a cracked or a hard one.
@@ -76,7 +76,7 @@ const FACING_FRAMES: Readonly<Record<string, number>> = {
   windarcher: 25,
   windblocker: 1,
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 const FACINGS = 4;
 const STATIC: ReadonlySet<string> = new Set([
   'Shooter',
@@ -118,15 +118,25 @@ export function createMission(
 ): World {
   const w = new World(defs, seed);
   applyOptions(w, options);
-  const owners = [...new Set(map.units.map(([, owner]) => owner).filter((owner) => owner > 0))]
-    .sort((a, b) => a - b);
+  const owners = [
+    ...new Set(map.units.map(([, owner]) => owner).filter((owner) => owner > 0)),
+  ].sort((a, b) => a - b);
 
   for (const id of owners) {
     const settings = side(id);
     const theme = templeTheme(defs, map, id) ?? settings.theme;
     const tech = settings.tech?.filter((type) => defs.has(type)) ?? skirmishTech(defs, theme);
-    w.addPlayer(id, settings.name, theme, settings.storm, tech, settings.allies, settings.income,
-      settings.altarLevel, settings.ai);
+    w.addPlayer(
+      id,
+      settings.name,
+      theme,
+      settings.storm,
+      tech,
+      settings.allies,
+      settings.income,
+      settings.altarLevel,
+      settings.ai,
+    );
   }
 
   const specs: IslandSpec[] = map.islands.map(([shape, cx, cy, grain]) => ({
@@ -149,8 +159,8 @@ export function createMission(
   // the host rolls asks for (FUN_004e8c90: Map Density Medium, 20 to 30 %). The campaign's maps
   // are left without: whether its "old code" makes them is `?`.
   if (options.multiplayer) {
-    const coverage = COVERAGE_LOW + w.rng.int(COVERAGE_SPAN) + COVERAGE_LOW
-      + w.rng.int(COVERAGE_SPAN);
+    const coverage =
+      COVERAGE_LOW + w.rng.int(COVERAGE_SPAN) + COVERAGE_LOW + w.rng.int(COVERAGE_SPAN);
 
     for (const cell of growFarms(ground, specs, coverage)) {
       w.terrain[cell] = Terrain.EdgeFarm;
@@ -271,8 +281,11 @@ function freeNear(w: World, x: number, y: number): [number, number] | null {
         const ring = Math.max(Math.abs(dx), Math.abs(dy)) === r;
 
         if (
-          ring && w.inside(nx, ny) && w.terrain[w.at(nx, ny)] !== Terrain.Sky
-          && !w.occupant[w.at(nx, ny)] && !w.priestAt(nx, ny)
+          ring
+          && w.inside(nx, ny)
+          && w.terrain[w.at(nx, ny)] !== Terrain.Sky
+          && !w.occupant[w.at(nx, ny)]
+          && !w.priestAt(nx, ny)
         ) {
           return [nx, ny];
         }

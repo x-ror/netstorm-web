@@ -168,17 +168,15 @@ export class Pathfinder {
         const nx = x + dx + DIRS[next]![0];
         const ny = y + dy + DIRS[next]![1];
 
-        if (
-          (open & (1 << dir)) === 0 || (open & (1 << next)) === 0
-          || !world.walkable(p, nx, ny)
-        ) {
+        if ((open & (1 << dir)) === 0 || (open & (1 << next)) === 0 || !world.walkable(p, nx, ny)) {
           continue;
         }
 
         const j = world.at(nx, ny);
 
         if (
-          world.terrain[j] === Terrain.Island && visited[j] !== epoch
+          world.terrain[j] === Terrain.Island
+          && visited[j] !== epoch
           && !(avoidOccupied && world.takenBy(nx, ny))
         ) {
           visited[j] = epoch;

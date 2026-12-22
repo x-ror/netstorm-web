@@ -16,7 +16,7 @@ export interface IslandSpec {
   seed: number;
 }
 
-/* oxlint-disable no-magic-numbers -- the constants of the original's generator */
+/* biome-ignore-start lint/style/noMagicNumbers: the constants of the original's generator */
 const CHUNK = 16;
 const CHUNKS = 16;
 const NONE = 127;
@@ -101,8 +101,8 @@ export function shapeCells(shape: number): [x: number, y: number, links: number]
 
   return rows.flatMap((row, y) =>
     [...row].flatMap((letter, x): [number, number, number][] =>
-      letter === '.' ? [] : [[x, y, LETTER_LINKS[letter]!]]
-    )
+      letter === '.' ? [] : [[x, y, LETTER_LINKS[letter]!]],
+    ),
   );
 }
 
@@ -305,8 +305,11 @@ export function growIslands(specs: readonly IslandSpec[]): Int16Array {
   for (let pass = 0; pass < 2; pass++) {
     for (let y = MIN_CELL + 1; y < MAX_CELL; y++) {
       for (let x = MIN_CELL + 1; x < MAX_CELL - 1; x++) {
-        const beside = ground[(x - 1) * W + y] || ground[(x + 1) * W + y]
-          || ground[x * W + y - 1] || ground[x * W + y + 1];
+        const beside =
+          ground[(x - 1) * W + y]
+          || ground[(x + 1) * W + y]
+          || ground[x * W + y - 1]
+          || ground[x * W + y + 1];
 
         if (ground[x * W + y] || !beside) {
           continue;
@@ -339,9 +342,9 @@ export function growIslands(specs: readonly IslandSpec[]): Int16Array {
 export function islandChunks(spec: IslandSpec): [number, number][] {
   return shapeCells(spec.shape)
     .map(([px, py]): [number, number] => [spec.cx + px, spec.cy + py])
-    .filter(([cx, cy]) =>
-      cx >= FIRST_CHUNK && cy >= FIRST_CHUNK && cx < END_CHUNK && cy < END_CHUNK
+    .filter(
+      ([cx, cy]) => cx >= FIRST_CHUNK && cy >= FIRST_CHUNK && cx < END_CHUNK && cy < END_CHUNK,
     )
     .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

@@ -8,10 +8,17 @@ const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
 );
 const mk = () =>
-  equipWorkshops(createSkirmish(defs, 42, [
-    { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
-    { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
-  ], []));
+  equipWorkshops(
+    createSkirmish(
+      defs,
+      42,
+      [
+        { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
+        { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
+      ],
+      [],
+    ),
+  );
 
 test('clock preserves partial ticks, bounds catch-up and resets after suspension', () => {
   const clock = new FixedStepClock(10, 5);
@@ -102,16 +109,28 @@ test('hash detects future-affecting changes omitted by the original checksum', (
 test('path searches reuse scratch state without leaking earlier searches', () => {
   const w = new World(defs, 1);
   w.addIsland(0, 0, 3, 3, 1);
-  assert.deepEqual(w.findPath(1, 0, 0, ([x, y]) => x === 2 && y === 0), [
-    [1, 0],
-    [2, 0],
-  ]);
-  assert.equal(w.findPath(1, 0, 0, ([x]) => x === 4), null);
-  assert.deepEqual(w.findPath(1, 2, 0, ([x, y]) => x === 0 && y === 0), [
-    [1, 0],
-    [0, 0],
-  ]);
-  assert.equal(w.findPath(1, -1, 0, () => true), null);
+  assert.deepEqual(
+    w.findPath(1, 0, 0, ([x, y]) => x === 2 && y === 0),
+    [
+      [1, 0],
+      [2, 0],
+    ],
+  );
+  assert.equal(
+    w.findPath(1, 0, 0, ([x]) => x === 4),
+    null,
+  );
+  assert.deepEqual(
+    w.findPath(1, 2, 0, ([x, y]) => x === 0 && y === 0),
+    [
+      [1, 0],
+      [0, 0],
+    ],
+  );
+  assert.equal(
+    w.findPath(1, -1, 0, () => true),
+    null,
+  );
 });
 
 test('terrain revisions and event draining do not alter authoritative state', () => {
@@ -131,10 +150,14 @@ test('terrain revisions and event draining do not alter authoritative state', ()
 test('fractional coordinates and invalid directions reject without changing state', () => {
   const w = mk();
   const hash = w.hash();
-  assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32.5, y: 36 }),
-    'bad coordinates');
-  assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36, facing: 4 as 0 }),
-    'bad facing');
+  assert.equal(
+    w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32.5, y: 36 }),
+    'bad coordinates',
+  );
+  assert.equal(
+    w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36, facing: 4 as 0 }),
+    'bad facing',
+  );
   assert.equal(w.hash(), hash);
 });
 
@@ -158,10 +181,13 @@ test('a blocked return path cannot credit a crystal away from the temple', () =>
 test('definition loading validates numbers and preserves original duplicate overrides', () => {
   assert.throws(() => loadDefs({}), /array/);
   assert.throws(() => loadDefs([{}]), /id/);
-  assert.equal(loadDefs([
-    { id: 'A', cost: 1 },
-    { id: 'a', cost: 2 },
-  ]).get('a')!.cost, 2);
+  assert.equal(
+    loadDefs([
+      { id: 'A', cost: 1 },
+      { id: 'a', cost: 2 },
+    ]).get('a')!.cost,
+    2,
+  );
   assert.throws(() => loadDefs([{ id: 'a', speed: NaN }]), /finite/);
   assert.throws(() => loadDefs([{ id: 'a', cost: -1 }]), /non-negative/);
 });

@@ -2,10 +2,14 @@ import type { UnitDef, UnitGroup } from './defs.js';
 import type { Building, Entity, GeyserState, Player, Priest, Shot, SpellOption } from './state.js';
 import type { CommandError } from './commands.js';
 
-export type DeepReadonly<T> = T extends Map<infer K, infer V> ? ReadonlyMap<K, DeepReadonly<V>>
-  : T extends Set<infer V> ? ReadonlySet<DeepReadonly<V>>
-  : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]>; }
-  : T;
+export type DeepReadonly<T> =
+  T extends Map<infer K, infer V>
+    ? ReadonlyMap<K, DeepReadonly<V>>
+    : T extends Set<infer V>
+      ? ReadonlySet<DeepReadonly<V>>
+      : T extends object
+        ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+        : T;
 
 /** A compile-time boundary, not a security boundary or a copy of the world. */
 export interface WorldView {
@@ -21,7 +25,7 @@ export interface WorldView {
   readonly anyCapture: boolean;
   readonly multiplayer: boolean;
   readonly spells: SpellOption;
-  readonly obelisks: { readonly left: number; readonly next: number; };
+  readonly obelisks: { readonly left: number; readonly next: number };
   readonly geysers: DeepReadonly<GeyserState>;
   readonly terrain: ArrayLike<number>;
   readonly owner: ArrayLike<number>;
@@ -61,7 +65,7 @@ export interface WorldView {
     group?: UnitGroup,
   ) => ReadonlyArray<DeepReadonly<Building>>;
   /** `own` counts generators of the player's theme (and Sun); `total` counts all generators. */
-  readonly energy: (player: number) => { own: number; total: number; };
+  readonly energy: (player: number) => { own: number; total: number };
   /** Why a piece from the hand cannot be laid at (x, y) with rotation `rot`, or null. */
   readonly canDropPiece: (command: {
     player: number;

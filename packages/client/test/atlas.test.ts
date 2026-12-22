@@ -20,7 +20,7 @@ test('a picture survives being written as a PNG and read back', () => {
   rich.pixels.forEach((_, i) => {
     rich.pixels[i] = i % 4 === 3 ? 255 : (i >> 2) % 256;
   });
-  rich.pixels[(299 * 4) + 1] = 7;
+  rich.pixels[299 * 4 + 1] = 7;
   assert.deepEqual(decodePng(encodePng(rich)), rich);
   // A clear pixel keeps no colour of its own: it comes back clear and black.
   const clear = picture(2, 1, 0);
@@ -52,18 +52,27 @@ test('pictures are packed apart from each other and found again by their keys', 
 
     // No two places overlap, and a gap of a pixel lies between neighbours.
     for (const [j, [, ox, oy]] of places.entries()) {
-      const apart = x + pictures[i]!.width < ox || ox + pictures[j]!.width < x
-        || y + pictures[i]!.height < oy || oy + pictures[j]!.height < y;
+      const apart =
+        x + pictures[i]!.width < ox
+        || ox + pictures[j]!.width < x
+        || y + pictures[i]!.height < oy
+        || oy + pictures[j]!.height < y;
       assert.ok(i === j || apart, `${i} and ${j}`);
     }
   }
 
-  const files = new Map([['a.png', encodePng(pictures[0]!)], ['b.png', encodePng(pictures[1]!)]]);
-  const { atlas } = buildAtlas(new Map([
-    ['one', { file: 'a.png' }],
-    ['same', { file: 'a.png', offset: [-2, -1] as [number, number] }],
-    ['two', { file: 'b.png' }],
-  ]), (file) => files.get(file)!);
+  const files = new Map([
+    ['a.png', encodePng(pictures[0]!)],
+    ['b.png', encodePng(pictures[1]!)],
+  ]);
+  const { atlas } = buildAtlas(
+    new Map([
+      ['one', { file: 'a.png' }],
+      ['same', { file: 'a.png', offset: [-2, -1] as [number, number] }],
+      ['two', { file: 'b.png' }],
+    ]),
+    (file) => files.get(file)!,
+  );
   assert.deepEqual(atlas.atlases, ['sprites/atlas-0.png']);
   assert.deepEqual(atlas.frames.one!.slice(3), [4, 2]);
   // Keys that share a file share its place; a hot spot rides along.

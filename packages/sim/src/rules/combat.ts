@@ -52,7 +52,7 @@ const PER_CENT = 100;
 const HP_DECIMALS = 4; // hp is rounded to keep the simulation deterministic
 // Invented, for anything that shoots without a delay in its data and without an entry below.
 const DEFAULT_SHOT_SECONDS = 1;
-/* oxlint-disable no-magic-numbers -- timings read from the original */
+/* biome-ignore-start lint/style/noMagicNumbers: timings read from the original */
 /**
  * Seconds the fire animation of a shooter takes in the original (GunAnim.cpp in netstorm.game
  * 10.82): the frames of one facing in the unit's .type file times the frame delay of its class.
@@ -73,7 +73,7 @@ const FIRE_SECONDS: Readonly<Record<string, number>> = {
 };
 /** Share of its damage rate an anti-air gun deals with one hit, whatever the time between hits. */
 const FLAT_SHOT_SHARE = 0.6;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** Ticks between shots: the fire animation plus delayBetweenShots, which the original reads as
  * seconds. */
@@ -202,9 +202,7 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
   const { interval, release } = cycleOf(b, def, target);
   const since = b.lastShot < 0 ? interval : world.tick - b.lastShot;
   b.lastShot = world.tick;
-  const usual = def.group === 'anti-air'
-    ? def.dps * FLAT_SHOT_SHARE
-    : (def.dps * since) / TPS;
+  const usual = def.group === 'anti-air' ? def.dps * FLAT_SHOT_SHARE : (def.dps * since) / TPS;
   // "Crucial for defense against air attack": the Disc Thrower's data sets its hit on air units.
   const amount = airborne(world, target) && def.airDamage ? def.airDamage : usual;
   b.cooldown = interval;
@@ -234,11 +232,7 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
 
 /** Ticks a gun takes over one shot, and how far into them its missile leaves. The Thunder Cannon
  * charges first; the Disc Thrower's arm spins round about four times before it throws. */
-function cycleOf(
-  b: Building,
-  def: UnitDef,
-  target: Entity,
-): { interval: number; release: number; } {
+function cycleOf(b: Building, def: UnitDef, target: Entity): { interval: number; release: number } {
   if (b.type === DISC_THROWER) {
     const [gx, gy] = centre2(b);
     const [tx, ty] = centre2(target);
@@ -262,28 +256,28 @@ function cycleOf(
   return { interval: shotInterval(def), release };
 }
 
-/* oxlint-disable no-magic-numbers -- speeds of Missile.cpp in netstorm.game 10.82 */
+/* biome-ignore-start lint/style/noMagicNumbers: speeds of Missile.cpp in netstorm.game 10.82 */
 /** Cells a missile flies in a second: 35 for the bolt of the Crossbow and the disc of the Disc
  * Thrower, 20 for the rest. */
 const FAST_MISSILES: ReadonlySet<string> = new Set(['windarcher', 'sunarcher']);
 const FAST_SPEED = 35;
 const MISSILE_SPEED = 20;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 /** The Vander Tower strikes with lightning, which is there at once (ours, `?`). */
 const LIGHTNING: ReadonlySet<string> = new Set(['thunderarcher']);
 
 /** Ticks a gun's missile takes from the middle of the gun to the middle of its target; 0 when the
  * hit is at once. */
 function missileTicks(
-  gun: { type: string; x: number; y: number; fx: number; fy: number; },
-  target: { kind: string; x: number; y: number; fx?: number; fy?: number; },
+  gun: { type: string; x: number; y: number; fx: number; fy: number },
+  target: { kind: string; x: number; y: number; fx?: number; fy?: number },
 ): number {
   if (LIGHTNING.has(gun.type)) {
     return 0;
   }
 
-  const width = target.kind === 'building' ? target.fx ?? 1 : 1;
-  const height = target.kind === 'building' ? target.fy ?? 1 : 1;
+  const width = target.kind === 'building' ? (target.fx ?? 1) : 1;
+  const height = target.kind === 'building' ? (target.fy ?? 1) : 1;
   // Doubled centres, as centre2.
   const dx = target.x + target.x + width - (gun.x + gun.x + gun.fx);
   const dy = target.y + target.y + height - (gun.y + gun.y + gun.fy);
@@ -322,7 +316,9 @@ function land(world: World, shot: Shot): void {
   // the target wherever it stands now (Missile.cpp), so a unit cannot step out of the way. A
   // ricochet strikes whoever it falls on.
   if (
-    !target || !('hp' in target) || target.hp <= 0
+    !target
+    || !('hp' in target)
+    || target.hp <= 0
     || (!shot.ricochet && !targetable(world, gun, target))
   ) {
     return;
@@ -360,7 +356,7 @@ const ICE_CANNON = 'raincannon';
 const SUN_CANNON = 'suncannon';
 const THUNDER_CANNON_TYPE = 'thundercannon';
 const DISC_THROWER = 'sunarcher';
-/* oxlint-disable no-magic-numbers -- the odds and angles of Missile.cpp in netstorm.game 10.82 */
+/* biome-ignore-start lint/style/noMagicNumbers: the odds and angles of Missile.cpp in netstorm.game 10.82 */
 /** Out of a hundred hits of an Ice Cannon, those that throw a ricochet. */
 const RICOCHET_CHANCE = 80;
 /** Five cells (`range` of rainCannonMissile.type) at 20 cells a second. */
@@ -381,7 +377,7 @@ const RICOCHET_SPOTS: ReadonlyArray<readonly [number, number]> = [
   [4, 4],
   [3, 4],
 ];
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /**
  * "Its artillery fire splinters into shrapnel on impact, damaging other nearby targets." Four hits
@@ -422,12 +418,12 @@ function ricochet(world: World, b: Building, target: Entity): Living | null {
   return best;
 }
 
-/* oxlint-disable no-magic-numbers -- timings and amounts read from the original */
+/* biome-ignore-start lint/style/noMagicNumbers: timings and amounts read from the original */
 /** Seconds between the pulses of an Arc Spire and between the checks of an Acid Barricade. */
 const FENCE_SECONDS: Readonly<Record<string, number>> = { [ARC_SPIRE]: 1, [ACID_BARRICADE]: 0.2 };
 /** What the acid deals to a Priest, whom it cannot dissolve. */
 const ACID_ON_PRIEST = 1000;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 /** "Arc Spires deal twice as much damage to large structures": Temples, workshops and altars. */
 const LARGE: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
 
@@ -457,7 +453,9 @@ function tickFence(world: World, b: Building, def: UnitDef): void {
     for (const entity of world.entities.values()) {
       if (airborne(world, entity)) {
         // The pulse passes under air units; the acid "dissolves every enemy unit", Dust Devils too.
-        const dissolves = b.type === ACID_BARRICADE && targetable(world, b, entity)
+        const dissolves =
+          b.type === ACID_BARRICADE
+          && targetable(world, b, entity)
           && overlaps(entity, band(barrier));
 
         if (dissolves && 'hp' in entity) {
@@ -609,7 +607,10 @@ function aimsAt(world: World, b: Building, target: Entity): boolean {
  * Arc Spire excepted. */
 function shielded(target: Entity, from: Building | undefined): boolean {
   if (
-    target.kind !== 'building' || target.type !== WIND_TOWER || !from || from.type === ARC_SPIRE
+    target.kind !== 'building'
+    || target.type !== WIND_TOWER
+    || !from
+    || from.type === ARC_SPIRE
   ) {
     return false;
   }
@@ -654,8 +655,10 @@ function explode(world: World, b: Building): void {
     const height = entity.kind === 'building' ? entity.fy : 1;
 
     if (
-      entity.x < cx + reach && entity.x + width > cx - reach
-      && entity.y < cy + reach && entity.y + height > cy - reach
+      entity.x < cx + reach
+      && entity.x + width > cx - reach
+      && entity.y < cy + reach
+      && entity.y + height > cy - reach
     ) {
       damage(world, b.killer, entity, amount);
 
@@ -795,7 +798,10 @@ export function damage(
   // destroyed by units, and only the shot that brings the unit down is paid.
   // Nor is anything paid for an Ice Tower, which grows back.
   if (
-    entity.kind === 'priest' || entity.kind === 'flyer' || before <= 0 || entity.hp > 0
+    entity.kind === 'priest'
+    || entity.kind === 'flyer'
+    || before <= 0
+    || entity.hp > 0
     || (entity.kind === 'building' && entity.type === ICE_TOWER)
   ) {
     return;
@@ -840,7 +846,7 @@ function acquire(world: World, b: Building, def: UnitDef, enemyAt: EnemyAt): Ent
     return lineTarget(world, b, def, enemyAt, b.facing)?.entity ?? null;
   }
 
-  let best: { entity: Entity; distance: number; } | null = null;
+  let best: { entity: Entity; distance: number } | null = null;
 
   for (const facing of FACINGS) {
     const hit = lineTarget(world, b, def, enemyAt, facing);
@@ -854,15 +860,22 @@ function acquire(world: World, b: Building, def: UnitDef, enemyAt: EnemyAt): Ent
   return best?.entity ?? null;
 }
 
-export function targetable(world: World, b: { owner: number; }, target: Entity): boolean {
+export function targetable(world: World, b: { owner: number }, target: Entity): boolean {
   switch (target.kind) {
     case 'building':
       // A unit being built is no target until it is done.
-      return world.hostile(b.owner, target.owner) && target.regrow === 0
-        && target.rising === 0 && target.invisible === 0;
+      return (
+        world.hostile(b.owner, target.owner)
+        && target.regrow === 0
+        && target.rising === 0
+        && target.invisible === 0
+      );
     case 'priest':
-      return world.hostile(b.owner, target.owner) && target.invisible === 0
-        && (target.state === 'normal' || target.state === 'down');
+      return (
+        world.hostile(b.owner, target.owner)
+        && target.invisible === 0
+        && (target.state === 'normal' || target.state === 'down')
+      );
     case 'transport':
     case 'flyer':
       return world.hostile(b.owner, target.owner) && target.hp > 0 && target.invisible === 0;
@@ -894,7 +907,7 @@ export function lineTarget(
   def: UnitDef,
   enemyAt: EnemyAt,
   facing: Facing,
-): { entity: Entity; distance: number; } | null {
+): { entity: Entity; distance: number } | null {
   const [dx, dy] = DIRS[facing]!;
   let x = b.x + (b.fx >> 1);
   let y = b.y + (b.fy >> 1);
@@ -909,7 +922,8 @@ export function lineTarget(
     case 2:
       y = b.y + b.fy;
       break;
-    case 3: // oxlint-disable-line no-magic-numbers -- Facing W
+    // biome-ignore lint/style/noMagicNumbers: Facing W
+    case 3:
       x = b.x - 1;
       break;
   }
@@ -943,7 +957,9 @@ function airTarget(world: World, b: Building, def: UnitDef): Entity | null {
 
   for (const e of world.entities.values()) {
     if (
-      !airborne(world, e) || !targetable(world, b, e) || !inRadius(world, b, def, e)
+      !airborne(world, e)
+      || !targetable(world, b, e)
+      || !inRadius(world, b, def, e)
       || !aimsAt(world, b, e)
     ) {
       continue;

@@ -26,10 +26,12 @@ export function loadProfile(): Profile {
       const { known, altarLevel } = saved as Partial<Record<keyof Profile, unknown>>;
       return {
         known: Array.isArray(known) ? known.filter((id) => typeof id === 'string') : [],
-        altarLevel: Number.isInteger(altarLevel)
-            && (altarLevel as number) >= 1 && (altarLevel as number) <= MAX_ALTAR_UPGRADES + 1
-          ? altarLevel as number
-          : 1,
+        altarLevel:
+          Number.isInteger(altarLevel)
+          && (altarLevel as number) >= 1
+          && (altarLevel as number) <= MAX_ALTAR_UPGRADES + 1
+            ? (altarLevel as number)
+            : 1,
       };
     }
   } catch {

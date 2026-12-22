@@ -26,8 +26,8 @@ async function visit(dir) {
 
 await visit(root);
 console.log(
-  `Production: ${files} files, ${(raw / 1024).toFixed(1)} KiB raw, ${
-    (compressed / 1024).toFixed(1)
-  } KiB with gzip for text.`,
+  `Production: ${files} files, ${(raw / 1024).toFixed(1)} KiB raw, ${(compressed / 1024).toFixed(
+    1,
+  )} KiB with gzip for text.`,
 );
 // The size is reported, not limited: optimising the build is put off until the game is whole.

@@ -19,10 +19,17 @@ const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
 );
 const mk = () =>
-  equipWorkshops(createSkirmish(defs, 7, [
-    { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
-    { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
-  ], [[80, 40]]));
+  equipWorkshops(
+    createSkirmish(
+      defs,
+      7,
+      [
+        { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
+        { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
+      ],
+      [[80, 40]],
+    ),
+  );
 const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
 // Pins the current rules (RULES_VERSION 30). Re-pin deliberately whenever state shape or rules change.
@@ -67,7 +74,10 @@ test('commands retain submission order and rejection events have typed payloads'
   const command: Command = { t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 };
   world.step([command, command]);
   const events = world.drainEvents();
-  assert.deepEqual(events.map((event) => event.what), ['build', 'rejected']);
+  assert.deepEqual(
+    events.map((event) => event.what),
+    ['build', 'rejected'],
+  );
   const rejected = events.find((event) => event.what === 'rejected');
   assert.deepEqual(rejected?.data, { cmd: 'build', err: 'not ready' });
   assert.equal(world.players.get(1)!.storm, 1600);
@@ -90,8 +100,8 @@ test('entities spawned during an update wait until the next tick', () => {
   miner.goal = 'collect';
   miner.target = geyser.id;
   world.step();
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.id !== miner.id
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.id !== miner.id,
   )!;
   assert.equal(transport.x, 10);
   world.step();
@@ -127,9 +137,8 @@ test('JSON snapshots preserve hash, PRNG, ids, order and future ticks', () => {
   world.drainEvents();
 
   for (let index = 0; index < 250; index++) {
-    const commands: Command[] = index === 0
-      ? [{ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 }]
-      : [];
+    const commands: Command[] =
+      index === 0 ? [{ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 }] : [];
     world.step(commands);
     restored.step(commands);
     assert.equal(restored.hash(), world.hash(), `continued tick ${world.tick}`);
@@ -145,8 +154,8 @@ test('snapshot continuation preserves movement and crystal ownership through del
     world.owner[40 * 256 + x] = 1;
   }
 
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.owner === 1
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.owner === 1,
   )!;
   const geyser = [...world.entities.values()].find((entity) => entity.kind === 'geyser')!;
   world.step([{ t: 'collect', player: 1, transport: transport.id, geyser: geyser.id }]);
@@ -172,8 +181,8 @@ test('snapshot continuation preserves movement and crystal ownership through del
 function chainedWorld() {
   const world = mk();
   const victim = world.priestOf(2)!;
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.owner === 1
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.owner === 1,
   );
   const altar = world.buildingsOf(1).find((building) => building.type === 'altar')!;
   assert.ok(transport?.kind === 'transport');
@@ -347,28 +356,26 @@ test('replays reject gaps, duplicate ticks, incompatible versions, bad commands 
   recorder.step([{ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 }]);
   recorder.step();
 
-  for (
-    const change of [
-      (replay: ReturnType<ReplayRecorder['export']>) => {
-        replay.formatVersion++;
-      },
-      (replay: ReturnType<ReplayRecorder['export']>) => {
-        replay.rulesVersion++;
-      },
-      (replay: ReturnType<ReplayRecorder['export']>) => {
-        replay.frames[0]!.tick++;
-      },
-      (replay: ReturnType<ReplayRecorder['export']>) => {
-        replay.frames[1]!.tick--;
-      },
-      (replay: ReturnType<ReplayRecorder['export']>) => {
-        replay.frames[0]!.commands = [];
-      },
-      (replay: ReturnType<ReplayRecorder['export']>) => {
-        replay.frames[1]!.hash = 0;
-      },
-    ]
-  ) {
+  for (const change of [
+    (replay: ReturnType<ReplayRecorder['export']>) => {
+      replay.formatVersion++;
+    },
+    (replay: ReturnType<ReplayRecorder['export']>) => {
+      replay.rulesVersion++;
+    },
+    (replay: ReturnType<ReplayRecorder['export']>) => {
+      replay.frames[0]!.tick++;
+    },
+    (replay: ReturnType<ReplayRecorder['export']>) => {
+      replay.frames[1]!.tick--;
+    },
+    (replay: ReturnType<ReplayRecorder['export']>) => {
+      replay.frames[0]!.commands = [];
+    },
+    (replay: ReturnType<ReplayRecorder['export']>) => {
+      replay.frames[1]!.hash = 0;
+    },
+  ]) {
     const replay = recorder.export();
     change(replay);
     assert.throws(() => playReplay(replay));
@@ -386,8 +393,10 @@ test('external commands validate shape while retaining domain-rejected coordinat
     x: -1,
     y: 40,
   });
-  assert.throws(() => parseCommand({ t: 'build', player: 1, type: 'suncannon', x: 1.5, y: 2 }),
-    /integer/);
+  assert.throws(
+    () => parseCommand({ t: 'build', player: 1, type: 'suncannon', x: 1.5, y: 2 }),
+    /integer/,
+  );
   assert.throws(
     () => parseCommand({ t: 'build', player: 1, type: 'suncannon', x: 1, y: 2, facing: 7 }),
     /facing/,
@@ -410,8 +419,8 @@ test('recorder rejects external tick advancement', () => {
 
 test('a loaded transport rejects another collect and drops linked cargo on destruction', () => {
   const world = mk();
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.owner === 1
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.owner === 1,
   );
   const geyser = [...world.entities.values()].find((entity) => entity.kind === 'geyser');
   assert.ok(transport?.kind === 'transport' && geyser?.kind === 'geyser');
@@ -528,8 +537,8 @@ test('snapshot boundaries reject sparse grids and unsupported setup fields', () 
 
 test('a transport mines only its target geyser and moves on when it is depleted', () => {
   const world = mk();
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.owner === 1
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.owner === 1,
   );
   const full = [...world.entities.values()].find((entity) => entity.kind === 'geyser');
   assert.ok(transport?.kind === 'transport' && full?.kind === 'geyser');
@@ -582,7 +591,10 @@ test('a priest cannot enter or path through a geyser or another priest', () => {
 
   assert.deepEqual([priest.x, priest.y], [geyser.x + 2, geyser.y]);
   // A stale path straight into an occupied cell stops the priest in front of it.
-  priest.path = [[geyser.x + 1, geyser.y], [geyser.x, geyser.y]];
+  priest.path = [
+    [geyser.x + 1, geyser.y],
+    [geyser.x, geyser.y],
+  ];
 
   for (let index = 0; index < 50; index++) {
     world.step();
@@ -611,8 +623,8 @@ test('unit definitions reject unknown classes and groups', () => {
 
 test('a geyser is depleted after its stock is carried away and the transport stops', () => {
   const world = mk();
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.owner === 1
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.owner === 1,
   );
   const geyser = [...world.entities.values()].find((entity) => entity.kind === 'geyser');
   assert.ok(transport?.kind === 'transport' && geyser?.kind === 'geyser');
@@ -635,8 +647,10 @@ test('a geyser is depleted after its stock is carried away and the transport sto
   assert.equal(world.players.get(1)!.storm, storm + 500);
   assert.equal(transport.goal, 'idle');
   assert.equal(transport.target, null);
-  assert.equal([...world.entities.values()].filter((entity) => entity.kind === 'crystal').length,
-    0);
+  assert.equal(
+    [...world.entities.values()].filter((entity) => entity.kind === 'crystal').length,
+    0,
+  );
   assert.deepEqual(
     world.execute({ t: 'collect', player: 1, transport: transport.id, geyser: geyser.id }),
     { ok: true },
@@ -655,8 +669,8 @@ test('a geyser is depleted after its stock is carried away and the transport sto
 
 test('a dropped crystal can be fetched by another transport and banked', () => {
   const world = mk();
-  const transport = [...world.entities.values()].find((entity) =>
-    entity.kind === 'transport' && entity.owner === 1
+  const transport = [...world.entities.values()].find(
+    (entity) => entity.kind === 'transport' && entity.owner === 1,
   );
   const geyser = [...world.entities.values()].find((entity) => entity.kind === 'geyser');
   assert.ok(transport?.kind === 'transport' && geyser?.kind === 'geyser');

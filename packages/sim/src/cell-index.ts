@@ -90,11 +90,11 @@ export class CellIndex<T extends Positioned> {
 
   private key(x: number, y: number): number | null {
     return Number.isInteger(x)
-        && Number.isInteger(y)
-        && x >= 0
-        && y >= 0
-        && x < this.width
-        && y < this.height
+      && Number.isInteger(y)
+      && x >= 0
+      && y >= 0
+      && x < this.width
+      && y < this.height
       ? y * this.width + x
       : null;
   }

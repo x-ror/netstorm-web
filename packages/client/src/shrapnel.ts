@@ -6,7 +6,7 @@
 import type { Texture } from 'pixi.js';
 import { pixelsOf } from './burning.js';
 
-/* oxlint-disable no-magic-numbers -- the numbers of FlyingShrapnel and Collapse, and RGBA bytes */
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of FlyingShrapnel and Collapse, and RGBA bytes */
 /** A piece flies out at 0.3 of its distance from the middle a tenth, and up by 14 to 20 more,
  * falling 6 pixels a tenth faster each tenth; it lasts 0.05 to 0.55 s. */
 const SHRAPNEL = { spread: 0.3, lift: { least: 14, most: 20 }, fall: 6 } as const;
@@ -126,3 +126,4 @@ export function scatter(pieces: Piece[], dt: number): void {
 
   pieces.length = kept;
 }
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

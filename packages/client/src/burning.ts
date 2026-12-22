@@ -6,7 +6,7 @@
  */
 import type { Texture } from 'pixi.js';
 
-/* oxlint-disable no-magic-numbers -- the numbers of Burning.cpp and of the 8-bit colours it draws */
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of Burning.cpp and of the 8-bit colours it draws */
 
 /** Sparks an anchor throws: a chance of one in 1.4 tenths of a second, about seven a second. */
 const SPARK_EVERY = 1.4;
@@ -47,20 +47,19 @@ export function streaksOf(hp: number, max: number): number {
     return 0;
   }
 
-  return Math.max(1,
-    Math.min(MOST_STREAKS, MOST_STREAKS - Math.floor((hp * 5) / (max - Math.floor(max / 2)))));
+  return Math.max(
+    1,
+    Math.min(MOST_STREAKS, MOST_STREAKS - Math.floor((hp * 5) / (max - Math.floor(max / 2)))),
+  );
 }
 
-const pictures = new WeakMap<
-  Texture,
-  { width: number; height: number; rgba: Uint8ClampedArray; }
->();
-const masks = new WeakMap<Texture, { width: number; height: number; solid: Uint8Array; }>();
+const pictures = new WeakMap<Texture, { width: number; height: number; rgba: Uint8ClampedArray }>();
+const masks = new WeakMap<Texture, { width: number; height: number; solid: Uint8Array }>();
 
 /** The pixels of a frame, read once from its atlas. */
 export function pixelsOf(
   texture: Texture,
-): { width: number; height: number; rgba: Uint8ClampedArray; } | null {
+): { width: number; height: number; rgba: Uint8ClampedArray } | null {
   const known = pictures.get(texture);
 
   if (known) {
@@ -77,15 +76,24 @@ export function pixelsOf(
     return null;
   }
 
-  context.drawImage(texture.source.resource as CanvasImageSource, x, y, width, height, 0, 0, width,
-    height);
+  context.drawImage(
+    texture.source.resource as CanvasImageSource,
+    x,
+    y,
+    width,
+    height,
+    0,
+    0,
+    width,
+    height,
+  );
   const picture = { width, height, rgba: context.getImageData(0, 0, width, height).data };
   pictures.set(texture, picture);
   return picture;
 }
 
 /** Which pixels of a frame are drawn. */
-function maskOf(texture: Texture): { width: number; height: number; solid: Uint8Array; } | null {
+function maskOf(texture: Texture): { width: number; height: number; solid: Uint8Array } | null {
   const known = masks.get(texture);
   const picture = known ? null : pixelsOf(texture);
 
@@ -191,3 +199,4 @@ export function sparkColour(life: number): number {
   const [r, g, b] = OLD.map((from, i) => Math.round(from + (NEW[i]! - from) * share));
   return (r! << 16) | (g! << 8) | b!;
 }
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

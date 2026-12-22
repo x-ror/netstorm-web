@@ -23,7 +23,12 @@ import {
 const RELEASE_SEARCH_RADIUS = 16;
 /** `earlyCaptureTimer` (state.cpp): battle start plus 120 s. */
 const EARLY_SACRIFICE_SECONDS = 120;
-const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const STEPS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
 
 /** The cells of island ground joined to a player's Temple: his home island, the one the original
  * keeps from battle to battle (`?` that it is this ground). */
@@ -45,7 +50,9 @@ export function homeIsland(world: WorldView, player: number): Set<number> {
       const cell = world.at(x + dx, y + dy);
 
       if (
-        world.inside(x + dx, y + dy) && !home.has(cell) && world.terrain[cell] === Terrain.Island
+        world.inside(x + dx, y + dy)
+        && !home.has(cell)
+        && world.terrain[cell] === Terrain.Island
       ) {
         home.add(cell);
         queue.push(cell);
@@ -63,12 +70,11 @@ const GOLEM = 'sunwalker';
  * The units a Sacrifice on the Altar may grant (FUN_00505fe0): of all four Furies, whoever is
  * sacrificed, and exactly of the Altar's Level; those the player knows are shown, not granted.
  */
-export function giftsOf(world: WorldView, altar: { upgrades: number; }): string[] {
+export function giftsOf(world: WorldView, altar: { upgrades: number }): string[] {
   const level = altar.upgrades + 1;
   return [...world.defs.values()]
-    .filter((def) =>
-      def.group !== '' && def.theme !== null && def.level === level
-      && def.id !== GOLEM
+    .filter(
+      (def) => def.group !== '' && def.theme !== null && def.level === level && def.id !== GOLEM,
     )
     .map((def) => def.id);
 }
@@ -98,13 +104,16 @@ function altarGiftError(world: World, altar: Building, gift: string): CommandErr
 /** Choose the gift of an Altar's next Sacrifice. */
 export function altarGift(
   world: World,
-  c: Extract<Command, { t: 'altarGift'; }>,
+  c: Extract<Command, { t: 'altarGift' }>,
 ): CommandError | null {
   const altar = world.building(c.altar);
 
   if (
-    !altar || altar.owner !== c.player || world.def(altar.type).cls !== 'Altar'
-    || altar.rising > 0 || altar.upgrading > 0
+    !altar
+    || altar.owner !== c.player
+    || world.def(altar.type).cls !== 'Altar'
+    || altar.rising > 0
+    || altar.upgrading > 0
   ) {
     return 'bad target';
   }
@@ -150,9 +159,7 @@ function freeCellNear(world: World, x: number, y: number): [number, number] {
 
         const i = world.at(cx, cy);
 
-        if (
-          isGround(world.terrain[i]) && !world.occupant[i] && !world.priestAt(cx, cy)
-        ) {
+        if (isGround(world.terrain[i]) && !world.occupant[i] && !world.priestAt(cx, cy)) {
           return [cx, cy];
         }
       }
@@ -180,15 +187,18 @@ export function releasePriest(world: World, p: Priest, x: number, y: number): vo
 
 export function capturePriest(
   world: World,
-  c: Extract<Command, { t: 'capturePriest'; }>,
+  c: Extract<Command, { t: 'capturePriest' }>,
 ): CommandError | null {
   const t = world.entities.get(c.transport);
   const p = world.entities.get(c.target);
 
   // A captive it holds it is sent with to the Altar: after a Crab took him, or a refusal.
   if (
-    t?.kind === 'transport' && t.owner === c.player && p?.kind === 'priest'
-    && t.carrying === p.id && world.hostile(p.owner, c.player)
+    t?.kind === 'transport'
+    && t.owner === c.player
+    && p?.kind === 'priest'
+    && t.carrying === p.id
+    && world.hostile(p.owner, c.player)
   ) {
     const altar = ownAltar(world, c.player);
     const path = altar && world.wayOf(t, (cell) => world.adjacentTo(cell[0], cell[1], altar));
@@ -298,8 +308,7 @@ export function arriveAtPriest(world: World, t: Transport): void {
  */
 export function takeCaptive(world: World, from: Transport, to: Transport, p: Priest): boolean {
   const altar = ownAltar(world, to.owner);
-  const path = altar
-    && world.wayOf(to, (cell) => world.adjacentTo(cell[0], cell[1], altar));
+  const path = altar && world.wayOf(to, (cell) => world.adjacentTo(cell[0], cell[1], altar));
 
   if (!altar || !path) {
     return false;
@@ -415,9 +424,10 @@ function completeSacrifice(world: World, victim: Priest, altar: Building): void 
   // Power, or the Altar's Upgrade, which keeps it. Every gift but the Upgrade consumes the Altar
   // and takes the Level kept between battles back to 1. The campaign has no window: 5000.
   const sacrificer = world.players.get(by)!;
-  const gift = !world.multiplayer || altarGiftError(world, altar, altar.gift) !== null
-    ? GIFT_STORM
-    : altar.gift;
+  const gift =
+    !world.multiplayer || altarGiftError(world, altar, altar.gift) !== null
+      ? GIFT_STORM
+      : altar.gift;
   world.emit({ what: 'sacrifice', who: by, data: { victim: victim.owner, gift } });
 
   if (gift === GIFT_STORM) {

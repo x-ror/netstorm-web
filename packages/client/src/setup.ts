@@ -11,7 +11,7 @@ import {
   type DefTable,
   type World,
 } from '@netstorm/sim';
-import { type Maps, type Mission } from './game-data.js';
+import type { Maps, Mission } from './game-data.js';
 import { opponentOf, type MatchOptions } from './options.js';
 import { loadProfile, type Profile } from './profile.js';
 import { m } from './paraglide/messages.js';
@@ -31,7 +31,7 @@ const HOME_REACH_X = 13;
 const HOME_REACH_Y = 11;
 const MAP_EDGE = 2;
 const EASY_DRAWS = 25;
-// oxlint-disable-next-line no-magic-numbers -- Knuth's multiplicative hash and a salt
+// biome-ignore lint/style/noMagicNumbers: Knuth's multiplicative hash and a salt
 const [HASH, SIDE_SALT] = [2654435761, 0x9e37];
 
 function inside([x, y]: [number, number]): boolean {
@@ -45,7 +45,7 @@ function inside([x, y]: [number, number]): boolean {
  */
 function alignmentDraw(seed: number, side: number, difficulty: Difficulty): number {
   const draws = difficulty === 'easy' ? EASY_DRAWS : AI_ALIGNMENTS.length;
-  return 1 + (Math.imul(seed ^ (side * SIDE_SALT), HASH) >>> 0) % draws;
+  return 1 + ((Math.imul(seed ^ (side * SIDE_SALT), HASH) >>> 0) % draws);
 }
 
 export function createMatchWorld(
@@ -55,9 +55,8 @@ export function createMatchWorld(
   options: MatchOptions,
   profile: Profile = loadProfile(),
 ): World {
-  const mission = options.mode === 'mission'
-    ? missions.find((entry) => entry.id === options.mission)
-    : undefined;
+  const mission =
+    options.mode === 'mission' ? missions.find((entry) => entry.id === options.mission) : undefined;
   // The Easy and Hard files play on the map of the Normal one (`loadFort`).
   const map = options.mode === 'mission' ? maps[mission?.map ?? options.mission] : undefined;
   const enemy = mission?.enemy || m.player_opponent();
@@ -77,24 +76,30 @@ export function createMatchWorld(
   // A mission is played on its map as the original stores it: the islands, bridges and units of
   // every side. A side with a Temple on the map follows that Temple's Fury.
   if (options.mode === 'mission' && map?.islands.length) {
-    return createMission(defs, options.seed, map, (id) => {
-      const side = mission?.sides[id] ?? {};
-      return id === ME
-        ? {
-          ...side,
-          name: m.player_you(),
-          theme: options.theme,
-          storm: options.storm,
-          ai: computer(id),
-        }
-        : {
-          ...side,
-          name: side.name || enemy,
-          theme: options.enemyTheme,
-          storm: side.storm ?? 0,
-          ai: computer(id),
-        };
-    }, battle);
+    return createMission(
+      defs,
+      options.seed,
+      map,
+      (id) => {
+        const side = mission?.sides[id] ?? {};
+        return id === ME
+          ? {
+              ...side,
+              name: m.player_you(),
+              theme: options.theme,
+              storm: options.storm,
+              ai: computer(id),
+            }
+          : {
+              ...side,
+              name: side.name || enemy,
+              theme: options.enemyTheme,
+              storm: side.storm ?? 0,
+              ai: computer(id),
+            };
+      },
+      battle,
+    );
   }
 
   // A skirmish is fought on a map made up from its seed: two homes and the islands the menu asks
@@ -102,49 +107,67 @@ export function createMatchWorld(
   if (options.mode === 'skirmish') {
     const made = generateMap(options.seed, {
       islands: options.islands,
-      sides: [{ id: ME, theme: options.theme }, { id: ENEMY, theme: options.enemyTheme }],
+      sides: [
+        { id: ME, theme: options.theme },
+        { id: ENEMY, theme: options.enemyTheme },
+      ],
     });
     // The player knows what a multiplayer battle starts with and what the Furies have granted him
     // in the battles before; the computer, the same start and one of the original's alignments.
-    return createMission(defs, options.seed, made, (id) => {
-      const side = id === ME
-        ? { name: m.player_you(), theme: options.theme }
-        : { name: enemy, theme: options.enemyTheme };
-      let known: readonly string[] = id === ME ? profile.known : [];
+    return createMission(
+      defs,
+      options.seed,
+      made,
+      (id) => {
+        const side =
+          id === ME
+            ? { name: m.player_you(), theme: options.theme }
+            : { name: enemy, theme: options.enemyTheme };
+        let known: readonly string[] = id === ME ? profile.known : [];
 
-      if (computer(id)) {
-        known = aiAlignment(alignmentDraw(options.seed, id, options.difficulty)).tech;
-      }
+        if (computer(id)) {
+          known = aiAlignment(alignmentDraw(options.seed, id, options.difficulty)).tech;
+        }
 
-      return {
-        ...side,
-        storm: options.storm,
-        tech: [...MULTIPLAYER_TECH, ...known],
-        altarLevel: id === ME && !computer(id) ? profile.altarLevel : 1,
-        ai: computer(id),
-      };
-    }, {
-      ...battle,
-      generatorRange: options.generatorRange,
-      multiplayer: {
-        spells: options.spells,
-        placement: options.geyserPlacement,
-        interval: options.geyserInterval,
-        respawn: options.geyserRespawn,
-        start: options.startGeysers,
+        return {
+          ...side,
+          storm: options.storm,
+          tech: [...MULTIPLAYER_TECH, ...known],
+          altarLevel: id === ME && !computer(id) ? profile.altarLevel : 1,
+          ai: computer(id),
+        };
       },
-    });
+      {
+        ...battle,
+        generatorRange: options.generatorRange,
+        multiplayer: {
+          spells: options.spells,
+          placement: options.geyserPlacement,
+          interval: options.geyserInterval,
+          respawn: options.geyserRespawn,
+          start: options.startGeysers,
+        },
+      },
+    );
   }
 
   // A mission without a map: both bases are rectangles at fixed spots, each with the Fury the
   // menu gave it, among the map's geysers.
-  const geysers = (map?.geysers ?? []).filter(inside).filter(([x, y]) =>
-    Object.values(HOMES).every((home) =>
-      Math.abs(x - home.x) > HOME_REACH_X || Math.abs(y - home.y) > HOME_REACH_Y
-    )
+  const geysers = (map?.geysers ?? [])
+    .filter(inside)
+    .filter(([x, y]) =>
+      Object.values(HOMES).every(
+        (home) => Math.abs(x - home.x) > HOME_REACH_X || Math.abs(y - home.y) > HOME_REACH_Y,
+      ),
+    );
+  return createSkirmish(
+    defs,
+    options.seed,
+    [
+      { id: ME, name: m.player_you(), theme: options.theme, ...HOMES[ME], storm: options.storm },
+      { id: ENEMY, name: enemy, theme: options.enemyTheme, ...HOMES[ENEMY], storm: options.storm },
+    ],
+    geysers.length ? geysers : [[FALLBACK_X, FALLBACK_Y]],
+    battle,
   );
-  return createSkirmish(defs, options.seed, [
-    { id: ME, name: m.player_you(), theme: options.theme, ...HOMES[ME], storm: options.storm },
-    { id: ENEMY, name: enemy, theme: options.enemyTheme, ...HOMES[ENEMY], storm: options.storm },
-  ], geysers.length ? geysers : [[FALLBACK_X, FALLBACK_Y]], battle);
 }

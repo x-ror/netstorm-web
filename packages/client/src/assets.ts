@@ -10,7 +10,7 @@ export interface Atlas {
 }
 
 /** The anchor of each texture that is placed by the hot spot of its frame. */
-export const hotSpots = new WeakMap<Texture, { x: number; y: number; }>();
+export const hotSpots = new WeakMap<Texture, { x: number; y: number }>();
 
 export async function loadTextures(atlas: Atlas): Promise<Map<string, Texture>> {
   const sheets = await Promise.all(atlas.atlases.map((url) => Assets.load<Texture>(url)));

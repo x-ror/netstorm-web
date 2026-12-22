@@ -13,19 +13,23 @@ import { chromium } from 'playwright';
 const PORT = 4174;
 const PLAY_MS = 8000;
 const url = `http://127.0.0.1:${PORT}/?perf=1`;
-const server = spawn(process.execPath, [
-  'node_modules/vite/bin/vite.js',
-  'preview',
-  '--host',
-  '127.0.0.1',
-  '--port',
-  String(PORT),
-  '--strictPort',
-], { cwd: 'packages/client', stdio: 'pipe' });
+const server = spawn(
+  process.execPath,
+  [
+    'node_modules/vite/bin/vite.js',
+    'preview',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(PORT),
+    '--strictPort',
+  ],
+  { cwd: 'packages/client', stdio: 'pipe' },
+);
 let browser;
 let serverOutput = '';
-server.stdout.on('data', (data) => serverOutput += data);
-server.stderr.on('data', (data) => serverOutput += data);
+server.stdout.on('data', (data) => (serverOutput += data));
+server.stderr.on('data', (data) => (serverOutput += data));
 
 try {
   let ready = false;
@@ -39,7 +43,8 @@ try {
   }
 
   assert.ok(ready, `Preview did not start: ${serverOutput}`);
-  const executablePath = process.env.CHROMIUM_PATH
+  const executablePath =
+    process.env.CHROMIUM_PATH
     ?? (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
   browser = await chromium.launch({
     executablePath,
@@ -72,8 +77,12 @@ try {
       const walker = has(`${theme}walker`) ? `${theme}walker` : 'sunwalker';
 
       for (let i = 0; i < 20; i++) {
-        world.spawnBuilding(guns[i % 2], player, x + 4 + (i % 4) * 10,
-          y + 10 + Math.floor(i / 4) * 8);
+        world.spawnBuilding(
+          guns[i % 2],
+          player,
+          x + 4 + (i % 4) * 10,
+          y + 10 + Math.floor(i / 4) * 8,
+        );
       }
 
       for (let i = 0; i < 48; i++) {

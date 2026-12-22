@@ -1,4 +1,4 @@
-import { type Container } from 'pixi.js';
+import type { Container } from 'pixi.js';
 import { H, Terrain, W, type WorldView } from '@netstorm/sim';
 import { project, TH, TW } from './projection.js';
 import { centerOnScreenPoint, viewCorners } from './camera.js';
@@ -57,10 +57,7 @@ export function createMinimap(
   const abort = new AbortController();
   let terrainRevision = -1;
 
-  const toMinimap = (sx: number, sy: number): [number, number] => [
-    sx * SCALE,
-    sy * SCALE,
-  ];
+  const toMinimap = (sx: number, sy: number): [number, number] => [sx * SCALE, sy * SCALE];
 
   function paintCells(): void {
     for (let i = 0; i < W * H; i++) {
@@ -138,19 +135,31 @@ export function createMinimap(
     centerOnScreenPoint(camera, mx / SCALE, my / SCALE);
     draw();
   };
-  canvas.addEventListener('pointerdown', (ev) => {
-    dragging = true;
-    canvas.setPointerCapture(ev.pointerId);
-    jump(ev);
-  }, { signal: abort.signal });
-  canvas.addEventListener('pointermove', (ev) => {
-    if (dragging) {
+  canvas.addEventListener(
+    'pointerdown',
+    (ev) => {
+      dragging = true;
+      canvas.setPointerCapture(ev.pointerId);
       jump(ev);
-    }
-  }, { signal: abort.signal });
-  canvas.addEventListener('pointerup', () => {
-    dragging = false;
-  }, { signal: abort.signal });
+    },
+    { signal: abort.signal },
+  );
+  canvas.addEventListener(
+    'pointermove',
+    (ev) => {
+      if (dragging) {
+        jump(ev);
+      }
+    },
+    { signal: abort.signal },
+  );
+  canvas.addEventListener(
+    'pointerup',
+    () => {
+      dragging = false;
+    },
+    { signal: abort.signal },
+  );
 
   return {
     draw,

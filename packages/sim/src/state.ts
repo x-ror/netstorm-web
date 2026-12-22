@@ -15,7 +15,7 @@ export const PIECE_INTERVAL = PIECE_INTERVAL_SECONDS * TPS;
 const PIECE_HARDEN_SECONDS = 6;
 /** Ticks in the window after which a piece is no longer cracked; its age stops there. */
 export const PIECE_HARDEN = PIECE_HARDEN_SECONDS * TPS;
-/* oxlint-disable no-magic-numbers -- the values of battle options in netstorm.game 10.82 */
+/* biome-ignore-start lint/style/noMagicNumbers: the values of battle options in netstorm.game 10.82 */
 export const BRIDGE_SLOTS = [2, 4, 6] as const;
 /** "Unit Rate": seconds a unit type stays dimmed after it is laid (Slow, Medium, Fast, Very Fast). */
 export const UNIT_RATES = [30, 15, 8, 4] as const;
@@ -37,7 +37,7 @@ export const GEYSER_INTERVALS = [0, 30, 45, 60, 120] as const;
 export const GEYSER_RESPAWNS = [0.8, 0.9, 1, 1.1, 1.25] as const;
 /** "Starting Geysers": what the count of geysers at the start is multiplied by. */
 export const STARTING_GEYSERS = [0, 0.8, 1, 1.5, 5] as const;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 /** What the options are when nothing chooses them: the campaign's values. */
 export const DEFAULT_UNIT_RATE = 4;
 export const DEFAULT_KILL_REWARD = 25;
@@ -88,7 +88,8 @@ export const UNIT_REFRESH = DEFAULT_UNIT_RATE * TPS;
 export const MAX_PLAYERS = 8;
 export const MAX_ID = 0x7fffffff; // ids fit a signed 32-bit integer
 export const MAX_UINT32 = 0xffffffff;
-export const FACINGS = [0, 1, 2, 3] as const; // oxlint-disable-line no-magic-numbers -- enumerates Facing
+// biome-ignore lint/style/noMagicNumbers: enumerates Facing
+export const FACINGS = [0, 1, 2, 3] as const;
 export const MAX_FACING = 3;
 export const ROTATION_MASK = 3; // rotations and facings wrap modulo 4
 
@@ -110,8 +111,11 @@ export function isGround(terrain: number | undefined): boolean {
 }
 
 export function isBridge(terrain: number | undefined): boolean {
-  return terrain === Terrain.Bridge || terrain === Terrain.CrackedBridge
-    || terrain === Terrain.HardBridge;
+  return (
+    terrain === Terrain.Bridge
+    || terrain === Terrain.CrackedBridge
+    || terrain === Terrain.HardBridge
+  );
 }
 
 /** A bridge piece waiting in the Production Window. */
@@ -134,7 +138,7 @@ export const DIRS: ReadonlyArray<readonly [number, number]> = [
  * images are separate pieces; a few shapes appear twice and differ only in artwork. The weights of
  * the other bridge sets (Traditional, Simplified, Crazy) are listed in docs/game-rules.md.
  */
-/* oxlint-disable no-magic-numbers -- the weights and link masks are data of the original */
+/* biome-ignore-start lint/style/noMagicNumbers: the weights and link masks are data of the original */
 const CANONS: ReadonlyArray<readonly [weight: number, ...rows: string[]]> = [
   [0, 'J'],
   [600, 'J', 'J'],
@@ -203,7 +207,7 @@ export const WEAR_FULL = 7;
 export const WEAR_CRACKED = 4;
 /** A cell that joins on every side: island ground, and bridge laid without a piece. */
 export const LINK_ALL = 15;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 const EMPTY_CELL = '.';
 
 function canonCells<T>(
@@ -211,174 +215,42 @@ function canonCells<T>(
   pick: (letter: string, x: number, y: number) => T,
 ): T[] {
   return rows.flatMap((row, y) =>
-    [...row].flatMap((letter, x) => letter === EMPTY_CELL ? [] : [pick(letter, x, y)])
+    [...row].flatMap((letter, x) => (letter === EMPTY_CELL ? [] : [pick(letter, x, y)])),
   );
 }
 
 /** Bridge pieces as cell offsets. Rotations are generated. */
-export const PIECES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = CANONS.map((
-  [, ...rows],
-) => canonCells(rows, (_letter, x, y): readonly [number, number] => [x, y]));
+export const PIECES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = CANONS.map(
+  ([, ...rows]) => canonCells(rows, (_letter, x, y): readonly [number, number] => [x, y]),
+);
 /** Link mask of every cell of every piece, in the order of PIECES. */
 const PIECE_LINKS: ReadonlyArray<readonly number[]> = CANONS.map(([, ...rows]) =>
-  canonCells(rows, (letter) => LETTER_LINKS[letter]!)
+  canonCells(rows, (letter) => LETTER_LINKS[letter]!),
 );
 /** Chance of each piece relative to the others when the Temple draws one, in the Standard set. */
 export const PIECE_WEIGHTS: readonly number[] = CANONS.map(([weight]) => weight);
 /** The bridge sets of the "Bridges" battle option, in the original's order. */
 export const BRIDGE_SETS = ['standard', 'traditional', 'simplified', 'crazy'] as const;
 export type BridgeSet = (typeof BRIDGE_SETS)[number];
-/* oxlint-disable no-magic-numbers -- the weights are data of the original */
+/* biome-ignore-start lint/style/noMagicNumbers: the weights are data of the original */
 /** Weights of the 46 pieces in each bridge set, in the order of BRIDGE_SETS. Traditional is the set
  * of version 10.37; Simplified keeps the most useful pieces; Crazy makes every piece as likely. */
 export const BRIDGE_SET_WEIGHTS: ReadonlyArray<readonly number[]> = [
   PIECE_WEIGHTS,
   [
-    0,
-    30,
-    10,
-    4,
-    8,
-    90,
-    0,
-    0,
-    0,
-    4,
-    4,
-    40,
-    0,
-    40,
-    0,
-    2,
-    2,
-    0,
-    0,
-    20,
-    5,
-    0,
-    0,
-    0,
-    10,
-    10,
-    2,
-    2,
-    0,
-    0,
-    2,
-    0,
-    10,
-    0,
-    10,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    0, 30, 10, 4, 8, 90, 0, 0, 0, 4, 4, 40, 0, 40, 0, 2, 2, 0, 0, 20, 5, 0, 0, 0, 10, 10, 2, 2, 0,
+    0, 2, 0, 10, 0, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   ],
   [
-    0,
-    30,
-    0,
-    0,
-    0,
-    75,
-    15,
-    0,
-    0,
-    0,
-    0,
-    30,
-    10,
-    30,
-    10,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    10,
-    10,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    0, 30, 0, 0, 0, 75, 15, 0, 0, 0, 0, 30, 10, 30, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   ],
   [
-    0,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
+    0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
   ],
 ];
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 // The two pieces the Temple hands out on a schedule when the window lacks them (rules/economy.ts).
 export const SINGLE_PIECE = 0;
 export const DOMINO_PIECE = 1;
@@ -386,8 +258,8 @@ export const DOMINO_PIECE = 1;
 /** Link masks of a piece's cells after `rot` quarter turns, in the order rotatePiece gives. */
 export function rotateLinks(piece: number, rot: number): number[] {
   const turns = rot & ROTATION_MASK;
-  return PIECE_LINKS[piece]!.map((mask) =>
-    ((mask << turns) | (mask >> (DIRS.length - turns))) & LINK_ALL
+  return PIECE_LINKS[piece]!.map(
+    (mask) => ((mask << turns) | (mask >> (DIRS.length - turns))) & LINK_ALL,
   );
 }
 
@@ -400,8 +272,8 @@ export function pieceEnds(piece: number, rot: number): [x: number, y: number, di
   const inside = (x: number, y: number): boolean => cells.some(([cx, cy]) => cx === x && cy === y);
   return cells.flatMap(([x, y], index) =>
     DIRS.flatMap(([dx, dy], dir): [number, number, number][] =>
-      links[index]! & (1 << dir) && !inside(x + dx, y + dy) ? [[x, y, dir]] : []
-    )
+      links[index]! & (1 << dir) && !inside(x + dx, y + dy) ? [[x, y, dir]] : [],
+    ),
   );
 }
 
@@ -436,7 +308,7 @@ export interface Player {
   /** Pieces the Temple has drawn so far; drives the guaranteed single block and domino. */
   piecesDrawn: number;
   /** Unit types laid down recently, with the ticks left before they can be laid again. */
-  refresh: { type: string; ticks: number; }[];
+  refresh: { type: string; ticks: number }[];
   alive: boolean;
   /** Players this one is allied with. Two sides are allies when either names the other. */
   allies: number[];

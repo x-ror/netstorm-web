@@ -11,7 +11,7 @@ export interface Burst {
   frames: number;
 }
 
-/* oxlint-disable no-magic-numbers -- slots and counts of the .type files */
+/* biome-ignore-start lint/style/noMagicNumbers: slots and counts of the .type files */
 /**
  * The explosions of the Anim type, by the group of frames the game starts each from (the calls
  * of its explosion maker in netstorm.game 10.82): group B, the second large one, when a unit is
@@ -42,7 +42,7 @@ export function impactOf(shooter: string): Burst {
  * missile types; the Disc Thrower's disc has one picture.
  */
 export const MISSILES: Readonly<
-  Record<string, { type: string; bearings: number; frames: number; blast?: Burst; }>
+  Record<string, { type: string; bearings: number; frames: number; blast?: Burst }>
 > = {
   // The Whirligig's bomb tumbles through six frames and ends in a blast of its own.
   sunflyer: {
@@ -73,10 +73,10 @@ export const FIELD_PUFF = EXPLOSIONS.middling;
  * column when it faces north or south, to its row when east or west (Missile.cpp, FUN_004a48e0).
  */
 export function alongBarrel(
-  from: { x: number; y: number; },
-  to: { x: number; y: number; },
+  from: { x: number; y: number },
+  to: { x: number; y: number },
   facing: number,
-): { x: number; y: number; } {
+): { x: number; y: number } {
   return facing % 2 === 0 ? { x: from.x, y: to.y } : { x: to.x, y: from.y };
 }
 
@@ -89,7 +89,12 @@ export function nearSide(
   h: number,
   facing: number,
 ): [number, number] {
-  const sides = [[w / 2, h], [0, h / 2], [w / 2, 0], [w, h / 2]];
+  const sides = [
+    [w / 2, h],
+    [0, h / 2],
+    [w / 2, 0],
+    [w, h / 2],
+  ];
   const [dx, dy] = sides[facing] ?? [w / 2, h / 2];
   return [x + dx!, y + dy!];
 }
@@ -104,7 +109,7 @@ export function missileSlot(shooter: string, dx: number, dy: number, tick: numbe
 
 /** What each Spell shows on a unit it touches, or at the caster for a blast. */
 export const SPELL_BURSTS: Readonly<
-  Record<string, { each?: Burst; air?: boolean; here?: Burst; bolt?: 'caster' | 'sky'; }>
+  Record<string, { each?: Burst; air?: boolean; here?: Burst; bolt?: 'caster' | 'sky' }>
 > = {
   // Thunderstorm sends a bolt from the caster to each unit; a Thunder Strike falls from the sky.
   bomblightingwave: { bolt: 'caster' },
@@ -116,4 +121,4 @@ export const SPELL_BURSTS: Readonly<
   bombexplodemedium: { here: EXPLOSIONS.large },
   bombexplodelarge: { here: EXPLOSIONS.large },
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

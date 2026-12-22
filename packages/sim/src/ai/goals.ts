@@ -18,7 +18,7 @@ export interface Pressure {
  * (invented). */
 export const ALARM_DISTANCE = 12;
 
-/* oxlint-disable no-magic-numbers -- the weights of an invented opponent */
+/* biome-ignore-start lint/style/noMagicNumbers: the weights of an invented opponent */
 /** How badly a defence is wanted: 1 under fire, 0 when nothing comes. */
 export function defendScore(p: Pressure): number {
   const approach = p.approach === null ? 0 : 0.3 + 0.7 * (1 - p.approach / ALARM_DISTANCE);
@@ -28,7 +28,7 @@ export function defendScore(p: Pressure): number {
 /** Below this share of the level's push ratio a push already under way is called off: a push
  * neither starts nor stops on a single gun. */
 const PUSH_HYSTERESIS = 0.7;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /**
  * Whether to carry the bridge to the enemy: when the AI's guns outweigh his by the level's ratio

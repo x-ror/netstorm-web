@@ -77,10 +77,7 @@ export function tickPlayer(world: World, player: Player): void {
     entry.age = Math.min(PIECE_HARDEN, entry.age + 1);
   }
 
-  if (
-    world.templeOf(player.id)
-    && --player.pieceTimer <= 0
-  ) {
+  if (world.templeOf(player.id) && --player.pieceTimer <= 0) {
     player.pieceTimer = PIECE_INTERVAL;
 
     if (player.hand.length < world.bridgeSlots) {

@@ -21,7 +21,7 @@ const MOVE_SCALE = 100; // fixed-point progress needed to enter the next cell
 const DIAGONAL_SCALE = 141;
 
 /** What stepCost reads: where a walker stands and the cells ahead of it. */
-type Walker = Pick<Transport, 'x' | 'y'> & { readonly path: readonly (readonly number[])[]; };
+type Walker = Pick<Transport, 'x' | 'y'> & { readonly path: readonly (readonly number[])[] };
 
 /** Progress needed to step from where the unit stands to the next cell of its path. */
 function stepCost(e: Walker): number {
@@ -30,7 +30,7 @@ function stepCost(e: Walker): number {
 }
 
 /** How far a walker has come towards the next cell of its path, 0 to 1; for drawing. */
-export function stepShare(e: Walker & { readonly move: number; }): number {
+export function stepShare(e: Walker & { readonly move: number }): number {
   return Math.min(1, e.move / stepCost(e));
 }
 
@@ -88,7 +88,7 @@ function climb(t: Transport, speed: number): boolean {
     return true;
   }
 
-  if (t.aloft === (t.path.length > 0)) {
+  if (t.aloft === t.path.length > 0) {
     return false;
   }
 
@@ -134,7 +134,8 @@ function steal(world: World, crab: Transport): void {
   for (const victim of victims) {
     const cargo = victim.carrying === null ? undefined : world.entities.get(victim.carrying);
     // It robs those on foot: a fellow Crab is spared and an Aerial Transport is out of reach.
-    const fellow = victim.kind === 'transport'
+    const fellow =
+      victim.kind === 'transport'
       && (victim.type === CRYSTAL_CRAB || flies(world.def(victim.type)));
 
     if (!world.hostile(victim.owner, crab.owner) || fellow || victim.hp <= 0 || !cargo) {
@@ -236,7 +237,7 @@ export function removeTransport(world: World, t: Transport): void {
   loseSpell(world, t.spell);
 }
 
-function nextTo(a: { x: number; y: number; }, b: { x: number; y: number; }): boolean {
+function nextTo(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
 }
 
@@ -292,7 +293,8 @@ function onIsland(world: World, g: Geyser): boolean {
       const rim = Math.max(Math.abs(dx), Math.abs(dy)) === RING;
 
       if (
-        rim && world.inside(g.x + dx, g.y + dy)
+        rim
+        && world.inside(g.x + dx, g.y + dy)
         && world.terrain[world.at(g.x + dx, g.y + dy)] === Terrain.Island
       ) {
         return true;
@@ -316,7 +318,9 @@ function vanish(world: World, g: Geyser): void {
 
   for (const e of world.entities.values()) {
     if (
-      (e.kind === 'transport' || e.kind === 'priest') && e.target === g.id && e.goal === 'collect'
+      (e.kind === 'transport' || e.kind === 'priest')
+      && e.target === g.id
+      && e.goal === 'collect'
     ) {
       seekGeyser(world, e);
     }
@@ -328,7 +332,9 @@ function arriveAtCrystal(world: World, t: Carrier): void {
   t.target = null;
 
   if (
-    !c || c.kind !== 'crystal' || c.carriedBy !== null
+    !c
+    || c.kind !== 'crystal'
+    || c.carriedBy !== null
     || Math.abs(c.x - t.x) + Math.abs(c.y - t.y) > 1
   ) {
     stop(t);
@@ -377,7 +383,8 @@ function goHome(world: World, t: Carrier): void {
 }
 
 function deliver(world: World, t: Carrier): void {
-  const home = world.templeOf(t.owner)
+  const home =
+    world.templeOf(t.owner)
     && world.depotsOf(t.owner).some((depot) => world.adjacentTo(t.x, t.y, depot));
 
   if (t.carrying === null || !home) {
@@ -493,10 +500,7 @@ function ownCarrier(world: World, player: number, id: number): Carrier | null {
  * carrier stands, a Priest is set down beside it, and the carrier's errand is over. A friendly
  * Priest set down on the carrier's own island is saved.
  */
-export function unload(
-  world: World,
-  c: Extract<Command, { t: 'dropCargo'; }>,
-): CommandError | null {
+export function unload(world: World, c: Extract<Command, { t: 'dropCargo' }>): CommandError | null {
   const t = world.entities.get(c.transport);
 
   if (!t || (t.kind !== 'transport' && t.kind !== 'priest') || t.owner !== c.player) {
@@ -533,7 +537,7 @@ export function unload(
   return null;
 }
 
-export function collect(world: World, c: Extract<Command, { t: 'collect'; }>): CommandError | null {
+export function collect(world: World, c: Extract<Command, { t: 'collect' }>): CommandError | null {
   const t = ownCarrier(world, c.player, c.transport);
   const g = world.entities.get(c.geyser);
 
@@ -551,7 +555,7 @@ export function collect(world: World, c: Extract<Command, { t: 'collect'; }>): C
 
 export function pickupCrystal(
   world: World,
-  c: Extract<Command, { t: 'pickupCrystal'; }>,
+  c: Extract<Command, { t: 'pickupCrystal' }>,
 ): CommandError | null {
   const t = ownCarrier(world, c.player, c.transport);
   const crystal = world.entities.get(c.crystal);
@@ -564,8 +568,10 @@ export function pickupCrystal(
     return 'no temple';
   }
 
-  const path = world.wayOf(t,
-    (cell) => Math.abs(cell[0] - crystal.x) + Math.abs(cell[1] - crystal.y) <= 1);
+  const path = world.wayOf(
+    t,
+    (cell) => Math.abs(cell[0] - crystal.x) + Math.abs(cell[1] - crystal.y) <= 1,
+  );
 
   if (!path) {
     return 'no path';

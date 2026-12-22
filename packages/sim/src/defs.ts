@@ -87,7 +87,7 @@ export function flies(def: Readonly<UnitDef>): boolean {
 }
 
 /** Values the game shows on a unit's card but its .type file leaves out. See docs/game-rules.md. */
-const SHOWN_IN_GAME: Readonly<Record<string, { cost: number; }>> = {
+const SHOWN_IN_GAME: Readonly<Record<string, { cost: number }>> = {
   sunwalker: { cost: 400 }, // Golem: no cost in sunwalker.type, "Cost in Storm Power: 400" in the game
 };
 
@@ -132,7 +132,8 @@ export function loadDefs(raw: unknown): DefTable {
       lifeSpan: num(r.lifeSpan),
       airRange: num(r.airrange),
       airDamage: num(r.useairdamage) ? num(r.airdamage) : 0,
-      createsIsland: Array.isArray(r.flags)
+      createsIsland:
+        Array.isArray(r.flags)
         && r.flags.some((flag) => String(flag).toLowerCase() === 'createsisland'),
       castTime: num(r.casttime),
       prayTime: num(r.praytime),

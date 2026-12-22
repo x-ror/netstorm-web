@@ -2,7 +2,7 @@
   import type { Atlas } from '../assets.js';
   import { iconOf } from '../hud-model.js';
 
-  let { atlas, type, name, size }: { atlas: Atlas; type: string; name: string; size: number; } =
+  let { atlas, type, name, size }: { atlas: Atlas; type: string; name: string; size: number } =
     $props();
   const icon = $derived(iconOf(atlas, type, size));
 </script>

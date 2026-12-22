@@ -20,7 +20,7 @@ const defs = loadDefs(raw);
 type Fields = Map<string, string>;
 
 /** typename, typeflags and the `key = value;` pairs of a .type file's block, in file order. */
-function parseType(text: string): { name: string; fields: Fields; repeated: string[]; } {
+function parseType(text: string): { name: string; fields: Fields; repeated: string[] } {
   const name = /^\s*typename\s+(\S+)/m.exec(text)?.[1] ?? '';
   const block = /\{([\s\S]*?)\n\s*\}/.exec(text)?.[1] ?? '';
   const fields: Fields = new Map();
@@ -77,7 +77,9 @@ function expected(f: Fields): Partial<Record<keyof UnitDef, number | string | nu
 const problems: string[] = [];
 const seen = new Map<string, string>();
 
-for (const file of readdirSync(dir).filter((n) => n.endsWith('.type')).sort()) {
+for (const file of readdirSync(dir)
+  .filter((n) => n.endsWith('.type'))
+  .sort()) {
   const { name, fields, repeated } = parseType(readFileSync(join(dir, file), 'utf8'));
   const id = name.toLowerCase();
 
@@ -104,7 +106,8 @@ for (const file of readdirSync(dir).filter((n) => n.endsWith('.type')).sort()) {
 
     // The sim knows only the themes and classes it uses; the rest it reads as none.
     if (
-      key === 'theme' && want !== null
+      key === 'theme'
+      && want !== null
       && !['sun', 'wind', 'rain', 'thunder'].includes(want as string)
     ) {
       continue;
@@ -138,16 +141,14 @@ console.log(
 console.log('|---|---|---|---|---|---|---|---|---|---|---|');
 
 // Barricades strike in pulses (rules/fences.ts) and flyers in their own rhythm (rules/flyers.ts).
-for (
-  const def of [...defs.values()].filter((d) =>
-    d.dps > 0 && d.cls !== 'Aerial Attack' && d.group !== 'fence'
-  )
-    .sort((a, b) => a.id.localeCompare(b.id))
-) {
+for (const def of [...defs.values()]
+  .filter((d) => d.dps > 0 && d.cls !== 'Aerial Attack' && d.group !== 'fence')
+  .sort((a, b) => a.id.localeCompare(b.id))) {
   const interval = shotInterval(def) / TPS;
   const hit = BY_TIME.has(def.group) ? def.dps * interval : def.dps * FLAT;
   console.log(
-    `| ${def.id} | ${def.name} | ${def.hp} | ${def.cost} | ${def.range} | ${def.dps} | ${def.delay} | ${interval} | ${+hit
-      .toFixed(2)} | ${def.airRange || '—'} | ${def.airDamage || '—'} |`,
+    `| ${def.id} | ${def.name} | ${def.hp} | ${def.cost} | ${def.range} | ${def.dps} | ${def.delay} | ${interval} | ${+hit.toFixed(
+      2,
+    )} | ${def.airRange || '—'} | ${def.airDamage || '—'} |`,
   );
 }

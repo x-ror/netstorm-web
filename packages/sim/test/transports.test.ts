@@ -39,7 +39,10 @@ test('a Crab takes a captive Priest and stays; the robbed Golem stops; never its
   red.state = 'carried';
   red.carriedBy = golem.id;
   golem.carrying = red.id;
-  golem.path = [[41, 30], [42, 30]];
+  golem.path = [
+    [41, 30],
+    [42, 30],
+  ];
   const crab = world.spawnTransport('rainwalker', 2, 40, 30);
   // The Crab's owner's own Priest it leaves where he is.
   run(world, 1);
@@ -87,7 +90,10 @@ test('an Aerial Transport rises and sinks 4/speed s at each end of a trip, and c
   const world = mk();
   const balloon = world.spawnTransport('sunballoon', 1, 40, 20);
   balloon.spell = 'bombheal';
-  balloon.path = [[41, 20], [42, 20]];
+  balloon.path = [
+    [41, 20],
+    [42, 20],
+  ];
   // Speed 2: two seconds up before it moves.
   run(world, 2 * TPS - 1);
   assert.equal(balloon.x, 40);

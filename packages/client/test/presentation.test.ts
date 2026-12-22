@@ -31,8 +31,10 @@ test('stream geometry grows, reuses storage, caps segments and cancels without s
   batch.segment(10, 20, 30, 20, 4);
   batch.finish();
   assert.equal(batch.mesh.visible, true);
-  assert.deepEqual(batch.mesh.geometry.positions.slice(0, 8),
-    new Float32Array([10, 18, 30, 18, 30, 22, 10, 22]));
+  assert.deepEqual(
+    batch.mesh.geometry.positions.slice(0, 8),
+    new Float32Array([10, 18, 30, 18, 30, 22, 10, 22]),
+  );
   const first = batch.mesh.geometry.positions;
   batch.begin();
   batch.segment(10, 20, 40, 20, 4);
@@ -70,25 +72,31 @@ function fixture() {
   hotSpots.set(texture, { x: 0.5, y: 1 });
   const textures = new Map<string, Texture>();
 
-  for (
-    const type of [
-      'bolt',
-      'anim',
-      'raincannonmissile',
-      'sunflyerbomb',
-      'thundercannonmissile',
-      'sundisc',
-      'healeffect',
-      'manabolt',
-    ]
-  ) {
+  for (const type of [
+    'bolt',
+    'anim',
+    'raincannonmissile',
+    'sunflyerbomb',
+    'thundercannonmissile',
+    'sundisc',
+    'healeffect',
+    'manabolt',
+  ]) {
     for (let i = 0; i < 100; i++) {
       textures.set(`slot:${type}:${i}`, texture);
     }
   }
 
-  const renderer = createWorldRenderer(world.view(), () => 1, new Graphics(), new Container(),
-    layer, bars, textures, sounds);
+  const renderer = createWorldRenderer(
+    world.view(),
+    () => 1,
+    new Graphics(),
+    new Container(),
+    layer,
+    bars,
+    textures,
+    sounds,
+  );
   return { world, renderer, layer, bars, heard, texture, textures };
 }
 
@@ -188,9 +196,10 @@ test('missiles sample fractional positions, land once, initialize frame zero and
   for (const type of ['windarcher', 'raincannon', 'suncannon', 'sunflyer']) {
     const { world, renderer, heard } = fixture();
     const target = world.spawnTransport('sunwalker', 2, 44, 40);
-    const gun = type === 'sunflyer'
-      ? world.spawnFlyer(type, 1, world.spawnBuilding('sunaviary', 1, 40, 40))
-      : world.spawnBuilding(type, 1, 40, 40);
+    const gun =
+      type === 'sunflyer'
+        ? world.spawnFlyer(type, 1, world.spawnBuilding('sunaviary', 1, 40, 40))
+        : world.spawnBuilding(type, 1, 40, 40);
     gun.cooldown = 0;
     gun.target = target.id;
     renderer.sync(1);
@@ -428,13 +437,15 @@ test('synthetic 30/60/144 Hz, irregular, catch-up and clock-cap schedules preser
     renderer.sync(1);
 
     for (let frame = 0; frame < 160; frame++) {
-      clock.advance(schedule[frame % schedule.length]!, () => { // oxlint-disable-line max-nested-callbacks
-        recorder.step(world.tick === 0
-          ? [
-            { t: 'movePriest', player: 1, x: 39, y: 39 },
-            { t: 'build', player: 1, type: 'windfactory', x: 60, y: 60 },
-          ]
-          : []);
+      clock.advance(schedule[frame % schedule.length]!, () => {
+        recorder.step(
+          world.tick === 0
+            ? [
+                { t: 'movePriest', player: 1, x: 39, y: 39 },
+                { t: 'build', player: 1, type: 'windfactory', x: 60, y: 60 },
+              ]
+            : [],
+        );
         events.push(...recorder.drainEvents());
         shots.push(world.shots.map((shot) => [shot.gun.id, shot.target, shot.land]));
 
@@ -463,8 +474,11 @@ test('synthetic 30/60/144 Hz, irregular, catch-up and clock-cap schedules preser
 
     if (reference) {
       const shared = Math.min(reference.length, hashes.length);
-      assert.deepEqual(hashes.slice(0, shared), reference.slice(0, shared),
-        `equal ticks ${schedule}`);
+      assert.deepEqual(
+        hashes.slice(0, shared),
+        reference.slice(0, shared),
+        `equal ticks ${schedule}`,
+      );
     } else {
       reference = hashes;
     }

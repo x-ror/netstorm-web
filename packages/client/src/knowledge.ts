@@ -21,8 +21,10 @@ export function knowledgeOf(
   theme: Theme,
 ): KnownUnit[] {
   const ids = mission?.sides[1]?.tech ?? skirmishTech(defs, theme);
-  return ids.flatMap((id) => {
-    const def = defs.get(id);
-    return def ? [{ def, name: unitName(def.id, def.name), kind: className(def.cls) }] : [];
-  }).sort((a, b) => a.def.level - b.def.level || a.def.cost - b.def.cost);
+  return ids
+    .flatMap((id) => {
+      const def = defs.get(id);
+      return def ? [{ def, name: unitName(def.id, def.name), kind: className(def.cls) }] : [];
+    })
+    .sort((a, b) => a.def.level - b.def.level || a.def.cost - b.def.cost);
 }

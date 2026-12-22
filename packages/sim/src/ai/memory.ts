@@ -13,24 +13,24 @@ export interface AiMemory {
    * the level's delay. */
   firstSeen: Map<number, number>;
   /** Own buildings at the last move, by id, where they stood: what is gone was lost or salvaged. */
-  buildings: Map<number, { x: number; y: number; }>;
+  buildings: Map<number, { x: number; y: number }>;
   /** Where and when own buildings were lost, newest last. */
-  losses: { x: number; y: number; tick: number; }[];
+  losses: { x: number; y: number; tick: number }[];
   /** Own guns with nothing in reach, by id, and the tick that began. */
   idle: Map<number, number>;
   /** Whether the last move was pushing for the enemy. */
   pushing: boolean;
   /** Where the bridge to the enemy was last headed: his Priest's cell then, kept while he stays
    * near it, so the bridge does not wander after his every step. */
-  mark: { x: number; y: number; } | null;
+  mark: { x: number; y: number } | null;
   /** The siege point the bridge to the enemy is headed for, kept while it still serves: a new one
    * every move would have the bridge, and the Generators behind it, start over. */
-  siege: { x: number; y: number; } | null;
+  siege: { x: number; y: number } | null;
   /** Siege points the bridge came up to without room for a gun, by cell: not tried again. */
   badSieges: Set<number>;
   /** The cell of a cheap unit raised beside an enemy bridge, to be salvaged once it stands so
    * that its blast breaks the bridge; and the tick it was ordered. */
-  breach: { cell: number; since: number; } | null;
+  breach: { cell: number; since: number } | null;
   /** The tick of the last look for a piece that makes room for a gun, which found none. */
   slotLook: number;
   /** The state of the AI's own random numbers, for its mistakes and its salvage; never the
@@ -62,7 +62,7 @@ export function createAiMemory(seed = 1): AiMemory {
 /** Moves a loss is held against the enemy for (invented). */
 export const LOSS_MOVES = 3;
 
-/* oxlint-disable no-magic-numbers -- mulberry32, the same as World.rng's */
+/* biome-ignore-start lint/style/noMagicNumbers: mulberry32, the same as World.rng's */
 /** The next number from 0 up to 1 of the AI's own stream. */
 export function random(memory: AiMemory): number {
   memory.rng = (memory.rng + 0x6d2b79f5) >>> 0;
@@ -71,7 +71,7 @@ export function random(memory: AiMemory): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** Record one move: what it started with and what it spent, forgetting the oldest. */
 export function remember(memory: AiMemory, storm: number, spent: number): void {

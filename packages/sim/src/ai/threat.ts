@@ -40,7 +40,10 @@ export function threatMap(
 
   for (const e of world.entities.values()) {
     if (
-      e.kind !== 'building' || !world.hostile(e.owner, me) || e.invisible > 0 || e.hp <= 0
+      e.kind !== 'building'
+      || !world.hostile(e.owner, me)
+      || e.invisible > 0
+      || e.hp <= 0
       || !counted(e)
     ) {
       continue;

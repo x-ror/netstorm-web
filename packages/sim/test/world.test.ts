@@ -45,7 +45,7 @@ const defs = loadDefs(
 
 /** A Sun Cannon with its barrel already raised to its facing, as the tests before its turning
  * expect: it fires at once. */
-function aimed<T extends { type: string; facing: number; barrel: number; }>(b: T): T {
+function aimed<T extends { type: string; facing: number; barrel: number }>(b: T): T {
   b.barrel = SUN_CANNON_RAISED[b.facing]!;
   return b;
 }
@@ -110,8 +110,10 @@ test('temple hands out bridge pieces; pieces must touch own ground', () => {
   assert.equal(w.canDropPiece({ player: 1, hand: 0, x: 51, y: 40, rot: 0 }), 'not connected');
   assert.equal(w.canDropPiece({ player: 1, hand: 0, x: 51, y: 40, rot: 1 }), null);
   assert.equal(p.hand.length, 1);
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 60, y: 60, rot: 1 }),
-    'not connected');
+  assert.equal(
+    w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 60, y: 60, rot: 1 }),
+    'not connected',
+  );
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 51, y: 40, rot: 1 }), null); // right edge of island is x=50
   assert.equal(p.hand.length, 0);
   const cells = w.events.at(-1)!.data as [number, number][];
@@ -122,10 +124,14 @@ test('temple hands out bridge pieces; pieces must touch own ground', () => {
 test('build: needs tech, storm power, energy and own ground', () => {
   const w = mk();
   const p = w.players.get(1)!;
-  assert.equal(w.apply({ t: 'build', player: 1, type: 'thundercannon', x: 32, y: 36 }),
-    'unknown tech');
-  assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 90, y: 90 }),
-    'not connected'); // open sky, not off a bridge
+  assert.equal(
+    w.apply({ t: 'build', player: 1, type: 'thundercannon', x: 32, y: 36 }),
+    'unknown tech',
+  );
+  assert.equal(
+    w.apply({ t: 'build', player: 1, type: 'suncannon', x: 90, y: 90 }),
+    'not connected',
+  ); // open sky, not off a bridge
   assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 }), null);
   assert.equal(p.storm, 2000 - 400);
   // Unit Rate: the same unit stays dimmed for UNIT_REFRESH ticks after it is laid.
@@ -206,13 +212,17 @@ test('priest: immobilized at half HP, carried by a transport, sacrificed with fi
     w.owner[40 * 256 + x] = 1;
   }
 
-  assert.equal(w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: red.id }),
-    'target not incapacitated');
+  assert.equal(
+    w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: red.id }),
+    'target not incapacitated',
+  );
   red.hp = 40;
   w.step();
   assert.equal(red.state, 'down');
-  assert.equal(w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: blue.id }),
-    'bad target'); // never your own priest
+  assert.equal(
+    w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: blue.id }),
+    'bad target',
+  ); // never your own priest
   assert.equal(w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: red.id }), null);
 
   for (let i = 0; i < 100 * TPS && w.priestOf(2)?.state !== 'chained'; i++) {
@@ -269,8 +279,10 @@ test('units go off a bridge onto their own island, never on the bridge itself', 
   assert.equal(w.owner[42 * 256 + 53], 1);
   w.players.get(1)!.hand.push({ piece: 1, age: PIECE_HARDEN });
   // Lying flat under the islet the domino has no end towards it; standing up it attaches.
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 52, y: 44, rot: 1 }),
-    'not connected');
+  assert.equal(
+    w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 52, y: 44, rot: 1 }),
+    'not connected',
+  );
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 52, y: 44, rot: 0 }), null);
 });
 
@@ -278,7 +290,10 @@ test('the Temple fills the window with the original pieces, small ones guarantee
   // 46 pieces of one to seven cells; the single block has no weight of its own.
   assert.equal(PIECES.length, 46);
   assert.deepEqual(PIECES[0], [[0, 0]]);
-  assert.deepEqual(PIECES[1], [[0, 0], [0, 1]]);
+  assert.deepEqual(PIECES[1], [
+    [0, 0],
+    [0, 1],
+  ]);
   assert.equal(Math.max(...PIECES.map((cells) => cells.length)), 7);
   assert.equal(PIECE_WEIGHTS[0], 0);
   assert.equal(PIECE_WEIGHTS[5], 1950); // the T of four cells is the commonest piece
@@ -364,11 +379,13 @@ test('the Bridge Slots option sets how many pieces the window holds', () => {
 });
 
 test('Unit Rate, Kill Reward and Money per Geyser follow the battle options', () => {
-  const w = equipWorkshops(createSkirmish(defs, 5, players, [[80, 40]], {
-    unitRate: 15,
-    killReward: 150,
-    geyserStock: 5000,
-  }));
+  const w = equipWorkshops(
+    createSkirmish(defs, 5, players, [[80, 40]], {
+      unitRate: 15,
+      killReward: 150,
+      geyserStock: 5000,
+    }),
+  );
   assert.deepEqual([w.unitRate, w.killReward, w.geyserStock], [15, 150, 5000]);
   const geyser = [...w.entities.values()].find((e) => e.kind === 'geyser')!;
   assert.equal(geyser.kind === 'geyser' && geyser.stock, 5000);
@@ -433,8 +450,10 @@ test('bridge needs an unbroken attachment to the Temple; attaching to a geyser c
   p.hand.push({ piece: 1, age: PIECE_HARDEN }, { piece: 1, age: PIECE_HARDEN }); // dominoes, laid flat with rot 1
   w.terrain[40 * 256 + 55] = 0; // cut the bridge
   w.owner[40 * 256 + 55] = 0;
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 77, y: 40, rot: 1 }),
-    'not connected');
+  assert.equal(
+    w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 77, y: 40, rot: 1 }),
+    'not connected',
+  );
   bridge(w, 55, 55);
   assert.equal(w.owner[39 * 256 + 80], 0);
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 77, y: 40, rot: 1 }), null);
@@ -495,7 +514,10 @@ test('a loose end of bridge wears away; bridge joined at both ends and hard brid
   lay(0, 33);
   lay(PIECE_HARDEN, 36);
   lay(PIECE_HARDEN, 39);
-  harden(w, [[51, 39], [52, 39]]);
+  harden(w, [
+    [51, 39],
+    [52, 39],
+  ]);
   lay(PIECE_HARDEN, 45);
   assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 53, y: 44 }), null);
   assert.deepEqual([at(52, 33), at(52, 36), at(52, 39), at(52, 45)], [3, 2, 4, 2]);
@@ -542,8 +564,10 @@ test('the islet of a destroyed unit falls and leaves the bridge a jagged end', (
   assert.equal(at(56, 40), 0);
   // Nothing can be laid where the islet stood without an end to attach to.
   p.hand = [{ piece: 1, age: 0 }];
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 53, y: 39, rot: 1 }),
-    'not connected');
+  assert.equal(
+    w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 53, y: 39, rot: 1 }),
+    'not connected',
+  );
   // The jagged end is a loose end with four steps left.
 
   while (w.tick < 4 * BRIDGE_SCAN) {
@@ -615,7 +639,10 @@ test('a short stretch of bridge left hanging in the sky falls at the next look',
     assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x, y: 40, rot: 1 }), null);
   }
 
-  harden(w, [51, 52, 53, 54, 55, 56].map((x) => [x, 40] as [number, number]));
+  harden(
+    w,
+    [51, 52, 53, 54, 55, 56].map((x) => [x, 40] as [number, number]),
+  );
 
   // Cut the first two cells out: four cells hang, joined to nothing. They are hard, which does
   // not save them.
@@ -648,7 +675,13 @@ test('transports walk across joins only: bridges lying side by side are not a wa
   // From the far cell of one to the far cell of the other is one step as the crow flies, and five
   // by the only way there is: back to the island and out again.
   const path = w.findPath(1, 52, 40, (cell) => cell[0] === 52 && cell[1] === 41);
-  assert.deepEqual(path, [[51, 40], [50, 40], [50, 41], [51, 41], [52, 41]]);
+  assert.deepEqual(path, [
+    [51, 40],
+    [50, 40],
+    [50, 41],
+    [51, 41],
+    [52, 41],
+  ]);
 });
 
 test('walkers pass along the edge of a building that stands flush at a bridge landing', () => {
@@ -699,7 +732,10 @@ test('a piece hardens in the window; explosions and salvage crack solid bridge a
   }
 
   assert.equal(p.hand[0]!.age, PIECE_HARDEN);
-  p.hand = [{ piece: 1, age: PIECE_HARDEN }, { piece: 1, age: 0 }];
+  p.hand = [
+    { piece: 1, age: PIECE_HARDEN },
+    { piece: 1, age: 0 },
+  ];
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 51, y: 40, rot: 1 }), null);
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 53, y: 40, rot: 1 }), null);
   assert.deepEqual([at(51, 40), at(52, 40), at(53, 40), at(54, 40)], [2, 2, 3, 3]);
@@ -715,7 +751,8 @@ test('a piece hardens in the window; explosions and salvage crack solid bridge a
   // on it.
   assert.deepEqual([at(51, 40), at(52, 40), at(53, 40), at(54, 40)], [3, 3, 0, 0]);
   // Each cell that cracked or fell is told, for its sound, with its owner and where it was.
-  const shaken = w.drainEvents()
+  const shaken = w
+    .drainEvents()
     .filter((e) => e.what === 'bridge cracked' || e.what === 'bridge fell')
     .map((e) => `${e.what} ${e.who} ${e.data.x},${e.data.y}`)
     .sort();
@@ -732,8 +769,10 @@ test('a piece hardens in the window; explosions and salvage crack solid bridge a
   assert.ok(w.entities.has(stander.id));
   // Nothing can be laid beyond the gap: it would not be attached to the Temple.
   p.hand = [{ piece: 1, age: PIECE_HARDEN }];
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 55, y: 40, rot: 1 }),
-    'not connected');
+  assert.equal(
+    w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 55, y: 40, rot: 1 }),
+    'not connected',
+  );
 });
 
 test('a piece turns normal in the window, never hard; hard bridge survives an explosion', () => {
@@ -747,10 +786,16 @@ test('a piece turns normal in the window, never hard; hard bridge survives an ex
 
   // Cracked, then normal after PIECE_HARDEN: the age stops there, and it is laid as normal bridge.
   assert.equal(p.hand[0]!.age, PIECE_HARDEN);
-  p.hand = [{ piece: 1, age: PIECE_HARDEN }, { piece: 1, age: PIECE_HARDEN }];
+  p.hand = [
+    { piece: 1, age: PIECE_HARDEN },
+    { piece: 1, age: PIECE_HARDEN },
+  ];
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 51, y: 40, rot: 1 }), null);
   assert.deepEqual([at(51, 40), at(52, 40)], [2, 2]);
-  harden(w, [[51, 40], [52, 40]]);
+  harden(w, [
+    [51, 40],
+    [52, 40],
+  ]);
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 53, y: 40, rot: 1 }), null);
   assert.deepEqual([at(51, 40), at(52, 40), at(53, 40), at(54, 40)], [4, 4, 2, 2]);
   // A cannon touching one hard cell (52) and two normal cells (53, 54).
@@ -805,12 +850,10 @@ test('a transport falling with the bridge leaves its captive hanging where it st
   assert.equal(w.terrain[40 * 256 + 51], 0);
   assert.ok(!w.entities.has(golem.id));
   // Not released: still paralysed, not healed, over the empty cell.
-  assert.deepEqual([captive.state, captive.hp < captive.hpMax / 2, captive.x, captive.y], [
-    'down',
-    true,
-    51,
-    40,
-  ]);
+  assert.deepEqual(
+    [captive.state, captive.hp < captive.hpMax / 2, captive.x, captive.y],
+    ['down', true, 51, 40],
+  );
   assert.equal(captive.carriedBy, null);
 });
 
@@ -931,8 +974,10 @@ test('a Workshop makes what is in its Production Slots, two and one more for eac
   assert.ok(sun.slots.length < WORKSHOP_SLOTS + MAX_UPGRADES);
   // The enemy's Workshop is not the player's to fill.
   const enemy = w.buildingsOf(2).find((b) => b.type === 'rainfactory')!;
-  assert.equal(w.apply({ t: 'produce', player: 1, workshop: enemy.id, type: 'raincannon' }),
-    'bad target');
+  assert.equal(
+    w.apply({ t: 'produce', player: 1, workshop: enemy.id, type: 'raincannon' }),
+    'bad target',
+  );
   // A destroyed Workshop takes what it made with it.
   w.entities.delete(sun.id);
   assert.equal(w.canBuild(cannon), 'no workshop');
@@ -948,7 +993,10 @@ test('units without rules yet cannot be built', () => {
 
 test('the island builder grows the same islands from the same descriptions', () => {
   // The two islands of the Raw Power map: a square of four chunks and a shape of six.
-  const specs = [{ shape: 7, cx: 6, cy: 3, seed: 17 }, { shape: 20, cx: 8, cy: 5, seed: 68 }];
+  const specs = [
+    { shape: 7, cx: 6, cy: 3, seed: 17 },
+    { shape: 20, cx: 8, cy: 5, seed: 68 },
+  ];
   const ground = growIslands(specs);
   const size = (island: number) => ground.reduce((n, of) => n + (of === island ? 1 : 0), 0);
   assert.deepEqual([size(0), size(1)], [730, 1112]);
@@ -974,10 +1022,18 @@ test('the island builder grows the same islands from the same descriptions', () 
 
 test('a mission is built from its map: islands, bridges, and the units of every side', () => {
   const map: MissionMap = {
-    islands: [[7, 2, 2, 5], [7, 8, 2, 9]],
+    islands: [
+      [7, 2, 2, 5],
+      [7, 8, 2, 9],
+    ],
     geysers: [[100, 100]],
     // Three bridge cells running east from the first island: a hard, a normal and a cracked one.
-    bridges: [[70, 40, 40, 1], [71, 40, 41, 1], [72, 40, 43, 1], [102, 100, 41, 1]],
+    bridges: [
+      [70, 40, 40, 1],
+      [71, 40, 41, 1],
+      [72, 40, 43, 1],
+      [102, 100, 41, 1],
+    ],
     units: [
       // Each Temple in the square the builder leaves in the second chunk of an island.
       ['windvortex', 1, 60, 42, 0],
@@ -993,13 +1049,17 @@ test('a mission is built from its map: islands, bridges, and the units of every 
   const w = createMission(defs, 1, map, (id) =>
     id === 1
       ? { name: 'Blue', theme: 'thunder', storm: 1000 }
-      : { name: 'Red', theme: 'thunder', storm: 500, tech: ['suncannon', 'nosuchunit'] });
+      : { name: 'Red', theme: 'thunder', storm: 500, tech: ['suncannon', 'nosuchunit'] },
+  );
   assert.deepEqual([...w.players.get(2)!.tech], ['suncannon']);
   // A side follows the Fury of the Temple the map gives it.
-  assert.deepEqual([...w.players.values()].map((p) => [p.id, p.theme, p.storm]), [
-    [1, 'wind', 1000],
-    [2, 'rain', 500],
-  ]);
+  assert.deepEqual(
+    [...w.players.values()].map((p) => [p.id, p.theme, p.storm]),
+    [
+      [1, 'wind', 1000],
+      [2, 'rain', 500],
+    ],
+  );
   // A position is the far corner of the footprint, and an island is its Temple owner's.
   const temple = w.templeOf(1)!;
   assert.deepEqual([temple.x, temple.y], [53, 37]);
@@ -1011,7 +1071,10 @@ test('a mission is built from its map: islands, bridges, and the units of every 
   const cannon = w.buildingsOf(2).find((b) => b.type === 'thundercannon')!;
   assert.deepEqual([cannon.x, cannon.y, cannon.facing, cannon.islet], [198, 198, 2, true]);
   assert.equal(w.terrain[w.at(198, 198)], 1);
-  assert.deepEqual([70, 71, 72].map((x) => w.terrain[w.at(x, 40)]), [4, 2, 3]);
+  assert.deepEqual(
+    [70, 71, 72].map((x) => w.terrain[w.at(x, 40)]),
+    [4, 2, 3],
+  );
   assert.equal(w.links[w.at(71, 40)], 10);
   assert.equal([...w.entities.values()].filter((e) => e.kind === 'transport').length, 1);
   assert.equal([...w.entities.values()].filter((e) => e.kind === 'geyser').length, 1);
@@ -1053,16 +1116,20 @@ test('an Altar given its Upgrade for a gift stays after the Sacrifice and plays 
   const altar = w.buildingsOf(1).find((b) => b.type === 'altar')!;
   const gift = (what: string) =>
     w.apply({ t: 'altarGift', player: 1, altar: altar.id, gift: what });
-  assert.equal(w.apply({ t: 'altarGift', player: 2, altar: altar.id, gift: GIFT_UPGRADE }),
-    'bad target');
+  assert.equal(
+    w.apply({ t: 'altarGift', player: 2, altar: altar.id, gift: GIFT_UPGRADE }),
+    'bad target',
+  );
   // Level 3 is the last; and only an Altar on the home island can be Upgraded.
   altar.upgrades = MAX_ALTAR_UPGRADES;
   assert.equal(gift(GIFT_UPGRADE), 'fully upgraded');
   assert.equal(gift(GIFT_STORM), null);
   altar.upgrades = 0;
   const away = w.spawnBuilding('altar', 1, 200, 200);
-  assert.equal(w.apply({ t: 'altarGift', player: 1, altar: away.id, gift: GIFT_UPGRADE }),
-    'blocked');
+  assert.equal(
+    w.apply({ t: 'altarGift', player: 1, altar: away.id, gift: GIFT_UPGRADE }),
+    'blocked',
+  );
   w.entities.delete(away.id);
   assert.equal(gift(GIFT_UPGRADE), null);
   assert.equal(sacrifice(w, altar), GIFT_UPGRADE);

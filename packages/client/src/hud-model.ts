@@ -43,7 +43,7 @@ import { hasFacing, placeable, type Tool, type UiState } from './ui-state.js';
  */
 export interface HudModel {
   storm: number;
-  energy: { own: number; total: number; };
+  energy: { own: number; total: number };
   clock: string;
   paused: boolean;
   muted: boolean;
@@ -61,7 +61,7 @@ export interface HudModel {
   /** The computer plays every side; the panels show the side looked through and give no orders. */
   watching: boolean;
   /** The sides that can be looked through when watching, the one looked through marked. */
-  sides: { id: number; name: string; on: boolean; }[];
+  sides: { id: number; name: string; on: boolean }[];
   /** The computer plays a side, and the reasons for its moves can be copied. */
   aiLog: boolean;
   /** The window of the Sacrifice's gift, while it is open. */
@@ -74,9 +74,9 @@ export interface GiftWindow {
   text: string;
   seconds: number;
   /** The units of the Altar's Level, a column for each Fury: those known are shown, not offered. */
-  furies: { name: string; units: { id: string; name: string; known: boolean; }[]; }[];
+  furies: { name: string; units: { id: string; name: string; known: boolean }[] }[];
   /** The Altar's Upgrade, or "at Max Level", and whether it can be had. */
-  upgrade: { label: string; open: boolean; };
+  upgrade: { label: string; open: boolean };
   storm: string;
   chosen: string;
 }
@@ -101,18 +101,20 @@ function giftWindow(world: WorldView, me: number, ui: UiState): GiftWindow | nul
     seconds: Math.max(0, Math.ceil((ui.gift.until - world.tick) / TPS)),
     furies: GIFT_FURIES.map((fury) => ({
       name: (FURIES[fury] ?? m.fury_sun)(),
-      units: offered.filter((id) => world.defs.get(id)?.theme === fury).map((id) => ({
-        id,
-        name: unitName(id, world.defs.get(id)?.name ?? id),
-        known: player.tech.has(id),
-      })),
+      units: offered
+        .filter((id) => world.defs.get(id)?.theme === fury)
+        .map((id) => ({
+          id,
+          name: unitName(id, world.defs.get(id)?.name ?? id),
+          known: player.tech.has(id),
+        })),
     })),
     upgrade: top
       ? { label: m.gift_altar_top(), open: false }
       : {
-        label: m.gift_upgrade_button({ level: level + 1 }),
-        open: homeIsland(world, me).has(world.at(site.x, site.y)),
-      },
+          label: m.gift_upgrade_button({ level: level + 1 }),
+          open: homeIsland(world, me).has(world.at(site.x, site.y)),
+        },
     storm: m.gift_storm(),
     chosen: site.gift,
   };
@@ -178,7 +180,7 @@ export interface Slot {
 export interface Planks {
   width: number;
   height: number;
-  planks: { left: number; top: number; width: number; height: number; background: string; }[];
+  planks: { left: number; top: number; width: number; height: number; background: string }[];
 }
 
 export interface UnitCard {
@@ -196,7 +198,7 @@ export interface UnitCard {
   /** The way a unit laid with a facing will face, while it is in hand. */
   facing: string | null;
   /** The Unit Rate running out: seconds left and the share of the wait still to go. */
-  cooling: { seconds: number; left: number; } | null;
+  cooling: { seconds: number; left: number } | null;
   /** "Energy to Build": an icon for each Energy it needs, by Fury; Sun's stands for any. */
   energy: Theme[];
 }
@@ -206,23 +208,23 @@ export interface Selected {
   /** The Fury of the unit; null for one of no Fury. */
   theme: Theme | null;
   name: string;
-  owner: { name: string; side: 'own' | 'enemy'; } | null;
-  hp: { value: number; max: number; share: number; band: 'high' | 'mid' | 'low'; } | null;
-  facts: { text: string; muted?: boolean; }[];
+  owner: { name: string; side: 'own' | 'enemy' } | null;
+  hp: { value: number; max: number; share: number; band: 'high' | 'mid' | 'low' } | null;
+  facts: { text: string; muted?: boolean }[];
   actions: SelectedAction[];
 }
 
 export type SelectedAction =
-  | { kind: 'cast'; label: string; cost: number; }
-  | { kind: 'pray'; spell: string; label: string; }
-  | { kind: 'build'; type: string; label: string; cost: number; }
-  | { kind: 'drop'; label: string; }
-  | { kind: 'altar'; label: string; }
-  | { kind: 'salvage'; label: string; key: string; }
-  | { kind: 'produce'; type: string; label: string; }
-  | { kind: 'upgrade'; label: string; cost: number; }
-  | { kind: 'meltdown'; label: string; }
-  | { kind: 'gift'; gift: string; label: string; };
+  | { kind: 'cast'; label: string; cost: number }
+  | { kind: 'pray'; spell: string; label: string }
+  | { kind: 'build'; type: string; label: string; cost: number }
+  | { kind: 'drop'; label: string }
+  | { kind: 'altar'; label: string }
+  | { kind: 'salvage'; label: string; key: string }
+  | { kind: 'produce'; type: string; label: string }
+  | { kind: 'upgrade'; label: string; cost: number }
+  | { kind: 'meltdown'; label: string }
+  | { kind: 'gift'; gift: string; label: string };
 
 const PLANK_DROP = 9; // from the top of a cell down to the hot spot of its Bridge frame
 const PLANK_FACE = 7; // pixels of a frame's front face under its cell
@@ -265,9 +267,9 @@ export function hudModel(
   return {
     storm: player.storm,
     energy: world.energy(me),
-    clock: `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${
-      String(seconds % SECONDS_PER_MINUTE).padStart(2, '0')
-    }`,
+    clock: `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(
+      seconds % SECONDS_PER_MINUTE,
+    ).padStart(2, '0')}`,
     paused: ui.paused,
     muted: ui.muted,
     bridgeSlots: world.bridgeSlots,
@@ -278,8 +280,12 @@ export function hudModel(
       return {
         index,
         piece: h
-          ? pieceArt(atlas, rotatePiece(PIECES[h.piece]!, rot), rotateLinks(h.piece, rot),
-            cracked ? 'cracked' : 'whole')
+          ? pieceArt(
+              atlas,
+              rotatePiece(PIECES[h.piece]!, rot),
+              rotateLinks(h.piece, rot),
+              cracked ? 'cracked' : 'whole',
+            )
           : null,
         active: index === handTool,
         cracked,
@@ -297,11 +303,11 @@ export function hudModel(
     aiLog,
     sides: ui.watching
       ? [...world.players.values()].map((side) => ({
-        id: side.id,
-        // Neither side is the player's: each is named by its number and Fury.
-        name: m.hud_side({ id: side.id, fury: FURIES[side.theme]?.() ?? side.theme }),
-        on: side.id === me,
-      }))
+          id: side.id,
+          // Neither side is the player's: each is named by its number and Fury.
+          name: m.hud_side({ id: side.id, fury: FURIES[side.theme]?.() ?? side.theme }),
+          on: side.id === me,
+        }))
       : [],
   };
 }
@@ -312,7 +318,8 @@ function pieceArt(
   links: number[],
   strength: 'whole' | 'cracked' | 'hard',
 ): Planks {
-  const order = cells.map((cell, i) => [cell, links[i]!] as const)
+  const order = cells
+    .map((cell, i) => [cell, links[i]!] as const)
     // A frame hangs a little over the cell under it: rows are laid top to bottom.
     .sort(([a], [b]) => a[1] - b[1] || a[0] - b[0]);
   const wide = Math.max(...cells.map(([x]) => x)) + 1;
@@ -333,13 +340,15 @@ function pieceArt(
       number?,
       number?,
     ];
-    return [{
-      left: x * TW + TW - 1 + left,
-      top: y * TH + PLANK_DROP + top,
-      width: w,
-      height: h,
-      background: `url(${atlas.atlases[sheet]}) -${ax}px -${ay}px`,
-    }];
+    return [
+      {
+        left: x * TW + TW - 1 + left,
+        top: y * TH + PLANK_DROP + top,
+        width: w,
+        height: h,
+        background: `url(${atlas.atlases[sheet]}) -${ax}px -${ay}px`,
+      },
+    ];
   });
   return { width: wide * TW, height: tall * TH + PLANK_FACE, planks };
 }
@@ -376,7 +385,7 @@ export function iconOf(
   atlas: Atlas,
   type: string,
   size: number,
-): { width: number; height: number; layers: IconLayer[]; scale: number; } | null {
+): { width: number; height: number; layers: IconLayer[]; scale: number } | null {
   const area = (key: string) => {
     const found = atlas.frames[key];
     return found ? found[WIDTH]! * found[HEIGHT]! : 0;
@@ -395,8 +404,8 @@ export function iconOf(
   // A lone frame stands at the corner; layered ones about the hot spot they share.
   const placed = frames.map((frame) => ({
     frame: frame!,
-    x: keys.length > 1 ? frame![LEFT] ?? 0 : 0,
-    y: keys.length > 1 ? frame![TOP] ?? 0 : 0,
+    x: keys.length > 1 ? (frame![LEFT] ?? 0) : 0,
+    y: keys.length > 1 ? (frame![TOP] ?? 0) : 0,
   }));
   const left = Math.min(...placed.map((p) => p.x));
   const top = Math.min(...placed.map((p) => p.y));
@@ -423,48 +432,51 @@ export function iconOf(
 
 function unitCards(world: WorldView, me: number, ui: UiState): UnitCard[] {
   const player = world.players.get(me)!;
-  return [...player.tech]
-    .map((id) => world.defs.get(id))
-    .filter((def): def is Readonly<UnitDef> => def !== undefined && placeable(def))
-    // As the original's Production Window: the Golem of the Temple, and what a Workshop has in
-    // its Production Slots, nothing that has no maker yet.
-    .filter((def) => makerError(world, me, def) === null)
-    .sort((a, b) => a.level - b.level || a.cost - b.cost)
-    .map((def) => {
-      const active = ui.tool.kind === 'build' && ui.tool.type === def.id;
-      const cooling = player.refresh.find((entry) => entry.type === def.id);
-      let warning = '';
+  return (
+    [...player.tech]
+      .map((id) => world.defs.get(id))
+      .filter((def): def is Readonly<UnitDef> => def !== undefined && placeable(def))
+      // As the original's Production Window: the Golem of the Temple, and what a Workshop has in
+      // its Production Slots, nothing that has no maker yet.
+      .filter((def) => makerError(world, me, def) === null)
+      .sort((a, b) => a.level - b.level || a.cost - b.cost)
+      .map((def) => {
+        const active = ui.tool.kind === 'build' && ui.tool.type === def.id;
+        const cooling = player.refresh.find((entry) => entry.type === def.id);
+        let warning = '';
 
-      if (cooling) {
-        warning = ` — ${m.unit_cooling()}`;
-      } else if (player.storm < def.cost) {
-        warning = ` — ${m.rejected_no_storm_power()}`;
-      }
+        if (cooling) {
+          warning = ` — ${m.unit_cooling()}`;
+        } else if (player.storm < def.cost) {
+          warning = ` — ${m.rejected_no_storm_power()}`;
+        }
 
-      return {
-        id: def.id,
-        name: unitName(def.id, def.name),
-        theme: def.theme,
-        cost: def.cost,
-        active,
-        poor: player.storm < def.cost || cooling !== undefined,
-        short: player.storm < def.cost,
-        title: m.unit_title({
+        return {
+          id: def.id,
           name: unitName(def.id, def.name),
-          cls: className(def.cls),
-          level: def.level,
-          size: `${def.footX}×${def.footY}`,
-        }) + warning,
-        facing: active && hasFacing(def) ? FACING_NAMES[ui.facing]!() : null,
-        cooling: cooling
-          ? {
-            seconds: Math.ceil(cooling.ticks / TPS),
-            left: cooling.ticks / (world.unitRate * TPS),
-          }
-          : null,
-        energy: [...energyNeed(def)].map((letter) => ENERGY_LETTERS[letter] ?? 'sun'),
-      };
-    });
+          theme: def.theme,
+          cost: def.cost,
+          active,
+          poor: player.storm < def.cost || cooling !== undefined,
+          short: player.storm < def.cost,
+          title:
+            m.unit_title({
+              name: unitName(def.id, def.name),
+              cls: className(def.cls),
+              level: def.level,
+              size: `${def.footX}×${def.footY}`,
+            }) + warning,
+          facing: active && hasFacing(def) ? FACING_NAMES[ui.facing]!() : null,
+          cooling: cooling
+            ? {
+                seconds: Math.ceil(cooling.ticks / TPS),
+                left: cooling.ticks / (world.unitRate * TPS),
+              }
+            : null,
+          energy: [...energyNeed(def)].map((letter) => ENERGY_LETTERS[letter] ?? 'sun'),
+        };
+      })
+  );
 }
 
 /** A Workshop's level and Production Slots and, for the player's own, the units of its Fury he
@@ -532,17 +544,17 @@ function workshop(
 
   const offered = [...(world.players.get(me)?.tech ?? [])]
     .map((id) => world.defs.get(id))
-    .filter((def): def is Readonly<UnitDef> =>
-      def !== undefined
-      && canProduce(world, { player: me, workshop: b.id, type: def.id }) !== 'cannot build'
-      && takesSlot(def) && !b.slots.includes(def.id)
+    .filter(
+      (def): def is Readonly<UnitDef> =>
+        def !== undefined
+        && canProduce(world, { player: me, workshop: b.id, type: def.id }) !== 'cannot build'
+        && takesSlot(def)
+        && !b.slots.includes(def.id),
     )
     .sort((a, c) => a.level - c.level || a.cost - c.cost);
 
   if (b.slots.length < room) {
-    say(offered.length
-      ? m.slot_final()
-      : m.slot_no_knowledge(), true);
+    say(offered.length ? m.slot_final() : m.slot_no_knowledge(), true);
 
     for (const def of offered) {
       actions.push({
@@ -556,7 +568,8 @@ function workshop(
   }
 
   if (
-    b.upgrades < MAX_UPGRADES && canUpgrade(world, { player: me, workshop: b.id }) !== 'bad target'
+    b.upgrades < MAX_UPGRADES
+    && canUpgrade(world, { player: me, workshop: b.id }) !== 'bad target'
   ) {
     actions.push({
       kind: 'upgrade',
@@ -612,9 +625,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
     if (spell) {
       say(
         `${m.spell_fact({ name: unitName(spell.id, spell.name), range: spell.range })}${
-          entity.casting > 0
-            ? ` — ${m.casting({ seconds: Math.ceil(entity.casting / TPS) })}`
-            : ''
+          entity.casting > 0 ? ` — ${m.casting({ seconds: Math.ceil(entity.casting / TPS) })}` : ''
         }`,
       );
     }
@@ -701,18 +712,22 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
       }
     }
   } else if (entity.kind === 'flyer') {
-    say(entity.returning
-      ? m.flyer_returning()
-      : m.flyer_life({ seconds: Math.ceil(entity.life / TPS) }));
+    say(
+      entity.returning
+        ? m.flyer_returning()
+        : m.flyer_life({ seconds: Math.ceil(entity.life / TPS) }),
+    );
   } else if (entity.kind === 'geyser') {
     say(entity.stock > 0 ? m.geyser_stock({ stock: entity.stock }) : m.geyser_depleted());
   } else if (entity.kind === 'obelisk') {
     const spell = world.defs.get(entity.spell);
-    say(m.obelisk_fact({
-      cls: className(spell?.cls ?? ''),
-      range: spell?.range ?? 0,
-      cost: spell?.cost ?? 0,
-    }));
+    say(
+      m.obelisk_fact({
+        cls: className(spell?.cls ?? ''),
+        range: spell?.range ?? 0,
+        cost: spell?.cost ?? 0,
+      }),
+    );
     say(m.obelisk_hint(), true);
   }
 
@@ -726,14 +741,17 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
 
   // "Right-click a cargo-carrying Transport, and choose 'Drop ...'."
   if (
-    (entity.kind === 'transport' || entity.kind === 'priest') && entity.owner === me
+    (entity.kind === 'transport' || entity.kind === 'priest')
+    && entity.owner === me
     && entity.carrying !== null
   ) {
     actions.push({ kind: 'drop', label: m.action_drop() });
     const cargo = world.entities.get(entity.carrying);
 
     if (
-      entity.kind === 'transport' && entity.goal !== 'altar' && cargo?.kind === 'priest'
+      entity.kind === 'transport'
+      && entity.goal !== 'altar'
+      && cargo?.kind === 'priest'
       && world.hostile(cargo.owner, me)
     ) {
       actions.push({ kind: 'altar', label: m.action_to_altar() });
@@ -746,8 +764,11 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
     const def = entity.kind === 'building' ? world.defs.get(entity.type) : undefined;
 
     if (
-      entity.kind === 'building' && def?.group === 'battery' && def.theme !== 'sun'
-      && entity.rising === 0 && entity.hp * 2 > entity.hpMax
+      entity.kind === 'building'
+      && def?.group === 'battery'
+      && def.theme !== 'sun'
+      && entity.rising === 0
+      && entity.hp * 2 > entity.hpMax
     ) {
       actions.push({ kind: 'meltdown', label: 'Meltdown!' });
     }
@@ -756,17 +777,19 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
   const share = 'hp' in entity && entity.hpMax > 0 ? entity.hp / entity.hpMax : 0;
   return {
     type: 'type' in entity ? entity.type : entity.kind,
-    theme: 'type' in entity ? world.defs.get(entity.type)?.theme ?? null : null,
+    theme: 'type' in entity ? (world.defs.get(entity.type)?.theme ?? null) : null,
     name: entityName(world, entity),
-    owner: owner && ownerId !== null
-      ? {
-        name: owner.name,
-        side: ownerId === me || !world.hostile(me, ownerId) ? 'own' : 'enemy',
-      }
-      : null,
-    hp: 'hp' in entity
-      ? { value: Math.ceil(entity.hp), max: entity.hpMax, share, band: healthBand(share) }
-      : null,
+    owner:
+      owner && ownerId !== null
+        ? {
+            name: owner.name,
+            side: ownerId === me || !world.hostile(me, ownerId) ? 'own' : 'enemy',
+          }
+        : null,
+    hp:
+      'hp' in entity
+        ? { value: Math.ceil(entity.hp), max: entity.hpMax, share, band: healthBand(share) }
+        : null,
     facts,
     actions: ui.watching ? [] : actions,
   };
@@ -810,8 +833,8 @@ function hint(world: WorldView, ui: UiState): string {
       return world.defs.get(ui.tool.type)?.cls.endsWith('Transport')
         ? m.hint_build_transport()
         : `${m.hint_build()}${
-          hasFacing(world.def(ui.tool.type)) ? ` ${m.hint_build_facing()}` : ''
-        }`;
+            hasFacing(world.def(ui.tool.type)) ? ` ${m.hint_build_facing()}` : ''
+          }`;
     case 'salvage':
       return m.hint_salvage();
     case 'select':

@@ -5,7 +5,7 @@
  * and trembling meanwhile. Time is in tenths of a second, as burning.ts counts it.
  */
 
-/* oxlint-disable no-magic-numbers -- the numbers of the Lightning particle system */
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of the Lightning particle system */
 /** A segment's share of the whole length, and the bend it may take. */
 const STEP = { first: 0.15, least: 0.08, most: 0.15, shrink: 0.9, low: 3 } as const;
 const BEND = { long: 0.15, short: 0.5 } as const;
@@ -17,7 +17,7 @@ export const BOLT_LIFE = 3;
 export const SPELL_BOLT_LIFE = 5;
 /** A point trembles by up to a fortieth of the bolt's length a tenth. */
 const TREMBLE = 40;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 export interface BoltPoint {
   x: number;
@@ -40,8 +40,8 @@ const between = (random: () => number, low: number, high: number) => low + rando
 
 /** A bolt from one point to another, made at `start` (tenths). */
 export function makeBolt(
-  from: { x: number; y: number; },
-  to: { x: number; y: number; },
+  from: { x: number; y: number },
+  to: { x: number; y: number },
   start: number,
   life = BOLT_LIFE,
   random: () => number = Math.random,
@@ -77,9 +77,13 @@ export function makeBolt(
     done = Math.min(1, done + step);
     const prev = points[last]!;
     const turn = angle + between(random, -1, 1) * (step >= STEP.least ? BEND.long : BEND.short);
-    const point = done >= 1
-      ? { x: to.x, y: to.y }
-      : { x: prev.x + Math.cos(turn) * step * length, y: prev.y + Math.sin(turn) * step * length };
+    const point =
+      done >= 1
+        ? { x: to.x, y: to.y }
+        : {
+            x: prev.x + Math.cos(turn) * step * length,
+            y: prev.y + Math.sin(turn) * step * length,
+          };
     points.push({ ...point, parent: last, intensity: 1, at: done });
     last = points.length - 1;
 
@@ -108,14 +112,14 @@ export function tremble(bolt: Bolt, dt: number, random: () => number = Math.rand
 export function boltLines(
   bolt: Bolt,
   now: number,
-): { x0: number; y0: number; x1: number; y1: number; edge: boolean; }[] {
+): { x0: number; y0: number; x1: number; y1: number; edge: boolean }[] {
   const age = now - bolt.start;
 
   if (age >= bolt.life + 1) {
     return [];
   }
 
-  const lines: { x0: number; y0: number; x1: number; y1: number; edge: boolean; }[] = [];
+  const lines: { x0: number; y0: number; x1: number; y1: number; edge: boolean }[] = [];
 
   for (const p of bolt.points) {
     const parent = bolt.points[p.parent];
@@ -127,12 +131,12 @@ export function boltLines(
     const line = { x0: parent.x, y0: parent.y, x1: p.x, y1: p.y };
     lines.push({ ...line, edge: false });
 
-    // oxlint-disable-next-line no-magic-numbers -- intensity thresholds of FUN_0048e800
+    // biome-ignore lint/style/noMagicNumbers: intensity thresholds of FUN_0048e800
     if (p.intensity >= 0.25) {
       lines.push({ x0: line.x0 + 1, y0: line.y0, x1: line.x1 + 1, y1: line.y1, edge: true });
     }
 
-    // oxlint-disable-next-line no-magic-numbers -- intensity thresholds of FUN_0048e800
+    // biome-ignore lint/style/noMagicNumbers: intensity thresholds of FUN_0048e800
     if (p.intensity > 0.5) {
       lines.push({ x0: line.x0, y0: line.y0 - 1, x1: line.x1, y1: line.y1 - 1, edge: true });
     }

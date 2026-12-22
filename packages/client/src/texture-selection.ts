@@ -19,7 +19,7 @@ export const SHORE_TILES = {
   neutral: 'risle',
 } as const;
 const SHORE_FRAME_COUNT = 37;
-/* oxlint-disable no-magic-numbers -- frame numbers of the rim sets, from isle.type */
+/* biome-ignore-start lint/style/noMagicNumbers: frame numbers of the rim sets, from isle.type */
 /** Sides a cell can have open sky on, as bits; a corner is the two sides it lies between. */
 export const SKY = { north: 1, east: 2, south: 4, west: 8 } as const;
 /**
@@ -44,7 +44,7 @@ const SHORE_INSIDE: Readonly<Record<number, readonly number[]>> = {
   [SKY.south]: [17, 29],
   [SKY.west]: [33, 34],
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /**
  * Slots of the Bridge type by the sides a cell joins on (bits: north 1, east 2, south 4, west 8):
@@ -54,7 +54,7 @@ const SHORE_INSIDE: Readonly<Record<number, readonly number[]>> = {
  * on which side is read off the pictures (`?`).
  */
 const BRIDGE_SLOTS: Readonly<
-  Record<number, { whole: readonly number[]; cracked: readonly number[]; hard: number; }>
+  Record<number, { whole: readonly number[]; cracked: readonly number[]; hard: number }>
 > = {
   15: { whole: [0], cracked: [1], hard: 2 },
   7: { whole: [3, 4], cracked: [5, 6], hard: 7 },
@@ -110,7 +110,7 @@ const FRINGE_SLOTS: Readonly<Record<number, readonly number[]>> = {
 /** The Fringe slot under an island cell with the sky on `sides`, or undefined for none. */
 export function fringeSlot(sides: number, pick: number): number | undefined {
   const corner = sides & (SKY.south | SKY.west | SKY.east);
-  const group = sides & SKY.south ? FRINGE_SLOTS[corner] ?? FRINGE_SLOTS[SKY.south] : undefined;
+  const group = sides & SKY.south ? (FRINGE_SLOTS[corner] ?? FRINGE_SLOTS[SKY.south]) : undefined;
   return group?.[pick % group.length];
 }
 
@@ -134,13 +134,13 @@ const SHORE_FALLBACK: readonly number[] = [
 export function shoreFrame(sides: number, corners: number, pick: number): number | undefined {
   const inside = Object.entries(SHORE_INSIDE).find(([corner]) => corners & Number(corner))?.[1];
   const settled = SHORE_FALLBACK.find((bits) => (sides & bits) === bits);
-  const group = sides === 0 ? inside : SHORE_EDGES[sides] ?? SHORE_EDGES[settled ?? 0];
+  const group = sides === 0 ? inside : (SHORE_EDGES[sides] ?? SHORE_EDGES[settled ?? 0]);
   return group?.[pick % group.length];
 }
 
 export const BRIDGE_FRAMES = { solid: 0, cracked: 35, hard: 50 } as const;
 
-/* oxlint-disable no-magic-numbers -- frame numbers from the .type files */
+/* biome-ignore-start lint/style/noMagicNumbers: frame numbers from the .type files */
 /**
  * The frame of each facing (north, east, south, west) of the units that have one: the first frame
  * of the groups L, M, N and O of their .type files, which raincannon.type and suncannon.type label
@@ -149,36 +149,65 @@ export const BRIDGE_FRAMES = { solid: 0, cracked: 35, hard: 50 } as const;
 export const FACING_FRAMES: Readonly<
   Record<string, readonly (readonly [gif: string, frame: number])[]>
 > = {
-  suncannon: [['scannon', 10], ['scannon', 5], ['scannon', 0], ['scannon', 14]],
-  thundercannon: [['tcannon', 12], ['tcannon', 0], ['tcannon', 24], ['tcannon', 36]],
-  raincannon: [['rcannon', 0], ['rcannon', 9], ['rcannon', 3], ['rcannon', 6]],
-  windarcher: [['warch1', 0], ['warch1', 26], ['warch1', 51], ['warch2', 76]],
-  windblocker: [['wblocker', 0], ['wblocker', 3], ['wblocker', 1], ['wblocker', 2]],
+  suncannon: [
+    ['scannon', 10],
+    ['scannon', 5],
+    ['scannon', 0],
+    ['scannon', 14],
+  ],
+  thundercannon: [
+    ['tcannon', 12],
+    ['tcannon', 0],
+    ['tcannon', 24],
+    ['tcannon', 36],
+  ],
+  raincannon: [
+    ['rcannon', 0],
+    ['rcannon', 9],
+    ['rcannon', 3],
+    ['rcannon', 6],
+  ],
+  windarcher: [
+    ['warch1', 0],
+    ['warch1', 26],
+    ['warch1', 51],
+    ['warch2', 76],
+  ],
+  windblocker: [
+    ['wblocker', 0],
+    ['wblocker', 3],
+    ['wblocker', 1],
+    ['wblocker', 2],
+  ],
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 const FACING_TEXTURES = Object.entries(FACING_FRAMES).flatMap(([type, frames]) =>
-  frames.map(([gif, frame], facing) => [`${type}:${facing}`, type, gif, frame] as const)
+  frames.map(([gif, frame], facing) => [`${type}:${facing}`, type, gif, frame] as const),
 );
 
 /** Frames used by the current scene. Shared by the loader and production packaging. */
 export const TEXTURES: ReadonlyArray<readonly [string, string, string, number?]> = [
   ...Object.entries(GROUND_TILES).flatMap(([owner, gif]) =>
-    GROUND_FRAMES.map((frame) => [`ground:${owner}:${frame}`, 'isle', gif, frame] as const)
+    GROUND_FRAMES.map((frame) => [`ground:${owner}:${frame}`, 'isle', gif, frame] as const),
   ),
   ...Object.entries(SHORE_TILES).flatMap(([owner, gif]) =>
-    Array.from({ length: SHORE_FRAME_COUNT }, (_, frame) =>
-      [`shore:${owner}:${frame}`, 'isle', gif, frame] as const)
+    Array.from(
+      { length: SHORE_FRAME_COUNT },
+      (_, frame) => [`shore:${owner}:${frame}`, 'isle', gif, frame] as const,
+    ),
   ),
-  ...Object.entries(BRIDGE_FRAMES).map(([state, frame]) =>
-    [`bridge:${state}`, 'bridge', 'bridge', frame] as const
+  ...Object.entries(BRIDGE_FRAMES).map(
+    ([state, frame]) => [`bridge:${state}`, 'bridge', 'bridge', frame] as const,
   ),
   ...FACING_TEXTURES,
   // Every slot, and its shadow where the type has shadows.
   ...Object.entries(SLOT_COUNTS).flatMap(([type, count]) =>
     [0, ...(type in SHADOW_BASE ? [SHADOW_BASE[type]!] : [])].flatMap((from) =>
-      Array.from({ length: count }, (_, slot) =>
-        [`slot:${type}:${from + slot}`, type, SLOT_GIF, from + slot] as const)
-    )
+      Array.from(
+        { length: count },
+        (_, slot) => [`slot:${type}:${from + slot}`, type, SLOT_GIF, from + slot] as const,
+      ),
+    ),
   ),
   ['sunwalker', 'sunwalker', 'golem'],
   ['windwalker', 'windwalker', 'wwalker'],
@@ -230,7 +259,7 @@ export const TEXTURES: ReadonlyArray<readonly [string, string, string, number?]>
 export type Manifest = Record<string, Record<string, Record<string, string>>>;
 
 /** A manifest path split into the file and, for a slot, the offset of its picture. */
-export function parsePath(entry: string): { file: string; offset?: [x: number, y: number]; } {
+export function parsePath(entry: string): { file: string; offset?: [x: number, y: number] } {
   const [file = '', at] = entry.split('#');
   const [x, y] = (at ?? '').split(',').map(Number);
   return at === undefined || x === undefined || y === undefined

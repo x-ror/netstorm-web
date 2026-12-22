@@ -1,6 +1,8 @@
 <script lang="ts">
   /** Line icons of the top bar, drawn in the colour of their text. */
-  let { name }: {
+  let {
+    name,
+  }: {
     name: 'storm' | 'energy' | 'clock' | 'pause' | 'play' | 'sound' | 'muted' | 'menu';
   } = $props();
 </script>

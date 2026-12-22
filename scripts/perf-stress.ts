@@ -63,8 +63,9 @@ function stressWorld(): World {
     world.addPriest(id, x + 22, y + 32);
 
     // Each Fury has guns of its own; the Sun's stand in where a .type file is missing.
-    const guns = [`${theme}cannon`, `${theme}archer`, 'suncannon', 'sunarcher']
-      .filter((type) => defs.has(type));
+    const guns = [`${theme}cannon`, `${theme}archer`, 'suncannon', 'sunarcher'].filter((type) =>
+      defs.has(type),
+    );
 
     for (let i = 0; i < GUNS_PER_PLAYER; i++) {
       world.spawnBuilding(guns[i % 2]!, id, x + 4 + (i % 4) * 10, y + 10 + Math.floor(i / 4) * 8);
@@ -73,14 +74,21 @@ function stressWorld(): World {
     for (let i = 0; i < WALKERS_PER_PLAYER; i++) {
       const tx = x + 2 + (i % 12) * 3;
       const ty = y + 38 + Math.floor(i / 12) * 3;
-      world.spawnTransport(walker(theme), id, tx, ty).path = [[tx + 1, ty], [tx + 2, ty]];
+      world.spawnTransport(walker(theme), id, tx, ty).path = [
+        [tx + 1, ty],
+        [tx + 2, ty],
+      ];
     }
 
     const enemy = (id % PLAYERS) + 1;
 
     for (let i = 0; i < INTRUDERS_PER_PLAYER; i++) {
-      world.spawnTransport(walker(THEMES[(enemy - 1) % THEMES.length]!), enemy,
-        x + 8 + (i % 4) * 10, y + 14 + Math.floor(i / 4) * 16);
+      world.spawnTransport(
+        walker(THEMES[(enemy - 1) % THEMES.length]!),
+        enemy,
+        x + 8 + (i % 4) * 10,
+        y + 14 + Math.floor(i / 4) * 16,
+      );
     }
   }
 
@@ -124,7 +132,7 @@ const memories = new Map(
   [...world.players.keys()].map((player) => [player, createAiMemory(SEED + player)]),
 );
 const interval = Math.max(1, Math.round(DIFFICULTY.hard.moveSeconds * TPS));
-const aiCalls: { tick: number; player: number; ms: number; commands: number; }[] = [];
+const aiCalls: { tick: number; player: number; ms: number; commands: number }[] = [];
 
 /** The sides take their turns on successive ticks, as the client schedules them (match.ts). */
 function aiCommands(monitor?: PerformanceMonitor): Command[] {
@@ -169,22 +177,28 @@ const report = monitor.snapshot();
 monitor.dispose();
 const { simulationTick, ai, pathfinding } = report.ms;
 
-console.log(JSON.stringify({
-  scenario: {
-    seed: SEED,
-    players: PLAYERS,
-    difficulty: 'hard',
-    aiEveryTicks: interval,
-    warmupTicks: WARMUP_TICKS,
-    measuredTicks: SAMPLE_TICKS,
-    finalTick: world.tick,
-    entities: { atStart: entitiesBefore, ...report.entities },
-    projectilesInFlight: report.projectiles,
-    bridgeCells: world.terrain.filter((t) => t === Terrain.Bridge).length,
-    hash: world.hash(),
-  },
-  ms: { simulationTick, ai, pathfinding },
-  slowestAiCalls: aiCalls.toSorted((a, b) => b.ms - a.ms).slice(0, SLOW_CALLS),
-  heapBytes: report.heap.map((h) => h.bytes),
-  runtime: { node: process.version, platform: process.platform, arch: process.arch },
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      scenario: {
+        seed: SEED,
+        players: PLAYERS,
+        difficulty: 'hard',
+        aiEveryTicks: interval,
+        warmupTicks: WARMUP_TICKS,
+        measuredTicks: SAMPLE_TICKS,
+        finalTick: world.tick,
+        entities: { atStart: entitiesBefore, ...report.entities },
+        projectilesInFlight: report.projectiles,
+        bridgeCells: world.terrain.filter((t) => t === Terrain.Bridge).length,
+        hash: world.hash(),
+      },
+      ms: { simulationTick, ai, pathfinding },
+      slowestAiCalls: aiCalls.toSorted((a, b) => b.ms - a.ms).slice(0, SLOW_CALLS),
+      heapBytes: report.heap.map((h) => h.bytes),
+      runtime: { node: process.version, platform: process.platform, arch: process.arch },
+    },
+    null,
+    2,
+  ),
+);

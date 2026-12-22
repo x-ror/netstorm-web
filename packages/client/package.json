@@ -13,14 +13,14 @@
     "pretest": "npm run i18n"
   },
   "dependencies": {
-    "@fontsource-variable/golos-text": "^5.3.0",
+    "@fontsource-variable/golos-text": "^5.3.1",
     "@netstorm/sim": "*",
-    "pixi.js": "^8.22.0",
-    "svelte": "^5.57.2"
+    "pixi.js": "^8.24.0",
+    "svelte": "^5.63.0"
   },
   "devDependencies": {
-    "@inlang/paraglide-js": "^2.29.0",
-    "@inlang/plugin-message-format": "^4.5.4",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1"
+    "@inlang/paraglide-js": "^3.5.1",
+    "@inlang/plugin-message-format": "^4.6.4",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0"
   }
 }

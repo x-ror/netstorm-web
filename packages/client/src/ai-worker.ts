@@ -52,6 +52,5 @@ scope.addEventListener('message', ({ data }) => {
   memories.set(player, memory);
   const lines: string[] = [];
   const commands = aiMove(world.view(), data.options, memory, (line) => lines.push(line));
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's, not a window's
   scope.postMessage({ due: data.due, player, commands, lines, ms: performance.now() - start });
 });

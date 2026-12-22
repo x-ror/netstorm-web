@@ -1,4 +1,4 @@
-/* oxlint-disable no-magic-numbers -- slot counts of the .type files */
+/* biome-ignore-start lint/style/noMagicNumbers: slot counts of the .type files */
 /** Slots shipped of each type, from the first; the same table as in scripts/anim-frames.py. */
 export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   sunwalker: 64,
@@ -87,3 +87,4 @@ export const SHADOW_BASE: Readonly<Record<string, number>> = {
   rainaviary: 14,
   windarcher: 101,
 };
+/* biome-ignore-end lint/style/noMagicNumbers: see above */

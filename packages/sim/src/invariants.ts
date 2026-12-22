@@ -70,9 +70,8 @@ export function assertWorldInvariants(world: WorldView): void {
       const held = entity.state === 'carried' || entity.state === 'chained';
 
       if (entity.state === 'carried') {
-        const carrier = entity.carriedBy === null
-          ? undefined
-          : world.entities.get(entity.carriedBy);
+        const carrier =
+          entity.carriedBy === null ? undefined : world.entities.get(entity.carriedBy);
 
         if (
           !carrier
@@ -88,9 +87,10 @@ export function assertWorldInvariants(world: WorldView): void {
 
       // The altar may have been destroyed earlier in the same tick; the priest goes free on his turn.
       if (entity.state === 'chained') {
-        const altar = entity.chainedAt === null
-          ? fail(`unchained priest ${id}`)
-          : world.entities.get(entity.chainedAt);
+        const altar =
+          entity.chainedAt === null
+            ? fail(`unchained priest ${id}`)
+            : world.entities.get(entity.chainedAt);
 
         if (altar && (altar.kind !== 'building' || altar.owner === entity.owner)) {
           fail(`invalid altar for priest ${id}`);
@@ -137,8 +137,8 @@ export function assertWorldInvariants(world: WorldView): void {
     } else if (entity.kind === 'transport') {
       if (entity.carrying !== null) {
         const cargo = world.entities.get(entity.carrying);
-        const valid = (cargo?.kind === 'crystal' || cargo?.kind === 'priest')
-          && cargo.carriedBy === id;
+        const valid =
+          (cargo?.kind === 'crystal' || cargo?.kind === 'priest') && cargo.carriedBy === id;
 
         if (!valid) {
           fail(`invalid transport cargo for ${id}`);
@@ -156,8 +156,8 @@ export function assertWorldInvariants(world: WorldView): void {
       if (entity.carriedBy !== null) {
         const carrier = world.entities.get(entity.carriedBy);
 
-        const carries = (carrier?.kind === 'transport' || carrier?.kind === 'priest')
-          && carrier.carrying === id;
+        const carries =
+          (carrier?.kind === 'transport' || carrier?.kind === 'priest') && carrier.carrying === id;
 
         if (!carries) {
           fail(`invalid crystal carrier for ${id}`);
@@ -198,9 +198,7 @@ export function assertWorldInvariants(world: WorldView): void {
         ) {
           fail(`building occupancy mismatch at ${cell}`);
         }
-      } else if (
-        occupant.kind === 'geyser' || occupant.kind === 'obelisk'
-      ) {
+      } else if (occupant.kind === 'geyser' || occupant.kind === 'obelisk') {
         if (x !== occupant.x || y !== occupant.y) {
           fail(`occupancy mismatch at ${cell}`);
         }

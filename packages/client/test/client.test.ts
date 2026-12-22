@@ -67,7 +67,10 @@ const defs = loadDefs(read('units'));
 const maps = slimMaps(read('maps'));
 // A place with no map: the rectangular skirmish.
 const bare = {
-  geysers: [[70, 150], [110, 120]] as [number, number][],
+  geysers: [
+    [70, 150],
+    [110, 120],
+  ] as [number, number][],
   islands: [],
   bridges: [],
   units: [],
@@ -79,9 +82,14 @@ const missions = slimMissions(read('missions'), maps);
 test('shipped data keeps the maps of the missions and the campaign briefings only', () => {
   assert.deepEqual(Object.keys(maps.thewarbegins!), ['islands', 'geysers', 'bridges', 'units']);
   // One map for each mission, its Easy and Hard files sharing the Normal one's.
-  assert.deepEqual(Object.keys(mapsOf(missions, maps)).length,
-    new Set(missions.map((m) => m.map)).size);
-  assert.deepEqual(maps.thewarbegins!.islands, [[17, 5, 6, 240], [3, 8, 7, 146]]);
+  assert.deepEqual(
+    Object.keys(mapsOf(missions, maps)).length,
+    new Set(missions.map((m) => m.map)).size,
+  );
+  assert.deepEqual(maps.thewarbegins!.islands, [
+    [17, 5, 6, 240],
+    [3, 8, 7, 146],
+  ]);
   assert.ok(maps.thewarbegins!.geysers.length > 0);
   const mission = missions.find((m) => m.id === 'thewarbegins')!;
   assert.equal(mission.title, 'The War Begins!');
@@ -103,11 +111,15 @@ test('shipped data keeps the maps of the missions and the campaign briefings onl
 
 test('verse keeps its lines, prose is joined, attributions stay apart', () => {
   const rescue = missions.find((m) => m.id === 'totherescue')!;
-  assert.match(rescue.briefing,
-    /^"For your friend and for devotion,\nCome up from the dusty ocean,\nand into the bleeding fray\."/);
+  assert.match(
+    rescue.briefing,
+    /^"For your friend and for devotion,\nCome up from the dusty ocean,\nand into the bleeding fray\."/,
+  );
   assert.ok(!rescue.briefing.startsWith('To The Rescue')); // title differs in case only
-  assert.equal(reflow('A wrapped \nline.  Two spaces.\n  --Captain X\n\nTheir souls\n--and yours'),
-    'A wrapped line.  Two spaces.\n--Captain X\n\nTheir souls --and yours');
+  assert.equal(
+    reflow('A wrapped \nline.  Two spaces.\n  --Captain X\n\nTheir souls\n--and yours'),
+    'A wrapped line.  Two spaces.\n--Captain X\n\nTheir souls --and yours',
+  );
 });
 
 test('reflow handles CRLF, blank lines with spaces and trailing spaces', () => {
@@ -149,7 +161,10 @@ test('a skirmish is fought on a map made from its seed, with the Furies and the 
   const world = make(5);
   assert.equal(world.templeOf(ME)!.type, 'thundervortex');
   assert.equal(world.templeOf(ENEMY)!.type, 'windvortex');
-  assert.deepEqual(world.buildingsOf(ENEMY).map((b) => b.type), ['windvortex']);
+  assert.deepEqual(
+    world.buildingsOf(ENEMY).map((b) => b.type),
+    ['windvortex'],
+  );
   assert.ok(world.priestOf(ME) && world.priestOf(ENEMY));
   // Only the three by each home.
   assert.equal([...world.entities.values()].filter((e) => e.kind === 'geyser').length, 6);
@@ -182,7 +197,10 @@ test('without a map, geysers that would cut into a home island are dropped', () 
   const world = skirmish();
   assert.equal(world.players.get(ME)!.theme, 'wind');
   const geysers = [...world.entities.values()].filter((e) => e.kind === 'geyser');
-  assert.deepEqual(geysers.map((g) => [g.x, g.y]), [[110, 120]]);
+  assert.deepEqual(
+    geysers.map((g) => [g.x, g.y]),
+    [[110, 120]],
+  );
 });
 
 test('the Production Window offers buildings and transports, not flyers', () => {
@@ -226,19 +244,22 @@ test('the log speaks of the local player and hides the enemy routine', () => {
     describeEvent(view, ME, { tick: 1, what: 'build', who: ENEMY, data: { id: 9, type: 'x' } }),
     null,
   );
-  assert.equal(describeEvent(view, ME, {
-    tick: 1,
-    what: 'destroyed',
-    who: ENEMY,
-    data: { id: 9, type: 'suncannon' },
-  })?.text, 'Знищено у ворога: Сонячна гармата');
+  assert.equal(
+    describeEvent(view, ME, {
+      tick: 1,
+      what: 'destroyed',
+      who: ENEMY,
+      data: { id: 9, type: 'suncannon' },
+    })?.text,
+    'Знищено у ворога: Сонячна гармата',
+  );
 });
 
 test('the interface has every message in English too, and speaks it once chosen', () => {
   const [uk, en] = ['uk', 'en'].map((locale) =>
     Object.keys(
       JSON.parse(readFileSync(new URL(`../messages/${locale}.json`, import.meta.url), 'utf8')),
-    )
+    ),
   );
   assert.deepEqual(en, uk);
   const view = createMatchWorld(defs, maps, missions, DEFAULT_OPTIONS).view();
@@ -260,7 +281,10 @@ test('the interface has every message in English too, and speaks it once chosen'
 test('a mission sets up its sides: names, knowledge, Storm Power and alliances', () => {
   const rescue = missions.find((m) => m.id === 'totherescue')!;
   // The governor fights beside the player; the two princes beside each other.
-  assert.deepEqual([2, 3, 4].map((id) => rescue.sides[id]!.allies), [[1], [4], [3]]);
+  assert.deepEqual(
+    [2, 3, 4].map((id) => rescue.sides[id]!.allies),
+    [[1], [4], [3]],
+  );
   assert.equal(rescue.sides[2]!.name, 'Governor Cherok');
   const world = createMatchWorld(defs, maps, missions, {
     ...DEFAULT_OPTIONS,
@@ -322,7 +346,10 @@ test('a mission’s events bring up the pages that name them; a skirmish ends on
 
 test('an island cell gets the rim frame of the sides the sky is on', () => {
   assert.equal(shoreFrame(0, 0, 3), undefined); // inland: grass
-  assert.deepEqual([0, 1, 5].map((pick) => shoreFrame(SKY.west, 0, pick)), [0, 1, 0]);
+  assert.deepEqual(
+    [0, 1, 5].map((pick) => shoreFrame(SKY.west, 0, pick)),
+    [0, 1, 0],
+  );
   assert.equal(shoreFrame(SKY.south, 0, 0), 21);
   assert.equal(shoreFrame(SKY.north | SKY.west, 0, 1), 31);
   // Ground all round and sky across the south-west corner: an inside corner.
@@ -330,7 +357,7 @@ test('an island cell gets the rim frame of the sides the sky is on', () => {
   // Rock hangs under the southern rim only: an edge, or one of the two southern corners.
   assert.deepEqual(
     [SKY.north, SKY.south, SKY.south | SKY.west, SKY.south | SKY.east].map((sides) =>
-      fringeSlot(sides, 0)
+      fringeSlot(sides, 0),
     ),
     [undefined, 0, 39, 63],
   );
@@ -355,9 +382,14 @@ test('every unit that faces a way has a frame for each of the four, in the shipp
   }
 
   // A map's Ice Cannon looks the way its saved frame says: three frames to a facing.
-  const world = createMatchWorld(defs, {
-    test: { ...bare, islands: [[0, 5, 5, 1]], units: [['raincannon', 1, 100, 100, 7]] },
-  }, [], { ...DEFAULT_OPTIONS, mission: 'test' });
+  const world = createMatchWorld(
+    defs,
+    {
+      test: { ...bare, islands: [[0, 5, 5, 1]], units: [['raincannon', 1, 100, 100, 7]] },
+    },
+    [],
+    { ...DEFAULT_OPTIONS, mission: 'test' },
+  );
   const cannon = world.buildingsOf(ME).find((b) => b.type === 'raincannon');
   assert.equal(cannon?.facing, 2);
 });
@@ -373,7 +405,9 @@ test('animated entities show a slot of their type for the tick', () => {
     for (let slot = 0; slot < count; slot++) {
       // Some lines are blank frames, which have no picture: the Priest's 65th, the Altar's 15th,
       // and four of the ring between Level 1 and Level 2, which no animation asks for.
-      const blank = (type === 'priest' && slot === 64) || (type === 'altar' && slot === 14)
+      const blank =
+        (type === 'priest' && slot === 64)
+        || (type === 'altar' && slot === 14)
         || (type === 'dais' && slot >= 60 && slot < 64);
       assert.ok(blank || parsePath(manifest[type]!['@']![slot]!).offset, `${type} ${slot}`);
     }
@@ -384,12 +418,10 @@ test('animated entities show a slot of their type for the tick', () => {
     offset: [-5, -24],
   });
   assert.deepEqual(parsePath('sprites/a/b.png'), { file: 'sprites/a/b.png' });
-  assert.deepEqual([heading(0, -1), heading(1, 1), heading(-1, 0), heading(0, 0)], [
-    0,
-    3,
-    6,
-    undefined,
-  ]);
+  assert.deepEqual(
+    [heading(0, -1), heading(1, 1), heading(-1, 0), heading(0, 0)],
+    [0, 3, 6, undefined],
+  );
 
   const world = skirmish();
   const headings = {
@@ -415,24 +447,27 @@ test('animated entities show a slot of their type for the tick', () => {
   // A full geyser is whole pictures; a spent one is its rock with a lower plume laid over it.
   const geyser = [...world.entities.values()].find((e) => e.kind === 'geyser')!;
   const view = world.view();
-  assert.deepEqual([slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)], [
-    ['geyser', 1],
-    null,
-  ]);
+  assert.deepEqual(
+    [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
+    [['geyser', 1], null],
+  );
 
   if (geyser.kind === 'geyser') {
     geyser.stock = world.geyserStock / 2;
-    assert.deepEqual([slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)], [
-      ['geyser', 49],
-      ['geyser', 17 + 2],
-    ]);
+    assert.deepEqual(
+      [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
+      [
+        ['geyser', 49],
+        ['geyser', 17 + 2],
+      ],
+    );
     geyser.stock = 200;
     assert.deepEqual(overlayOf(geyser, 18, view), ['geyser', 33 + 2]);
     geyser.stock = 0;
-    assert.deepEqual([slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)], [
-      ['geyser', 49],
-      null,
-    ]);
+    assert.deepEqual(
+      [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
+      [['geyser', 49], null],
+    );
   }
 
   // A Wind Temple is a still picture with its whirl laid over it.
@@ -451,13 +486,10 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.deepEqual(slotOf(cannon, 0, headings), ['thundercannon', 9]);
   cannon.target = golem.id;
   cannon.cooldown = 36;
-  assert.deepEqual([1, 6, 31, 36, 37].map((tick) => slotOf(cannon, tick, headings)![1]), [
-    10,
-    11,
-    16,
-    17,
-    9,
-  ]);
+  assert.deepEqual(
+    [1, 6, 31, 36, 37].map((tick) => slotOf(cannon, tick, headings)![1]),
+    [10, 11, 16, 17, 9],
+  );
   assert.equal(overlayOf(cannon, 37, world.view()), null);
   assert.equal(slotOf(world.spawnBuilding('sunblocker', ME, 70, 60), 1, headings), null);
   // A Sun Cannon is built with its barrel flat. To turn, it lowers it, swings it round and raises
@@ -466,36 +498,39 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.deepEqual(slotOf(gun, 0, headings), ['suncannon', 16]);
   gun.barrel = 1;
   gun.cooldown = 14;
-  assert.deepEqual([1, 2, 3, 5, 13, 14].map((tick) => slotOf(gun, tick, headings)![1]), [
-    20,
-    20,
-    21,
-    8,
-    1,
-    1,
-  ]);
+  assert.deepEqual(
+    [1, 2, 3, 5, 13, 14].map((tick) => slotOf(gun, tick, headings)![1]),
+    [20, 20, 21, 8, 1, 1],
+  );
   gun.cooldown = 50;
-  assert.deepEqual([15, 16].map((tick) => slotOf(gun, tick, headings)![1]), [25, 1]);
+  assert.deepEqual(
+    [15, 16].map((tick) => slotOf(gun, tick, headings)![1]),
+    [25, 1],
+  );
   // A Crossbow facing east turns, a bearing a tick, to the one of its uneven twenty nearest a target
   // to the north-east (52°); five frames to a bearing, +4 as it fires and back to +0 as it loads.
   const crossbow = world.spawnBuilding('windarcher', ME, 90, 80, 1);
   assert.deepEqual(slotOf(crossbow, 0, headings), ['windarcher', 25]);
   crossbow.target = world.spawnTransport('sunwalker', ENEMY, 101, 72).id;
   crossbow.barrel = 3; // where the simulation turns it
-  assert.deepEqual([1, 2, 3].map((tick) => slotOf(crossbow, tick, headings)![1]), [20, 15, 15]);
+  assert.deepEqual(
+    [1, 2, 3].map((tick) => slotOf(crossbow, tick, headings)![1]),
+    [20, 15, 15],
+  );
   crossbow.cooldown = 8;
-  assert.deepEqual([4, 5, 7, 11].map((tick) => slotOf(crossbow, tick, headings)![1]), [
-    19,
-    18,
-    17,
-    15,
-  ]);
+  assert.deepEqual(
+    [4, 5, 7, 11].map((tick) => slotOf(crossbow, tick, headings)![1]),
+    [19, 18, 17, 15],
+  );
   // A Bulf turns the shorter way round its 24 frames: from east to north, anticlockwise.
   bulf.path = [[bulf.x, bulf.y - 1]];
-  assert.deepEqual([1, 2].map((tick) => slotOf(bulf, tick, headings)), [['bulf', 32 + 5], [
-    'bulf',
-    32 + 4,
-  ]]);
+  assert.deepEqual(
+    [1, 2].map((tick) => slotOf(bulf, tick, headings)),
+    [
+      ['bulf', 32 + 5],
+      ['bulf', 32 + 4],
+    ],
+  );
   // Struck down, a Priest floats: the twelve frames after his walking ones.
   const fallen = world.priestOf(ENEMY)!;
   fallen.state = 'down';
@@ -508,10 +543,10 @@ test('animated entities show a slot of their type for the tick', () => {
   // the half turn before the throw and after it, the arm is flung out (slots 16 to 31).
   const thrower = world.spawnBuilding('sunarcher', ME, 50, 70);
   const guns = new Map();
-  assert.deepEqual([slotOf(thrower, 0, headings), overlayOf(thrower, 0, world.view(), guns)], [
-    ['sunarcher', 32],
-    null,
-  ]);
+  assert.deepEqual(
+    [slotOf(thrower, 0, headings), overlayOf(thrower, 0, world.view(), guns)],
+    [['sunarcher', 32], null],
+  );
   thrower.target = world.spawnBuilding('sunblocker', ENEMY, 60, 70).id; // due east
   thrower.cooldown = 74;
   const spin = discSpin(ARM_BUILT, 0);
@@ -523,18 +558,24 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.equal(at(spin.end + 1), spin.rest);
   // An Altar shows the runes warded on its ring and the captive between its horns.
   const altar = world.buildingsOf(ME).find((b) => b.type === 'altar')!;
-  assert.deepEqual([slotOf(altar, 0, headings), overlayOf(altar, 0, world.view())], [
-    ['dais', 3],
-    ['altar', 0],
-  ]);
+  assert.deepEqual(
+    [slotOf(altar, 0, headings), overlayOf(altar, 0, world.view())],
+    [
+      ['dais', 3],
+      ['altar', 0],
+    ],
+  );
   const captive = world.priestOf(ENEMY)!;
   captive.state = 'chained';
   captive.chainedAt = altar.id;
   captive.runes = 2;
-  assert.deepEqual([slotOf(altar, 5, headings), overlayOf(altar, 5, world.view())], [
-    ['dais', 25],
-    ['altar', 6],
-  ]);
+  assert.deepEqual(
+    [slotOf(altar, 5, headings), overlayOf(altar, 5, world.view())],
+    [
+      ['dais', 25],
+      ['altar', 6],
+    ],
+  );
   captive.runeTimer = 75; // half way through the third rune
   assert.deepEqual(slotOf(altar, 5, headings), ['dais', 2 * 11 + 4 + 5]);
   assert.deepEqual(slotOf(world.priestOf(ME)!, 5, headings), ['priest', 77 + 2 * 18 + 5]);
@@ -574,11 +615,10 @@ test('a mission gives its computer sides their orders, income and pace, and its 
   ]);
   assert.match(power.pages.wife!.text, /^You send a response/);
   assert.deepEqual(power.pages.wife!.buttons, []);
-  assert.deepEqual(power.pages.surrender!.buttons.map((b) => b.action), [
-    'LeaveBattle',
-    'Tell',
-    'Tell',
-  ]);
+  assert.deepEqual(
+    power.pages.surrender!.buttons.map((b) => b.action),
+    ['LeaveBattle', 'Tell', 'Tell'],
+  );
   assert.deepEqual(power.pages.victorynote!.buttons.at(-1), {
     label: 'Next Mission',
     action: 'MissionBegin',
@@ -600,24 +640,36 @@ test('a mission gives its computer sides their orders, income and pace, and its 
 test('missiles point the way they fly, and effects are runs of shipped slots', () => {
   // The Crossbow's bolt has twenty bearings from north: east is the fifth, south the tenth.
   assert.deepEqual(
-    [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => missileSlot('windarcher', dx!, dy!, 0)),
+    [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ].map(([dx, dy]) => missileSlot('windarcher', dx!, dy!, 0)),
     [0, 5, 10, 15],
   );
   // The Thunder Cannon's has four, with three frames to each.
-  assert.deepEqual([0, 1, 2, 3].map((tick) => missileSlot('thundercannon', 1, 0, tick)), [
-    3,
-    4,
-    5,
-    3,
-  ]);
+  assert.deepEqual(
+    [0, 1, 2, 3].map((tick) => missileSlot('thundercannon', 1, 0, tick)),
+    [3, 4, 5, 3],
+  );
   assert.equal(missileSlot('sunarcher', -3, 2, 7), 0);
   assert.deepEqual(['windarcher', 'sunarcher', 'raincannon'].map(missileSpeed), [35, 35, 20]);
   // A Whirligig's bomb has one bearing and tumbles through six frames, then blasts.
-  assert.deepEqual([4, 5, 6].map((tick) => missileSlot('sunflyer', 0, 1, tick)), [4, 5, 0]);
+  assert.deepEqual(
+    [4, 5, 6].map((tick) => missileSlot('sunflyer', 0, 1, tick)),
+    [4, 5, 0],
+  );
   assert.deepEqual(MISSILES.sunflyer!.blast, { type: 'sunflyerbomb', first: 6, frames: 17 });
   // A building goes up in the second large explosion; an Ice Cannon's shot lands with a kaboom.
-  assert.deepEqual([1, 2, 3, 7].map((width) => explosionFor(width).first), [66, 35, 35, 35]);
-  assert.deepEqual(['raincannon', 'windarcher'].map((s) => impactOf(s).first), [58, 66]);
+  assert.deepEqual(
+    [1, 2, 3, 7].map((width) => explosionFor(width).first),
+    [66, 35, 35, 35],
+  );
+  assert.deepEqual(
+    ['raincannon', 'windarcher'].map((s) => impactOf(s).first),
+    [58, 66],
+  );
 
   const runs = [
     ...Object.values(MISSILES).flatMap((m) => (m.blast ? [m.blast] : [])),
@@ -628,7 +680,7 @@ test('missiles point the way they fly, and effects are runs of shipped slots', (
     })),
     ...[1, 2, 3].map(explosionFor),
     ...Object.values(SPELL_BURSTS).flatMap((b) =>
-      [b.each, b.here].filter((run) => run !== undefined)
+      [b.each, b.here].filter((run) => run !== undefined),
     ),
   ];
 
@@ -647,7 +699,10 @@ test('a cell of bridge shows the frame of the sides it joins on', () => {
   assert.deepEqual([bridgeSlot(7, 'whole', 0), bridgeSlot(7, 'cracked', 0)], [4, 6]);
   assert.deepEqual([bridgeSlot(7, 'whole', 3), bridgeSlot(7, 'cracked', 3)], [3, 5]);
   // A corner, a cross, a stump that hangs on its western neighbour.
-  assert.deepEqual([3, 15, 8].map((links) => bridgeSlot(links, 'whole', 1)), [32, 0, 50]);
+  assert.deepEqual(
+    [3, 15, 8].map((links) => bridgeSlot(links, 'whole', 1)),
+    [32, 0, 50],
+  );
   // Bridge laid without a piece joins on every side.
   assert.equal(bridgeSlot(0, 'whole', 1), 0);
 });
@@ -663,32 +718,27 @@ test('units sound as their .type files say, and every sound named is shipped', (
   // A sound is heard in full near the middle of the screen and fades, never quite to nothing.
   assert.deepEqual([0, 320, 800, 5000].map(loudness), [1, 1, 0.5, 0.08]);
   // A sound comes from its side of the screen, never wholly from one ear.
-  assert.deepEqual([-1000, -320, 0, 320, 1000].map((dx) => sideOf(dx, 640)), [
-    -0.7,
-    -0.35,
-    0,
-    0.35,
-    0.7,
-  ]);
+  assert.deepEqual(
+    [-1000, -320, 0, 320, 1000].map((dx) => sideOf(dx, 640)),
+    [-0.7, -0.35, 0, 0.35, 0.7],
+  );
   assert.equal(sideOf(100, 0), 0);
   const named = Object.values(index.units).flatMap((sounds) => Object.values(sounds));
 
-  for (
-    const name of [
-      ...named,
-      'explosion',
-      'thundercrack',
-      'icecannonimpact4',
-      'droppiece',
-      'builddone',
-      'select',
-      'rotatepiece',
-      'distantwindquiet',
-      'thunderquietdistant',
-      'eaglescream',
-      'whale',
-    ]
-  ) {
+  for (const name of [
+    ...named,
+    'explosion',
+    'thundercrack',
+    'icecannonimpact4',
+    'droppiece',
+    'builddone',
+    'select',
+    'rotatepiece',
+    'distantwindquiet',
+    'thunderquietdistant',
+    'eaglescream',
+    'whale',
+  ]) {
     const file = index.files[name!];
     assert.ok(file && existsSync(new URL(`../public/${file[0]}`, import.meta.url)), name);
   }
@@ -745,14 +795,10 @@ test('the HUD is built as plain data from the world and the tool in hand', () =>
   player.hand = [{ piece: 1, age: 0 }];
   const model = hudModel(world.view(), ME, ui, atlas);
   assert.equal(model.slots.length, world.bridgeSlots);
-  assert.deepEqual(model.slots.map((slot) => slot.piece !== null), [
-    true,
-    false,
-    false,
-    false,
-    false,
-    false,
-  ]);
+  assert.deepEqual(
+    model.slots.map((slot) => slot.piece !== null),
+    [true, false, false, false, false, false],
+  );
   assert.ok(model.slots[0]!.cracked);
   // The Production Window holds what something makes: the Temple's Golem, not the Sun Cannon
   // the player knows but has no Workshop for. The Golem is too dear at 300 Storm Power.
@@ -762,43 +808,44 @@ test('the HUD is built as plain data from the world and the tool in hand', () =>
   const golem = units.find((card) => card.id === 'sunwalker');
   // "Energy to Build": a Golem needs one of any.
   assert.deepEqual(golem?.energy, ['sun']);
-  assert.deepEqual([golem?.poor, golem?.short, golem?.active, golem?.facing], [
-    true,
-    true,
-    true,
-    null,
-  ]);
+  assert.deepEqual(
+    [golem?.poor, golem?.short, golem?.active, golem?.facing],
+    [true, true, true, null],
+  );
   // The Temple, selected: its owner's side and a full health bar.
   ui.selected = world.templeOf(ME)!.id;
   const selected = hudModel(world.view(), ME, ui, atlas).selected!;
-  assert.deepEqual([selected.owner?.side, selected.hp?.band, selected.hp?.share], [
-    'own',
-    'high',
-    1,
-  ]);
+  assert.deepEqual(
+    [selected.owner?.side, selected.hp?.band, selected.hp?.share],
+    ['own', 'high', 1],
+  );
   // A unit's icon is cut out of the atlas, enlarged by whole steps only.
   assert.deepEqual(iconOf(atlas, 'suncannon', 40), {
     width: 44,
     height: 41,
-    layers: [{
-      left: 0,
-      top: 0,
-      width: 44,
-      height: 41,
-      background: 'url(atlas.png) -10px -20px',
-    }],
+    layers: [
+      {
+        left: 0,
+        top: 0,
+        width: 44,
+        height: 41,
+        background: 'url(atlas.png) -10px -20px',
+      },
+    ],
     scale: 40 / 44,
   });
   // The Sun Disc Thrower is its base with the thrower laid over it about their hot spot.
-  assert.deepEqual(iconOf(atlas, 'sunarcher', 40)?.layers.map((l) => [l.left, l.top]), [
-    [0, 8],
-    [15, 0],
-  ]);
-  assert.deepEqual([iconOf(atlas, 'sunarcher', 40)?.width, iconOf(atlas, 'sunarcher', 40)?.height],
+  assert.deepEqual(
+    iconOf(atlas, 'sunarcher', 40)?.layers.map((l) => [l.left, l.top]),
     [
-      39,
-      34,
-    ]);
+      [0, 8],
+      [15, 0],
+    ],
+  );
+  assert.deepEqual(
+    [iconOf(atlas, 'sunarcher', 40)?.width, iconOf(atlas, 'sunarcher', 40)?.height],
+    [39, 34],
+  );
   assert.equal(iconOf(atlas, 'nosuchunit', 40), null);
 });
 
@@ -812,16 +859,22 @@ test('an emptied number field starts with nothing; a missing one keeps the defau
   assert.equal(normalizeOptions({ difficulty: 'cheat' }, missions).difficulty, 'normal');
   assert.equal(normalizeOptions({ opponent: 'watch' }, missions).opponent, 'watch');
   assert.equal(normalizeOptions({ islands: 9, startGeysers: 7 }, missions).islands, 9);
-  assert.equal(normalizeOptions({ islands: 9, startGeysers: 7 }, missions).startGeysers,
-    DEFAULT_OPTIONS.startGeysers);
-  assert.equal(normalizeOptions({ geyserPlacement: 'traditional' }, missions).geyserPlacement,
-    'traditional');
+  assert.equal(
+    normalizeOptions({ islands: 9, startGeysers: 7 }, missions).startGeysers,
+    DEFAULT_OPTIONS.startGeysers,
+  );
+  assert.equal(
+    normalizeOptions({ geyserPlacement: 'traditional' }, missions).geyserPlacement,
+    'traditional',
+  );
 });
 
 test('a component missing a function its contract promises fails at mount', () => {
   const hud = { update() {}, addLog() {}, showPage() {} };
-  assert.throws(() => contract('Hud', hud as never, ['update', 'addLog', 'showPage', 'hidePage']),
-    /Hud\.svelte does not export hidePage\(\)/);
+  assert.throws(
+    () => contract('Hud', hud as never, ['update', 'addLog', 'showPage', 'hidePage']),
+    /Hud\.svelte does not export hidePage\(\)/,
+  );
   assert.equal(contract('Hud', hud, ['update', 'addLog']), hud);
 });
 
@@ -839,17 +892,22 @@ test('a translation replaces the texts and button labels of a mission and nothin
   assert.equal(power.title, 'Міць Грому');
   const note = power.pages['@500']!;
   assert.equal(note.text, 'Записка від Маркіза.');
-  assert.deepEqual(note.buttons.map((b) => [b.label, b.action, b.arg]), [
-    ['Відповісти', 'Tell', 'Wife'],
-    ['Ignore', 'DoNothing', '0'],
-  ]);
+  assert.deepEqual(
+    note.buttons.map((b) => [b.label, b.action, b.arg]),
+    [
+      ['Відповісти', 'Tell', 'Wife'],
+      ['Ignore', 'DoNothing', '0'],
+    ],
+  );
   // What is not translated stays English; how the mission plays does not change.
   assert.equal(power.pages.wife!.text, original.pages.wife!.text);
   assert.deepEqual([power.timed, power.sides], [original.timed, original.sides]);
   assert.equal(ours.length, missions.length);
   // Listed as the original lists them, whatever the translated titles.
-  assert.deepEqual(inOrderOf(missions, [...ours].reverse()).map((m) => m.id),
-    missions.map((m) => m.id));
+  assert.deepEqual(
+    inOrderOf(missions, [...ours].reverse()).map((m) => m.id),
+    missions.map((m) => m.id),
+  );
 });
 
 test('a translation names the enemies of a mission', () => {
@@ -860,35 +918,30 @@ test('a translation names the enemies of a mission', () => {
 
 test('the Knowledge of a mission is what its header gives the player, lowest level first', () => {
   const first = missions.find((m) => m.id === 'thewarbegins')!;
-  assert.deepEqual(knowledgeOf(defs, first, 'wind').map((k) => k.def.id).sort(), [
-    'rainbattery',
-    'sunaviary',
-    'suncannon',
-    'sunwalker',
-  ]);
+  assert.deepEqual(
+    knowledgeOf(defs, first, 'wind')
+      .map((k) => k.def.id)
+      .sort(),
+    ['rainbattery', 'sunaviary', 'suncannon', 'sunwalker'],
+  );
   assert.ok(
-    knowledgeOf(defs, first, 'wind').every((k, i, all) =>
-      i === 0 || all[i - 1]!.def.level <= k.def.level
+    knowledgeOf(defs, first, 'wind').every(
+      (k, i, all) => i === 0 || all[i - 1]!.def.level <= k.def.level,
     ),
   );
-  assert.equal(knowledgeOf(defs, first, 'wind').find((k) => k.def.id === 'sunwalker')!.kind,
-    'Транспорт');
+  assert.equal(
+    knowledgeOf(defs, first, 'wind').find((k) => k.def.id === 'sunwalker')!.kind,
+    'Транспорт',
+  );
   // Without a mission the Fury's skirmish units are known.
   assert.ok(knowledgeOf(defs, undefined, 'thunder').some((k) => k.def.id === 'thundercannon'));
 });
 
 test('a unit burns below half its hit points, with a streak more for each tenth lost', () => {
-  assert.deepEqual([100, 50, 49, 40, 39, 10, 9, 1, 0].map((hp) => streaksOf(hp, 100)), [
-    0,
-    0,
-    2,
-    2,
-    3,
-    5,
-    6,
-    6,
-    0,
-  ]);
+  assert.deepEqual(
+    [100, 50, 49, 40, 39, 10, 9, 1, 0].map((hp) => streaksOf(hp, 100)),
+    [0, 0, 2, 2, 3, 5, 6, 6, 0],
+  );
   // slimUnits keeps the field the client reads it from.
   const raw = JSON.parse(
     readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8'),
@@ -1012,7 +1065,7 @@ test('a building going up shows its pixels from the base up, as many as the work
 
 test('a bolt runs crooked from one point exactly to the other, with twigs, and is gone in 0.4 s', () => {
   let seed = 1;
-  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const bolt = makeBolt({ x: 0, y: 0 }, { x: 100, y: 0 }, 0, 3, random);
   const main = bolt.points.filter((p) => p.intensity === 1);
   assert.deepEqual([main.at(-1)!.x, main.at(-1)!.y], [100, 0]);

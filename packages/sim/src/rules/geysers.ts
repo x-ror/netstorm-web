@@ -20,7 +20,7 @@ import {
 import { homeIsland } from './capture.js';
 import { syncRand } from '../rng.js';
 
-/* oxlint-disable no-magic-numbers -- the constants of nugget.cpp */
+/* biome-ignore-start lint/style/noMagicNumbers: the constants of nugget.cpp */
 const ZONES = GEYSER_ZONES;
 const GRID = 4;
 /** Storm Power handed to each zone at a time out of the undistributed pool (FUN_004a9410). */
@@ -50,7 +50,7 @@ const HOME_CLEARANCE = 8;
 const EDGE = 16;
 /** "Map Size" Large, the default: `padX + padY` of the count of geysers at the start. */
 const MAP_PAD = 6;
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 interface Rect {
   x0: number;
@@ -60,7 +60,7 @@ interface Rect {
 }
 
 interface Spot {
-  allow: { island: boolean; sky: boolean; };
+  allow: { island: boolean; sky: boolean };
   /** Spots of the homes no geyser may take. */
   avoid: Rect[];
 }
@@ -87,7 +87,7 @@ export function campaignGeysers(more = false): GeyserState {
 
 /** A coordinate rounded as the original rounds it, `floor(v + 0.5)`. */
 function round(v: number): number {
-  // oxlint-disable-next-line no-magic-numbers -- a half
+  // biome-ignore lint/style/noMagicNumbers: a half
   return Math.floor(v + 0.5);
 }
 
@@ -147,16 +147,19 @@ function zoneRect(z: number): Rect {
 function trySpot(
   world: World,
   rect: Rect,
-  state: { s: number; },
+  state: { s: number },
   spot: Spot,
-): { x: number; y: number; old: Geyser | null; } | null {
+): { x: number; y: number; old: Geyser | null } | null {
   const x = round(rect.x0 + syncRand(state, Math.trunc(rect.x1 - rect.x0) + 1));
   const y = round(rect.y0 + syncRand(state, Math.trunc(rect.y1 - rect.y0) + 1));
   const [left, top] = [x - FOOT + 1, y - FOOT + 1];
 
   if (
     spot.avoid.some((r) => r.x0 < x && x <= r.x1 && r.y0 < y && y <= r.y1)
-    || left < rect.x0 || left > rect.x1 || top < rect.y0 || top > rect.y1
+    || left < rect.x0
+    || left > rect.x1
+    || top < rect.y0
+    || top > rect.y1
   ) {
     return null;
   }
@@ -179,8 +182,11 @@ function trySpot(
       const t = world.terrain[cell]! as Terrain;
 
       if (
-        there || world.residenceAt(cx, cy) || (t !== Terrain.Sky && t !== Terrain.Island)
-        || (t === Terrain.Sky && !spot.allow.sky) || (t === Terrain.Island && !spot.allow.island)
+        there
+        || world.residenceAt(cx, cy)
+        || (t !== Terrain.Sky && t !== Terrain.Island)
+        || (t === Terrain.Sky && !spot.allow.sky)
+        || (t === Terrain.Island && !spot.allow.island)
         || (ground !== null && t !== ground)
       ) {
         return null;
@@ -195,13 +201,7 @@ function trySpot(
 
 /** A geyser on the first spot found in `tries`; false when none is. A geyser in the sky gets its
  * islet. */
-function spawn(
-  world: World,
-  rect: Rect,
-  state: { s: number; },
-  spot: Spot,
-  tries: number,
-): boolean {
+function spawn(world: World, rect: Rect, state: { s: number }, spot: Spot, tries: number): boolean {
   for (let i = 0; i < tries; i++) {
     const at = trySpot(world, rect, state, spot);
 
@@ -314,7 +314,7 @@ function homes(world: World, margin: number): Rect[] {
  */
 export function startGeysers(
   world: World,
-  options: { placement: GeyserPlacement; interval: number; respawn: number; start: number; },
+  options: { placement: GeyserPlacement; interval: number; respawn: number; start: number },
 ): void {
   const g = world.geysers;
   const players = world.players.size;
@@ -336,9 +336,9 @@ export function startGeysers(
   const money = world.geyserStock;
 
   if (g.placement !== 'balanced') {
-    // oxlint-disable-next-line no-magic-numbers -- pad × 0.25 × (12 − n) × n
+    // biome-ignore lint/style/noMagicNumbers: pad × 0.25 × (12 − n) × n
     const n = Math.trunc(Math.fround(options.start) * MAP_PAD * 0.25 * (12 - players) * players);
-    // oxlint-disable-next-line no-magic-numbers -- a third
+    // biome-ignore lint/style/noMagicNumbers: a third
     g.floor = Math.trunc(n / 3);
     const half = Math.trunc(n / 2);
 
@@ -350,9 +350,9 @@ export function startGeysers(
     return;
   }
 
-  // oxlint-disable-next-line no-magic-numbers -- 4 × (pad + n) − 8
+  // biome-ignore lint/style/noMagicNumbers: 4 × (pad + n) − 8
   const n = Math.trunc(Math.fround(options.start) * (4 * (MAP_PAD + players) - 8));
-  // oxlint-disable-next-line no-magic-numbers -- a quarter
+  // biome-ignore lint/style/noMagicNumbers: a quarter
   const quarter = Math.trunc(n / 4);
   const half = Math.trunc(n / 2);
   g.pool[0] = money * (quarter + half);

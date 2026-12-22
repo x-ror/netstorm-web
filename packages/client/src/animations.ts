@@ -59,12 +59,12 @@ export interface Gun {
   /** The tick it last fired, or started a cycle that ends in a shot. */
   fired: number;
   /** A Sun Cannon's turn: the slots its barrel passes, from the tick it began. */
-  turn: { path: number[]; start: number; } | null;
+  turn: { path: number[]; start: number } | null;
   /** A Disc Thrower's spin: where its arm started, the bearing it throws at, and the length. */
-  spin: { from: number; bearing: number; start: number; throw: number; end: number; } | null;
+  spin: { from: number; bearing: number; start: number; throw: number; end: number } | null;
 }
 
-/* oxlint-disable no-magic-numbers -- slot counts and frame groups of the .type files */
+/* biome-ignore-start lint/style/noMagicNumbers: slot counts and frame groups of the .type files */
 /** Types whose first slots are one cycle played over and over, with its length. */
 const LOOPS: Readonly<Record<string, number>> = {
   sunflyer: 8,
@@ -98,7 +98,7 @@ const NUGGET_CYCLE = 9;
  *    the east or the west group (ours: the files have none for it).
  */
 const WALKERS: Readonly<
-  Record<string, { groups: readonly number[]; frames: number; idle: number; turn?: Turn; }>
+  Record<string, { groups: readonly number[]; frames: number; idle: number; turn?: Turn }>
 > = {
   sunwalker: { groups: [0, 1, 2, 3, 4, 5, 6, 7], frames: 8, idle: 5 },
   priest: { groups: [0, 1, 2, 3, 4, 5, 6, 7], frames: 8, idle: 18 },
@@ -144,7 +144,7 @@ const ACID_POST = 3;
 const ACID_STEP = 3;
 /** Temples that are a still picture with a moving one laid over it: the slot of the building and
  * the first slot and length of what moves. */
-const TEMPLES: Readonly<Record<string, { base: number; first: number; cycle: number; }>> = {
+const TEMPLES: Readonly<Record<string, { base: number; first: number; cycle: number }>> = {
   windvortex: { base: 13, first: 0, cycle: 13 },
   rainvortex: { base: 0, first: 1, cycle: 14 },
 };
@@ -158,7 +158,7 @@ const DISC_THROWER = { base: 32 } as const;
  * counted by their cooldown. The Whirlibase opens its dome (slots 0 to 10), then the Whirligig
  * rises out of it, laid over (11 to 26). The Devil Maker turns its six frames round.
  */
-const AIR_BASES: Readonly<Record<string, { ticks: number; frames: number; }>> = {
+const AIR_BASES: Readonly<Record<string, { ticks: number; frames: number }>> = {
   sunaviary: { ticks: 50, frames: 11 },
   rainaviary: { ticks: 24, frames: 13 },
 };
@@ -208,7 +208,7 @@ export const MANA_BOLTS: Readonly<Record<string, number>> = {
   thunder: 2,
   sun: 3,
 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** Move a unit one step round its ring toward where it should point; where it is now. */
 function turnTo(aims: Map<number, number>, id: number, want: number, size: number): number {
@@ -226,13 +226,13 @@ function geyserLevel(stock: number, whole: number): number {
   return stock <= 0 ? THIRDS : Math.min(THIRDS - 1, Math.floor(((whole - stock) * THIRDS) / whole));
 }
 
-/* oxlint-disable no-magic-numbers -- the frame clocks of BaseFlyerProcess */
+/* biome-ignore-start lint/style/noMagicNumbers: the frame clocks of BaseFlyerProcess */
 /** A Whirligig's rotor: its eight frames over 0.145356 s (FUN_0046bd70). */
 const WHIRLIGIG_PERIOD = 0.145356;
 const WHIRLIGIG_LAST = 7;
 /** Seconds a frame of a Dust Devil (FUN_0046c280) and of a Man o' War (FUN_0046c160). */
 const FLYER_FRAME: Readonly<Record<string, number>> = { windflyer: 0.08, rainflyer: 0.1 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /**
  * The slot a flyer shows `ticks` into the battle, fractions of a tick included: the original
@@ -258,7 +258,13 @@ export function shadowOf(slot: Slot | null): Slot | null {
 
 /** Heading of a step, 0 north and clockwise to 7 north-west; undefined for no step. */
 export function heading(dx: number, dy: number): number | undefined {
-  const HEADINGS = [[7, 0, 1], [6, undefined, 2], [5, 4, 3]] as const; // oxlint-disable-line no-magic-numbers
+  /* biome-ignore-start lint/style/noMagicNumbers: the headings themselves */
+  const HEADINGS = [
+    [7, 0, 1],
+    [6, undefined, 2],
+    [5, 4, 3],
+  ] as const;
+  /* biome-ignore-end lint/style/noMagicNumbers: see above */
   return HEADINGS[Math.sign(dy) + 1]![Math.sign(dx) + 1];
 }
 
@@ -328,8 +334,11 @@ export function shotFrame(b: DeepReadonly<Building>, guns: Map<number, Gun>): nu
     case 'raincannon':
       return b.facing * ICE_CANNON_FRAMES + ICE_CANNON_FRAMES - 1;
     case 'windarcher':
-      return (b.barrel < 0 ? b.facing * CROSSBOW_PER_FACING : b.barrel) * CROSSBOW.shot
-        + CROSSBOW.shot - 1;
+      return (
+        (b.barrel < 0 ? b.facing * CROSSBOW_PER_FACING : b.barrel) * CROSSBOW.shot
+        + CROSSBOW.shot
+        - 1
+      );
     case 'sunarcher': {
       const spin = guns.get(b.id)?.spin;
       return spin ? armSlot(spin.from, spin.bearing, spin.throw / TPS) : null;
@@ -376,9 +385,8 @@ function sunCannonSlot(b: DeepReadonly<Building>, gun: Gun, tick: number): numbe
  * faster than the simulation steps.
  */
 export function iceCannonSlot(b: DeepReadonly<Building>, ticks: number): number {
-  const frame = b.target === null
-    ? 0
-    : Math.floor(ticks / (ICE_CANNON_FRAME * TPS)) % ICE_CANNON_FRAMES;
+  const frame =
+    b.target === null ? 0 : Math.floor(ticks / (ICE_CANNON_FRAME * TPS)) % ICE_CANNON_FRAMES;
   return b.facing * ICE_CANNON_FRAMES + frame;
 }
 
@@ -424,16 +432,19 @@ function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
 
   if (b.upgrading > 0) {
     const elapsed = Math.round(ALTAR_UPGRADE_SECONDS * TPS) - b.upgrading;
-    const frame = Math.min(ALTAR_UPGRADE.frames - 1,
-      Math.floor(elapsed / (ALTAR_UPGRADE.frame * TPS)));
+    const frame = Math.min(
+      ALTAR_UPGRADE.frames - 1,
+      Math.floor(elapsed / (ALTAR_UPGRADE.frame * TPS)),
+    );
     return ['daisextraframes', b.upgrades * ALTAR_UPGRADE.frames + frame];
   }
 
   const captive = captiveOf(world, b.id);
   const warded = Math.min(captive?.runes ?? 0, RUNES);
-  const going = captive && captive.runeTimer > 0 && warded < RUNES
-    ? Math.min(DAIS.frames - 1, Math.floor((captive.runeTimer * DAIS.frames) / RUNE_INTERVAL))
-    : -1;
+  const going =
+    captive && captive.runeTimer > 0 && warded < RUNES
+      ? Math.min(DAIS.frames - 1, Math.floor((captive.runeTimer * DAIS.frames) / RUNE_INTERVAL))
+      : -1;
   const ring = DAIS.rings[Math.min(b.upgrades, DAIS.rings.length - 1)]!;
   return ['dais', ring + warded * DAIS.stage + (going < 0 ? 0 : 1 + going)];
 }
@@ -445,9 +456,8 @@ function devilMakerFrame(ticks: number): number {
 
   for (let t = 1; t <= ticks; t++) {
     const seconds = t / TPS;
-    const delay = seconds < DEVIL_SPIN.until
-      ? DEVIL_SPIN.step * (seconds - DEVIL_SPIN.until) ** 2
-      : 0;
+    const delay =
+      seconds < DEVIL_SPIN.until ? DEVIL_SPIN.step * (seconds - DEVIL_SPIN.until) ** 2 : 0;
     wait += 1 / TPS;
 
     if (wait >= delay) {
@@ -498,7 +508,7 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
       return [
         b.type,
         b.facing * THUNDER_CANNON_FRAMES
-        + thunderCannonFrame(tick - gunOf(scene.guns, b, tick, world).fired),
+          + thunderCannonFrame(tick - gunOf(scene.guns, b, tick, world).fired),
       ];
     case 'thunderarcher':
       // It fires lightning without a frame of its own (GunAnim.cpp, FUN_0047e150).
@@ -508,8 +518,8 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
       return [b.type, working ? tick % SUN_POST : 0];
     case 'rainfence': {
       // A joined post plays A02, A01, A00, 0.3 s each, over and over; one alone stands still.
-      const joined = working
-        && barriers(world).some(({ from, to }) => from.id === b.id || to.id === b.id);
+      const joined =
+        working && barriers(world).some(({ from, to }) => from.id === b.id || to.id === b.id);
       return [b.type, joined ? ACID_POST - 1 - (Math.floor(tick / ACID_STEP) % ACID_POST) : 0];
     }
     case 'sunarcher':
@@ -643,7 +653,9 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
 function ritualOf(world: WorldView, owner: number): DeepReadonly<Priest> | undefined {
   for (const e of world.entities.values()) {
     if (
-      e.kind === 'priest' && e.chainedAt !== null && e.runeTimer > 0
+      e.kind === 'priest'
+      && e.chainedAt !== null
+      && e.runeTimer > 0
       && world.entities.get(e.chainedAt)?.kind === 'building'
       && (world.entities.get(e.chainedAt) as DeepReadonly<Building>).owner === owner
     ) {
@@ -708,10 +720,15 @@ export function overlayOf(
   // A Dust Devil forming beside its Devil Maker before it is let go.
   if (entity.type === 'windaviary' && entity.rising === 0) {
     const seconds = entity.cooldown / TPS - DEVIL_FORMS.from;
-    return seconds < 0 ? null : [
-      'windflyer',
-      Math.min(DEVIL_FORMS.last, DEVIL_FORMS.first + Math.floor(DEVIL_FORMS.perSecond * seconds)),
-    ];
+    return seconds < 0
+      ? null
+      : [
+          'windflyer',
+          Math.min(
+            DEVIL_FORMS.last,
+            DEVIL_FORMS.first + Math.floor(DEVIL_FORMS.perSecond * seconds),
+          ),
+        ];
   }
 
   if (entity.type === 'sunaviary') {

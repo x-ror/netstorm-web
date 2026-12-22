@@ -1,0 +1,80 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**",
+      "!data",
+      "!packages/client/public",
+      "!packages/client/src/paraglide",
+      "!package-lock.json",
+      "!**/*.md"
+    ]
+  },
+  "plugins": ["./scripts/blank-lines.js"],
+  "assist": { "enabled": false },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single", "operatorLinebreak": "before" } },
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true,
+      "indentScriptAndStyle": true,
+      "selfCloseVoidElements": "always"
+    }
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "a11y": { "useButtonType": "off", "useSemanticElements": "off" },
+      "complexity": {
+        "noCommaOperator": "error",
+        "noExcessiveNestedCallbacks": { "level": "error", "options": { "max": 3 } },
+        "noImportantStyles": "off",
+        "useOptionalChain": "off"
+      },
+      "correctness": { "noUnusedFunctionParameters": "off", "noVoidTypeReturn": "off" },
+      "nursery": {
+        "noExcessiveNestedBlocks": { "level": "error", "options": { "max": 4 } }
+      },
+      "style": {
+        "noDescendingSpecificity": "off",
+        "noMagicNumbers": "error",
+        "noMultiAssign": "error",
+        "noNestedTernary": "error",
+        "noNonNullAssertion": "off",
+        "noParameterAssign": "error",
+        "noUselessElse": "error",
+        "useBlockStatements": "error",
+        "useCollapsedElseIf": "error",
+        "useConsistentObjectDefinitions": "error",
+        "useConst": "error",
+        "useImportType": { "level": "error", "options": { "style": "auto" } },
+        "useSingleVarDeclarator": "error",
+        "useTemplate": "off"
+      },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "noConfusingVoidType": "off",
+        "noConstEnum": "off",
+        "noDebugger": "error",
+        "noDoubleEquals": { "level": "error", "options": { "ignoreNull": false } },
+        "noExplicitAny": "error",
+        "noVar": "error",
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/test/**",
+        "scripts/**",
+        "packages/sim/src/rng.ts",
+        "packages/sim/src/checksum.ts",
+        "packages/client/src/texture-selection.ts"
+      ],
+      "linter": { "rules": { "style": { "noMagicNumbers": "off" } } }
+    }
+  ]
+}

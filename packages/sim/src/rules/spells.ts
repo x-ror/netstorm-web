@@ -33,7 +33,7 @@ const NOT_EMPLACED: ReadonlySet<string> = new Set(['Energy', 'Production', 'Alta
 type Caster = Transport | Priest;
 type Spell = (world: World, t: Caster, range: number) => void;
 
-function near(a: { x: number; y: number; }, b: { x: number; y: number; }): boolean {
+function near(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1;
 }
 
@@ -101,7 +101,7 @@ function between(world: World, low: number, high: number): number {
   return low + world.rng.int(high - low + 1);
 }
 
-/* oxlint-disable no-magic-numbers -- amounts and odds read from bomb.cpp */
+/* biome-ignore-start lint/style/noMagicNumbers: amounts and odds read from bomb.cpp */
 /** Point Blast, Devastation, Decimation: "destroys anything destructible in its range". */
 const blast: Spell = (world, t, range) => {
   for (const e of around(world, t, range)) {
@@ -255,7 +255,7 @@ const thunderStrike: Spell = (world, t, range) => pelt(world, t, range, 5, [2, 4
 /** Bombardment: "a random amount of damage to everything": up to fifty rocks at each unit, two in
  * three of them hitting for 20 to 50. */
 const bombardment: Spell = (world, t, range) => pelt(world, t, range, 50, [2, 3], [20, 50]);
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** The Summons Spells call up as many flyers as `spawns` of their type says. They rise over the
  * caster here; the original sets them in a ring around it. */
@@ -345,7 +345,7 @@ function ownTransport(world: World, player: number, id: number): Transport | nul
 
 export function takeSpell(
   world: World,
-  c: Extract<Command, { t: 'takeSpell'; }>,
+  c: Extract<Command, { t: 'takeSpell' }>,
 ): CommandError | null {
   const t = ownTransport(world, c.player, c.transport);
   const o = world.entities.get(c.obelisk);
@@ -370,13 +370,16 @@ export function takeSpell(
  * Power." The Storm Power is taken when the order is given (`?`). */
 export function castSpell(
   world: World,
-  c: Extract<Command, { t: 'castSpell'; }>,
+  c: Extract<Command, { t: 'castSpell' }>,
 ): CommandError | null {
   const caster = world.entities.get(c.transport);
-  const priest = caster?.kind === 'priest' && caster.owner === c.player && caster.state === 'normal'
-      && caster.praying === 0
-    ? caster
-    : null;
+  const priest =
+    caster?.kind === 'priest'
+    && caster.owner === c.player
+    && caster.state === 'normal'
+    && caster.praying === 0
+      ? caster
+      : null;
   const t = ownTransport(world, c.player, c.transport) ?? priest;
 
   if (!t?.spell) {
@@ -411,7 +414,7 @@ export function castSpell(
  * like a transport. The original offers it in multiplayer only: here to a side whose Knowledge
  * has the Spell, which a skirmish gives.
  */
-export function pray(world: World, c: Extract<Command, { t: 'pray'; }>): CommandError | null {
+export function pray(world: World, c: Extract<Command, { t: 'pray' }>): CommandError | null {
   const p = world.priestOf(c.player);
 
   if (!prayable(world).includes(c.spell)) {
@@ -420,7 +423,10 @@ export function pray(world: World, c: Extract<Command, { t: 'pray'; }>): Command
 
   // He may hold a crystal or another Spell, but not a Devastation prayed for (FUN_004bdf20).
   if (
-    !p || p.state !== 'normal' || p.casting > 0 || p.spell === DEVASTATION
+    !p
+    || p.state !== 'normal'
+    || p.casting > 0
+    || p.spell === DEVASTATION
     || world.terrain[world.at(p.x, p.y)] === Terrain.Sky
   ) {
     return 'priest unavailable';
@@ -449,9 +455,9 @@ export function prayable(world: WorldView): string[] {
   }
 
   return [...world.defs.values()]
-    .filter((def) =>
-      isSpell(def.id) && def.id !== DEVASTATION && !NOT_PRAYED.has(def.id)
-      && def.prayTime > 0
+    .filter(
+      (def) =>
+        isSpell(def.id) && def.id !== DEVASTATION && !NOT_PRAYED.has(def.id) && def.prayTime > 0,
     )
     .map((def) => def.id);
 }
@@ -491,7 +497,7 @@ export function tickPrayer(world: World, p: Priest): boolean {
   return true;
 }
 
-/* oxlint-disable no-magic-numbers -- gem.cpp and nugget.cpp */
+/* biome-ignore-start lint/style/noMagicNumbers: gem.cpp and nugget.cpp */
 /** Spells = Obelisks: 3 and one more a player, the first at 180 s, then one every 20 s. */
 const OBELISK_BASE = 3;
 const OBELISK_FIRST = 180;
@@ -499,7 +505,7 @@ const OBELISK_EVERY = 20;
 const OBELISK_TRIES = 1000;
 /** Chance of a Spell on an Obelisk by its level (FUN_00478760). */
 const SPELL_WEIGHTS: Readonly<Record<number, number>> = { 1: 20, 2: 30, 3: 50, 4: 100 };
-/* oxlint-enable no-magic-numbers */
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** The Obelisks of a multiplayer battle with Spells = Obelisks (FUN_004a95c0). */
 export function startObelisks(world: World): void {
@@ -526,9 +532,8 @@ export function loseSpell(world: World, spell: string | null): void {
 
 /** An Obelisk with a Spell drawn by its level, on a free cell of island anywhere (FUN_004a94b0). */
 function spawnObelisk(world: World): void {
-  const spells = [...world.defs.values()].filter((def) =>
-    isSpell(def.id)
-    && SPELL_WEIGHTS[def.level]
+  const spells = [...world.defs.values()].filter(
+    (def) => isSpell(def.id) && SPELL_WEIGHTS[def.level],
   );
   let r = world.rng.int(spells.reduce((sum, def) => sum + SPELL_WEIGHTS[def.level]!, 0));
   const spell = spells.find((def) => (r -= SPELL_WEIGHTS[def.level]!) < 0)!;
@@ -540,7 +545,9 @@ function spawnObelisk(world: World): void {
     const cell = world.at(x, y);
 
     if (
-      world.terrain[cell] === Terrain.Island && !world.occupant[cell] && !world.priestAt(x, y)
+      world.terrain[cell] === Terrain.Island
+      && !world.occupant[cell]
+      && !world.priestAt(x, y)
       && !world.residenceAt(x, y)
     ) {
       world.addObelisk(x, y, spell.id);

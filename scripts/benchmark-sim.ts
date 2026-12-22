@@ -79,16 +79,21 @@ for (const combat of [true, false]) {
   });
 }
 
-const small = createSkirmish(defs, 42, [
-  { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
-  { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
-], [[80, 40]]);
+const small = createSkirmish(
+  defs,
+  42,
+  [
+    { id: 1, name: 'Blue', theme: 'wind', x: 40, y: 40 },
+    { id: 2, name: 'Red', theme: 'rain', x: 120, y: 40 },
+  ],
+  [[80, 40]],
+);
 const smallResult = measure(small);
 console.table(results);
 console.log(
-  `Default skirmish: p50 ${smallResult.p50.toFixed(3)} ms, p95 ${
-    smallResult.p95.toFixed(3)
-  } ms per tick.`,
+  `Default skirmish: p50 ${smallResult.p50.toFixed(3)} ms, p95 ${smallResult.p95.toFixed(
+    3,
+  )} ms per tick.`,
 );
 console.log(
   `Node ${process.version}, ${warmup} warmup ticks + ${samples} measured ticks per fixture. Synthetic CPU measurements, excludes rendering and hashing.`,

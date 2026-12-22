@@ -29,7 +29,7 @@
 - [x] CI: GitHub Actions — `npm ci`, `npm run check`, browser smoke
 - [x] Деплой клієнта на GitHub Pages з `packages/client/dist` (workflow `pages.yml`; у налаштуваннях репозиторію вибрати Pages → GitHub Actions)
 - [ ] Git LFS для `*.png` / `*.webp`, якщо атласи переростуть ~20 МБ
-- [x] Лінтер і форматер у pre-commit (oxlint + dprint замість ESLint + Prettier)
+- [x] Лінтер і форматер у pre-commit (Biome)
 
 ## 1. Асети
 - [ ] `tools/pack_atlas.py`: `sprites_by_type/` + `index.json` → атласи PNG-8 (≤2048²) + JSON у форматі Pixi (`frames`, `pivot` з гарячих точок `x0,y0`)
