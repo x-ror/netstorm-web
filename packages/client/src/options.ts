@@ -37,6 +37,7 @@ export interface MatchOptions {
   enemyTheme: PlayableTheme;
   /** The mission played, or the one whose map's geysers a skirmish is fought among. */
   mission: string;
+  /** "Starting Cash" of a skirmish; a mission gives the Storm Power of its file. */
   storm: number;
   seed: number;
   /** Whether the opponent is played by the computer or stands idle. */

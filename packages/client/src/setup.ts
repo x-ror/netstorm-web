@@ -63,15 +63,19 @@ export function createMatchWorld(
   // Who the computer plays: every side but the player's, and his too when the computer plays both.
   const opponent = opponentOf(options);
   const computer = (id: number) => opponent === 'watch' || (opponent === 'ai' && id !== ME);
-  const battle = {
-    bridges: options.bridges,
-    slots: options.slots,
-    unitRate: options.unitRate,
-    killReward: options.killReward,
-    geyserStock: options.geyserStock,
-    anyCapture: mission?.anyCapture ?? false,
-    moreGeysers: mission?.moreGeysers ?? false,
-  };
+  // The options of the skirmish screen are a skirmish's alone: the campaign is always played with
+  // what the original's options are by default, and with the Storm Power of the mission's file.
+  const battle =
+    options.mode === 'mission'
+      ? { anyCapture: mission?.anyCapture ?? false, moreGeysers: mission?.moreGeysers ?? false }
+      : {
+          bridges: options.bridges,
+          slots: options.slots,
+          unitRate: options.unitRate,
+          killReward: options.killReward,
+          geyserStock: options.geyserStock,
+        };
+  const storm = mission ? mission.storm : options.storm;
 
   // A mission is played on its map as the original stores it: the islands, bridges and units of
   // every side. A side with a Temple on the map follows that Temple's Fury.
@@ -87,7 +91,7 @@ export function createMatchWorld(
               ...side,
               name: m.player_you(),
               theme: options.theme,
-              storm: options.storm,
+              storm,
               ai: computer(id),
             }
           : {
@@ -164,8 +168,8 @@ export function createMatchWorld(
     defs,
     options.seed,
     [
-      { id: ME, name: m.player_you(), theme: options.theme, ...HOMES[ME], storm: options.storm },
-      { id: ENEMY, name: enemy, theme: options.enemyTheme, ...HOMES[ENEMY], storm: options.storm },
+      { id: ME, name: m.player_you(), theme: options.theme, ...HOMES[ME], storm },
+      { id: ENEMY, name: enemy, theme: options.enemyTheme, ...HOMES[ENEMY], storm },
     ],
     geysers.length ? geysers : [[FALLBACK_X, FALLBACK_Y]],
     battle,

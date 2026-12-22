@@ -303,6 +303,33 @@ test('a mission sets up its sides: names, knowledge, Storm Power and alliances',
   assert.equal(first.players.get(ENEMY)!.storm, 0);
 });
 
+test('a mission has the Storm Power of its file and none of the skirmish options', () => {
+  const skirmishOptions = {
+    storm: 700,
+    bridges: 'crazy' as const,
+    slots: 2,
+    unitRate: 30,
+    killReward: 150,
+    geyserStock: 5000,
+  };
+
+  // Hard “Run For It” gives nothing at all, and that is not the same as saying nothing.
+  for (const [id, storm] of [
+    ['thewarbegins', 3000],
+    ['masterofwhirligigs', 2000],
+    ['runforithard', 0],
+  ] as const) {
+    const plain = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, mission: id });
+    const after = createMatchWorld(defs, maps, missions, {
+      ...DEFAULT_OPTIONS,
+      ...skirmishOptions,
+      mission: id,
+    });
+    assert.equal(plain.players.get(ME)!.storm, storm, id);
+    assert.equal(after.hash(), plain.hash(), id);
+  }
+});
+
 test('a mission’s events bring up the pages that name them; a skirmish ends on its winner', () => {
   const territory = missions.find((m) => m.id === 'enemyterritory')!;
   assert.ok(territory.anyCapture);
