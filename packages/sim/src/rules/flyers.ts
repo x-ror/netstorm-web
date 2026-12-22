@@ -31,6 +31,8 @@ const STRIKE_SECONDS: Readonly<Record<string, number>> = { [WHIRLIGIG]: 2, [MAN_
 const SPIN_UP_SECONDS = 2;
 /** "It will continue on with an additional fifteen seconds added to its remaining life span." */
 const FEAST_SECONDS = 15;
+/** Seconds before a flyer that found nothing to strike looks again. */
+const SEARCH_SECONDS = 5;
 /** A flyer hunts one cell further than the range in its data. */
 const EXTRA_RANGE = 1;
 /** "Nothing can ever be targeted by more than three Aerial Attackers at once, and Ground
@@ -239,18 +241,53 @@ export function refuelling(f: Readonly<Flyer>): boolean {
   return f.returning && f.px === f.hx && f.py === f.hy;
 }
 
+/** Send a Whirligig home to refuel. */
+function turnBack(f: Flyer): void {
+  f.returning = true;
+  f.target = null;
+  f.cooldown = 0;
+}
+
+/** What the flyer goes for: the target it has, or another once that is gone. When there is none
+ * it looks again in five seconds, which its cooldown counts: it strikes nothing meanwhile
+ * (FUN_0046cda0). */
+function chase(world: World, f: Flyer): Entity | undefined {
+  const held = f.target === null ? undefined : world.entities.get(f.target);
+
+  if (held && prey(world, f, held) && !('hp' in held && held.hp <= 0)) {
+    return held;
+  }
+
+  if (f.target === null && f.cooldown > 0) {
+    f.cooldown--;
+    return undefined;
+  }
+
+  const found = pick(world, f) ?? undefined;
+  f.target = found?.id ?? null;
+
+  if (!found) {
+    f.cooldown = SEARCH_SECONDS * TPS - 1;
+  }
+
+  return found;
+}
+
 export function tickFlyer(world: World, f: Flyer): void {
   const base = f.home === null ? undefined : world.entities.get(f.home);
   const home = base?.kind === 'building' && base.hp > 0;
-  // A Whirligig on its way home has no time left to count down.
-  f.life = Math.max(0, f.life - 1);
+  const full = flightTicks(world.def(f.type));
+
+  // A Whirligig burns no fuel over its base until it takes its first target. On its way home it has
+  // no time left to count down.
+  if (f.type !== WHIRLIGIG || !home || f.target !== null || f.life < full) {
+    f.life = Math.max(0, f.life - 1);
+  }
 
   // A Whirligig goes home to refuel. Without a base it has "no place to refuel"; the others
   // simply live their time.
   if (f.life <= 0 && f.type === WHIRLIGIG && home && !f.returning) {
-    f.returning = true;
-    f.target = null;
-    f.cooldown = 0;
+    turnBack(f);
   }
 
   if (f.hp <= 0 || (f.life <= 0 && !f.returning) || (f.returning && !home)) {
@@ -266,11 +303,11 @@ export function tickFlyer(world: World, f: Flyer): void {
     return;
   }
 
-  let target = f.target === null ? undefined : world.entities.get(f.target);
+  const target = chase(world, f);
 
-  if (!target || !prey(world, f, target) || ('hp' in target && target.hp <= 0)) {
-    target = pick(world, f) ?? undefined;
-    f.target = target?.id ?? null;
+  // With nothing left to strike a Whirligig refuels at once instead of spending the rest.
+  if (!target && f.type === WHIRLIGIG && home && f.life < full) {
+    turnBack(f);
   }
 
   // With nothing to strike it waits over the spot it was launched from.
