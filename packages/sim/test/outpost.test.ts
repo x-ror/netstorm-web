@@ -169,6 +169,17 @@ test('the island of a fallen Temple takes the units of whoever is joined to it',
   assert.notEqual(world.canBuild(at), 'blocked');
 });
 
+test("ground of the player's own cut off from the Temple takes no unit", () => {
+  const world = unowned();
+  const at = { player: 1, type: 'sunblocker', x: 42, y: 18 } as const;
+  world.addIsland(40, 10, 30, 20, 1);
+  assert.equal(world.canBuild(at), 'blocked');
+  world.terrain[world.at(39, 20)] = Terrain.Bridge;
+  world.owner[world.at(39, 20)] = 1;
+  world.invalidateTerrain();
+  assert.notEqual(world.canBuild(at), 'blocked');
+});
+
 test('a skirmish gives its sides the Outpost; nobody builds on an island warded by one', () => {
   const world = createSkirmish(
     defs,

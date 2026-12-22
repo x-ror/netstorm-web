@@ -614,9 +614,8 @@ function cellFaults(
     }
 
     return terrain === Terrain.Island
-      && !world.isOwnGround(player, x, y)
       // "You can build units ... on any un-owned island which is connected by bridges to your
-      // home island", and likewise on an ally's (FUN_00479b80).
+      // home island", and likewise on an ally's and on the player's own (FUN_00479b80).
       && !(open(x, y) && (joined ??= world.attachedGround(player))?.[world.at(x, y)] === 1)
       // A Temple and an Outpost need no such bridge on an island nobody owns, which is how it is
       // taken: a Temple may be laid "any place your Priest can walk" (tutorial2).
