@@ -27,7 +27,10 @@ import {
   UPGRADE_SECONDS,
   MAX_ALTAR_UPGRADES,
   RUNES,
-  RUNE_INTERVAL,
+  RUNE_PLACES,
+  RUNE_SIGN,
+  RUNE_STAIRS,
+  signStarts,
   GIFT_STORM,
   GIFT_UPGRADE,
   giftsOf,
@@ -302,8 +305,8 @@ test('priest: immobilized at half HP, carried by a transport, sacrificed with fi
   }
 
   assert.equal(w.winner, 1);
-  // five runes of 15 s each and the 8.8 s of the Sacrifice, plus the priest's walk to the altar
-  assert.ok(w.tick - started >= 84 * TPS && w.tick - started < 100 * TPS);
+  // five runes, of about 15 s each with the walk between them, and the 8.8 s of the Sacrifice
+  assert.ok(w.tick - started >= 78 * TPS && w.tick - started < 90 * TPS);
   assert.equal(w.drainEvents().filter((e) => e.what === 'rune').length, 5);
   assert.ok(!w.entities.has(altar.id), 'the altar is consumed by the sacrifice');
   assert.ok(!w.entities.has(red.id));
@@ -1208,15 +1211,16 @@ test('a mission is built from its map: islands, bridges, and the units of every 
   }
 });
 
-/** The last rune of a Sacrifice of Red on Blue's Altar is warded, Blue's Priest beside it. */
+/** The last rune of a Sacrifice of Red on Blue's Altar is warded, Blue's Priest in his place. */
 function wardLast(w: World, altar: Building): Priest {
   const red = w.priestOf(2)!;
   const blue = w.priestOf(1)!;
   red.state = 'chained';
   red.chainedAt = altar.id;
   red.runes = RUNES - 1;
-  red.runeTimer = RUNE_INTERVAL - 1;
-  [blue.x, blue.y] = [altar.x - 1, altar.y];
+  red.runeTimer = signStarts(RUNES - 1) + RUNE_SIGN - 1;
+  const [dx, dy] = RUNE_PLACES[RUNES - 1]!;
+  [blue.x, blue.y] = [altar.x + dx, altar.y + dy];
   w.step();
   assert.equal(red.runes, RUNES);
   return red;
@@ -1278,6 +1282,79 @@ test('an Altar given its Upgrade for a gift stays after the Sacrifice and plays 
   const events = w.drainEvents();
   assert.ok(events.some((e) => e.what === 'altar upgrade' && e.data.level === 2));
   assert.ok(events.some((e) => e.what === 'sacrifice' && e.data.gift === GIFT_UPGRADE));
+});
+
+test('the Priest walks to a place of its own for each rune, and an order of his player goes first', () => {
+  const w = mk();
+  const altar = w.buildingsOf(1).find((b) => b.type === 'altar')!;
+  const red = w.priestOf(2)!;
+  const blue = w.priestOf(1)!;
+  red.state = 'chained';
+  red.chainedAt = altar.id;
+  [blue.x, blue.y] = [altar.x - 1, altar.y + 3];
+  const places: number[][] = [];
+  const warded: number[] = [];
+
+  for (let i = 0; i < 90 * TPS && red.runes < RUNES; i++) {
+    w.step();
+
+    for (const e of w.drainEvents()) {
+      if (e.what === 'rune call') {
+        assert.equal(e.data.rune, places.length);
+        places.push([blue.x - altar.x, blue.y - altar.y]);
+      } else if (e.what === 'rune') {
+        warded.push(w.tick);
+      }
+    }
+
+    // He stands still while a sign grows.
+    assert.ok(red.runeTimer <= RUNE_STAIRS || blue.path.length === 0);
+  }
+
+  assert.deepEqual(
+    places,
+    RUNE_PLACES.map((place) => [...place]),
+  );
+
+  // "14, 29, 44, 59 and 75 s" of the original: about 15 s from rune to rune.
+  for (let rune = 1; rune < RUNES; rune++) {
+    const seconds = (warded[rune]! - warded[rune - 1]!) / TPS;
+    assert.ok(seconds >= 13 && seconds <= 16, `rune ${rune}: ${seconds} s`);
+  }
+
+  // Sent away in the middle of a rune he goes, and the rune waits for him; sent back to any side of
+  // the Altar he takes his place again and goes on with it.
+  [red.runes, red.runeTimer] = [2, signStarts(2) + 30];
+  [blue.x, blue.y] = [altar.x + 6, altar.y + 6];
+  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x - 3, y: altar.y + 3 }), null);
+
+  for (let i = 0; i < 10 * TPS; i++) {
+    w.step();
+  }
+
+  assert.deepEqual([blue.x, blue.y, red.runes], [altar.x - 3, altar.y + 3, 2]);
+  assert.equal(red.runeTimer, signStarts(2) + 30);
+  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x - 1, y: altar.y + 3 }), null);
+
+  for (let i = 0; i < 20 * TPS && red.runes === 2; i++) {
+    w.step();
+  }
+
+  assert.equal(red.runes, 3);
+
+  // With his place out of reach he wards the rune from where he is.
+  w.step();
+  const [dx, dy] = RUNE_PLACES[3]!;
+  blue.path = [];
+  w.terrain[w.at(altar.x + dx, altar.y + dy)] = Terrain.Sky;
+  w.invalidateTerrain();
+  const from = [blue.x, blue.y];
+
+  for (let i = 0; i < 15 * TPS && red.runes === 3; i++) {
+    w.step();
+  }
+
+  assert.deepEqual([red.runes, blue.x, blue.y], [4, ...from]);
 });
 
 test('nothing stops a Sacrifice once the last rune is warded, and the Altar blows up 8.8 s later', () => {

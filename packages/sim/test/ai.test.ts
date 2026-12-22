@@ -14,6 +14,7 @@ import {
   ReplayRecorder,
   Terrain,
   threatMap,
+  RUNE_PLACES,
   TPS,
   upgradeCost,
   W,
@@ -877,6 +878,12 @@ test('the Priest beside the Altar of a chained captive stays there and does not 
   captive.x = altar.x + 1;
   captive.y = altar.y + 1;
   assert.deepEqual(orders(), []);
+
+  // Nor is he called off the places of the runes, which are on the Altar itself.
+  for (const [dx, dy] of RUNE_PLACES) {
+    [priest.x, priest.y] = [altar.x + dx, altar.y + dy];
+    assert.deepEqual(orders(), []);
+  }
 });
 
 test('guns go to the side facing the enemy, not by the geysers the bridge grows toward', () => {

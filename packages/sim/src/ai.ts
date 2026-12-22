@@ -45,6 +45,7 @@ import {
 } from './state.js';
 import { joins } from './rules/bridges.js';
 import { takesSlot } from './rules/building.js';
+import { atAltar } from './rules/capture.js';
 import { prayable } from './rules/spells.js';
 import { facesWhenLaid } from './rules/combat.js';
 import type { DeepReadonly, WorldView } from './view.js';
@@ -1665,25 +1666,14 @@ function wardSpot(
     return null;
   }
 
-  const beside = (x: number, y: number) =>
-    x >= altar.x - 1
-    && x <= altar.x + altar.fx
-    && y >= altar.y - 1
-    && y <= altar.y + altar.fy
-    && !(x >= altar.x && x < altar.x + altar.fx && y >= altar.y && y < altar.y + altar.fy);
-
-  if (beside(priest.x, priest.y)) {
+  // Once there he walks from rune to rune by himself.
+  if (atAltar(priest.x, priest.y, altar)) {
     return null;
   }
 
   for (let y = altar.y - 1; y <= altar.y + altar.fy; y++) {
     for (let x = altar.x - 1; x <= altar.x + altar.fx; x++) {
-      if (
-        beside(x, y)
-        && world.walkable(me, x, y)
-        && !world.occupant[world.at(x, y)]
-        && !world.priestAt(x, y)
-      ) {
+      if (world.walkable(me, x, y) && !world.occupant[world.at(x, y)] && !world.priestAt(x, y)) {
         return { x, y };
       }
     }

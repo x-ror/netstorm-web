@@ -156,6 +156,7 @@ const CORNERS: typeof SIDES = [
   [SKY.west, -1, -1],
 ];
 const AIR_Z = 1e6; // above any screen row
+const FLOOR_Z = -1; // below them all
 type Point = { x: number; y: number };
 type Stream = { points: Point[]; cells: number[]; start: number };
 const BOLT_SPEED = 18; // cells a second: `speed` of manabolt.type
@@ -698,6 +699,16 @@ export function createWorldRenderer(
   const sprites = new Map<number, Sprite | Graphics>();
   const groups = new Map<number, Container>();
 
+  /** What lies flat under everything that stands: the rings of the Altars, with the signs of their
+   * runes. The original draws a ring at the depth of the bridges (dais.type, zoBRIDGE), so the
+   * Priest who wards its runes walks over it. Made with the first Altar. */
+  let floor: Container | undefined;
+
+  function floorRoot(): Container {
+    floor ??= entityLayer.addChild(new Container({ sortableChildren: true, zIndex: FLOOR_Z }));
+    return floor;
+  }
+
   function entityRoot(id: number): Container {
     let group = groups.get(id);
 
@@ -1013,7 +1024,7 @@ export function createWorldRenderer(
           sprite = marker;
         }
 
-        entityRoot(entity.id).addChild(sprite);
+        (isAltar(entity) ? floorRoot() : entityRoot(entity.id)).addChild(sprite);
         sprites.set(entity.id, sprite);
         widths.set(entity.id, entity.kind === 'building' ? entity.fx : 1);
       } else if (sprite instanceof Sprite && texture && sprite.texture !== texture) {
@@ -1044,8 +1055,8 @@ export function createWorldRenderer(
         continue;
       }
 
-      sprite.visible = true;
       const hidden = hiddenFrom(entity, viewer());
+      sprite.visible = !(hidden && isAltar(entity)); // its ring is not in the group hidden below
       entityRoot(entity.id).visible = !hidden;
       centres.set(entity.id, middle(entity));
       listen(entity);
@@ -1726,7 +1737,7 @@ export function createWorldRenderer(
 
     if (!sprite) {
       sprite = new Sprite(texture);
-      entityRoot(entity.id).addChild(sprite);
+      floorRoot().addChild(sprite);
       signs.set(entity.id, sprite);
     }
 
@@ -2105,7 +2116,7 @@ export function createWorldRenderer(
           grow(entity.id, sprite, dt, 1 - entity.rising / (BUILD_SECONDS * TPS));
         }
 
-        if (entity.kind === 'building' && entity.type === 'altar' && sprite instanceof Sprite) {
+        if (isAltar(entity) && sprite instanceof Sprite) {
           drawSign(entity, sprite, dt);
         }
 
@@ -2214,6 +2225,10 @@ function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number } {
 
 /** Cells a building or a geyser's islet covers; the sprite stands on their bottom edge, which
  * also orders drawing so that nearer things cover those behind. */
+function isAltar(entity: DeepReadonly<Entity>): entity is DeepReadonly<Building> {
+  return entity.kind === 'building' && entity.type === 'altar';
+}
+
 function footprintOf(
   entity: DeepReadonly<Entity>,
 ): { x: number; y: number; w: number; h: number } | null {

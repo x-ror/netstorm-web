@@ -657,11 +657,12 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.deepEqual(
     [slotOf(altar, 5, headings), overlayOf(altar, 5, world.view())],
     [
-      ['dais', 25],
+      ['dais', 15],
       ['altar', 6],
     ],
   );
-  // The third rune: its sign grows for 10 s while the Priest chants, then its stairs fall in 1 s.
+  // The third rune: the stairs of the second fall in 1 s while the Priest walks to his place; there
+  // he calls the Fury for 1.9 s, and then the sign grows for 10 s while he chants.
   const chanting = ['priest', 77 + 2 * 18 + 5];
   const warding = (ticks: number) => {
     captive.runeTimer = ticks;
@@ -672,12 +673,19 @@ test('animated entities show a slot of their type for the tick', () => {
     ];
   };
   const sign = { slot: ['rune', 2], at: [-11, -1] };
-  assert.deepEqual(warding(39), [null, 25, false]);
-  assert.deepEqual(warding(40), [{ ...sign, share: 0 }, 25, true]);
-  assert.deepEqual(warding(90), [{ ...sign, share: 0.5 }, 25, true]);
-  assert.deepEqual(slotOf(world.priestOf(ME)!, 5, headings), chanting);
-  assert.deepEqual(warding(140), [null, 26, false]);
-  assert.deepEqual(warding(149), [null, 35, false]);
+  const warder = world.priestOf(ME)!;
+  [warder.x, warder.y] = [altar.x + 6, altar.y + 6];
+  assert.deepEqual(warding(0), [null, 15, false]);
+  assert.deepEqual(warding(9), [null, 24, false]);
+  assert.deepEqual(warding(10), [null, 25, false]);
+  assert.deepEqual(warding(11), [null, 25, true]);
+  assert.deepEqual(warding(28), [null, 25, true]);
+  assert.deepEqual(warding(29), [{ ...sign, share: 0 }, 25, true]);
+  assert.deepEqual(warding(79), [{ ...sign, share: 0.5 }, 25, true]);
+  assert.deepEqual(slotOf(warder, 5, headings), chanting);
+  // Away from the Altar he does not chant, and the sign waits for him half grown.
+  warder.x = altar.x - 3;
+  assert.deepEqual(warding(79), [{ ...sign, share: 0.5 }, 25, false]);
   // With the last rune warded the horns burn away, 0.12 s a frame, over a ring alight without them,
   // and the Priest chants no more.
   const burning = (ticks: number) => {

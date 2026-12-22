@@ -205,6 +205,7 @@ export function describeEvent(
       return { text: m.event_victory({ player: player(event.who) }), tone: mine ? 'good' : 'bad' };
     case 'priest down':
       return mine ? { text: m.event_priest_down(), tone: 'bad' } : null;
+    case 'rune call':
     case 'ricochet':
     case 'bridge cracked':
     case 'bridge fell':

@@ -13,6 +13,7 @@ import {
   SUN_CANNON_STEP,
   THUNDER_CANNON,
   armSlot,
+  atAltar,
   barriers,
   bearingTo,
   captiveOf,
@@ -22,8 +23,10 @@ import {
   REGROW_TICKS,
   discSpin,
   refuelling,
+  signStarts,
   sunCannonTurn,
-  RUNE_INTERVAL,
+  RUNE_SIGN,
+  RUNE_STAIRS,
   RUNES,
   TPS,
   Terrain,
@@ -233,13 +236,12 @@ const DAIS = {
 } as const;
 /**
  * A rune: its sign (type Rune, a slot for each) grows on its plate for 10 s, as a building does
- * (FUN_004540d0), then its stairs fall, 0.1 s a frame (FUN_00456ae0). Before that the original's
- * Priest walks over to the plate, for the rest of the 15 s. `at` is where each plate is, in pixels
- * from the hot spot of the ring: _shapes.shp has it before the ring's frame for that rune, and the
- * original takes it from Level 1 whatever the Level (FUN_00453750).
+ * (FUN_004540d0), then its stairs fall, 0.1 s a frame (FUN_00456ae0), while the Priest is off to the
+ * next. `at` is where each plate is, in pixels from the hot spot of the ring: _shapes.shp has it
+ * before the ring's frame for that rune, and the original takes it from Level 1 whatever the Level
+ * (FUN_00453750).
  */
 const SIGN = {
-  seconds: 10,
   stair: 0.1,
   at: [
     [-89, -46],
@@ -249,9 +251,6 @@ const SIGN = {
     [-38, -65],
   ],
 } as const;
-/** The ticks into a rune at which its stairs begin to fall, and its sign to grow. */
-const STAIRS_FALL = RUNE_INTERVAL - Math.round(DAIS.frames * SIGN.stair * TPS);
-const SIGN_GROWS = STAIRS_FALL - SIGN.seconds * TPS;
 /** An Altar's Upgrade: 45 frames of 0.12 s from Level 1 to 2 (type DaisExtraFrames, slots 0 to
  * 44), and from 2 to 3 (45 to 89); the horns are hidden meanwhile (dais.cpp, FUN_00454140). */
 const ALTAR_UPGRADE = { frames: 45, frame: 0.12 } as const;
@@ -482,8 +481,8 @@ function sacrificeStep(
     : null;
 }
 
-/** The ring of an Altar: being built, at rest, with the next rune going, or alight in the
- * Sacrifice. */
+/** The ring of an Altar: being built, at rest, with the stairs of the last rune falling, or alight in
+ * the Sacrifice. */
 function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
   if (b.rising > 0) {
     return [
@@ -508,13 +507,16 @@ function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
     return ['dais', DAIS.alight[b.upgrades]! + Math.min(step, DAIS.flickers - 1)];
   }
 
-  const warded = Math.min(captive?.runes ?? 0, RUNES);
-  const going =
-    captive && captive.runeTimer >= STAIRS_FALL && warded < RUNES
-      ? Math.floor((captive.runeTimer - STAIRS_FALL) / (SIGN.stair * TPS))
-      : -1;
+  const warded = captive?.runes ?? 0;
   const ring = DAIS.rings[Math.min(b.upgrades, DAIS.rings.length - 1)]!;
-  return ['dais', ring + warded * DAIS.stage + (going < 0 ? 0 : 1 + going)];
+
+  // An Altar being Upgraded aside, five warded runes are a Sacrifice, so these are at most four.
+  if (captive && warded > 0 && captive.runeTimer < RUNE_STAIRS) {
+    const fallen = Math.floor(captive.runeTimer / (SIGN.stair * TPS));
+    return ['dais', ring + (warded - 1) * DAIS.stage + 1 + fallen];
+  }
+
+  return ['dais', ring + warded * DAIS.stage];
 }
 
 /** The sign growing on the plate of the rune being warded at an Altar: its slot, where it hangs from
@@ -527,14 +529,14 @@ export function signOn(
   const captive = b.type === 'altar' && b.upgrading === 0 ? captiveOf(world, b.id) : undefined;
   const at = captive && SIGN.at[captive.runes];
 
-  if (!at || captive.runeTimer < SIGN_GROWS || captive.runeTimer >= STAIRS_FALL) {
+  if (!at || captive.runeTimer < signStarts(captive.runes)) {
     return null;
   }
 
   return {
     slot: ['rune', captive.runes],
     at,
-    share: (captive.runeTimer - SIGN_GROWS) / (STAIRS_FALL - SIGN_GROWS),
+    share: (captive.runeTimer - signStarts(captive.runes)) / RUNE_SIGN,
   };
 }
 
@@ -732,7 +734,7 @@ function visualStateOf(entity: DeepReadonly<Entity>, ritual: boolean): VisualSta
  */
 export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene): Slot | null {
   const { headings, world } = scene;
-  const ritual = entity.kind === 'priest' ? ritualOf(world, entity.owner) : undefined;
+  const ritual = entity.kind === 'priest' ? ritualOf(world, entity) : undefined;
   const state = visualStateOf(entity, ritual !== undefined);
   const elapsed = scene.states.enter(entity.id, state, tick);
 
@@ -811,7 +813,7 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
     return [type, walker.groups[going]! * walker.frames + (elapsed % walker.frames)];
   }
 
-  // Standing by his altar while the sign of a rune grows, the Priest chants.
+  // In his place at the Altar the Priest calls the Fury of the rune and chants while its sign grows.
   if (ritual) {
     return [type, CHANT.first + ritual.runes * CHANT.frames + (tick % CHANT.frames)];
   }
@@ -820,17 +822,27 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
   return [type, stood === undefined ? walker.idle : walker.groups[stood]! * walker.frames];
 }
 
-/** The captive whose rune a player's Priest is warding right now, while its sign grows. */
-function ritualOf(world: WorldView, owner: number): DeepReadonly<Priest> | undefined {
+/** The captive whose rune a Priest is warding right now, from his place at the Altar. */
+function ritualOf(
+  world: WorldView,
+  priest: DeepReadonly<Priest>,
+): DeepReadonly<Priest> | undefined {
   for (const e of world.entities.values()) {
     if (
-      e.kind === 'priest'
-      && e.chainedAt !== null
-      && e.runeTimer >= SIGN_GROWS
-      && e.runeTimer < STAIRS_FALL
-      && e.runes < RUNES
-      && world.entities.get(e.chainedAt)?.kind === 'building'
-      && (world.entities.get(e.chainedAt) as DeepReadonly<Building>).owner === owner
+      e.kind !== 'priest'
+      || e.chainedAt === null
+      || e.runeTimer <= RUNE_STAIRS
+      || e.runes >= RUNES
+    ) {
+      continue;
+    }
+
+    const altar = world.entities.get(e.chainedAt);
+
+    if (
+      altar?.kind === 'building'
+      && altar.owner === priest.owner
+      && atAltar(priest.x, priest.y, altar)
     ) {
       return e;
     }
