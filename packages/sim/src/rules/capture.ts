@@ -238,9 +238,8 @@ export function capturePriest(
       return 'no temple';
     }
   } else if (p.state !== 'down') {
+    // No Altar is asked for: tutorial 4 has the captive picked up first and the Altar built after.
     return 'target not incapacitated';
-  } else if (!ownAltar(world, c.player)) {
-    return 'no altar';
   }
 
   const path = world.wayOf(t, (cell) => Math.abs(cell[0] - p.x) + Math.abs(cell[1] - p.y) <= 1);
@@ -269,7 +268,7 @@ export function hail(world: World, by: number, p: Priest, x: number, y: number):
 export function arriveAtPriest(world: World, t: Transport): void {
   const p = t.target === null ? undefined : world.entities.get(t.target);
   const friend = p?.kind === 'priest' && !world.hostile(p.owner, t.owner);
-  // A friend is taken to the Temple, a captive to the Altar.
+  // A friend is taken to the Temple, a captive to the Altar if there is one.
   const altar = friend ? world.templeOf(t.owner) : ownAltar(world, t.owner);
 
   // A priest that regenerated above half of his Hit Points resists being captured.
@@ -278,15 +277,14 @@ export function arriveAtPriest(world: World, t: Transport): void {
     || p.kind !== 'priest'
     || (friend ? p.state !== 'normal' && p.state !== 'down' : p.state !== 'down')
     || Math.abs(p.x - t.x) + Math.abs(p.y - t.y) > 1
-    || !altar
   ) {
     stop(t);
     return;
   }
 
-  const path = world.wayOf(t, (cell) => world.adjacentTo(cell[0], cell[1], altar));
+  const path = altar && world.wayOf(t, (cell) => world.adjacentTo(cell[0], cell[1], altar));
 
-  if (!path) {
+  if (friend && !path) {
     stop(t);
     return;
   }
@@ -296,31 +294,18 @@ export function arriveAtPriest(world: World, t: Transport): void {
   p.carriedBy = t.id;
   p.path = [];
   t.carrying = p.id;
-  t.path = path;
-  t.goal = 'altar';
-  t.target = altar.id;
-  world.emit({ what: 'captured', who: t.owner, data: { priest: p.id } });
-}
 
-/**
- * Hand a captive over from the transport that carries him to another one, which sets off for its
- * owner's altar. Refused, with nothing changed, when that owner has no altar to reach.
- */
-export function takeCaptive(world: World, from: Transport, to: Transport, p: Priest): boolean {
-  const altar = ownAltar(world, to.owner);
-  const path = altar && world.wayOf(to, (cell) => world.adjacentTo(cell[0], cell[1], altar));
-
-  if (!altar || !path) {
-    return false;
+  if (altar && path) {
+    t.path = path;
+    t.goal = 'altar';
+    t.target = altar.id;
+  } else {
+    // With no Altar to take him to, it stands and holds him until it is sent to one. Whether the
+    // original's carrier sets off home meanwhile is unknown (`?`).
+    stop(t);
   }
 
-  from.carrying = null;
-  p.carriedBy = to.id;
-  to.carrying = p.id;
-  to.path = path;
-  to.goal = 'altar';
-  to.target = altar.id;
-  return true;
+  world.emit({ what: 'captured', who: t.owner, data: { priest: p.id } });
 }
 
 /** Transport carrying a priest reached the end of its way to the altar. */

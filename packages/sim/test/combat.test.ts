@@ -751,25 +751,26 @@ test('the Priest walks to an Altar he was told to build, and only then it rises'
   }
 
   assert.ok(world.adjacentTo(priest.x, priest.y, site));
-  // An unfinished Altar is no Altar yet.
+  // The enemy's Priest is picked up without an Altar, and held where the carrier stands.
   const crab = world.spawnTransport('rainwalker', 1, 40, 40);
   const captive = world.addPriest(2, 41, 40);
   captive.hp = 10;
   world.step();
-  assert.equal(
-    world.apply({ t: 'capturePriest', player: 1, transport: crab.id, target: captive.id }),
-    'no altar',
-  );
+  const take = { t: 'capturePriest', player: 1, transport: crab.id, target: captive.id } as const;
+  assert.equal(world.apply(take), null);
+  world.step();
+  assert.deepEqual([captive.state, crab.carrying, crab.goal], ['carried', captive.id, 'idle']);
+  // An unfinished Altar is no Altar yet.
+  assert.equal(world.apply(take), 'no altar');
 
   for (let i = 0; i < 10 * TPS; i++) {
     world.step();
   }
 
   assert.deepEqual([site.hp, site.rising], [site.hpMax, 0]);
-  assert.equal(
-    world.apply({ t: 'capturePriest', player: 1, transport: crab.id, target: captive.id }),
-    null,
-  );
+  assert.deepEqual([captive.state, crab.carrying], ['carried', captive.id]);
+  assert.equal(world.apply(take), null);
+  assert.equal(crab.goal, 'altar');
 });
 
 test('a site the Priest does not reach is taken away and paid back', () => {
