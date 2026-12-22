@@ -842,10 +842,10 @@ function noticed(
   return (b) => world.tick - memory.firstSeen.get(b.id)! >= reactionSeconds * TPS;
 }
 
-/** "Lest the Priest fall": standing under the enemy's guns, he walks to the nearest cell out of
- * their reach, and does nothing else this move. */
+/** "Lest the Priest fall": in a skirmish, standing under the enemy's guns, he walks to the nearest
+ * cell out of their reach, and does nothing else this move. */
 function shelter(world: WorldView, move: Move): void {
-  const priest = world.priestOf(move.me);
+  const priest = move.params.priestFlees ? world.priestOf(move.me) : undefined;
 
   if (!priest || priest.state !== 'normal' || move.threat[world.at(priest.x, priest.y)] === 0) {
     return;

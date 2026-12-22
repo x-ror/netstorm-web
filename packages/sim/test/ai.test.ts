@@ -500,17 +500,19 @@ test('with the geysers it is asked for, the AI bridges to the enemy, unless told
   assert.ok(!lays({ geysers: 0, attack: false }));
 });
 
-test("under the enemy's guns the Priest walks out of their reach and builds nothing", () => {
+test("in a skirmish the Priest walks out of the enemy guns' reach, in a mission he stands", () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 5000;
   const priest = world.priestOf(2)!;
   // A Disc Thrower of the idle side right beside him: his cell is in its square.
   world.spawnBuilding('sunarcher', 1, priest.x + 2, priest.y + 2);
-  const orders = aiMove(world.view(), { player: 2 });
+  const orders = aiMove(world.view(), { player: 2, difficulty: 'duke' });
   const walk = orders.find((c) => c.t === 'movePriest');
   assert.ok(walk && walk.t === 'movePriest');
   assert.equal(threatMap(world.view(), 2)[world.at(walk.x, walk.y)], 0);
   assert.ok(!orders.some((c) => c.t === 'build' && c.type === 'altar'));
+  // As the original's: with nothing but a Sun Cannon to fell him he could not be had otherwise.
+  assert.ok(!aiMove(world.view(), { player: 2 }).some((c) => c.t === 'movePriest'));
   // Easy takes three moves to notice a gun; with a memory, the first move still sees nothing.
   const memory = createAiMemory();
   const easy = aiMove(world.view(), { player: 2, difficulty: 'knight' }, memory);
