@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { World, loadDefs, TPS, Terrain, createSkirmish } from '../src/index.js';
+import {
+  World,
+  loadDefs,
+  TPS,
+  PIECE_HARDEN,
+  Terrain,
+  createSkirmish,
+  siteFaults,
+} from '../src/index.js';
+import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
@@ -79,6 +88,85 @@ test('an island is nobody’s without its Temple, until a Temple is built on it 
   run(world, 30 * TPS);
   assert.ok(world.templeOf(1));
   assert.equal(world.owner[world.at(38, 28)], 1);
+});
+
+/** Blue's Temple island, bridge from it to an unowned island, and Red's island beyond. */
+function unowned(): World {
+  const world = new World(defs, 1);
+  world.addPlayer(1, 'Blue', 'wind', 5000, ['sunblocker', 'sunwalker']);
+  world.addPlayer(2, 'Red', 'rain', 5000, ['sunblocker']);
+  world.addIsland(10, 10, 20, 20, 1);
+  world.spawnBuilding('windvortex', 1, 12, 12);
+  world.spawnBuilding('sunbattery', 1, 24, 14);
+  world.addIsland(40, 10, 30, 20, 0);
+  world.addIsland(90, 10, 20, 20, 2);
+  world.spawnBuilding('rainvortex', 2, 92, 12);
+  equipWorkshops(world);
+
+  for (let x = 30; x < 39; x++) {
+    world.terrain[world.at(x, 20)] = Terrain.Bridge;
+    world.owner[world.at(x, 20)] = 1;
+  }
+
+  world.invalidateTerrain();
+  return world;
+}
+
+test('units go up on an unowned island once bridges join it to the Temple; it stays unowned', () => {
+  const world = unowned();
+  const p = world.players.get(1)!;
+  const blocker = { player: 1, type: 'sunblocker', x: 42, y: 18 } as const;
+  const foreign = () => siteFaults(world.view(), 1, world.def('sunblocker'), 42, 18).foreign;
+  // One cell of sky between the bridge and the island.
+  assert.equal(world.canBuild(blocker), 'blocked');
+  assert.ok(foreign());
+  p.hand.push({ piece: 0, age: PIECE_HARDEN });
+  assert.equal(world.apply({ t: 'dropPiece', player: 1, hand: 0, x: 39, y: 20, rot: 1 }), null);
+  assert.ok(!foreign());
+  assert.equal(world.apply({ t: 'build', ...blocker }), null);
+  // "Neutral Islands can also be claimed as your own with an Outpost", not with a bridge: the
+  // enemy who bridges to it may build there as well, and a transport is laid only on own ground.
+  assert.equal(world.owner[world.at(60, 25)], 0);
+  assert.equal(world.canBuild({ player: 1, type: 'sunwalker', x: 48, y: 25 }), 'blocked');
+  const rival = { player: 2, type: 'sunblocker', x: 64, y: 18 } as const;
+  assert.equal(world.canBuild(rival), 'blocked');
+
+  for (let x = 70; x < 90; x++) {
+    world.terrain[world.at(x, 20)] = Terrain.Bridge;
+    world.owner[world.at(x, 20)] = 2;
+  }
+
+  world.invalidateTerrain();
+  assert.notEqual(world.canBuild(rival), 'blocked');
+  // Nor does bridge go on from ground that is not the player's.
+  p.hand.push({ piece: 0, age: PIECE_HARDEN });
+  assert.equal(
+    world.canDropPiece({ player: 1, hand: p.hand.length - 1, x: 50, y: 30, rot: 0 }),
+    'not connected',
+  );
+});
+
+test('the island of a fallen Temple takes the units of whoever is joined to it', () => {
+  const world = unowned();
+  const at = { player: 1, type: 'sunblocker', x: 94, y: 22 } as const;
+
+  // Blue's bridges run all the way, over the unowned island, to Red's.
+  for (const [from, to] of [
+    [39, 40],
+    [70, 90],
+  ] as const) {
+    for (let x = from; x < to; x++) {
+      world.terrain[world.at(x, 20)] = Terrain.Bridge;
+      world.owner[world.at(x, 20)] = 1;
+    }
+  }
+
+  world.invalidateTerrain();
+  assert.equal(world.canBuild(at), 'blocked'); // "No enemy may build on it."
+  world.templeOf(2)!.hp = 0;
+  world.step();
+  assert.equal(world.owner[world.at(100, 25)], 0);
+  assert.notEqual(world.canBuild(at), 'blocked');
 });
 
 test('a skirmish gives its sides the Outpost; nobody builds on an island warded by one', () => {

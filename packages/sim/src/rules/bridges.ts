@@ -42,9 +42,10 @@ export function friendlyGround(world: WorldView, player: number, x: number, y: n
   return owner === player || (owner !== 0 && !world.hostile(player, owner));
 }
 
-/** Cells of the player's ground, and his allies', joined to his Temple, or to an Outpost ("you may
- * build bridges off of the island containing the Outpost"), by an unbroken run of island and
- * bridge. */
+/** Cells joined to the player's Temple, or to an Outpost ("you may build bridges off of the island
+ * containing the Outpost"), by an unbroken run of island and bridge. Whose ground it runs over does
+ * not matter: the original keeps one network of all that hangs together (graph.cpp) and asks only
+ * whether the player's Temple is in it. What he may do on such a cell depends on its owner. */
 export function connectedToTemple(world: WorldView, player: number): Uint8Array | null {
   const depots = world.depotsOf(player);
 
@@ -78,7 +79,8 @@ export function connectedToTemple(world: WorldView, player: number): Uint8Array 
       const ny = y + dy;
 
       if (
-        friendlyGround(world, player, nx, ny)
+        world.inside(nx, ny)
+        && isGround(world.terrain[world.at(nx, ny)])
         && !connected[world.at(nx, ny)]
         && joins(world, i, dir)
         && joins(world, world.at(nx, ny), oppositeDir(dir))
@@ -94,10 +96,13 @@ export function connectedToTemple(world: WorldView, player: number): Uint8Array 
 
 /**
  * "Once you've attached to a Geyser you own its island, and can build bridge off of it." The
- * unowned ground joined to (x, y) is taken. Geysers set side by side have islets that touch and
- * so make one stretch of ground; each of them is still attached by a bridge of its own (as the
- * original plays, by the author of this project): where the stretch is nothing but geyser islets,
- * only the islet the bridge reaches is taken.
+ * unowned islet at (x, y) is taken. Geysers set side by side have islets that touch and so make one
+ * stretch of ground; each of them is still attached by a bridge of its own (as the original plays,
+ * by the author of this project): only the islet the bridge reaches is taken.
+ *
+ * An island proper is not taken by a bridge. In the original the bridge hands over only a piece of
+ * the type `island`, the 3x3 islet that comes with a geyser (FUN_00421e00), and an island is owned
+ * by whoever has most Temples and Outposts on it (FUN_00462e40).
  */
 export function claimIsland(world: World, player: number, x: number, y: number): void {
   const region: number[] = [];
@@ -120,33 +125,28 @@ export function claimIsland(world: World, player: number, x: number, y: number):
     }
   }
 
-  const islets = geyserIslets(world, region);
-  const reached =
-    islets && x >= 0 && y >= 0
-      ? islets.filter((g) => Math.abs(g.x - x) <= ISLET_REACH && Math.abs(g.y - y) <= ISLET_REACH)
-      : [];
-  const taken =
-    reached.length > 0
-      ? region.filter((i) =>
-          reached.some(
-            (g) =>
-              Math.abs(g.x - (i % W)) <= ISLET_REACH
-              && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
-          ),
-        )
-      : region;
+  const reached = geyserIslets(world, region).filter(
+    (g) => Math.abs(g.x - x) <= ISLET_REACH && Math.abs(g.y - y) <= ISLET_REACH,
+  );
 
-  for (const i of taken) {
-    world.owner[i] = player;
+  for (const i of region) {
+    const taken = reached.some(
+      (g) =>
+        Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
+    );
+
+    if (taken) {
+      world.owner[i] = player;
+    }
   }
 }
 
 /** Cells from a geyser to the edge of its islet, which is GEYSER_ISLAND_SIZE across. */
 const ISLET_REACH = 1;
 
-/** The geysers whose islets make up the whole of the cells, or null when some cell lies outside
- * every geyser's islet (the ground is an island of its own, with or without geysers on it). */
-function geyserIslets(world: World, cells: number[]): { x: number; y: number }[] | null {
+/** The geysers whose islets make up the whole of the cells; none when some cell lies outside every
+ * geyser's islet (the ground is an island of its own, with or without geysers on it). */
+function geyserIslets(world: World, cells: number[]): { x: number; y: number }[] {
   const geysers: { x: number; y: number }[] = [];
   const inside = new Set(cells);
 
@@ -162,7 +162,7 @@ function geyserIslets(world: World, cells: number[]): { x: number; y: number }[]
         Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
     ),
   );
-  return geysers.length > 1 && covered ? geysers : null;
+  return covered ? geysers : [];
 }
 
 export type PieceCommand = Pick<
@@ -237,7 +237,7 @@ export function dropPiece(
     world.wear[world.at(x, y)] = strength === Terrain.CrackedBridge ? WEAR_CRACKED : 0;
   }
 
-  // An island is attached to, and so claimed, only through an open end of the piece.
+  // A geyser is attached to, and its islet so claimed, only through an open end of the piece.
   for (const [index, [x, y]] of cells.entries()) {
     for (const [dir, [dx, dy]] of DIRS.entries()) {
       if (links[index]! & (1 << dir)) {

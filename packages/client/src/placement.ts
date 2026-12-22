@@ -332,7 +332,11 @@ export function createPreview(options: {
       return m.placement_no_energy();
     }
 
-    return foreign ? m.placement_foreign() : '';
+    if (!foreign) {
+      return '';
+    }
+
+    return what.def.cls.endsWith('Transport') ? m.placement_foreign() : m.placement_unjoined();
   }
 
   function clear(): void {
