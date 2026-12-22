@@ -75,11 +75,15 @@ function fixture(selected: () => number | null = () => null) {
   const layer = new Container();
   const bars = new Container();
   const heard: unknown[][] = [];
+  const loops = new Set<string>();
   const sounds = {
     index: { units: {}, files: {} },
     play: (...args: unknown[]) => heard.push(args),
     unit: (...args: unknown[]) => heard.push(args),
-    loop: () => () => {},
+    loop: (name: string) => {
+      loops.add(name);
+      return () => loops.delete(name);
+    },
   } as unknown as Sounds;
   const texture = new Texture({ source: new TextureSource({ width: 16, height: 16 }) });
   hotSpots.set(texture, { x: 0.5, y: 1 });
@@ -116,7 +120,7 @@ function fixture(selected: () => number | null = () => null) {
     undefined,
     selected,
   );
-  return { world, renderer, layer, bars, heard, texture, textures };
+  return { world, renderer, layer, bars, heard, loops, texture, textures };
 }
 
 test('presentation reset freezes partial pose without rewinding or following discarded time', () => {
@@ -432,9 +436,9 @@ test('an Altar taken by its Sacrifice blows up where it stood; an Upgraded one s
   assert.equal(renderer.inspect().bursts[0]?.initialized, true);
 });
 
-test('a selected site shows its work alone, an Upgrade its work over its hit points', () => {
+test('a selected site shows its work alone, a Workshop its hit points through an Upgrade too', () => {
   let selected: number | null = null;
-  const { world, renderer, layer } = fixture(() => selected);
+  const { world, renderer, layer, loops } = fixture(() => selected);
   const site = world.spawnBuilding('sunfactory', 1, 40, 40);
   site.rising = 10;
   renderer.sync(1);
@@ -445,11 +449,19 @@ test('a selected site shows its work alone, an Upgrade its work over its hit poi
   const top = () => group.children.at(-1)!.getLocalBounds().minY;
   const one = top();
   site.rising = 0;
+  world.tick++;
   renderer.sync(1);
   assert.equal(top(), one);
+  assert.equal(loops.size, 0);
   site.upgrading = 10;
+  world.tick++;
   renderer.sync(1);
-  assert.equal(top(), one - 3);
+  assert.equal(top(), one);
+  assert.deepEqual([...loops], ['jimbuild']);
+  site.upgrading = 0;
+  world.tick++;
+  renderer.sync(1);
+  assert.equal(loops.size, 0);
 });
 
 test('a site is a dark shape on the ground until it is built, and waits for the Priest as that alone', () => {
@@ -751,21 +763,41 @@ test('the stars of a reach spread, turn once they stand, and run back into the u
   assert.equal(layer.children.length, 0);
 });
 
-test('five sparkles twinkle by a unit that casts and burn out when it has done', () => {
+test('six sparkles twinkle by a unit that casts and burn out when it has done', () => {
   const layer = new Container();
   const names = [1, 2, 3, 4, 5].map((slot) => `slot:flare:${slot}`);
   const sparkles = new Sparkles(layer, frames(...names), () => 0.5);
   const casting = new Map([[1, { x: 100, y: 200 }]]);
+  // Lit after 0.85 tenths of a second, 0.9 a frame.
   sparkles.advance(casting, 5);
-  assert.equal(layer.children.length, 5);
-  assert.ok(layer.children.every(({ visible, x, y }) => visible && x === 108 && y === 186));
-  sparkles.advance(casting, 5); // the last frame of the type is a blank one
-  assert.ok(layer.children.every(({ visible }) => !visible));
+  assert.equal(layer.children.length, 6);
+  assert.ok(layer.children.every(({ visible, x, y }) => visible && x === 108 && y === 187));
+  sparkles.advance(casting, 1.5); // the last frame of one is the first of the next, a blank
+  assert.ok(layer.children.every(({ visible, x, y }) => !visible && x === 112 && y === 187));
   sparkles.advance(casting, 3);
-  assert.equal(layer.children.length, 5);
   sparkles.advance(new Map(), 1);
-  assert.equal(layer.children.length, 5);
+  assert.equal(layer.children.filter(({ visible }) => visible).length, 6);
   sparkles.advance(new Map(), 5);
+  assert.equal(layer.children.length, 0);
+});
+
+test('six sparkles are lit twice over the whole of a Workshop', () => {
+  const layer = new Container();
+  const sparkles = new Sparkles(
+    layer,
+    frames(...[1, 2, 3, 4, 5].map((slot) => `slot:flare:${slot}`)),
+    () => 0.5,
+  );
+  const lit = () => layer.children.filter(({ visible }) => visible).length;
+  sparkles.over({ x: 100, y: 200 }, { left: -60, top: -40, width: 60, height: 40 }, 3);
+  sparkles.advance(new Map(), 3);
+  assert.equal(lit(), 0);
+  sparkles.advance(new Map(), 2);
+  assert.equal(lit(), 6);
+  assert.ok(layer.children.every(({ x, y }) => x === 70 && y === 180));
+  sparkles.advance(new Map(), 5.4);
+  assert.equal(lit(), 6);
+  sparkles.advance(new Map(), 5.4);
   assert.equal(layer.children.length, 0);
 });
 

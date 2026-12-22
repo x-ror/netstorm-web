@@ -17,7 +17,6 @@ import {
   type Crystal,
   type Flyer,
   type Priest,
-  type UnitDef,
   stepShare,
   RESIDENCE_FOOT,
   SUN_CANNON_FIRE,
@@ -247,6 +246,8 @@ const PLACE_TICKS = 3;
 const MAX_PLACE_CELLS = 64;
 const PLACED_COLOR = 0xbfe9ff;
 const DEVIL_FORMS_WEST = -1.4;
+/** Tenths of a second between the two lots of sparkles over a Workshop that takes a Knowledge. */
+const TWINKLE_GAP = 3.5;
 /** Ticks between two bursts of an Ice Cannon, the four shots of one being within a second. */
 const SMOKE_GAP = 10;
 /* biome-ignore-start lint/style/noMagicNumbers: slots of fenceshield.type and range.type */
@@ -261,14 +262,10 @@ const FIELD_SLOTS: Readonly<
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
-/** What a building has left of its construction, or of an Upgrade: a Workshop being Upgraded is
- * built anew over itself, so it shows the same progress (`?`). */
-function workOf(b: DeepReadonly<Building>, def: UnitDef): { left: number; whole: number } | null {
-  if (b.rising > 0) {
-    return { left: b.rising, whole: workTicks(def) };
-  }
-
-  return b.upgrading > 0 ? { left: b.upgrading, whole: UPGRADE_SECONDS * TPS } : null;
+/** Whether a Workshop is being Upgraded: the picture of the next Level grows over the old one, but
+ * no bar tells how far it is (seen in the game). An Altar has a picture of its own for it. */
+function isUpgrading(b: DeepReadonly<Building>): boolean {
+  return b.upgrading > 0 && !isAltar(b);
 }
 
 export function createWorldRenderer(
@@ -650,6 +647,7 @@ export function createWorldRenderer(
       canvas.width = picture.width;
       canvas.height = picture.height;
       const texture = Texture.from(canvas);
+      texture.source.scaleMode = 'nearest';
       hotSpots.set(texture, spot);
       const box = boxes.get(sprite.texture);
 
@@ -773,10 +771,9 @@ export function createWorldRenderer(
       bars.push(healthBar(entity.hp / entity.hpMax));
     }
 
-    const work = building && workOf(building, world.def(building.type));
-
-    if (work) {
-      bars.push(workBar(Math.max(0, 1 - work.left / work.whole)));
+    if (building && building.rising > 0) {
+      const whole = workTicks(world.def(building.type));
+      bars.push(workBar(Math.max(0, 1 - building.rising / whole)));
     }
 
     return bars;
@@ -1077,8 +1074,8 @@ export function createWorldRenderer(
       return;
     }
 
-    if (entity.rising > 0) {
-      const long = workTicks(world.def(entity.type)) > TPS;
+    if (entity.rising > 0 || isUpgrading(entity)) {
+      const long = isUpgrading(entity) || workTicks(world.def(entity.type)) > TPS;
 
       if (long && entity.builder === null && !building.has(entity.id)) {
         // "jimBuild.wav" loops over any work longer than a second (FUN_0044e960).
@@ -1090,6 +1087,8 @@ export function createWorldRenderer(
         unitSound(sounds.index, entity.type, 'built') ?? 'builddone',
         centres.get(entity.id),
       );
+    } else if (building.has(entity.id)) {
+      stopGrowing(entity.id); // an Upgrade is over
     }
 
     sounds.play(launchSound(entity), centres.get(entity.id));
@@ -1564,6 +1563,19 @@ export function createWorldRenderer(
     const { x, y } = sprites.get(entity.id)!.position;
     const beside = besideGolem(entity.id);
     casters.set(entity.id, { x: x - beside.x, y: y - beside.y });
+  }
+
+  /** Sparkles over a Workshop: once as its Upgrade ends, twice as it takes a Knowledge (seen in the
+   * game). */
+  function twinkle(id: number, times: number): void {
+    const workshop = world.entities.get(id);
+    const sprite = sprites.get(id);
+
+    if (workshop && sprite && !hiddenFrom(workshop, viewer())) {
+      for (let i = 0; i < times; i++) {
+        sparkles.over(sprite.position, boxOf(sprite), i * TWINKLE_GAP);
+      }
+    }
   }
 
   function raiseCosts(): void {
@@ -2367,6 +2379,7 @@ export function createWorldRenderer(
     cast,
     placed,
     laid,
+    twinkle,
     capture,
     resetTime() {
       timeline.reset();
@@ -2519,6 +2532,17 @@ export function createWorldRenderer(
           }
         } else {
           dropSite(entity.id);
+        }
+
+        const next = overlays.get(entity.id);
+
+        if (
+          entity.kind === 'building'
+          && isUpgrading(entity)
+          && next?.visible
+          && !isGlass(entity)
+        ) {
+          grow(entity.id, next, dt, 1 - entity.upgrading / (UPGRADE_SECONDS * TPS), ON_PLATE);
         }
 
         if (isAltar(entity) && sprite instanceof Sprite) {
