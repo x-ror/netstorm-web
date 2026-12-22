@@ -323,6 +323,12 @@ export function createControls(options: {
       return true;
     }
 
+    // "Left-click someplace legal, and the Transport will move there."
+    if (selected.kind === 'transport' && target?.kind !== 'building') {
+      submit({ t: 'moveTransport', player: ui.viewer, transport: selected.id, x, y });
+      return true;
+    }
+
     return false;
   }
 

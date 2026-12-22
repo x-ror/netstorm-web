@@ -7,6 +7,7 @@ export type Command =
   | { t: 'collect'; player: number; transport: number; geyser: number }
   | { t: 'pickupCrystal'; player: number; transport: number; crystal: number }
   | { t: 'movePriest'; player: number; x: number; y: number }
+  | { t: 'moveTransport'; player: number; transport: number; x: number; y: number }
   | { t: 'capturePriest'; player: number; transport: number; target: number }
   | { t: 'salvage'; player: number; target: number }
   | { t: 'meltdown'; player: number; target: number }
@@ -62,6 +63,7 @@ export function parseCommand(raw: unknown): Command {
       'collect',
       'pickupCrystal',
       'movePriest',
+      'moveTransport',
       'capturePriest',
       'salvage',
       'meltdown',
@@ -125,6 +127,15 @@ export function parseCommand(raw: unknown): Command {
       return {
         t,
         player,
+        x: integer(value.x, 'command.x', -Number.MAX_SAFE_INTEGER),
+        y: integer(value.y, 'command.y', -Number.MAX_SAFE_INTEGER),
+      };
+    case 'moveTransport':
+      keys(value, ['t', 'player', 'transport', 'x', 'y'], 'command');
+      return {
+        t,
+        player,
+        transport: integer(value.transport, 'command.transport', 1, MAX_ID),
         x: integer(value.x, 'command.x', -Number.MAX_SAFE_INTEGER),
         y: integer(value.y, 'command.y', -Number.MAX_SAFE_INTEGER),
       };

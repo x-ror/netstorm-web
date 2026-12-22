@@ -544,6 +544,33 @@ export function unload(world: World, c: Extract<Command, { t: 'dropCargo' }>): C
   return null;
 }
 
+/**
+ * "Left-click someplace legal, and the Transport will move there." The order ends its errand;
+ * whatever it holds it takes along, and a crystal is banked if the way ends at a depot.
+ */
+export function moveTransport(
+  world: World,
+  c: Extract<Command, { t: 'moveTransport' }>,
+): CommandError | null {
+  const t = world.entities.get(c.transport);
+
+  if (t?.kind !== 'transport' || t.owner !== c.player) {
+    return 'bad target';
+  }
+
+  const path = world.wayOf(t, ([x, y]) => x === c.x && y === c.y);
+
+  if (!path) {
+    return 'no path';
+  }
+
+  const cargo = t.carrying === null ? undefined : world.entities.get(t.carrying);
+  t.path = path;
+  t.goal = cargo?.kind === 'crystal' ? 'home' : 'idle';
+  t.target = null;
+  return null;
+}
+
 export function collect(world: World, c: Extract<Command, { t: 'collect' }>): CommandError | null {
   const t = ownCarrier(world, c.player, c.transport);
   const g = world.entities.get(c.geyser);

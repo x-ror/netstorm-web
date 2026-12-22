@@ -615,8 +615,9 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
   }
 
   if (entity.kind === 'transport') {
+    const moving = entity.goal === 'idle' && entity.path.length > 0;
     say(
-      `${GOALS[entity.goal]?.() ?? entity.goal}${
+      `${moving ? m.goal_move() : (GOALS[entity.goal]?.() ?? entity.goal)}${
         entity.carrying === null ? '' : `, ${m.with_cargo()}`
       }`,
     );

@@ -38,6 +38,7 @@ const COMMANDS: Record<string, () => string> = {
   collect: m.command_collect,
   pickupCrystal: m.command_pickup_crystal,
   movePriest: m.command_move_priest,
+  moveTransport: m.command_move_transport,
   capturePriest: m.command_capture_priest,
   salvage: m.command_salvage,
   meltdown: m.command_meltdown,
