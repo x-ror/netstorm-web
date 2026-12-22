@@ -80,6 +80,7 @@ import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
 import { costLabel } from './placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
 import { Sparkles } from './sparkles.js';
+import { barsOf } from './unit-bars.js';
 import {
   BOLT_LIFE,
   SPELL_BOLT_LIFE,
@@ -90,14 +91,7 @@ import {
 } from './lightning.js';
 import { PIECE, crumble, scatter, shatter, type Piece } from './shrapnel.js';
 import { MUZZLES } from './muzzles.js';
-import {
-  drawMarks,
-  frameBoxes,
-  healthBar,
-  workBar,
-  type Bar,
-  type Box,
-} from './selection-marks.js';
+import { drawMarks, frameBoxes, type Box } from './selection-marks.js';
 
 const SPRITE_ANCHOR_X = 0.5;
 /** The frame groups of residence.type: six frames for each of Sun, Thunder, Wind and Rain. */
@@ -761,24 +755,6 @@ export function createWorldRenderer(
     building.delete(id);
   }
 
-  /** The bars over a unit, the lowest first: of its hit points, or of the work on it. A building
-   * going up shows only how far it is, as on the recordings of the original. */
-  function barsOf(entity: DeepReadonly<Entity>): Bar[] {
-    const bars: Bar[] = [];
-    const building = entity.kind === 'building' ? entity : null;
-
-    if ('hp' in entity && !isRising(entity) && !building?.regrow) {
-      bars.push(healthBar(entity.hp / entity.hpMax));
-    }
-
-    if (building && building.rising > 0) {
-      const whole = workTicks(world.def(building.type));
-      bars.push(workBar(Math.max(0, 1 - building.rising / whole)));
-    }
-
-    return bars;
-  }
-
   /** Lay the marks of the selected unit on it, wherever it has got to. */
   function markSelected(): void {
     const id = selected();
@@ -799,7 +775,7 @@ export function createWorldRenderer(
 
     marks.position.copyFrom(sprite.position);
     const enemy = 'owner' in entity && world.hostile(viewer(), entity.owner);
-    const bars = barsOf(entity);
+    const bars = barsOf(world, entity, presentationTick);
     const box = boxOf(sprite);
     const look = JSON.stringify([box, enemy, bars]);
 

@@ -4,8 +4,8 @@ import { SLOT_COUNTS } from './slots.js';
 
 /**
  * What marks the selected unit, and no other (FUN_004c2f30 of netstorm.game 10.82): two corners
- * under its feet in the colour of its side, and over its head a bar of its hit points, full as well
- * as not, or of the work left on it. Both are laid on the box of the frame it is drawn by.
+ * under its feet in the colour of its side, and over its head its bars (unit-bars.ts). Both are laid
+ * on the box of the frame it is drawn by.
  */
 export interface Box {
   /** From the hot spot of the frame. */
@@ -28,7 +28,6 @@ const COLOR = {
   health: 0x76ad69,
   hurt: 0xefbc2d,
   dying: 0xff0000,
-  work: 0xa0972b,
   back: 0x000000,
 } as const;
 const HURT = 0.5; // the share of its hit points at which a bar turns yellow
@@ -75,10 +74,6 @@ export function healthBar(share: number): Bar {
   }
 
   return { color: share <= HURT ? COLOR.hurt : COLOR.health, share };
-}
-
-export function workBar(share: number): Bar {
-  return { color: COLOR.work, share };
 }
 
 /** Draw the marks about the hot spot of the unit's frame, the bars from the lowest up. */

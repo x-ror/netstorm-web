@@ -25,6 +25,8 @@ const LAUNCH_SECONDS: Readonly<Record<string, number>> = {
 };
 /** Seconds a Whirligig stands on its base to refuel: the flicker of the windows alone. */
 const REFUEL_SECONDS = 6;
+/** Its bar is full a second before that (FUN_0046bbf0; seen in the game). */
+const FILL_SECONDS = 5;
 /** Seconds between strikes: a Whirligig's bombs, a Man o' War's bolt once in its 16 frames. */
 const STRIKE_SECONDS: Readonly<Record<string, number>> = { [WHIRLIGIG]: 2, [MAN_O_WAR]: 1.6 };
 /** The Dust Devil's life in its data counts the two seconds it spins up on its base. */
@@ -239,6 +241,16 @@ function refuel(world: World, f: Flyer): void {
 /** Whether this flyer stands on its base to refuel. */
 export function refuelling(f: Readonly<Flyer>): boolean {
   return f.returning && f.px === f.hx && f.py === f.hy;
+}
+
+/** The share a flyer has left of its time in the air. A Whirligig on its way home has none, and on
+ * its base it is given it back. */
+export function fuelOf(f: Readonly<Flyer>, def: Readonly<UnitDef>): number {
+  if (f.returning) {
+    return refuelling(f) ? Math.min(1, f.cooldown / (FILL_SECONDS * TPS)) : 0;
+  }
+
+  return Math.min(1, f.life / flightTicks(def));
 }
 
 /** Send a Whirligig home to refuel. */

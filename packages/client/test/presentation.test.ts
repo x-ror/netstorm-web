@@ -10,6 +10,7 @@ import {
   loadDefs,
   playReplay,
   TPS,
+  type Entity,
   type Transport,
 } from '@netstorm/sim';
 import { createWorldRenderer } from '../src/renderer.js';
@@ -20,6 +21,7 @@ import { physicalPixel } from '../src/camera.js';
 import { StreamBatch } from '../src/stream-batch.js';
 import type { Sounds } from '../src/sound.js';
 import { drawMarks, frameBoxes, healthBar } from '../src/selection-marks.js';
+import { barsOf } from '../src/unit-bars.js';
 import { EnergyRings } from '../src/energy-ring.js';
 import { RangeStars, STAR, around, reachOf, spellReach, starsAlong } from '../src/range-stars.js';
 import { Sparkles } from '../src/sparkles.js';
@@ -436,7 +438,7 @@ test('an Altar taken by its Sacrifice blows up where it stood; an Upgraded one s
   assert.equal(renderer.inspect().bursts[0]?.initialized, true);
 });
 
-test('a selected site shows its work alone, a Workshop its hit points through an Upgrade too', () => {
+test('only a selected unit has bars, and a Workshop no second one through an Upgrade', () => {
   let selected: number | null = null;
   const { world, renderer, layer, loops } = fixture(() => selected);
   const site = world.spawnBuilding('sunfactory', 1, 40, 40);
@@ -653,6 +655,65 @@ test('a health bar is green, yellow from half the hit points and red from a quar
   const [green, , yellow, , red] = colors;
   assert.deepEqual(colors, [green, green, yellow, yellow, red, red]);
   assert.equal(new Set(colors).size, 3);
+});
+
+test('the clocks that run for a unit are bars over that of its hit points', () => {
+  const { world } = fixture();
+  const bars = (entity: Entity, tick = 0) =>
+    barsOf(world.view(), entity, tick).map(({ color, share }) => [color, share]);
+  const health = [0x76ad69, 1];
+
+  const site = world.spawnBuilding('sunfactory', 1, 40, 40);
+  site.rising = 50;
+  site.hp = site.hpMax / 4;
+  assert.deepEqual(bars(site), [[0xff0000, 0.25]]);
+
+  const geyser = world.addGeyser(60, 60);
+  geyser.stock /= 2;
+  assert.deepEqual(bars(geyser), [[0x9b9b92, 0.5]]);
+  geyser.stock = 0;
+  assert.deepEqual(bars(geyser), []);
+
+  const golem = world.spawnTransport('sunwalker', 1, 55, 55);
+  golem.spell = 'bombinvisible';
+  golem.casting = (defs.get('bombinvisible')!.castTime * 10) / 2;
+  assert.deepEqual(bars(golem), [health, [0x7f71b6, 0.5]]);
+  golem.casting = 0;
+  golem.invisible = defs.get('bombinvisible')!.effectTime * 10;
+  golem.paralyzed = (defs.get('bombparalyze')!.effectTime * 10) / 4;
+  assert.deepEqual(bars(golem), [health, [0xffffff, 1], [0xff0000, 0.25]]);
+
+  const priest = world.addPriest(1, 56, 56);
+  priest.prayer = 'bombspecialone';
+  priest.praying = (defs.get('bombspecialone')!.prayTime * 10) / 2;
+  assert.deepEqual(bars(priest), [health, [0xa0972b, 0.5]]);
+});
+
+test('a flyer shows the time it has left, a Whirligig none on its way home', () => {
+  const { world } = fixture();
+  const base = world.spawnBuilding('sunaviary', 1, 45, 45);
+  const flyer = world.spawnFlyer('sunflyer', 1, base);
+  const fuel = (tick = 0) => {
+    const { color, share } = barsOf(world.view(), flyer, tick)[1]!;
+    return [color, share];
+  };
+  assert.deepEqual(fuel(), [0xe2b952, 1]);
+  flyer.life /= 4;
+  assert.deepEqual(fuel(), [0xe2b952, 0.25]);
+  flyer.returning = true;
+  flyer.px += 100;
+  // The last three eighths of every second it flashes.
+  assert.deepEqual(
+    [0, 6, 7, 9, 10].map((tick) => fuel(tick)[1]),
+    [0, 0, 1, 1, 0],
+  );
+  assert.equal(fuel()[0], 0x7d2f28);
+  flyer.px = flyer.hx;
+  flyer.py = flyer.hy;
+  flyer.cooldown = 25; // five of its six seconds on the base fill it up
+  assert.deepEqual(fuel(), [0xe2b952, 0.5]);
+  flyer.cooldown = 55;
+  assert.deepEqual(fuel(), [0xe2b952, 1]);
 });
 
 test('the marks lie on the box of the frame, as on the screen of the original', () => {
