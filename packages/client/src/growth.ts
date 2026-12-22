@@ -4,7 +4,8 @@
  * from the middle out; each pixel shown brings its left, right and upper neighbours to the edge;
  * as many are shown as the work is done. A pixel shown runs through a ramp of grey, white and
  * blue for 0.2 to 0.9 s before it takes its own colour, and the edge twinkles through the same
- * ramp. Time is in tenths of a second, as burning.ts counts it.
+ * ramp. Time is in tenths of a second, as burning.ts counts it. The dark shape of the whole that a
+ * site shows until then lies on the ground under every unit, so the renderer draws it (drawSite).
  */
 
 /* biome-ignore-start lint/style/noMagicNumbers: the numbers of BuildSlow, and RGBA bytes */
@@ -16,8 +17,7 @@ export interface GrowthStyle {
   readonly shape: number;
 }
 
-/** A building going up, 2 to 9 tenths a pixel (BuildSlow). The original draws the grey shape of
- * the whole under it too, which is not done yet. */
+/** A building going up, 2 to 9 tenths a pixel (BuildSlow). */
 const SLOW: GrowthStyle = { least: 2, most: 9, shape: 0 };
 /** The sign of a rune, as slow, on the dark shape of the whole: measured in the game, the plate
  * under it is 0.6 as bright. */
@@ -30,17 +30,21 @@ const POOL_PART = 6;
 /** Seeds are looked for from the bottom row up to a third of the height. */
 const SEED_REACH = 3;
 
-/** ColorLine (0,0,255) → (255,255,255) in 8 steps, then on to (128,128,128) in 3: a new pixel
- * takes the last, a dying one the first. */
+/** ColorLine from blue to white in 8 steps, then on to grey in 3 (FUN_00424380): it takes the colours
+ * of the palette that lie along the line, so its blue is a steel one. Read off the recordings of an
+ * Altar and a Workshop going up. A new pixel takes the last, a dying one the first. */
 const RAMP: readonly (readonly [number, number, number])[] = [
-  ...Array.from({ length: 8 }, (_, i) => {
-    const t = i / 7;
-    return [Math.round(255 * t), Math.round(255 * t), 255] as const;
-  }),
-  ...Array.from({ length: 3 }, (_, i) => {
-    const v = Math.round(255 - (127 * (i + 1)) / 3);
-    return [v, v, v] as const;
-  }),
+  [54, 100, 130],
+  [77, 128, 153],
+  [102, 148, 163],
+  [146, 168, 186],
+  [178, 194, 201],
+  [207, 204, 230],
+  [229, 220, 227],
+  [255, 255, 255],
+  [255, 255, 255],
+  [188, 188, 185],
+  [128, 128, 128],
 ];
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 

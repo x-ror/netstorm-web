@@ -165,6 +165,7 @@ const BOLT_SPEED = 18; // cells a second: `speed` of manabolt.type
 const ARRIVE_TICKS = 1;
 const ARRIVED_TICKS = ARRIVE_TICKS + 2;
 const SHAPE_ALPHA = 0.45; // the dark shape of a transport on its way, measured on the screen
+const SITE_ALPHA = 0.4; // that of a building going up: the ground under it is 0.6 as bright
 /** The cost of a unit laid falls upwards off the screen, pixels per second squared (measured). */
 const COST_RISE = 230;
 const COST_HEIGHT = 20; // pixels, more than the label is tall
@@ -562,6 +563,30 @@ export function createWorldRenderer(
     sprite.alpha = 1;
   }
 
+  /** The dark shape of the whole that lies where a building is going up, until its pixels cover it:
+   * on the ground, so that a Temple beside it is not darkened (seen in the game). */
+  const sites = new Map<number, Sprite>();
+
+  function drawSite(id: number, whole: Sprite): void {
+    let site = sites.get(id);
+
+    if (!site) {
+      site = floorRoot().addChild(new Sprite(whole.texture)); // before it begins to grow
+      site.tint = COLOR.shadow;
+      site.alpha = SITE_ALPHA;
+      site.zIndex = -1; // under the ring of an Altar
+      sites.set(id, site);
+    }
+
+    site.anchor.copyFrom(whole.anchor);
+    site.position.copyFrom(whole.position);
+  }
+
+  function dropSite(id: number): void {
+    sites.get(id)?.destroy();
+    sites.delete(id);
+  }
+
   function stopGrowing(id: number): void {
     growths.get(id)?.texture.destroy(true);
     growths.delete(id);
@@ -791,7 +816,7 @@ export function createWorldRenderer(
     }
 
     if (entity.rising > 0) {
-      if (!rising.has(entity.id)) {
+      if (entity.builder === null && !building.has(entity.id)) {
         // "jimBuild.wav" loops while it goes up (ConstructionProcess, FUN_0044e960).
         building.set(entity.id, sounds.loop('jimbuild', centres.get(entity.id)));
       }
@@ -1088,7 +1113,8 @@ export function createWorldRenderer(
       placeCargo(entity.id, sprite);
       attachDisc(entity, sprite);
       // What is not made yet throws no shadow.
-      const shadow = bySpot && !arrivals.has(entity.id) ? shadowOf(slot) : null;
+      const made = !arrivals.has(entity.id) && !(entity.kind === 'building' && entity.rising > 0);
+      const shadow = bySpot && made ? shadowOf(slot) : null;
       attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
       displayedDepth(entity.id, sprite, entity.kind === 'flyer');
     }
@@ -1101,6 +1127,7 @@ export function createWorldRenderer(
         centres.delete(id);
         rising.delete(id);
         dropSign(id);
+        dropSite(id);
         arrivals.delete(id);
         smoked.delete(id);
         headings.delete(id);
@@ -2113,7 +2140,16 @@ export function createWorldRenderer(
         }
 
         if (entity.kind === 'building' && entity.rising > 0 && sprite instanceof Sprite) {
-          grow(entity.id, sprite, dt, 1 - entity.rising / (BUILD_SECONDS * TPS));
+          drawSite(entity.id, sprite);
+
+          // Until the Priest is there the site is the shape alone.
+          if (entity.builder === null) {
+            grow(entity.id, sprite, dt, 1 - entity.rising / (BUILD_SECONDS * TPS));
+          } else {
+            sprite.alpha = 0;
+          }
+        } else {
+          dropSite(entity.id);
         }
 
         if (isAltar(entity) && sprite instanceof Sprite) {
