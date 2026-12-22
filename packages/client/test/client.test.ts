@@ -45,7 +45,9 @@ import {
 } from '../src/texture-selection.js';
 import {
   SHADOW_BASE,
+  MEDALLION,
   SLOT_COUNTS,
+  SPELL_TYPES,
   cargoSlot,
   flyerSlot,
   heading,
@@ -578,6 +580,20 @@ test('a crystal or a captive flashes four times over its carrier and is not seen
 
   assert.deepEqual(cargoSlot(0, 'crystal'), ['nugget', 0]);
   assert.deepEqual(cargoSlot(0, 'priest'), ['priest', 18]);
+  assert.deepEqual(cargoSlot(0, 'bombheal'), ['bombheal', 1]);
+});
+
+test('every Spell has its medallion', () => {
+  const spells = [...defs.values()].filter(({ cls }) => cls.endsWith(' Spell')).map(({ id }) => id);
+  assert.deepEqual([...SPELL_TYPES].sort(), spells.sort());
+  const manifest = read('../packages/client/public/data/sprites') as Record<
+    string,
+    Record<string, Record<string, string>>
+  >;
+
+  for (const spell of SPELL_TYPES) {
+    assert.ok(parsePath(manifest[spell]!['@']![MEDALLION]!).offset, spell);
+  }
 });
 
 test('animated entities show a slot of their type for the tick', () => {
@@ -590,10 +606,12 @@ test('animated entities show a slot of their type for the tick', () => {
   for (const [type, count] of Object.entries(SLOT_COUNTS)) {
     for (let slot = 0; slot < count; slot++) {
       // Some lines are blank frames, which have no picture: the Priest's 65th, the Altar's 15th,
-      // and four of the ring between Level 1 and Level 2, which no animation asks for.
+      // four of the ring between Level 1 and Level 2, which no animation asks for, and the first
+      // and the last of a sparkle.
       const blank =
         (type === 'priest' && slot === 64)
         || (type === 'altar' && slot === 14)
+        || (type === 'flare' && (slot === 0 || slot === 6))
         || (type === 'dais' && slot >= 60 && slot < 64);
       assert.ok(blank || parsePath(manifest[type]!['@']![slot]!).offset, `${type} ${slot}`);
     }

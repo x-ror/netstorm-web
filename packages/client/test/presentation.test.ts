@@ -21,6 +21,8 @@ import { StreamBatch } from '../src/stream-batch.js';
 import type { Sounds } from '../src/sound.js';
 import { drawMarks, frameBoxes, healthBar } from '../src/selection-marks.js';
 import { EnergyRings } from '../src/energy-ring.js';
+import { RangeStars, STAR, around, reachOf, spellReach, starsAlong } from '../src/range-stars.js';
+import { Sparkles } from '../src/sparkles.js';
 
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
@@ -672,4 +674,130 @@ test('the ring of a source spreads to its reach, turns, and runs back when let g
   assert.equal(layer.children.length, 0);
   rings.advance([{ ...source, temple: true }], 30, 100);
   assert.equal(layer.children.length, 12);
+});
+
+/** A frame of 16 pixels hung by its corner, for each of these slots. */
+function frames(...names: string[]): Map<string, Texture> {
+  return new Map(
+    names.map((name) => {
+      const texture = new Texture({ source: new TextureSource({ width: 16, height: 16 }) });
+      hotSpots.set(texture, { x: 0, y: 0 });
+      return [name, texture];
+    }),
+  );
+}
+
+const inHand = (type: string, linked: (0 | 1 | 2 | 3)[] = []) =>
+  reachOf({
+    key: 'hand',
+    def: defs.get(type)!,
+    x: 10,
+    y: 10,
+    facing: 1,
+    linked: new Set(linked),
+    hotFeet: new Map(),
+  });
+
+test('a unit shows by stars where it reaches: circles, the arc of the Crossbow, lines', () => {
+  const rings = (type: string) => inHand(type)?.rings.map(({ radius, colour }) => [radius, colour]);
+  assert.deepEqual(rings('sunarcher'), [
+    [8, STAR.yellow],
+    [12, STAR.blue],
+  ]);
+  assert.deepEqual(rings('thunderarcher'), [[18, STAR.blue]]);
+  assert.equal(inHand('windarcher')!.arc, 1);
+  assert.equal(inHand('sunbattery'), null);
+
+  // A cannon shows the way it faces, the Sun Cannon all four, a post those on which it has a pair.
+  assert.equal(inHand('raincannon')!.lines.length, 1);
+  assert.equal(inHand('suncannon')!.lines.length, 4);
+  assert.deepEqual(
+    inHand('sunfence', [1])!.lines.map(({ colour }) => colour),
+    [STAR.yellow, STAR.red, STAR.yellow, STAR.yellow],
+  );
+  assert.equal(inHand('sunfence')!.lines[1]!.length, 45);
+
+  // The outline of the arc starts and ends at the bow and reaches out in the middle.
+  assert.deepEqual(around(0, 1).map(Math.abs), [0, 0]);
+  const [ahead, aside] = around(0.5, 1);
+  assert.ok(Math.abs(ahead - 1) < 1e-9 && Math.abs(aside) < 1e-9);
+
+  // Along a line they set off one after the other and begin anew at its end.
+  assert.deepEqual(starsAlong(9, 0), [0]);
+  assert.deepEqual(starsAlong(9, 0.4), [6, 1.5]);
+  assert.deepEqual(starsAlong(9, 0.8), [3, 7.5]);
+});
+
+test('the stars of a reach spread, turn once they stand, and run back into the unit', () => {
+  const layer = new Container();
+  const stars = new RangeStars(layer, frames(`slot:range:${STAR.red}`));
+  const reach = spellReach('unit:1', { ...defs.get('bombinvisible')!, range: 15 }, 100, 200);
+  const first = () => (layer.children[0] as Container).children[0]!;
+  const radius = () => Math.hypot((first().x - 100) / 16, (first().y - 200) / 11);
+  stars.advance([reach], 500);
+  assert.equal((layer.children[0] as Container).children.length, 8);
+  assert.ok(Math.abs(radius() - 7.5) < 1e-9);
+  assert.equal(first().y, 200);
+  stars.advance([reach], 500);
+  stars.advance([reach], 500);
+  // A quarter of a turn a half of a second, counterclockwise.
+  assert.ok(Math.abs(first().x - 100) < 1e-9 && first().y < 200);
+  stars.advance([], 500);
+  assert.ok(Math.abs(radius() - 7.5) < 1e-9);
+  stars.advance([], 500);
+  assert.equal(layer.children.length, 0);
+});
+
+test('five sparkles twinkle by a unit that casts and burn out when it has done', () => {
+  const layer = new Container();
+  const names = [1, 2, 3, 4, 5].map((slot) => `slot:flare:${slot}`);
+  const sparkles = new Sparkles(layer, frames(...names), () => 0.5);
+  const casting = new Map([[1, { x: 100, y: 200 }]]);
+  sparkles.advance(casting, 5);
+  assert.equal(layer.children.length, 5);
+  assert.ok(layer.children.every(({ visible, x, y }) => visible && x === 108 && y === 186));
+  sparkles.advance(casting, 5); // the last frame of the type is a blank one
+  assert.ok(layer.children.every(({ visible }) => !visible));
+  sparkles.advance(casting, 3);
+  assert.equal(layer.children.length, 5);
+  sparkles.advance(new Map(), 1);
+  assert.equal(layer.children.length, 5);
+  sparkles.advance(new Map(), 5);
+  assert.equal(layer.children.length, 0);
+});
+
+test('the medallion of a Spell flashes over its carrier and lies under him while he casts', () => {
+  const { world, renderer, layer, textures } = fixture();
+  const [medallion, golem] = [...frames('medallion', 'golem').values()];
+  textures.set('slot:bombheal:1', medallion!);
+
+  for (let slot = 0; slot < 64; slot++) {
+    textures.set(`slot:sunwalker:${slot}`, golem!);
+  }
+
+  const caster = world.spawnTransport('sunwalker', 1, 50, 50);
+  caster.spell = 'bombheal';
+  const all = (from: Container): Container[] => [from, ...from.children.flatMap(all)];
+  const shown = () =>
+    all(layer).find(
+      (sprite): sprite is Sprite =>
+        sprite instanceof Sprite && sprite.texture === medallion && sprite.visible,
+    );
+  const at = () => renderer.spotOf(caster.id)!;
+  renderer.sync(0);
+  assert.deepEqual([shown()!.x - at().x, shown()!.y - at().y], [8, -11]);
+  assert.ok(shown()!.zIndex > 0);
+
+  for (let i = 0; i < 20; i++) {
+    world.step();
+    renderer.sync(0);
+  }
+
+  assert.equal(shown(), undefined);
+  world.players.get(1)!.storm = 9000;
+  assert.equal(world.apply({ t: 'castSpell', player: 1, transport: caster.id }), null);
+  world.step();
+  renderer.sync(0);
+  assert.deepEqual([shown()!.x - at().x, shown()!.y - at().y], [8, 2]);
+  assert.ok(shown()!.zIndex < 0);
 });

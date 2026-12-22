@@ -371,6 +371,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     nextViewer,
     changed: () => hud.render(),
     picked: (id) => renderer.flash(id),
+    spotOf: (id) => renderer.spotOf(id),
     togglePause,
     context: (x, y) => hud.context(x, y),
   });

@@ -5,14 +5,12 @@ import {
   centreOf,
   holdsCaptive,
   DIRS,
-  huntRadius,
   PIECES,
   pieceEnds,
   ROTATION_MASK,
   rotateLinks,
   rotatePiece,
   RUNE_PLACES,
-  fireLine,
   type Command,
   type DeepReadonly,
   type Entity,
@@ -26,6 +24,7 @@ import { unitSound, type Sounds } from './sound.js';
 import { bridgeSlot } from './texture-selection.js';
 import { cellAt, moveCamera, zoomAt } from './camera.js';
 import { EnergyRings, type EnergySource } from './energy-ring.js';
+import { linkedWays, RangeStars, reachOf, spellReach, type Reach } from './range-stars.js';
 import { createPreview, shapeOf } from './placement.js';
 import { anchorFor, entityAt, hasFacing, type Tool, type UiState } from './ui-state.js';
 
@@ -38,7 +37,6 @@ const MS_PER_SECOND = 1000;
 const DRAG_THRESHOLD = 6; // screen pixels a press may move and still count as a click
 const LONG_PRESS = 500; // milliseconds a finger rests on a unit to open its menu
 const CELL_HALF = 0.5;
-const ARC_TAN = 0.577; // tan 30°, half the width of the Crossbow's arc at a distance of one
 // Size, in cells, of the mark at an open end of a piece: across the edge and along it.
 const END_DEPTH = 0.3;
 const END_WIDTH = 0.6;
@@ -52,11 +50,9 @@ const COLOR = {
   hover: 0x9fd3ff,
   path: 0x9fd3ff,
   energy: 0x66ccff,
-  reach: 0xff9f43,
 } as const;
 const GHOST_ALPHA = 0.5;
 const ENERGY_ALPHA = 0.35;
-const REACH_ALPHA = 0.8; // the reach of the unit in hand or selected, over the faint energy circles
 const PATH_DOT = 1.5;
 const AIM_DISTANCE = 3; // cells from the cursor to the cannon aim marker
 const AIM_RADIUS = 2;
@@ -104,6 +100,8 @@ export function createControls(options: {
   changed: () => void;
   /** Called with the unit the player has clicked on. */
   picked: (id: number) => void;
+  /** Where a unit that moves is drawn, in pixels of the map. */
+  spotOf: (id: number) => { x: number; y: number } | null;
   togglePause: () => void;
   /** Open the menu of the selected unit at a point on the screen. */
   context: (x: number, y: number) => void;
@@ -116,8 +114,11 @@ export function createControls(options: {
     }
   };
   const rings = new EnergyRings(ghost.addChild(new Container()), textures);
+  const stars = new RangeStars(ghost.addChild(new Container()), textures);
   /** The Temple or Generator under the cursor. */
   let held: EnergySource | null = null;
+  /** What the unit under the cursor would reach. */
+  let heldReach: Reach | null = null;
   const planks = ghost.addChild(new Container());
   const preview = createPreview({
     world,
@@ -578,6 +579,7 @@ export function createControls(options: {
     displayedY = camera.y;
     preview.advance(deltaMS);
     rings.advance(energySources(), world.energyRange, deltaMS);
+    stars.advance(reaches(), deltaMS);
 
     if (pointer) {
       const cell = cellAt(camera, pointer.x, pointer.y);
@@ -643,6 +645,7 @@ export function createControls(options: {
 
     planks.removeChildren().forEach((plank) => plank.destroy());
     held = null;
+    heldReach = null;
 
     if (tool.kind !== 'build') {
       preview.hide();
@@ -683,7 +686,14 @@ export function createControls(options: {
         error: why,
       });
       drawEnergy();
-      drawReach(def, anchor.x, anchor.y, ui.facing);
+      heldReach = reachOf({
+        key: `hand:${def.id}`,
+        def,
+        ...anchor,
+        facing: ui.facing,
+        linked: new Set(),
+        hotFeet: options.hotFeet,
+      });
 
       if (givesEnergy(def)) {
         held = energySource(`hand:${def.id}`, def, anchor.x, anchor.y);
@@ -751,53 +761,6 @@ export function createControls(options: {
     }
   }
 
-  /** Where a unit reaches, measured as the simulation does: the hunting ground of an air base and
-   * the range of an archer, as a circle round its middle; the arc of the Crossbow; the row or the
-   * column a cannon fires along. The reach of Energy has its ring (energy-ring.ts). */
-  function drawReach(def: Readonly<UnitDef>, x: number, y: number, facing: Facing): void {
-    const middle = project(x + def.footX / 2, y + def.footY / 2);
-    const hunt = huntRadius(def.id, (type) => world.def(type));
-
-    if (hunt !== null) {
-      overlay
-        .ellipse(middle.sx, middle.sy, hunt * TW, hunt * TH)
-        .stroke({ color: COLOR.reach, alpha: REACH_ALPHA, width: 1 });
-    }
-
-    if (!def.dps || !def.range) {
-      return;
-    }
-
-    const cx = x + (def.footX >> 1);
-    const cy = y + (def.footY >> 1);
-    const style = { color: COLOR.reach, alpha: ENERGY_ALPHA, width: 1 };
-
-    if (def.id === 'windarcher') {
-      // The Crossbow's arc: 30° either side of the way it faces.
-      const [ax, ay] = DIRS[facing]!;
-      const reach = def.range;
-      const spread = reach * ARC_TAN;
-      const corner = (side: number) =>
-        project(
-          cx + CELL_HALF + ax * reach - ay * spread * side,
-          cy + CELL_HALF + ay * reach + ax * spread * side,
-        );
-      const tip = project(cx + CELL_HALF, cy + CELL_HALF);
-      const left = corner(-1);
-      const right = corner(1);
-      overlay.poly([tip.sx, tip.sy, left.sx, left.sy, right.sx, right.sy]).stroke(style);
-      return;
-    }
-
-    if (def.group !== 'cannon') {
-      overlay.ellipse(middle.sx, middle.sy, def.range * TW, def.range * TH).stroke(style);
-      return;
-    }
-
-    const { x0, y0, x1, y1 } = fireLine(def, x, y, facing);
-    overlay.poly(rectPoly(x0, y0, x1 - x0 + 1, y1 - y0 + 1)).stroke(style);
-  }
-
   /** A Temple or a Generator with its top-left cell here, as the ring round it needs it. */
   function energySource(key: string, def: Readonly<UnitDef>, x: number, y: number): EnergySource {
     const { sx, sy } = project(x + def.footX / 2, y + def.footY / 2);
@@ -819,6 +782,35 @@ export function createControls(options: {
     }
 
     return sources;
+  }
+
+  /** The units whose reach is shown: the one under the cursor and the one selected, anyone's. Of
+   * those that move only a Spell reaches anywhere, until it is being cast. */
+  function reaches(): Reach[] {
+    const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
+    const shown = heldReach ? [heldReach] : [];
+
+    if (selected?.kind === 'building') {
+      const { id, x, y, facing } = selected;
+      const reach = reachOf({
+        key: `unit:${id}`,
+        def: world.def(selected.type),
+        x,
+        y,
+        facing,
+        linked: linkedWays(world, id),
+        hotFeet: options.hotFeet,
+      });
+      shown.push(...(reach ? [reach] : []));
+    } else if (selected && 'casting' in selected && selected.spell && selected.casting === 0) {
+      const at = options.spotOf(selected.id);
+
+      if (at) {
+        shown.push(spellReach(`unit:${selected.id}`, world.def(selected.spell), at.x, at.y));
+      }
+    }
+
+    return shown;
   }
 
   /** The circles over which the player's Temple and Generators supply energy: ours, to see at a
@@ -861,10 +853,6 @@ export function createControls(options: {
 
     if (!selected) {
       return;
-    }
-
-    if (selected.kind === 'building') {
-      drawReach(world.def(selected.type), selected.x, selected.y, selected.facing);
     }
 
     if ('path' in selected) {

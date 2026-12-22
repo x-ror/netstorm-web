@@ -45,6 +45,7 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   lightning: 1,
   healeffect: 9,
   gravitationeffect: 10,
+  flare: 7, // a sparkle over a unit that casts a Spell
   meteoreffect: 15,
   forcefield: 30,
   manabolt: 4,
@@ -71,6 +72,30 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   fenceshield: 2, // a cell of a Sun Barricade's field: north-south, east-west
   range: 55, // its groups D (38-42) and F (50-54) are the cells of an Acid Barricade's field
 };
+/** The slot of a Spell's type that shows its medallion. */
+export const MEDALLION = 1;
+/** The Spells, whose medallions are shipped; the same list as in scripts/anim-frames.py. */
+export const SPELL_TYPES = [
+  'bombexplodesmall',
+  'bombexplodemedium',
+  'bombexplodelarge',
+  'bombspecialone',
+  'bombgraviton',
+  'bombhardener',
+  'bombheal',
+  'bombinvisible',
+  'bombparalyze',
+  'bombtreason',
+  'bomblightingwave',
+  'bomblightingzap',
+  'bombmeteor',
+  'bombtwister',
+  'bombiitwister',
+  'bombiiitwister',
+  'bombimano',
+  'bombiimano',
+  'bombiiimano',
+] as const;
 /** The frame lines of each .type file that names shadows: the shadow of slot n is slot n plus
  * this. The same table as in scripts/anim-frames.py. */
 export const SHADOW_BASE: Readonly<Record<string, number>> = {
