@@ -17,7 +17,10 @@ import {
   bearingTo,
   CROSSBOW_BEARINGS,
   CROSSBOW_PER_FACING,
+  REGROW_FRAMES,
+  REGROW_TICKS,
   discSpin,
+  refuelling,
   sunCannonTurn,
   RUNE_INTERVAL,
   RUNES,
@@ -27,6 +30,7 @@ import {
   type DeepReadonly,
   type Entity,
   type Priest,
+  type Transport,
   type WorldView,
 } from '@netstorm/sim';
 
@@ -48,6 +52,8 @@ export interface Scene {
   states: VisualStates;
   /** What each gun did last: see `gunOf`. */
   guns: Map<number, Gun>;
+  /** When each Whirlibase was last seen busy with a launch: its dome stays open after it. */
+  launches: Map<number, number>;
 }
 
 /** What a gun was seen to do, so that its turns and shots play over the ticks after them. */
@@ -71,7 +77,6 @@ const LOOPS: Readonly<Record<string, number>> = {
   windflyer: 13,
   rainflyer: 16,
   rainballoon: 20,
-  rainwalker: 10,
   // Buildings: the Sun Generator and the Thunder Temple are whole frames; the other Generators
   // have one.
   sunbattery: 8,
@@ -105,12 +110,13 @@ const WALKERS: Readonly<
 > = {
   sunwalker: { groups: [0, 1, 2, 3, 4, 5, 6, 7], frames: 8, idle: 5 },
   priest: { groups: [0, 1, 2, 3, 4, 5, 6, 7], frames: 8, idle: 18 },
-  // The Bulf turns clockwise through 24 frames from north: six to a quarter turn.
+  // The Bulf turns through 24 frames from north, six to a quarter turn; the way back,
+  // anticlockwise, has pictures of its own (FUN_004b0f50).
   bulf: {
     groups: [0, 1, 1, 1, 2, 3, 3, 3],
     frames: 8,
     idle: 10,
-    turn: { first: 32, size: 24, step: 6 },
+    turn: { first: 32, back: 56, size: 24, step: 6 },
   },
   // The Sail Skater's 20 frames of turning go from north to west, south and east, the order of
   // its groups: five to a quarter turn.
@@ -126,6 +132,8 @@ const WALKERS: Readonly<
  * the unit's groups of frames lie. One step is taken per tick, the shorter way round (ours). */
 interface Turn {
   first: number;
+  /** The same ring as shown turning anticlockwise, for a type that has one. */
+  back?: number;
   size: number;
   step: number;
 }
@@ -157,16 +165,33 @@ const TEMPLES: Readonly<Record<string, { base: number; first: number; cycle: num
  */
 const DISC_THROWER = { base: 32 } as const;
 /**
- * Air bases play their frames once over the time they take to send a flyer up (rules/flyers.ts),
- * counted by their cooldown. The Whirlibase opens its dome (slots 0 to 10), then the Whirligig
- * rises out of it, laid over (11 to 26). The Devil Maker turns its six frames round.
+ * The Man o' War Pool plays its frames once over the time it takes to send a flyer up
+ * (rules/flyers.ts), counted by its cooldown. The Devil Maker turns its six frames round.
  */
 const AIR_BASES: Readonly<Record<string, { ticks: number; frames: number }>> = {
-  sunaviary: { ticks: 50, frames: 11 },
   rainaviary: { ticks: 24, frames: 13 },
 };
-const WHIRLIGIG_RISE = { first: 11, frames: 16 } as const;
 const DEVIL_MAKER_FRAMES = 6;
+/**
+ * The Whirlibase (FUN_0046e060), a step every 0.2 s: its windows (slots 27 to 30) flicker up and
+ * down for 6 s, then the Whirligig rises (12 to 26) as the dome opens under it, two frames ahead.
+ * After the launch the dome stands open for 3 s and closes in 2. A Whirligig home to refuel sets
+ * the windows flickering alone. Lengths in ticks.
+ */
+const WHIRLIBASE = {
+  step: 2,
+  windows: { first: 27, last: 30, ticks: 60 },
+  rise: { first: 12, last: 26, dome: 9 },
+  open: { slot: 10, ticks: 30 },
+} as const;
+/**
+ * The Crystal Crab steps every 0.08 s and only as it goes: ten frames side on, east or west, then
+ * ten going north or south (FUN_004afd00). It is laid on the default frame of its .type file.
+ */
+const CRAB = { type: 'rainwalker', frames: 10, perTick: 1.25, idle: 2 } as const;
+/** The headings on which the Crab shows its side: north-east clockwise to south-east and back up
+ * the west. The original only steps along rows and columns; the diagonals are ours. */
+const CRAB_SIDEWAYS: ReadonlySet<number> = new Set([1, 2, 3, 5, 6, 7]);
 /**
  * The Devil Maker's cycle (FUN_0046ed00): its frames turn faster and faster for 2 s, a step every
  * 0.05·(t − 2)² s (here never more than one a tick); from 4 s a Dust Devil forms beside it, its
@@ -472,15 +497,67 @@ function devilMakerFrame(ticks: number): number {
   return steps % DEVIL_MAKER_FRAMES;
 }
 
+/** The windows of a Whirlibase `ticks` after they lit: up and down through their four frames. */
+function windowSlot(ticks: number): number {
+  const { first, last } = WHIRLIBASE.windows;
+  const span = last - first;
+  const at = (Math.floor(ticks / WHIRLIBASE.step) + 1) % (span + span);
+  return first + (at <= span ? at : span + span - at);
+}
+
+/** The sound an air base makes on this tick of its launch: a Whirlibase as it starts and each time
+ * its windows go dark again, a Man o' War Pool once as it starts (flyer.cpp). */
+export function launchSound(b: DeepReadonly<Building>): string | undefined {
+  if (b.type === 'rainaviary') {
+    return b.cooldown === 1 ? 'manowarbuild' : undefined;
+  }
+
+  const { first, last, ticks } = WHIRLIBASE.windows;
+  const round = 2 * (last - first) * WHIRLIBASE.step;
+  return b.type === 'sunaviary' && b.cooldown <= ticks + 1 && b.cooldown % round === 1
+    ? 'apstart'
+    : undefined;
+}
+
+/** The slot of a Whirligig rising out of its base, or null before it does. */
+function risingSlot(b: DeepReadonly<Building>): number | null {
+  const { step, windows, rise } = WHIRLIBASE;
+  const ticks = b.cooldown - windows.ticks;
+  return ticks < 0 ? null : Math.min(rise.last, rise.first + Math.floor(ticks / step));
+}
+
+function whirlibaseSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): number {
+  const { step, rise, open } = WHIRLIBASE;
+
+  if (b.cooldown > 0) {
+    scene.launches.set(b.id, tick);
+    const up = risingSlot(b);
+    return up === null ? windowSlot(b.cooldown) : Math.min(open.slot, up - rise.dome);
+  }
+
+  for (const e of scene.world.entities.values()) {
+    if (e.kind === 'flyer' && e.home === b.id && refuelling(e)) {
+      return windowSlot(e.cooldown);
+    }
+  }
+
+  const launched = scene.launches.get(b.id);
+
+  if (launched === undefined) {
+    return 0;
+  }
+
+  const closing = tick - launched - open.ticks;
+  return closing < 0 ? open.slot : Math.max(0, open.slot - 1 - Math.floor(closing / step));
+}
+
 function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Slot | null {
   const { world } = scene;
   const working = b.rising === 0 && b.regrow === 0;
   const base = AIR_BASES[b.type];
 
   if (base) {
-    const frame = Math.floor(
-      (b.cooldown * base.frames * (b.type === 'sunaviary' ? 2 : 1)) / base.ticks,
-    );
+    const frame = Math.floor((b.cooldown * base.frames) / base.ticks);
     return [b.type, working ? Math.min(base.frames - 1, frame) : 0];
   }
 
@@ -491,6 +568,15 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
   }
 
   switch (b.type) {
+    case 'sunaviary':
+      return [b.type, working ? whirlibaseSlot(b, tick, scene) : 0];
+    case 'rainblocker':
+      return b.regrow > 0
+        ? [
+            'growingrainblocker',
+            Math.floor(((REGROW_TICKS - b.regrow) * REGROW_FRAMES) / REGROW_TICKS),
+          ]
+        : [b.type, 0];
     case 'raincannon':
       return [b.type, iceCannonSlot(b, tick)];
     case 'suncannon':
@@ -544,6 +630,23 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
 
   const loop = LOOPS[b.type];
   return loop ? [b.type, working ? tick % loop : 0] : null;
+}
+
+/** The slot of a Crab: it steps while it goes and stands on the frame it stopped at. */
+function crabSlot(
+  crab: DeepReadonly<Transport | Priest>,
+  elapsed: number,
+  { aims }: Scene,
+): number {
+  const next = crab.path[0];
+  const going = next && heading(next[0] - crab.x, next[1] - crab.y);
+
+  if (going !== undefined) {
+    const group = CRAB_SIDEWAYS.has(going) ? 0 : CRAB.frames;
+    aims.set(crab.id, group + (Math.floor(elapsed * CRAB.perTick) % CRAB.frames));
+  }
+
+  return aims.get(crab.id) ?? CRAB.idle;
 }
 
 function visualStateOf(entity: DeepReadonly<Entity>, ritual: boolean): VisualState {
@@ -610,6 +713,10 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
     return [type, tick % loop];
   }
 
+  if (type === CRAB.type && 'path' in entity) {
+    return [type, crabSlot(entity, elapsed, scene)];
+  }
+
   const walker = entity.kind === 'flyer' ? undefined : WALKERS[type];
 
   if (!walker || entity.kind === 'flyer') {
@@ -627,12 +734,15 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
   const facing = headings.get(entity.id);
 
   if (walker.turn && facing !== undefined) {
-    const want = walker.groups[facing]! * walker.turn.step;
-    const at = turnTo(scene.aims, entity.id, want, walker.turn.size);
+    const { first, back, size, step } = walker.turn;
+    const want = walker.groups[facing]! * step;
+    const from = scene.aims.get(entity.id) ?? want;
+    const at = turnTo(scene.aims, entity.id, want, size);
 
     if (at !== want) {
       scene.states.enter(entity.id, 'turning', tick);
-      return [type, walker.turn.first + at];
+      const clockwise = at === (from + 1) % size;
+      return [type, (clockwise ? first : (back ?? first)) + at];
     }
   }
 
@@ -735,13 +845,8 @@ export function overlayOf(
   }
 
   if (entity.type === 'sunaviary') {
-    const rise = Math.floor(
-      ((entity.cooldown * 2 - AIR_BASES.sunaviary!.ticks) * WHIRLIGIG_RISE.frames)
-        / AIR_BASES.sunaviary!.ticks,
-    );
-    return rise < 0
-      ? null
-      : [entity.type, WHIRLIGIG_RISE.first + Math.min(WHIRLIGIG_RISE.frames - 1, rise)];
+    const rise = risingSlot(entity);
+    return rise === null ? null : [entity.type, rise];
   }
 
   const temple = TEMPLES[entity.type];

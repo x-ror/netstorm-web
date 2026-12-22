@@ -16,12 +16,15 @@ const FLYER_OF: Readonly<Record<string, string>> = {
   rainaviary: MAN_O_WAR,
 };
 /* biome-ignore-start lint/style/noMagicNumbers: timings read from the original */
-/** Seconds a base takes to send up a flyer once it has none: the length of its animation. */
+/** Seconds a base takes to send up a flyer once it has none: the length of its animation. The
+ * windows of a Whirlibase flicker for 6 s, then the Whirligig rises for 3 s (FUN_0046e060). */
 const LAUNCH_SECONDS: Readonly<Record<string, number>> = {
-  sunaviary: 5,
+  sunaviary: 9,
   windaviary: 6, // the Dust Devil forms after 4 s and spins up for 2 s more
   rainaviary: 2.4,
 };
+/** Seconds a Whirligig stands on its base to refuel: the flicker of the windows alone. */
+const REFUEL_SECONDS = 6;
 /** Seconds between strikes: a Whirligig's bombs, a Man o' War's bolt once in its 16 frames. */
 const STRIKE_SECONDS: Readonly<Record<string, number>> = { [WHIRLIGIG]: 2, [MAN_O_WAR]: 1.6 };
 /** The Dust Devil's life in its data counts the two seconds it spins up on its base. */
@@ -218,16 +221,36 @@ function sweep(world: World, f: Flyer): void {
   }
 }
 
+/** A Whirligig that came home stands there until it is refuelled and whole, and takes off again
+ * (FUN_0046cda0). Its cooldown is free to count the time: it strikes nothing meanwhile. */
+function refuel(world: World, f: Flyer): void {
+  f.cooldown++;
+
+  if (f.cooldown >= REFUEL_SECONDS * TPS) {
+    f.cooldown = 0;
+    f.returning = false;
+    f.hp = f.hpMax;
+    f.life = flightTicks(world.def(f.type));
+  }
+}
+
+/** Whether this flyer stands on its base to refuel. */
+export function refuelling(f: Readonly<Flyer>): boolean {
+  return f.returning && f.px === f.hx && f.py === f.hy;
+}
+
 export function tickFlyer(world: World, f: Flyer): void {
   const base = f.home === null ? undefined : world.entities.get(f.home);
   const home = base?.kind === 'building' && base.hp > 0;
   // A Whirligig on its way home has no time left to count down.
   f.life = Math.max(0, f.life - 1);
 
-  // A Whirligig goes home to refuel, where its base sends it up again whole. Without a base it
-  // has "no place to refuel"; the others simply live their time.
-  if (f.life <= 0 && f.type === WHIRLIGIG && home) {
+  // A Whirligig goes home to refuel. Without a base it has "no place to refuel"; the others
+  // simply live their time.
+  if (f.life <= 0 && f.type === WHIRLIGIG && home && !f.returning) {
     f.returning = true;
+    f.target = null;
+    f.cooldown = 0;
   }
 
   if (f.hp <= 0 || (f.life <= 0 && !f.returning) || (f.returning && !home)) {
@@ -237,7 +260,7 @@ export function tickFlyer(world: World, f: Flyer): void {
 
   if (f.returning) {
     if (fly(world, f, [f.hx, f.hy])) {
-      world.entities.delete(f.id);
+      refuel(world, f);
     }
 
     return;

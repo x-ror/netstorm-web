@@ -38,6 +38,7 @@ import {
   discOnArm,
   iceCannonSlot,
   shotFrame,
+  launchSound,
   overlayOf,
   shadowOf,
   flyerSlot,
@@ -661,6 +662,7 @@ export function createWorldRenderer(
     aims: new Map<number, number>(),
     states,
     guns: new Map<number, Gun>(),
+    launches: new Map<number, number>(),
   };
   const shadows = new Map<number, Sprite>();
   /** Where each unit was drawn on the previous tick and this one: between ticks it glides. */
@@ -696,6 +698,8 @@ export function createWorldRenderer(
         centres.get(entity.id),
       );
     }
+
+    sounds.play(launchSound(entity), centres.get(entity.id));
   }
 
   /**
@@ -961,7 +965,8 @@ export function createWorldRenderer(
       displayedDepth(entity.id, sprite, entity.kind === 'flyer');
 
       const bar = healthBars.get(entity.id);
-      const needsBar = 'hp' in entity && entity.hp < entity.hpMax;
+      const regrowing = entity.kind === 'building' && entity.regrow > 0;
+      const needsBar = 'hp' in entity && entity.hp < entity.hpMax && !regrowing;
 
       if (needsBar) {
         const graphic = bar ?? movingBars.addChild(new Graphics());
@@ -1004,6 +1009,7 @@ export function createWorldRenderer(
         glides.delete(id);
         scene.aims.delete(id);
         scene.guns.delete(id);
+        scene.launches.delete(id);
         states.delete(id);
         anchors.delete(id);
         barrels.delete(id);
@@ -2089,6 +2095,11 @@ function textureKey(entity: DeepReadonly<Entity>): string {
 }
 
 function entityAlpha(entity: DeepReadonly<Entity>): number {
+  // An Ice Tower growing back has pictures of its own for how far it has come.
+  if (entity.kind === 'building' && entity.regrow > 0) {
+    return 1;
+  }
+
   if ('hp' in entity) {
     // An invisible unit is shown as a faint outline to everyone; hiding it from the enemy's
     // screen is a matter for multiplayer.

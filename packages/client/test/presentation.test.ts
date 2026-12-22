@@ -123,6 +123,7 @@ test('visual states restart walking only on entry and cleanly cancel on removal'
     headings: new Map<number, number>(),
     aims: new Map<number, number>(),
     guns: new Map(),
+    launches: new Map<number, number>(),
     states,
   };
   unit.path = [[41, 40]];

@@ -101,7 +101,7 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
     if (b.type === ICE_TOWER) {
       // It "regenerates by itself if destroyed": the tower stays where it is, out of the fight,
       // and its islet with it. Bridge around it is shaken as by any destroyed unit.
-      b.regrow = REGROW_SECONDS * TPS;
+      b.regrow = REGROW_TICKS;
       b.target = null;
       shakeBridges(world, { ...b, islet: false });
       return;
@@ -489,8 +489,14 @@ const CLOUD_FLOATER = 'rainballoon';
 const WIND_TOWER = 'windblocker';
 const CROSSBOW = 'windarcher';
 const VANDER_TOWER = 'thunderarcher';
-/** A destroyed Ice Tower is replaced by a growing one that plays its animation in 40 s. */
+/** An Ice Tower grows back through the fourteen pictures of growingrainblocker.type, each shown
+ * for a fifteenth of 40 s: the help picture of the type counts too, and is not shown (FUN_004b7120). */
+export const REGROW_FRAMES = 14;
 const REGROW_SECONDS = 40;
+/** Ticks an Ice Tower takes to grow back. */
+export const REGROW_TICKS = Math.round(
+  (REGROW_FRAMES * REGROW_SECONDS * TPS) / (REGROW_FRAMES + 1),
+);
 
 /**
  * A unit takes ten seconds to build, and its hit points rise evenly over that time whatever hits
