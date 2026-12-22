@@ -18,7 +18,7 @@ import {
   canProduce,
   canUpgrade,
   makerError,
-  takesSlot,
+  priestError,
   RUNES,
   TPS,
   blastDamage,
@@ -103,15 +103,28 @@ export function knowledgeCard(world: WorldView, me: number): Card {
   };
 }
 
-/** What the player's Priest can be sent to build, in the order it is offered. "Use your High Priest
- * to build Temples, Workshops, and Altars." The Outpost is offered to a side that has it: in the
- * original, in multiplayer only. */
-export function priestBuilds(world: WorldView, me: number): Readonly<UnitDef>[] {
-  const player = world.players.get(me);
+/** The Furies with a Temple. */
+const PRIEST_FURIES = ['wind', 'rain', 'thunder'] as const;
 
-  return [`${player?.theme}vortex`, `${player?.theme}factory`, 'sunfactory', 'altar', OUTPOST]
-    .filter((id) => id !== OUTPOST || player?.tech.has(OUTPOST))
-    .flatMap((id) => world.defs.get(id) ?? []);
+/** What the player's Priest can be sent to build, in the order it is offered: "Use your High Priest
+ * to build Temples, Workshops, and Altars." Any of the three Temples, his own Fury's first, while he
+ * has none; the Workshops of the Furies he has Knowledge of. The Outpost is offered to a side that
+ * has it: in the original, in multiplayer only. */
+export function priestBuilds(world: WorldView, me: number): Readonly<UnitDef>[] {
+  const own = world.players.get(me)?.theme;
+  const furies = [...PRIEST_FURIES].sort((a, b) => Number(b === own) - Number(a === own));
+
+  return [
+    ...furies.map((fury) => `${fury}vortex`),
+    ...furies.map((fury) => `${fury}factory`),
+    'sunfactory',
+    'altar',
+    OUTPOST,
+  ].flatMap((id) => {
+    const def = world.defs.get(id);
+    const denied = id === OUTPOST && !world.players.get(me)?.tech.has(OUTPOST);
+    return def && !denied && priestError(world, me, def) === null ? def : [];
+  });
 }
 
 /** The gift window of `ui.gift`, or null when it is not open. */
@@ -587,16 +600,20 @@ function workshop(
     return;
   }
 
+  // Generators first, as the original lists them, then the units.
   const offered = [...(world.players.get(me)?.tech ?? [])]
-    .map((id) => world.defs.get(id))
-    .filter(
-      (def): def is Readonly<UnitDef> =>
-        def !== undefined
-        && canProduce(world, { player: me, workshop: b.id, type: def.id }) !== 'cannot build'
-        && takesSlot(def)
-        && !b.slots.includes(def.id),
+    .flatMap((id) => world.defs.get(id) ?? [])
+    .filter((def) =>
+      [null, 'no free slot'].includes(
+        canProduce(world, { player: me, workshop: b.id, type: def.id }),
+      ),
     )
-    .sort((a, c) => a.level - c.level || a.cost - c.cost);
+    .sort(
+      (a, c) =>
+        Number(c.group === 'battery') - Number(a.group === 'battery')
+        || a.level - c.level
+        || a.cost - c.cost,
+    );
 
   if (b.slots.length < room) {
     say(offered.length ? m.slot_final() : m.slot_no_knowledge(), true);

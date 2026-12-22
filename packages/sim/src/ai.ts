@@ -45,7 +45,7 @@ import {
   type Facing,
 } from './state.js';
 import { joins } from './rules/bridges.js';
-import { refundOf, takesSlot } from './rules/building.js';
+import { canMake, refundOf, takesSlot } from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
@@ -1083,7 +1083,9 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
         def !== undefined && takesSlot(def) && useful(def, stranded),
     );
   const workshops = mine.filter((b) => world.def(b.type).cls === 'Production');
-  const missing = [...new Set(known.map((def) => def.theme ?? 'sun'))]
+  // A Generator alone is no Knowledge of its Fury, and the Sun's Workshop makes it as well.
+  const units = known.filter((def) => def.group !== 'battery');
+  const missing = [...new Set(units.map((def) => def.theme ?? 'sun'))]
     .sort()
     .map((fury) => world.defs.get(`${fury}factory`))
     .find((def) => def && !workshops.some((b) => b.type === def.id));
@@ -1092,7 +1094,7 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
 
   // A Workshop is worth raising when there is Storm Power left for the cheapest unit it is for:
   // a Workshop with nothing to make from it would only stand there.
-  const cheapest = known
+  const cheapest = units
     .filter((def) => (def.theme ?? 'sun') === (missing?.theme ?? 'sun'))
     .reduce((least, def) => Math.min(least, def.cost), Infinity);
 
@@ -1128,10 +1130,19 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
       continue;
     }
 
-    const fury = world.def(b.type).theme;
     const wanted = known
-      .filter((def) => (def.theme ?? 'sun') === fury && !made.has(def.id))
+      .filter((def) => canMake(world.def(b.type), def) && !made.has(def.id))
       .sort(slotOrder);
+
+    // Next to its first shooter a Workshop makes the side's Generator, if none does yet: without
+    // it the guns reach no further than the Temple's Energy (invented).
+    const battery = batteryFor(world, move.me);
+
+    if (battery && wanted.includes(battery)) {
+      wanted.splice(wanted.indexOf(battery), 1);
+      wanted.splice(b.slots.length === 0 ? 1 : 0, 0, battery);
+    }
+
     let free = WORKSHOP_SLOTS + b.upgrades - b.slots.length;
 
     for (const def of wanted) {
