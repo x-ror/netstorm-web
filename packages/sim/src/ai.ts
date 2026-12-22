@@ -45,7 +45,7 @@ import {
 } from './state.js';
 import { joins } from './rules/bridges.js';
 import { takesSlot } from './rules/building.js';
-import { atAltar } from './rules/capture.js';
+import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { prayable } from './rules/spells.js';
 import { facesWhenLaid } from './rules/combat.js';
 import type { DeepReadonly, WorldView } from './view.js';
@@ -1261,11 +1261,10 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
 
 /** Send one transport for a downed enemy priest, unless one is already on its way to him. */
 function capture(world: WorldView, move: Move, transports: View<Transport>[]): void {
-  const altar = world.buildingsOf(move.me).some((b) => b.type === ALTAR && b.rising === 0);
+  const altar = world.buildingsOf(move.me).find((b) => b.type === ALTAR && b.rising === 0);
 
-  // A captive held by a transport that stands (there was no Altar yet, a Crab took him, or it was
-  // too early for the Sacrifice) goes on to the Altar.
-  for (const t of altar ? transports : []) {
+  // A captive held by a transport that stands goes on to the Altar, unless there is one on it.
+  for (const t of altar && !captiveOf(world, altar.id) ? transports : []) {
     if (t.goal === 'idle' && holdsCaptive(world, t)) {
       move.commands.push({
         t: 'capturePriest',
@@ -1329,12 +1328,6 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
       target: captive.id,
     });
   }
-}
-
-/** Whether the transport has an enemy Priest in its hands. */
-function holdsCaptive(world: WorldView, t: View<Transport>): boolean {
-  const cargo = t.carrying === null ? undefined : world.entities.get(t.carrying);
-  return cargo?.kind === 'priest' && world.hostile(cargo.owner, t.owner);
 }
 
 /** Transports sent for a downed Priest at once (invented). */

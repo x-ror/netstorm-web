@@ -109,25 +109,76 @@ test('an Aerial Transport rises and sinks 4/speed s at each end of a trip, and c
   assert.equal(world.apply({ t: 'castSpell', player: 1, transport: balloon.id }), null);
 });
 
-test('in multiplayer no Priest is chained in the first 120 s; the carrier is sent again later', () => {
-  const world = mk();
-  world.multiplayer = true;
-  const altar = world.spawnBuilding('altar', 1, 30, 20);
-  const golem = world.spawnTransport('sunwalker', 1, altar.x - 1, altar.y);
-  const red = world.addPriest(2, golem.x, golem.y);
+/** A Golem of player 1 on (x, y) with the enemy's Priest in its hands. */
+const withCaptive = (world: World, x: number, y: number) => {
+  const golem = world.spawnTransport('sunwalker', 1, x, y);
+  const red = world.addPriest(2, x, y);
   red.state = 'carried';
   red.carriedBy = golem.id;
   golem.carrying = red.id;
-  const send = () =>
-    world.apply({ t: 'capturePriest', player: 1, transport: golem.id, target: red.id });
-  assert.equal(send(), null);
-  run(world, 2);
-  assert.deepEqual([golem.goal, golem.carrying, red.state], ['idle', red.id, 'carried']);
-  assert.ok(world.drainEvents().some((e) => e.what === 'too early'));
-  run(world, 120 * TPS);
-  assert.equal(send(), null);
-  run(world, 2);
+  const send = { t: 'capturePriest', player: 1, transport: golem.id, target: red.id } as const;
+  return { golem, red, send };
+};
+
+test('a carrier lays its captive in the centre of the Altar, by its far side, and goes five cells off', () => {
+  const world = mk();
+  const altar = world.spawnBuilding('altar', 1, 30, 20);
+  const [cx, cy] = [altar.x + 3, altar.y + 3];
+  // Of the inside of the Altar only the way from the middle of its far side is open.
+  const open: string[] = [];
+
+  for (let y = altar.y + 1; y < altar.y + 6; y++) {
+    for (let x = altar.x + 1; x < altar.x + 6; x++) {
+      if (world.walkable(1, x, y)) {
+        open.push(`${x - altar.x},${y - altar.y}`);
+      }
+    }
+  }
+
+  assert.deepEqual(open, ['3,1', '3,2', '3,3']);
+  const { golem, red, send } = withCaptive(world, altar.x + 8, altar.y + 8);
+  // Until it is sent it stands.
+  run(world, 3 * TPS);
+  assert.deepEqual([golem.x, golem.y, red.state], [altar.x + 8, altar.y + 8, 'carried']);
+  assert.equal(world.apply(send), null);
+
+  while (red.state === 'carried') {
+    world.step();
+  }
+
+  assert.deepEqual([red.state, red.x, red.y, red.chainedAt], ['chained', cx, cy, altar.id]);
+  assert.deepEqual([golem.x, golem.y, golem.carrying, golem.goal], [cx, cy, null, 'idle']);
+  run(world, 30 * TPS);
+  assert.equal(golem.path.length, 0);
+  assert.equal(Math.abs(golem.x - cx) + Math.abs(golem.y - cy), 5);
+
+  // The circle holds one: the next carrier goes off with its captive still in its hands.
+  const next = withCaptive(world, altar.x + 3, altar.y - 2);
+  assert.equal(world.apply(next.send), null);
+  run(world, 30 * TPS);
+  assert.deepEqual([next.red.state, next.golem.carrying], ['carried', next.red.id]);
+  assert.equal(Math.abs(next.golem.x - cx) + Math.abs(next.golem.y - cy), 5);
+});
+
+test('in multiplayer the Sacrifice does not begin in the first 120 s, though the captive is chained', () => {
+  const world = mk();
+  world.multiplayer = true;
+  const altar = world.spawnBuilding('altar', 1, 30, 20);
+  const { red, send } = withCaptive(world, altar.x + 3, altar.y - 1);
+  const blue = world.addPriest(1, altar.x - 5, altar.y);
+  assert.equal(world.apply(send), null);
+  run(world, 10 * TPS);
   assert.equal(red.state, 'chained');
+  // Sent to sacrifice him, the Priest refuses; merely standing by he does not begin.
+  const kill = { t: 'movePriest', player: 1, x: altar.x, y: altar.y + 1 } as const;
+  assert.equal(world.apply(kill), 'too early');
+  assert.equal(world.apply({ ...kill, x: altar.x - 1 }), null);
+  run(world, 60 * TPS);
+  assert.deepEqual([blue.x, red.runes, red.runeTimer], [altar.x - 1, 0, 0]);
+  run(world, 50 * TPS);
+  assert.equal(world.apply(kill), null);
+  run(world, 20 * TPS);
+  assert.ok(red.runes > 0);
 });
 
 test('a unit goes up on an ally’s island that his ground joins to the player’s own', () => {

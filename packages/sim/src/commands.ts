@@ -43,6 +43,7 @@ export type CommandError =
   | 'already known'
   | 'cannot build'
   | 'not ready'
+  | 'too early'
   | 'casting'
   | 'no path'
   | 'priest unavailable'

@@ -25,6 +25,7 @@ const REJECTIONS: Record<string, () => string> = {
   'already known': m.rejected_already_known,
   'cannot build': m.rejected_cannot_build,
   'not ready': m.rejected_not_ready,
+  'too early': m.rejected_too_early,
   casting: m.rejected_casting,
   'no path': m.rejected_no_path,
   'priest unavailable': m.rejected_priest_unavailable,
@@ -114,8 +115,6 @@ export function describeEvent(
             tone: 'bad',
           }
         : null;
-    case 'too early':
-      return mine ? { text: m.event_too_early(), tone: 'bad' } : null;
     case 'bridge':
     case 'islet fell':
     case 'shattered':

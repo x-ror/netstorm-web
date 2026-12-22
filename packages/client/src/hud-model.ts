@@ -7,6 +7,7 @@ import {
   MAX_ALTAR_UPGRADES,
   energyNeed,
   giftsOf,
+  holdsCaptive,
   homeIsland,
   prayable,
   DEVASTATION,
@@ -638,7 +639,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
         });
       }
 
-      say(m.transport_hint(), true);
+      say(holdsCaptive(world, entity) ? m.captive_hint() : m.transport_hint(), true);
     }
   } else if (entity.kind === 'priest') {
     say(
@@ -745,14 +746,8 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
     && entity.carrying !== null
   ) {
     actions.push({ kind: 'drop', label: m.action_drop() });
-    const cargo = world.entities.get(entity.carrying);
 
-    if (
-      entity.kind === 'transport'
-      && entity.goal !== 'altar'
-      && cargo?.kind === 'priest'
-      && world.hostile(cargo.owner, me)
-    ) {
+    if (entity.kind === 'transport' && entity.goal !== 'altar' && holdsCaptive(world, entity)) {
       actions.push({ kind: 'altar', label: m.action_to_altar() });
     }
   }
