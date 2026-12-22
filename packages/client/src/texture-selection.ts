@@ -1,3 +1,4 @@
+import type { DeepReadonly, Entity } from '@netstorm/sim';
 import { SHADOW_BASE, SLOT_COUNTS } from './slots.js';
 
 /** The pseudo-gif under which the manifest lists frames by slot. */
@@ -209,6 +210,8 @@ export const TEXTURES: ReadonlyArray<readonly [string, string, string, number?]>
       ),
     ),
   ),
+  // The crystal beside an amount of Storm Power.
+  ['slot:fortgump:3', 'fortgump', SLOT_GIF, 3],
   ['sunwalker', 'sunwalker', 'golem'],
   ['windwalker', 'windwalker', 'wwalker'],
   ['rainwalker', 'rainwalker', 'rcrab'],
@@ -284,4 +287,22 @@ export function selectFrame(
   }
 
   return Object.entries(frames)[0];
+}
+
+export function textureKey(entity: DeepReadonly<Entity>): string {
+  switch (entity.kind) {
+    case 'building':
+      return entity.type in FACING_FRAMES ? `${entity.type}:${entity.facing}` : entity.type;
+    case 'transport':
+    case 'flyer':
+      return entity.type;
+    case 'priest':
+      return entity.state === 'normal' ? 'priest' : 'priest:down';
+    case 'geyser':
+      return 'geyser';
+    case 'crystal':
+      return 'nugget';
+    case 'obelisk':
+      return 'obelisk';
+  }
 }

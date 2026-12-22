@@ -323,6 +323,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     overlay,
     ghost,
     textures: data.textures,
+    hotFeet: data.hotFeet,
     submit: (command) => commands.push(command),
     sounds: data.sounds,
     nextViewer,
@@ -483,6 +484,8 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         renderer.cast(event.data.transport, event.data.spell);
       } else if (event.what === 'bridge') {
         renderer.placed(event.data);
+      } else if (event.what === 'build') {
+        renderer.laid(event.data.id, event.who === ui.viewer);
       } else if (
         event.what === 'sacrifice'
         && event.who === ME

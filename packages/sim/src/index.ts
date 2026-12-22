@@ -30,9 +30,11 @@ export { stepShare } from './rules/movement.js';
 export {
   canProduce,
   canUpgrade,
+  energyIcons,
   energyNeed,
   makerError,
   makerOf,
+  siteFaults,
   takesSlot,
 } from './rules/building.js';
 export { prayable } from './rules/spells.js';

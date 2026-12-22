@@ -1,4 +1,4 @@
-import { type Application, type Container, type Graphics, Sprite, type Texture } from 'pixi.js';
+import { type Application, Container, type Graphics, Sprite, type Texture } from 'pixi.js';
 import {
   DIRS,
   huntRadius,
@@ -19,6 +19,7 @@ import { hotSpots } from './assets.js';
 import { unitSound, type Sounds } from './sound.js';
 import { bridgeSlot } from './texture-selection.js';
 import { cellAt, moveCamera, zoomAt } from './camera.js';
+import { createPreview } from './placement.js';
 import { anchorFor, entityAt, hasFacing, type Tool, type UiState } from './ui-state.js';
 
 const ZOOM_IN = 1.1;
@@ -90,6 +91,8 @@ export function createControls(options: {
   /** Where the piece under the cursor is drawn, and the textures to draw it with. */
   ghost: Container;
   textures: ReadonlyMap<string, Texture>;
+  /** Where in the far cell of its footprint the hot spot of a type lies. */
+  hotFeet: ReadonlyMap<string, readonly [number, number]>;
   submit: (command: Command) => void;
   sounds: Sounds;
   /** Look through the next side's eyes, when watching the computer play. */
@@ -109,6 +112,13 @@ export function createControls(options: {
       options.submit(command);
     }
   };
+  const planks = ghost.addChild(new Container());
+  const preview = createPreview({
+    world,
+    layer: ghost.addChild(new Container()),
+    textures,
+    hotFeet: options.hotFeet,
+  });
   const abort = new AbortController();
   const signal = abort.signal;
 
@@ -488,6 +498,7 @@ export function createControls(options: {
 
     displayedX = camera.x;
     displayedY = camera.y;
+    preview.advance(deltaMS);
 
     if (pointer) {
       const cell = cellAt(camera, pointer.x, pointer.y);
@@ -551,7 +562,11 @@ export function createControls(options: {
     let cells: [number, number][] = [];
     let error = false;
 
-    ghost.removeChildren().forEach((plank) => plank.destroy());
+    planks.removeChildren().forEach((plank) => plank.destroy());
+
+    if (tool.kind !== 'build') {
+      preview.hide();
+    }
 
     if (tool.kind === 'piece') {
       const piece = world.players.get(ui.viewer)!.hand[handIndex(tool)];
@@ -570,17 +585,23 @@ export function createControls(options: {
     } else if (tool.kind === 'build') {
       const def = world.def(tool.type);
       const anchor = anchorFor(def, x, y);
-      error =
-        world.canBuild({
-          player: ui.viewer,
-          type: def.id,
-          ...anchor,
-          ...(hasFacing(def) ? { facing: ui.facing } : {}),
-        }) !== null;
-      cells = Array.from({ length: def.footX * def.footY }, (_, index) => [
-        anchor.x + (index % def.footX),
-        anchor.y + Math.floor(index / def.footX),
-      ]);
+      const facing = hasFacing(def) ? { facing: ui.facing } : {};
+      const why = world.canBuild({ player: ui.viewer, type: def.id, ...anchor, ...facing });
+
+      // Just laid, the unit is not in hand again until its Unit Rate has passed: the original takes
+      // its icon off the panel, so that nothing is under the cursor meanwhile.
+      if (why === 'not ready') {
+        preview.hide();
+        return;
+      }
+
+      preview.show({
+        def,
+        player: ui.viewer,
+        ...anchor,
+        facing: facing.facing ?? 0,
+        error: why,
+      });
       drawEnergy();
       drawReach(def, anchor.x, anchor.y, ui.facing);
 
@@ -617,7 +638,7 @@ export function createControls(options: {
         return false;
       }
 
-      const plank = ghost.addChild(new Sprite(texture));
+      const plank = planks.addChild(new Sprite(texture));
       const { sx, sy } = project(cx, cy);
       plank.anchor.set(spot.x, spot.y);
       plank.position.set(sx + TW - 1, sy + PLANK_DROP);

@@ -59,6 +59,7 @@ SLOTS = {
     "meteoreffect": 15,
     "forcefield": 30,  # the ring that forms around a Priest struck down
     "manabolt": 4,  # the bolt of Storm Power of each Fury: wind, rain, thunder, sun
+    "mana": 4,  # the same four in grey: Energy a unit under the cursor lacks
     "bridge": 59,  # a frame for every way a cell of bridge joins, whole, cracked and hard
     "bridgeconnector": 4,  # the ground a bridge lands on, by where the island lies: N, E, S, W
     "fringe": 83,  # the rock that hangs under the southern rim of an island
@@ -74,6 +75,10 @@ SLOTS = {
     "range": 55,  # its groups D (38-42) and F (50-54) are the cells of an Acid Barricade's field
 }
 
+# Single slots of types of which the client uses nothing else.
+PICKED = {
+    "fortgump": [3],  # the crystal beside an amount of Storm Power
+}
 
 # The frame lines of each .type file that names shadows: the shadow of slot n is slot n plus this.
 SHADOWS = {"sunwalker": 66, "priest": 168, "geyser": 51, "sunflyer": 9, "windflyer": 23, "rainflyer": 17, "rainballoon": 21, "nugget": 10, "rainwalker": 21, "raincannon": 13, "windwalker": 37, "bulf": 81, "windvortex": 21, "rainvortex": 29, "thundervortex": 16, "suncannon": 29, "sunbattery": 9, "windbattery": 2, "rainbattery": 2, "thunderbattery": 2, "thunderarcher": 3, "sunaviary": 32, "rainblocker": 2, "growingrainblocker": 15, "windaviary": 7, "rainaviary": 14, "windarcher": 101}
@@ -85,12 +90,12 @@ def main() -> None:
     manifest_path = public / "data" / "sprites.json"
     manifest = json.loads(manifest_path.read_text())
 
-    for kind, count in SLOTS.items():
+    for kind, count in {**SLOTS, **dict.fromkeys(PICKED, 0)}.items():
         slots = {}
 
         shadows = range(SHADOWS[kind], SHADOWS[kind] + count) if kind in SHADOWS else []
 
-        for slot in [*range(count), *shadows]:
+        for slot in PICKED.get(kind, [*range(count), *shadows]):
             frame = index[kind].get(str(slot))
 
             if frame is None:  # a blank line of the .type file

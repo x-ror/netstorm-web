@@ -22,12 +22,12 @@ import {
   UPGRADE_SECONDS,
 } from '@netstorm/sim';
 import {
-  FACING_FRAMES,
   GROUND_FRAMES,
   SKY,
   bridgeSlot,
   fringeSlot,
   shoreFrame,
+  textureKey,
 } from './texture-selection.js';
 import { project, TW, TH } from './projection.js';
 import { FARM_SLOTS } from './farm-slots.js';
@@ -69,7 +69,8 @@ import {
 } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
-import { Growth } from './growth.js';
+import { FAST, Growth, type GrowthStyle } from './growth.js';
+import { costLabel } from './placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
 import {
   BOLT_LIFE,
@@ -153,6 +154,14 @@ const AIR_Z = 1e6; // above any screen row
 type Point = { x: number; y: number };
 type Stream = { points: Point[]; cells: number[]; start: number };
 const BOLT_SPEED = 18; // cells a second: `speed` of manabolt.type
+/** A transport is made in 0.1 s once its Energy has come (FUN_0044ee10), and the last of its pixels
+ * takes its colour 0.2 s later (BuildFast). */
+const ARRIVE_TICKS = 1;
+const ARRIVED_TICKS = ARRIVE_TICKS + 2;
+const SHAPE_ALPHA = 0.45; // the dark shape of a transport on its way, measured on the screen
+/** The cost of a unit laid falls upwards off the screen, pixels per second squared (measured). */
+const COST_RISE = 230;
+const COST_HEIGHT = 20; // pixels, more than the label is tall
 const STREAM_EVERY = 5; // ticks between the streaks of a Storm Power Stream (ours)
 const STREAK_CELLS = 4; // cells a streak of the stream is long (ours)
 const STREAM_LIFT = 6; // pixels the stream runs above the ground (ours)
@@ -497,9 +506,9 @@ export function createWorldRenderer(
     }
   >();
 
-  /** A building going up shows the pixels of it the work has brought so far (growth.ts). */
-  function grow(b: DeepReadonly<Building>, sprite: Sprite, dt: number): void {
-    let g = growths.get(b.id);
+  /** Something being made shows the pixels of it the work has brought so far (growth.ts). */
+  function grow(id: number, sprite: Sprite, dt: number, share: number, style?: GrowthStyle): void {
+    let g = growths.get(id);
 
     if (!g) {
       const picture = typeof document === 'undefined' ? null : pixelsOf(sprite.texture);
@@ -516,15 +525,15 @@ export function createWorldRenderer(
       const texture = Texture.from(canvas);
       hotSpots.set(texture, spot);
       g = {
-        growth: new Growth(picture.rgba, picture.width, picture.height),
+        growth: new Growth(picture.rgba, picture.width, picture.height, Math.random, style),
         context,
         image: context.createImageData(picture.width, picture.height),
         texture,
       };
-      growths.set(b.id, g);
+      growths.set(id, g);
     }
 
-    g.growth.step(dt, 1 - b.rising / (BUILD_SECONDS * TPS));
+    g.growth.step(dt, share);
     g.image.data.set(g.growth.out);
     g.context.putImageData(g.image, 0, 0);
     g.texture.source.update();
@@ -861,6 +870,11 @@ export function createWorldRenderer(
 
       const slot = slotOf(entity, world.tick, scene);
 
+      if (world.tick >= (arrivals.get(entity.id) ?? Infinity) + ARRIVED_TICKS) {
+        arrivals.delete(entity.id);
+        stopGrowing(entity.id);
+      }
+
       // A Sun Cannon's barrel creaks at every frame of a turn (sunCannonRaiseLower1..9, at random).
       if (entity.kind === 'building' && entity.type === 'suncannon' && slot) {
         const before = barrels.get(entity.id);
@@ -961,7 +975,9 @@ export function createWorldRenderer(
       attach(cargoShadows, entity.id, shadowOf(cargo), sprite, -OVERLAY_Z, SHADOW_ALPHA);
       placeCargo(entity.id, sprite);
       attachDisc(entity, sprite);
-      attach(shadows, entity.id, bySpot ? shadowOf(slot) : null, sprite, -OVERLAY_Z, SHADOW_ALPHA);
+      // What is not made yet throws no shadow.
+      const shadow = bySpot && !arrivals.has(entity.id) ? shadowOf(slot) : null;
+      attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
       displayedDepth(entity.id, sprite, entity.kind === 'flyer');
 
       const bar = healthBars.get(entity.id);
@@ -1004,6 +1020,7 @@ export function createWorldRenderer(
         centres.delete(id);
         rising.delete(id);
         stopGrowing(id);
+        arrivals.delete(id);
         smoked.delete(id);
         headings.delete(id);
         glides.delete(id);
@@ -1066,6 +1083,51 @@ export function createWorldRenderer(
   const bolts: { sprite: Sprite; from: Point; to: Point; start: number; ticks: number }[] = [];
   /** The stream to each building site: its way in screen points with the cells walked to each. */
   const streams = new Map<number, Stream>();
+  /** Transports laid and not yet made, with the tick their Energy comes. The simulation has them
+   * whole from the start, so one may walk off meanwhile (whether the original's waits is `?`). */
+  const arrivals = new Map<number, number>();
+  /** The costs on their way up, each from the footprint it was paid for. */
+  const costs: { label: Container; y: number; start: number }[] = [];
+
+  /** A unit has been laid: `paid` if the viewer paid for it, whose cost then rises from it. */
+  function laid(id: number, paid: boolean): void {
+    const unit = world.entities.get(id);
+
+    if (unit?.kind !== 'building' && unit?.kind !== 'transport') {
+      return;
+    }
+
+    const { fx, fy } = unit.kind === 'building' ? unit : { fx: 1, fy: 1 };
+    const cost = world.def(unit.type).cost;
+
+    if (unit.kind === 'transport') {
+      const site = { x: unit.x + CELL_CENTER, y: unit.y + CELL_CENTER };
+      const source = energySource(unit.owner, site);
+      const wait = source ? bolt(source, site, world.def(source.type).theme ?? 'sun') : 0;
+      arrivals.set(id, world.tick + wait);
+      streams.set(id, streamTo({ ...unit, fx, fy }));
+    }
+
+    if (paid && cost > 0 && typeof document !== 'undefined') {
+      const { sx, sy } = project(unit.x + fx / 2, unit.y + fy);
+      const label = polishG.addChild(costLabel(cost, textures));
+      label.position.set(sx, sy);
+      costs.push({ label, y: sy, start: world.tick });
+    }
+  }
+
+  function raiseCosts(): void {
+    for (let i = costs.length - 1; i >= 0; i--) {
+      const { label, y, start } = costs[i]!;
+      const seconds = Math.max(0, presentationTick - start) / TPS;
+      label.y = y - (COST_RISE * seconds * seconds) / 2;
+
+      if (label.getGlobalPosition().y < -COST_HEIGHT * label.worldTransform.d) {
+        label.destroy({ children: true });
+        costs.splice(i, 1);
+      }
+    }
+  }
 
   function flyBolts(): void {
     for (const b of world.entities.values()) {
@@ -1085,8 +1147,9 @@ export function createWorldRenderer(
 
     for (const id of streams.keys()) {
       const b = world.entities.get(id);
+      const coming = world.tick < (arrivals.get(id) ?? -Infinity);
 
-      if (b?.kind !== 'building' || b.rising === 0) {
+      if (!coming && (b?.kind !== 'building' || b.rising === 0)) {
         streams.delete(id);
       }
     }
@@ -1127,18 +1190,19 @@ export function createWorldRenderer(
     return best;
   }
 
-  /** One Manabolt of a Fury from a building to a spot, in cells. */
-  function bolt(from: DeepReadonly<Building>, to: Point, fury: string): void {
+  /** One Manabolt of a Fury from a building to a spot, in cells; the ticks it flies. */
+  function bolt(from: DeepReadonly<Building>, to: Point, fury: string): number {
     const texture = textures.get(`slot:manabolt:${MANA_BOLTS[fury]}`);
     const spot = texture && hotSpots.get(texture);
 
     if (!texture || !spot) {
-      return;
+      return 0;
     }
 
     const a = project(from.x + from.fx / 2, from.y + from.fy / 2);
     const b = project(to.x, to.y);
     const cells = Math.hypot(from.x + from.fx / 2 - to.x, from.y + from.fy / 2 - to.y);
+    const ticks = Math.max(1, Math.round((cells / BOLT_SPEED) * TPS));
     const sprite = entityLayer.addChild(new Sprite(texture));
     sprite.anchor.set(spot.x, spot.y);
     sprite.zIndex = AIR_Z;
@@ -1147,13 +1211,16 @@ export function createWorldRenderer(
       from: { x: a.sx, y: a.sy },
       to: { x: b.sx, y: b.sy },
       start: world.tick,
-      ticks: Math.max(1, Math.round((cells / BOLT_SPEED) * TPS)),
+      ticks,
     });
+    return ticks;
   }
 
   /** The way of the stream to a site: walked from the Workshop that makes the unit, or straight
    * where none does (a Temple, a Workshop and an Altar are the Priest's work) or no way leads. */
-  function streamTo(b: DeepReadonly<Building>): Stream {
+  function streamTo(
+    b: Pick<DeepReadonly<Building>, 'owner' | 'type' | 'x' | 'y' | 'fx' | 'fy'>,
+  ): Stream {
     const maker = makerOf(world, b.owner, b.type, b.x, b.y);
     const end: [number, number] = [b.x + b.fx / 2, b.y + b.fy / 2];
 
@@ -1810,6 +1877,7 @@ export function createWorldRenderer(
     ricochet,
     cast,
     placed,
+    laid,
     capture,
     resetTime() {
       timeline.reset();
@@ -1837,6 +1905,7 @@ export function createWorldRenderer(
         streams: streams.size,
         beams: strikes.length,
         accents: placementsAccent.length,
+        arrivals: arrivals.size,
       };
     },
     /** Paint the ground anew, as for another side's eyes. */
@@ -1921,7 +1990,18 @@ export function createWorldRenderer(
         }
 
         if (entity.kind === 'building' && entity.rising > 0 && sprite instanceof Sprite) {
-          grow(entity, sprite, dt);
+          grow(entity.id, sprite, dt, 1 - entity.rising / (BUILD_SECONDS * TPS));
+        }
+
+        const arrival = arrivals.get(entity.id);
+
+        if (arrival !== undefined && sprite instanceof Sprite) {
+          if (presentationTick < arrival) {
+            sprite.tint = COLOR.shadow;
+            sprite.alpha = SHAPE_ALPHA;
+          } else {
+            grow(entity.id, sprite, dt, (presentationTick - arrival) / ARRIVE_TICKS, FAST);
+          }
         }
 
         // A flyer's frames run by the clock, faster than the steps for a Whirligig.
@@ -1955,6 +2035,7 @@ export function createWorldRenderer(
       }
 
       drawSparks();
+      raiseCosts();
 
       for (const effect of [...missiles, ...bolts]) {
         // Current-tick projectile interpolation: endpoints are never extrapolated. Removal and
@@ -2074,24 +2155,6 @@ function terrainColor(terrain: number, owner: number, me: number): number {
   }
 
   return COLOR.neutralLand;
-}
-
-function textureKey(entity: DeepReadonly<Entity>): string {
-  switch (entity.kind) {
-    case 'building':
-      return entity.type in FACING_FRAMES ? `${entity.type}:${entity.facing}` : entity.type;
-    case 'transport':
-    case 'flyer':
-      return entity.type;
-    case 'priest':
-      return entity.state === 'normal' ? 'priest' : 'priest:down';
-    case 'geyser':
-      return 'geyser';
-    case 'crystal':
-      return 'nugget';
-    case 'obelisk':
-      return 'obelisk';
-  }
 }
 
 function entityAlpha(entity: DeepReadonly<Entity>): number {

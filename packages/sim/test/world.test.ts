@@ -31,7 +31,9 @@ import {
   GIFT_STORM,
   GIFT_UPGRADE,
   giftsOf,
+  energyIcons,
   energyNeed,
+  siteFaults,
   type Building,
   upgradeCost,
   WORKSHOP_SLOTS,
@@ -488,6 +490,32 @@ test('energy comes from Temples and Generators near the site, letter by letter',
   assert.equal(energyNeed(w.def('windaviary')), 'wws');
   assert.equal(energyNeed(w.def('outpost')), 's');
   assert.equal(energyNeed(w.def('altar')), '');
+});
+
+test('the picture under the cursor is told which Energy is lacking and which cells are at fault', () => {
+  const w = mk();
+  const icons = (type: string, x: number, y: number) =>
+    energyIcons(w.view(), 1, w.def(type), x, y).map(({ fury, lit }) => `${fury} ${lit}`);
+  // Beside the Wind Temple a Devil Maker (`wws`) lacks the third; far from it, all three.
+  assert.deepEqual(icons('windaviary', 32, 34), ['wind true', 'wind true', 'sun false']);
+  assert.deepEqual(icons('windaviary', 100, 100), ['wind false', 'wind false', 'sun false']);
+  assert.deepEqual(icons('altar', 32, 34), []);
+
+  const faults = (type: string, x: number, y: number) => siteFaults(w.view(), 1, w.def(type), x, y);
+  const temple = w.templeOf(1)!;
+  // A cell taken is at fault by itself; an island of the enemy's is not the player's to build on.
+  assert.deepEqual(faults('sunwalker', temple.x, temple.y), {
+    cells: [[temple.x, temple.y]],
+    foreign: false,
+  });
+  const enemy = w.templeOf(2)!;
+  const shore = [...Array(400).keys()]
+    .map((i) => [enemy.x - 10 + (i % 20), enemy.y - 10 + Math.floor(i / 20)] as const)
+    .find(([x, y]) => w.owner[w.at(x, y)] === 2 && !w.occupant[w.at(x, y)] && !w.priestAt(x, y))!;
+  assert.deepEqual(faults('sunwalker', ...shore), { cells: [[...shore]], foreign: true });
+  // In the open sky a Golem has nowhere to stand; what makes an islet of its own is only too far.
+  assert.equal(faults('sunwalker', 5, 5).cells.length, 1);
+  assert.deepEqual(faults('windblocker', 5, 5), { cells: [], foreign: false });
 });
 
 test('bridge needs an unbroken attachment to the Temple; attaching to a geyser claims its island', () => {

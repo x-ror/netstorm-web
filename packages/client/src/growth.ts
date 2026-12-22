@@ -8,8 +8,19 @@
  */
 
 /* biome-ignore-start lint/style/noMagicNumbers: the numbers of BuildSlow, and RGBA bytes */
-/** Life of a pixel shown: 2 to 9 tenths (BuildSlow). */
-const LIFE = { least: 2, most: 9 } as const;
+/** How a picture appears: the life of a pixel shown, in tenths of a second, and how dark the shape
+ * of what is still to come is, of 255. */
+export interface GrowthStyle {
+  readonly least: number;
+  readonly most: number;
+  readonly shape: number;
+}
+
+/** A building going up, 2 to 9 tenths a pixel (BuildSlow). The original draws the grey shape of
+ * the whole under it too, which is not done yet. */
+const SLOW: GrowthStyle = { least: 2, most: 9, shape: 0 };
+/** A transport, 1.3 to 2 tenths (BuildFast), out of its dark shape. */
+export const FAST: GrowthStyle = { least: 1.3, most: 2, shape: 115 };
 /** The edge holds at most this many pixels, or a sixth of the picture's. */
 const LEAST_POOL = 500;
 const POOL_PART = 6;
@@ -53,6 +64,7 @@ export class Growth {
     private readonly width: number,
     private readonly height: number,
     private readonly random: () => number = Math.random,
+    private readonly style: GrowthStyle = SLOW,
   ) {
     this.out = new Uint8ClampedArray(rgba.length);
     this.state = new Uint8Array(width * height);
@@ -60,7 +72,9 @@ export class Growth {
     let solid = 0;
 
     for (let i = 0; i < width * height; i++) {
-      solid += rgba[i * RGBA + OPAQUE]! > 0 ? 1 : 0;
+      const drawn = rgba[i * RGBA + OPAQUE]! > 0;
+      solid += drawn ? 1 : 0;
+      this.out[i * RGBA + OPAQUE] = drawn ? style.shape : 0;
     }
 
     this.solid = solid;
@@ -118,13 +132,13 @@ export class Growth {
   private toEdge(i: number): void {
     if (this.state[i] === NONE && this.opaque(i) && this.edge.length < this.pool) {
       this.state[i] = EDGE;
-      this.life[i] = this.random() * LIFE.most;
+      this.life[i] = this.random() * this.style.most;
       this.edge.push(i);
     }
   }
 
   private lifeOf(): number {
-    return LIFE.least + this.random() * (LIFE.most - LIFE.least);
+    return this.style.least + this.random() * (this.style.most - this.style.least);
   }
 
   /** `dt` tenths later, with `share` of the work done. */
@@ -181,11 +195,15 @@ export class Growth {
           continue;
         }
 
-        this.life[i] = this.random() * LIFE.most;
+        this.life[i] = this.random() * this.style.most;
       }
 
       const [r, g, b] =
-        RAMP[Math.floor(((RAMP.length - 1) * Math.min(this.life[i]!, LIFE.most)) / LIFE.most)]!;
+        RAMP[
+          Math.floor(
+            ((RAMP.length - 1) * Math.min(this.life[i]!, this.style.most)) / this.style.most,
+          )
+        ]!;
       this.out.set([r, g, b, SOLID], i * RGBA);
     }
   }

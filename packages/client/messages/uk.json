@@ -201,6 +201,8 @@
   "rejected_unknown_unit": "невідомий юніт",
   "rejected_unknown_tech": "ви ще не знаєте цього юніта",
   "rejected_no_storm_power": "бракує Буресили",
+  "placement_no_energy": "Не вистачає енергії",
+  "placement_foreign": "Лише на своєму острові",
   "rejected_no_energy": "бракує енергії поруч",
   "rejected_bad_target": "невідповідна ціль",
   "rejected_no_temple": "немає Храму",
