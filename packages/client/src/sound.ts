@@ -1,10 +1,10 @@
 /**
  * The sounds of the battle, played through Web Audio. Which sound a unit makes for what comes from
  * its .type file (scripts/sounds.py); a few events of the battle have a sound matched to them by
- * its name, which is ours. Each file is fetched and decoded once and played from memory. A sound is
- * not heard more often than every tenth of a second, nor more than a few of the same at once, and
- * not at all when muted. A sound made at a place is as loud as that place is near the middle of the
- * screen, and comes from the side of the screen it is on.
+ * its name, which is ours. Each file is fetched and decoded once and played from memory. The same
+ * sound is not started more often than every tenth of a second (ours), and nothing is heard when
+ * muted. A sound made at a place is heard only from the screen, the louder the nearer the middle
+ * of it, and comes from the side it is on; eight at once are heard at most (sound.cpp).
  */
 
 /** data/sounds.json: each sound's file and volume, and the sounds of each unit type. */
@@ -16,13 +16,16 @@ export interface SoundIndex {
 export type UnitSound = 'fire' | 'impact' | 'active' | 'pickup' | 'drop' | 'move' | 'built';
 
 const MIN_GAP_MS = 100;
-/** The same sound playing at once at most: a volley of a dozen guns is not a dozen times louder. */
-const MAX_VOICES = 4;
+/** With this many sounds playing, one more made at a place is not heard (`maxSimulSounds`). */
+const MAX_VOICES = 8;
 /** A sound whose file comes later than this after it was asked for is not played: it would be heard
  * after what it belongs to. */
 const LATE_MS = 250;
-/** How far to one side a sound at the edge of the screen is heard, -1 to 1 being all the way. */
-const PAN_REACH = 0.7;
+/** Decibels to a factor of ten in amplitude. */
+const DECIBELS = 20;
+/** How far a panner that keeps the power even turns from the middle to one side: an eighth of a
+ * circle. */
+const PANNER_TURN = Math.atan(1);
 /**
  * The air of the Pyrosphere. The game's code names a distant thunder and an eagle's scream among
  * its sounds, and the sound files have a quiet wind and a whale beside them; how the original
@@ -37,10 +40,12 @@ const FAR_OFF_SPREAD_MS = 40_000;
 export type Place = { x: number; y: number };
 
 export interface Sounds {
-  /** Play a sound by its name; an unknown name is silence. With a place, it fades with distance. */
+  /** Play a sound by its name; an unknown name is silence. With a place, it is heard from there. */
   play(name: string | undefined, at?: Place): void;
   /** Play a sound over and over until the function it gives is called. */
   loop(name: string, at?: Place): () => void;
+  /** The camera may have moved: hear the sounds that loop from where they now are. */
+  follow(): void;
   /** Play what a unit type sounds like when it does something. */
   unit(type: string, what: UnitSound, at?: Place): void;
   /** Start or stop the air of the place: a wind that loops, and far-off sounds now and then. */
@@ -51,28 +56,44 @@ export interface Sounds {
   muted: boolean;
   /** The sounds there are, and those of each unit type. */
   index: SoundIndex;
-  /** How loud a sound made at a place is heard, 0 to 1; a match sets it from its camera. */
+  /** How loud a sound made at a place is heard, 0 (not at all) to 1; a match sets it from its
+   * camera. */
   heard: (at: Place) => number;
   /** Which side a sound made at a place comes from, -1 (left) to 1 (right); set like `heard`. */
   side: (at: Place) => number;
 }
 
-/** Map pixels from the middle of the screen within which a sound is heard in full, and those
- * over which it then fades to the faintest it gets. All ours: the original is not read. */
-const FULL_REACH = 320;
-const FADE_REACH = 960;
-const FAINTEST = 0.08;
+/** Map pixels beyond the edge of the screen a sound is still heard from (FUN_004fd8a0). */
+const EARSHOT: Place = { x: 40, y: 30 };
+/** Decibels lost at half a screen's width from the middle, growing with the square of the way
+ * (FUN_004fd800: -1000 hundredths). */
+const EDGE_LOSS = 10;
+/** Decibels the ear on the far side loses at the edge of the screen, by the same square
+ * (FUN_004fd6f0: 10000 hundredths): there it hears nothing. */
+const FAR_EAR_LOSS = 100;
 
-/** How loud a sound is heard `far` map pixels from the middle of the screen. */
-export function loudness(far: number): number {
-  const faded = 1 - (far - FULL_REACH) / FADE_REACH;
-  return Math.min(1, Math.max(FAINTEST, faded));
+/** How loud a sound is heard from `off`, in map pixels from the middle of a screen that reaches
+ * `half` of them each way: 0 off the screen. */
+export function loudness(off: Place, half: Place): number {
+  if (Math.abs(off.x) > half.x + EARSHOT.x || Math.abs(off.y) > half.y + EARSHOT.y) {
+    return 0;
+  }
+
+  return 10 ** ((-EDGE_LOSS * (off.x ** 2 + off.y ** 2)) / half.x ** 2 / DECIBELS);
 }
 
 /** Which side a sound `dx` pixels right of the middle of a screen `half` pixels half-wide comes
- * from: -PAN_REACH at the left edge or beyond, PAN_REACH at the right. */
+ * from, -1 to 1: where a panner that keeps the power even gives the far ear its loss. */
 export function sideOf(dx: number, half: number): number {
-  return half > 0 ? Math.max(-1, Math.min(1, dx / half)) * PAN_REACH : 0;
+  const along = half > 0 ? Math.min(1, Math.abs(dx) / half) : 0;
+  const far = 10 ** ((-FAR_EAR_LOSS * along ** 2) / DECIBELS);
+  return Math.sign(dx) * (Math.atan2(1, far) / PANNER_TURN - 1);
+}
+
+/** What a sound on one side is turned down by, so that the near ear hears it as loud as from the
+ * middle: a panner that keeps the power even would make it louder. */
+export function evened(side: number): number {
+  return Math.SQRT1_2 / Math.sin((Math.abs(side) + 1) * PANNER_TURN);
 }
 
 /** The name of the sound a unit type makes for something, if it has one. */
@@ -86,7 +107,9 @@ export function createSounds(index: SoundIndex): Sounds {
   let muted = false;
   const buffers = new Map<string, Promise<AudioBuffer | undefined>>();
   const last = new Map<string, number>();
-  const voices = new Map<string, number>();
+  let voices = 0;
+  /** The sounds that play over and over at a place: they change as the camera moves. */
+  const looping = new Set<() => void>();
   let wind: AudioBufferSourceNode | undefined;
   /** Which start of the ambience is the current one: a wind that loads after it was stopped, or
    * after it was started again, is not played. */
@@ -132,7 +155,6 @@ export function createSounds(index: SoundIndex): Sounds {
 
     return found;
   };
-  const release = (name: string) => voices.set(name, Math.max(0, (voices.get(name) ?? 1) - 1));
   // Which far-off sound comes and when is chance: it is only heard, never part of the battle.
   const later = () => {
     farOff = setTimeout(
@@ -161,24 +183,24 @@ export function createSounds(index: SoundIndex): Sounds {
       const file = name === undefined ? undefined : index.files[name];
       const now = performance.now();
 
-      if (
-        !file
-        || muted
-        || now - (last.get(name!) ?? -Infinity) < MIN_GAP_MS
-        || (voices.get(name!) ?? 0) >= MAX_VOICES
-      ) {
+      if (!file || muted || now - (last.get(name!) ?? -Infinity) < MIN_GAP_MS) {
+        return;
+      }
+
+      // Where it sounds is taken now: the camera may have moved by the time the file is ready.
+      const pan = at ? sounds.side(at) : 0;
+      const volume = file[1] * (at ? sounds.heard(at) : 1) * evened(pan);
+
+      if (at && (volume === 0 || voices >= MAX_VOICES)) {
         return;
       }
 
       last.set(name!, now);
-      voices.set(name!, (voices.get(name!) ?? 0) + 1);
-      // Where it sounds is taken now: the camera may have moved by the time the file is ready.
-      const volume = file[1] * (at ? sounds.heard(at) : 1);
-      const pan = at ? sounds.side(at) : 0;
+      voices++;
 
       void load(name!).then((buffer) => {
         if (!buffer || !context || !master || performance.now() - now > LATE_MS) {
-          release(name!);
+          voices--;
           return;
         }
 
@@ -189,7 +211,7 @@ export function createSounds(index: SoundIndex): Sounds {
         const panner = context.createStereoPanner();
         panner.pan.value = pan;
         source.connect(gain).connect(panner).connect(master);
-        source.addEventListener('ended', () => release(name!));
+        source.addEventListener('ended', () => voices--);
         source.start();
       });
     },
@@ -202,8 +224,7 @@ export function createSounds(index: SoundIndex): Sounds {
         return () => {};
       }
 
-      const volume = file[1] * (at ? sounds.heard(at) : 1);
-      const pan = at ? sounds.side(at) : 0;
+      let place = () => {};
       void load(name).then((buffer) => {
         if (stopped || !buffer || !context || !master) {
           return;
@@ -213,14 +234,20 @@ export function createSounds(index: SoundIndex): Sounds {
         source.buffer = buffer;
         source.loop = true;
         const gain = context.createGain();
-        gain.gain.value = volume;
         const panner = context.createStereoPanner();
-        panner.pan.value = pan;
+        place = () => {
+          const pan = at ? sounds.side(at) : 0;
+          gain.gain.value = file[1] * (at ? sounds.heard(at) : 1) * evened(pan);
+          panner.pan.value = pan;
+        };
+        place();
+        looping.add(place);
         source.connect(gain).connect(panner).connect(master);
         source.start();
       });
       return () => {
         stopped = true;
+        looping.delete(place);
         source?.stop();
       };
     },
@@ -254,6 +281,11 @@ export function createSounds(index: SoundIndex): Sounds {
         wind.start();
       });
       later();
+    },
+    follow() {
+      for (const place of looping) {
+        place();
+      }
     },
     unit(type, what, at) {
       sounds.play(unitSound(index, type, what), at);

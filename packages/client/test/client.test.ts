@@ -71,7 +71,7 @@ import {
   missileSlot,
   missileSpeed,
 } from '../src/effects.js';
-import { loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
+import { evened, loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
 import { Counter } from '../src/counter.js';
 import { glassPixels } from '../src/glass.js';
 import { anchorFor, createUiState, entityAt, placeable } from '../src/ui-state.js';
@@ -976,13 +976,41 @@ test('units sound as their .type files say, and every sound named is shipped', (
   assert.equal(unitSound(index, 'sunblocker', 'fire'), undefined);
   // "thunderCannon-1000.wav" is the Thunder Cannon's shot, ten decibels down.
   assert.deepEqual(index.files.thundercannon, ['sounds/thundercannon.mp3', 0.316]);
-  // A sound is heard in full near the middle of the screen and fades, never quite to nothing.
-  assert.deepEqual([0, 320, 800, 5000].map(loudness), [1, 1, 0.5, 0.08]);
-  // A sound comes from its side of the screen, never wholly from one ear.
+  // On a screen 640 by 480 a sound is ten decibels down at the side of it, a quarter of that
+  // halfway, and gone 40 pixels beyond it, or 30 above and below.
+  const half = { x: 320, y: 240 };
+  const heard = [
+    [0, 0],
+    [160, 0],
+    [0, -160],
+    [320, 0],
+    [360, 0],
+    [361, 0],
+    [0, 270],
+    [0, 271],
+  ].map(([x, y]) => 20 * Math.log10(loudness({ x: x!, y: y! }, half)));
   assert.deepEqual(
-    [-1000, -320, 0, 320, 1000].map((dx) => sideOf(dx, 640)),
-    [-0.7, -0.35, 0, 0.35, 0.7],
+    heard.map((db) => Math.round(db * 10) / 10),
+    [0, -2.5, -2.5, -10, -12.7, -Infinity, -7.1, -Infinity],
   );
+
+  // It comes from its side: the far ear loses 25 decibels halfway to the edge and all at the edge,
+  // and the near one hears it as from the middle. What each ear gets from a StereoPanner:
+  const ears = (dx: number) => {
+    const side = sideOf(dx, 320);
+    const turn = ((side + 1) * Math.PI) / 4;
+    return [Math.cos(turn), Math.sin(turn)].map((ear) =>
+      Math.round(20 * Math.log10((ear * evened(side)) / Math.SQRT1_2)),
+    );
+  };
+
+  assert.deepEqual([0, 160, -160, 320, 900].map(ears), [
+    [0, 0],
+    [-25, 0],
+    [0, -25],
+    [-100, 0],
+    [-100, 0],
+  ]);
   assert.equal(sideOf(100, 0), 0);
   const named = Object.values(index.units).flatMap((sounds) => Object.values(sounds));
 

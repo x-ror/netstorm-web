@@ -111,13 +111,19 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   ui.watching = opponent === 'watch';
   ui.muted = data.sounds.muted; // the choice outlives a match
   // A sound is as loud as its place is near the middle of the screen, measured on the map.
-  data.sounds.heard = (at) =>
-    loudness(
-      Math.hypot(
-        at.x - (window.innerWidth / 2 - camera.x) / camera.scale.x,
-        at.y - (window.innerHeight / 2 - camera.y) / camera.scale.y,
-      ),
+  data.sounds.heard = (at) => {
+    const half = {
+      x: window.innerWidth / 2 / camera.scale.x,
+      y: window.innerHeight / 2 / camera.scale.y,
+    };
+    return loudness(
+      {
+        x: at.x + camera.x / camera.scale.x - half.x,
+        y: at.y + camera.y / camera.scale.y - half.y,
+      },
+      half,
     );
+  };
   // And it comes from the side of the screen it is on.
   data.sounds.side = (at) =>
     sideOf(at.x * camera.scale.x + camera.x - window.innerWidth / 2, window.innerWidth / 2);
@@ -750,6 +756,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     }
 
     controls.updateCamera(t.deltaMS);
+    data.sounds.follow();
 
     perf?.frame();
     const steps = ui.paused
