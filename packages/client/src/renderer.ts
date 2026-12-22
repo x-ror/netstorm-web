@@ -15,6 +15,8 @@ import {
   makerOf,
   oppositeDir,
   type Building,
+  type Crystal,
+  type Priest,
   stepShare,
   BUILD_SECONDS,
   RESIDENCE_FOOT,
@@ -198,6 +200,8 @@ const MARKS_Z = 2; // what marks the selected unit, over all of it
 /** Pixels from a carrier's hot spot to the crystal's: the mean over a Golem and a Priest, measured
  * by laying our frames on the original's screen. */
 const CARGO_AT = { x: 10, y: -8 } as const;
+/** The same to a captive Priest's hot spot, from a Golem's: measured the same way, to the pixel. */
+const CAPTIVE_AT = { x: 0, y: -9 } as const;
 const SHADOW_ALPHA = 0.45; // the original draws shadows translucent; how much is not read (`?`)
 /** At most this many tenths of a second of sparks at once, after a stall or a hidden tab. */
 const MAX_SPARK_STEP = 5;
@@ -845,23 +849,41 @@ export function createWorldRenderer(
     return entity.kind === 'priest' ? COLOR.enemyPriestTint : COLOR.enemyBuildingTint;
   }
 
-  /** The crystal flashing over its carrier, from the tick it is first seen in his hands. */
-  function cargoOf(entity: DeepReadonly<Entity>): readonly [string, number] | null {
-    const id = 'carrying' in entity ? entity.carrying : null;
+  /** The crystal or the captive in the hands of `id`. */
+  function heldBy(id: number): DeepReadonly<Crystal | Priest> | undefined {
+    const carrier = world.entities.get(id);
+    const held =
+      carrier && 'carrying' in carrier && carrier.carrying !== null
+        ? world.entities.get(carrier.carrying)
+        : undefined;
+    return held?.kind === 'crystal' || held?.kind === 'priest' ? held : undefined;
+  }
 
-    if (id === null || world.entities.get(id)?.kind !== 'crystal') {
+  /** What flashes over its carrier, from the tick it is first seen in his hands. */
+  function cargoOf(entity: DeepReadonly<Entity>): readonly [string, number] | null {
+    const held = heldBy(entity.id);
+
+    if (!held) {
       flashes.delete(entity.id);
       return null;
     }
 
     const start = flashes.get(entity.id) ?? world.tick;
     flashes.set(entity.id, start);
-    return cargoSlot(world.tick - start);
+    return cargoSlot(world.tick - start, held.kind);
   }
 
   function placeCargo(id: number, carrier: Sprite | Graphics): void {
+    const held = heldBy(id);
+    const at = held?.kind === 'priest' ? CAPTIVE_AT : CARGO_AT;
+    const cargo = cargos.get(id);
+
+    if (cargo && held) {
+      cargo.tint = entityTint(held);
+    }
+
     for (const layer of [cargos, cargoShadows]) {
-      layer.get(id)?.position.set(carrier.x + CARGO_AT.x, carrier.y + CARGO_AT.y);
+      layer.get(id)?.position.set(carrier.x + at.x, carrier.y + at.y);
     }
   }
 
@@ -1011,13 +1033,14 @@ export function createWorldRenderer(
         }
       }
 
-      // A carried crystal is drawn with its carrier, a Priest chained on an altar in its frames.
+      // What is carried is drawn with its carrier, a Priest chained on an altar in its frames.
       const chained = entity.kind === 'priest' && entity.state === 'chained';
 
-      if (chained || (entity.kind === 'crystal' && entity.carriedBy !== null)) {
+      if (chained || ('carriedBy' in entity && entity.carriedBy !== null)) {
         sprite.visible = false;
         glides.delete(entity.id);
         attach(shadows, entity.id, null, sprite, 0, 0);
+        attach(overlays, entity.id, null, sprite, 0, 0);
         continue;
       }
 
