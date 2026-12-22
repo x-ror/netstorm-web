@@ -16,6 +16,7 @@ import {
   UPGRADE_SECONDS,
   WORKSHOP_SLOTS,
   type Building,
+  type Player,
 } from '../state.js';
 import { connectedToTemple, friendlyGround, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
@@ -302,6 +303,13 @@ export function produce(world: World, c: Extract<Command, { t: 'produce' }>): Co
     return error;
   }
 
+  // Its clock starts as it comes into the Production Window, unless another Workshop makes it.
+  if (makerError(world, c.player, world.def(c.type)) !== null) {
+    const player = world.players.get(c.player)!;
+    player.clocks = player.clocks.filter((clock) => clock.type !== c.type);
+    player.clocks.push({ type: c.type, since: world.tick });
+  }
+
   world.building(c.workshop)!.slots.push(c.type);
   world.emit({ what: 'produce', who: c.player, data: { workshop: c.workshop, type: c.type } });
   return null;
@@ -521,8 +529,9 @@ function siteError(
           && !(
             allied(x, y) && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1
           )
-          // An Outpost may also go up on an island nobody owns, which is how it is taken.
-          && !(def.id === OUTPOST && world.owner[world.at(x, y)] === 0))
+          // A Temple and an Outpost may also go up on an island nobody owns, which is how it is
+          // taken: a Temple may be laid "any place your Priest can walk" (tutorial2).
+          && !((def.id === OUTPOST || def.cls === 'Energy') && world.owner[world.at(x, y)] === 0))
       ) {
         return 'blocked';
       }
@@ -563,6 +572,17 @@ function siteError(
   return offBridge ? null : 'not connected';
 }
 
+/**
+ * Ticks until a type just laid can be laid again. The clock of a type never stops: once every Unit
+ * Rate it fills the type's stock of one, whenever the last was taken (0x448a7c), so the wait is
+ * anything up to the whole of it.
+ */
+function untilReady(world: World, player: Player, type: string): number {
+  const rate = world.unitRate * TPS;
+  const since = player.clocks.find((clock) => clock.type === type)?.since ?? 0;
+  return rate - ((world.tick - since) % rate);
+}
+
 export function build(world: World, c: Extract<Command, { t: 'build' }>): CommandError | null {
   const pl = world.players.get(c.player)!;
 
@@ -574,7 +594,7 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
 
   const def = world.def(c.type);
   pl.storm -= def.cost;
-  pl.refresh.push({ type: def.id, ticks: world.unitRate * TPS });
+  pl.refresh.push({ type: def.id, ticks: untilReady(world, pl, def.id) });
 
   // "When a Workshop creates a unit ... the unit will be created on the spot": a transport walks
   // away from where it was laid.

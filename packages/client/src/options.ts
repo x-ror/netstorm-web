@@ -1,11 +1,14 @@
 import {
   BRIDGE_SETS,
   BRIDGE_SLOTS,
+  DEFAULT_KILL_REWARD,
+  DEFAULT_UNIT_RATE,
   DIFFICULTIES,
   GENERATOR_RANGES,
   GEYSER_INTERVALS,
   GEYSER_PLACEMENTS,
   GEYSER_RESPAWNS,
+  GEYSER_STOCK,
   GEYSER_STOCKS,
   HAND_SIZE,
   SPELL_OPTIONS,
@@ -37,6 +40,7 @@ export interface MatchOptions {
   enemyTheme: PlayableTheme;
   /** The mission played, or the one whose map's geysers a skirmish is fought among. */
   mission: string;
+  /** "Starting Cash" of a skirmish; a mission gives the Storm Power of its file. */
   storm: number;
   seed: number;
   /** Whether the opponent is played by the computer or stands idle. */
@@ -121,12 +125,9 @@ export const GEYSER_PLACEMENT_LABELS: Record<GeyserPlacement, () => string> = {
 };
 export const MAX_STORM = 100_000;
 export const MAX_SEED = 0x7fffffff;
-// The campaign's values, which the simulation takes when an option is left alone.
-const DEFAULT_UNIT_RATE = 4;
-const DEFAULT_KILL_REWARD = 25;
-const DEFAULT_GEYSER_STOCK = 2000;
 const DEFAULT_SEED = 42;
-const DEFAULT_STORM = 2000;
+/** "Starting Cash" as the original's options have it at first: 5800, 6400 or 7000. */
+const DEFAULT_STORM = 6400;
 const STORAGE_KEY = 'netstorm.menu';
 
 export const DEFAULT_OPTIONS: MatchOptions = {
@@ -150,7 +151,7 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   slots: HAND_SIZE,
   unitRate: DEFAULT_UNIT_RATE,
   killReward: DEFAULT_KILL_REWARD,
-  geyserStock: DEFAULT_GEYSER_STOCK,
+  geyserStock: GEYSER_STOCK,
   lang: 'uk',
 };
 

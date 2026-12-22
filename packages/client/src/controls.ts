@@ -96,6 +96,8 @@ export function createControls(options: {
   nextViewer: () => void;
   /** Called after the interface state changed and the panels should be redrawn. */
   changed: () => void;
+  /** Called with the unit the player has clicked on. */
+  picked: (id: number) => void;
   togglePause: () => void;
   /** Open the menu of the selected unit at a point on the screen. */
   context: (x: number, y: number) => void;
@@ -173,6 +175,11 @@ export function createControls(options: {
     }
 
     ui.selected = target?.id ?? null;
+
+    if (target) {
+      options.picked(target.id);
+    }
+
     voice(target, 'move');
     changed();
     drawOverlay();

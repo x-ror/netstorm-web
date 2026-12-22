@@ -23,10 +23,10 @@ SLOTS = {
     "rainflyer": 16,
     "rainballoon": 20,
     "nugget": 9,
-    "rainwalker": 10,
+    "rainwalker": 20,  # walking east and west, then north and south
     "raincannon": 12,  # three frames of firing for each facing
     "windwalker": 36,  # four frames for each of four headings, then twenty of turning
-    "bulf": 56,  # eight frames for each of four headings, then twenty-four of turning
+    "bulf": 80,  # eight frames for each of four headings, then twenty-four of turning each way
     "windvortex": 14,  # the whirl, then the Temple under it
     "rainvortex": 15,  # the Temple, then the pool in it
     "thundervortex": 8,
@@ -38,7 +38,9 @@ SLOTS = {
     "thunderbattery": 1,
     "thunderarcher": 2,
     "sunarcher": 33,  # the arm of the Disc Thrower in sixteen bearings, wound and flung, then its base
-    "sunaviary": 27,  # the dome opening, then the Whirligig rising out of it
+    "sunaviary": 31,  # the dome opening, the Whirligig rising out of it, the windows lit
+    "rainblocker": 1,
+    "growingrainblocker": 14,  # the Ice Tower growing back
     "windaviary": 6,
     "rainaviary": 13,
     "dais": 176,  # the ring of an Altar of each of the three Levels, through the five stages of a sacrifice
@@ -74,7 +76,7 @@ SLOTS = {
 
 
 # The frame lines of each .type file that names shadows: the shadow of slot n is slot n plus this.
-SHADOWS = {"sunwalker": 66, "priest": 168, "geyser": 51, "sunflyer": 9, "windflyer": 23, "rainflyer": 17, "rainballoon": 21, "nugget": 10, "rainwalker": 21, "raincannon": 13, "windwalker": 37, "bulf": 81, "windvortex": 21, "rainvortex": 29, "thundervortex": 16, "suncannon": 29, "sunbattery": 9, "windbattery": 2, "rainbattery": 2, "thunderbattery": 2, "thunderarcher": 3, "sunaviary": 32, "windaviary": 7, "rainaviary": 14, "windarcher": 101}
+SHADOWS = {"sunwalker": 66, "priest": 168, "geyser": 51, "sunflyer": 9, "windflyer": 23, "rainflyer": 17, "rainballoon": 21, "nugget": 10, "rainwalker": 21, "raincannon": 13, "windwalker": 37, "bulf": 81, "windvortex": 21, "rainvortex": 29, "thundervortex": 16, "suncannon": 29, "sunbattery": 9, "windbattery": 2, "rainbattery": 2, "thunderbattery": 2, "thunderarcher": 3, "sunaviary": 32, "rainblocker": 2, "growingrainblocker": 15, "windaviary": 7, "rainaviary": 14, "windarcher": 101}
 
 
 def main() -> None:

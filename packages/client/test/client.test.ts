@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { AI_ALIGNMENTS, ARM_BUILT, discSpin, homeIsland, loadDefs } from '@netstorm/sim';
+import {
+  AI_ALIGNMENTS,
+  ARM_BUILT,
+  discSpin,
+  homeIsland,
+  loadDefs,
+  REGROW_FRAMES,
+  REGROW_TICKS,
+} from '@netstorm/sim';
 import {
   hotFeet,
   mapsOf,
@@ -34,8 +42,10 @@ import {
 } from '../src/texture-selection.js';
 import {
   SLOT_COUNTS,
+  cargoSlot,
   flyerSlot,
   heading,
+  launchSound,
   overlayOf,
   shadowOf,
   shotFrame,
@@ -303,6 +313,33 @@ test('a mission sets up its sides: names, knowledge, Storm Power and alliances',
   assert.equal(first.players.get(ENEMY)!.storm, 0);
 });
 
+test('a mission has the Storm Power of its file and none of the skirmish options', () => {
+  const skirmishOptions = {
+    storm: 700,
+    bridges: 'crazy' as const,
+    slots: 2,
+    unitRate: 30,
+    killReward: 150,
+    geyserStock: 5000,
+  };
+
+  // Hard “Run For It” gives nothing at all, and that is not the same as saying nothing.
+  for (const [id, storm] of [
+    ['thewarbegins', 3000],
+    ['masterofwhirligigs', 2000],
+    ['runforithard', 0],
+  ] as const) {
+    const plain = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, mission: id });
+    const after = createMatchWorld(defs, maps, missions, {
+      ...DEFAULT_OPTIONS,
+      ...skirmishOptions,
+      mission: id,
+    });
+    assert.equal(plain.players.get(ME)!.storm, storm, id);
+    assert.equal(after.hash(), plain.hash(), id);
+  }
+});
+
 test('a mission’s events bring up the pages that name them; a skirmish ends on its winner', () => {
   const territory = missions.find((m) => m.id === 'enemyterritory')!;
   assert.ok(territory.anyCapture);
@@ -394,6 +431,11 @@ test('every unit that faces a way has a frame for each of the four, in the shipp
   assert.equal(cannon?.facing, 2);
 });
 
+test('a crystal flashes four times over its carrier and is not seen again', () => {
+  const shown = Array.from({ length: 100 }, (_, tick) => tick).filter((tick) => cargoSlot(tick));
+  assert.deepEqual(shown, [0, 1, 4, 5, 8, 9, 12, 13]);
+});
+
 test('animated entities show a slot of their type for the tick', () => {
   const manifest = read('../packages/client/public/data/sprites') as Record<
     string,
@@ -430,6 +472,7 @@ test('animated entities show a slot of their type for the tick', () => {
     aims: new Map<number, number>(),
     states: new VisualStates(),
     guns: new Map(),
+    launches: new Map<number, number>(),
   };
   const golem = world.spawnTransport('sunwalker', ME, 40, 40);
   // Standing, the Golem shows the default frame of its file; walking east, the frames of group C.
@@ -522,13 +565,14 @@ test('animated entities show a slot of their type for the tick', () => {
     [4, 5, 7, 11].map((tick) => slotOf(crossbow, tick, headings)![1]),
     [19, 18, 17, 15],
   );
-  // A Bulf turns the shorter way round its 24 frames: from east to north, anticlockwise.
+  // A Bulf turns the shorter way round its 24 frames: from east to north, anticlockwise, which has
+  // pictures of its own.
   bulf.path = [[bulf.x, bulf.y - 1]];
   assert.deepEqual(
     [1, 2].map((tick) => slotOf(bulf, tick, headings)),
     [
-      ['bulf', 32 + 5],
-      ['bulf', 32 + 4],
+      ['bulf', 56 + 5],
+      ['bulf', 56 + 4],
     ],
   );
   // Struck down, a Priest floats: the twelve frames after his walking ones.
@@ -998,6 +1042,103 @@ test('a missile leaves from the launch point of the frame its gun fires on', () 
   assert.equal(MUZZLES.sunarcher!.length, 33);
 });
 
+test('a Whirlibase lights its windows, opens under the Whirligig and closes behind it', () => {
+  const world = skirmish();
+  const scene = {
+    world: world.view(),
+    headings: new Map<number, number>(),
+    aims: new Map<number, number>(),
+    states: new VisualStates(),
+    guns: new Map(),
+    launches: new Map<number, number>(),
+  };
+  const base = world.spawnBuilding('sunaviary', ME, 60, 60);
+  const show = (tick: number, cooldown: number) => {
+    base.cooldown = cooldown;
+    return [slotOf(base, tick, scene)![1], overlayOf(base, tick, world.view())?.[1] ?? null];
+  };
+  assert.deepEqual(show(0, 0), [0, null]);
+  // Six seconds of windows, up and down through 27 to 30, a frame every 0.2 s.
+  assert.deepEqual(
+    [1, 2, 4, 6, 8, 10, 12].map((ticks) => show(ticks, ticks)[0]),
+    [28, 29, 30, 29, 28, 27, 28],
+  );
+  // Then the Whirligig rises, and the dome opens under it.
+  assert.deepEqual(show(60, 60), [3, 12]);
+  assert.deepEqual(show(74, 74), [10, 19]);
+  assert.deepEqual(show(89, 89), [10, 26]);
+  // It sounds as it starts and each time the windows go dark, six times in all.
+  assert.deepEqual(
+    Array.from({ length: 90 }, (_, i) => i + 1).filter((cooldown) => {
+      base.cooldown = cooldown;
+      return launchSound(base) === 'apstart';
+    }),
+    [1, 13, 25, 37, 49, 61],
+  );
+  // It is off: the dome stands open for 3 s and closes in 2.
+  assert.deepEqual(
+    [90, 118, 119, 121, 137, 200].map((tick) => show(tick, 0)[0]),
+    [10, 10, 9, 8, 0, 0],
+  );
+  // A Whirligig home to refuel lights the windows, and no dome opens.
+  const gig = world.spawnFlyer('sunflyer', ME, base);
+  gig.returning = true;
+  gig.cooldown = 4;
+  assert.deepEqual(show(300, 0), [30, null]);
+  gig.px += 100;
+  assert.deepEqual(show(301, 0), [0, null]);
+});
+
+test('a Crab steps only as it goes, side on along a row and tall along a column', () => {
+  const world = skirmish();
+  const scene = {
+    world: world.view(),
+    headings: new Map<number, number>(),
+    aims: new Map<number, number>(),
+    states: new VisualStates(),
+    guns: new Map(),
+    launches: new Map<number, number>(),
+  };
+  const crab = world.spawnTransport('rainwalker', ME, 41, 41);
+  assert.deepEqual(
+    [slotOf(crab, 0, scene), slotOf(crab, 9, scene)],
+    [
+      ['rainwalker', 2],
+      ['rainwalker', 2],
+    ],
+  );
+  crab.path = [[42, 41]];
+  // Ten frames of 0.08 s.
+  assert.deepEqual(
+    [10, 11, 14, 18].map((tick) => slotOf(crab, tick, scene)![1]),
+    [0, 1, 5, 0],
+  );
+  crab.path = [[41, 40]];
+  assert.deepEqual(slotOf(crab, 20, scene), ['rainwalker', 10 + 2]);
+  crab.path = [];
+  assert.deepEqual(slotOf(crab, 25, scene), ['rainwalker', 10 + 2]);
+});
+
+test('an Ice Tower grows back through its fourteen pictures', () => {
+  const world = skirmish();
+  const scene = {
+    world: world.view(),
+    headings: new Map<number, number>(),
+    aims: new Map<number, number>(),
+    states: new VisualStates(),
+    guns: new Map(),
+    launches: new Map<number, number>(),
+  };
+  const tower = world.spawnBuilding('rainblocker', ME, 60, 60);
+  assert.deepEqual(slotOf(tower, 0, scene), ['rainblocker', 0]);
+  tower.regrow = REGROW_TICKS;
+  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', 0]);
+  tower.regrow = REGROW_TICKS / 2;
+  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', REGROW_FRAMES / 2]);
+  tower.regrow = 1;
+  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', REGROW_FRAMES - 1]);
+});
+
 test('an Altar shows the ring of its Level, and its Upgrade with the horns hidden', () => {
   const world = skirmish();
   const scene = {
@@ -1006,6 +1147,7 @@ test('an Altar shows the ring of its Level, and its Upgrade with the horns hidde
     aims: new Map<number, number>(),
     states: new VisualStates(),
     guns: new Map(),
+    launches: new Map<number, number>(),
   };
   const altar = world.buildingsOf(ME).find((b) => b.type === 'altar')!;
   altar.upgrades = 1;

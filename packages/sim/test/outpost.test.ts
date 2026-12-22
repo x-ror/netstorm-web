@@ -56,6 +56,31 @@ test('an Outpost takes a neutral island, takes crystals, and the most Outposts d
   assert.equal(world.owner[world.at(60, 15)], 1);
 });
 
+test('an island is nobody’s without its Temple, until a Temple is built on it again', () => {
+  const world = new World(defs, 1);
+  world.addPlayer(1, 'Blue', 'wind', 5000, ['suncannon']);
+  world.addPlayer(2, 'Red', 'rain', 0, []);
+  world.addIsland(10, 10, 30, 20, 1);
+  world.addIsland(60, 10, 20, 20, 2);
+  world.addPriest(1, 30, 20);
+  const temple = world.spawnBuilding('windvortex', 1, 12, 12);
+  temple.hp = 0;
+  world.step();
+  assert.equal(world.templeOf(1), undefined);
+  assert.equal(world.owner[world.at(38, 28)], 0);
+  assert.equal(world.owner[world.at(70, 20)], 2); // another island keeps its own
+
+  // Nothing but a Temple goes up there, wherever the Priest can walk, and it takes the island.
+  const at = { player: 1, x: 12, y: 12 } as const;
+  assert.equal(world.canBuild({ ...at, type: 'sunfactory' }), 'blocked');
+  assert.equal(world.canBuild({ ...at, type: 'windvortex', x: 62 }), 'blocked');
+  assert.equal(world.apply({ t: 'build', ...at, type: 'windvortex' }), null);
+  assert.equal(world.owner[world.at(38, 28)], 0);
+  run(world, 30 * TPS);
+  assert.ok(world.templeOf(1));
+  assert.equal(world.owner[world.at(38, 28)], 1);
+});
+
 test('a skirmish gives its sides the Outpost; nobody builds on an island warded by one', () => {
   const world = createSkirmish(
     defs,

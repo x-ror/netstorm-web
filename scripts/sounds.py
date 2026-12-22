@@ -44,6 +44,8 @@ EVENTS = [
     "upgradeComplete", "bulfHurt", "collapse", "islandUnderAttack", "itIsDone2", "priestSacrifice4",
     # An islet falling with its unit (IslandDropper.cpp).
     "islandFall",
+    # A Whirlibase and a Man o' War Pool at work on their next flyer (flyer.cpp).
+    "apStart", "manOWarBuild",
 ]
 BITRATE = "48k"
 HUNDREDTHS_PER_BEL = 2000  # of amplitude: 20 dB is a factor of ten

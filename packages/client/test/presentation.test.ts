@@ -123,6 +123,7 @@ test('visual states restart walking only on entry and cleanly cancel on removal'
     headings: new Map<number, number>(),
     aims: new Map<number, number>(),
     guns: new Map(),
+    launches: new Map<number, number>(),
     states,
   };
   unit.path = [[41, 40]];
@@ -304,7 +305,7 @@ test('shots keep recorded target coordinates and survive removal in their launch
   assert.deepEqual(missile.to, { x: 44.5 * 16, y: 40.5 * 11 });
 });
 
-test('removing a captive altar preserves its effect position before destroying the sprite', () => {
+test('an altar taken by its sacrifice plays it where it stood; a destroyed one does not', () => {
   const { world, renderer, texture, textures } = fixture();
 
   for (const type of ['altar', 'dais']) {
@@ -313,14 +314,32 @@ test('removing a captive altar preserves its effect position before destroying t
     }
   }
 
-  const altar = world.spawnBuilding('altar', 1, 40, 40);
-  altar.rising = 0;
-  const priest = world.addPriest(2, 40, 40);
-  priest.state = 'chained';
-  priest.chainedAt = altar.id;
+  const occupied = (x: number) => {
+    const altar = world.spawnBuilding('altar', 1, x, 40);
+    altar.rising = 0;
+    const priest = world.addPriest(2, x, 40);
+    priest.state = 'chained';
+    priest.chainedAt = altar.id;
+    return { altar, priest };
+  };
+  const stormed = occupied(40);
+  const offered = occupied(60);
   renderer.sync(1);
-  world.entities.delete(altar.id);
-  world.entities.delete(priest.id);
+
+  // Brought down by the enemy: its captive goes free.
+  world.entities.delete(stormed.altar.id);
+  stormed.priest.state = 'normal';
+  stormed.priest.chainedAt = null;
+  world.tick++;
+  renderer.capture();
+  assert.deepEqual(renderer.inspect().bursts, []);
+
+  // An Upgrade keeps the Altar, and there is nothing to play.
+  renderer.sacrificed(offered.altar.id);
+  assert.deepEqual(renderer.inspect().bursts, []);
+  world.entities.delete(offered.altar.id);
+  world.entities.delete(offered.priest.id);
+  renderer.sacrificed(offered.altar.id);
   world.tick++;
   renderer.capture();
   assert.equal(renderer.inspect().bursts[0]?.type, 'altar');

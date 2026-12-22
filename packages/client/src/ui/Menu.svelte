@@ -93,11 +93,6 @@
 
     if (next && !all.some((entry) => entry.id === options.mission)) {
       options.mission = next.id;
-      const found = byId.get(next.id);
-
-      if (found) {
-        chooseMission(found);
-      }
     }
   }
 
@@ -156,13 +151,6 @@
   function enemyOf(entry: Mission): string {
     const name = entry.enemy.trim();
     return name && !GENERIC_ENEMIES.has(name.toLowerCase()) ? name : '';
-  }
-
-  /** A mission starts the player with the Storm Power it gives. */
-  function chooseMission(entry: Mission): void {
-    if (entry.storm) {
-      options.storm = entry.storm;
-    }
   }
 
   function start(event: SubmitEvent): void {
@@ -245,7 +233,6 @@
                       value={entry.id}
                       disabled={!open(step)}
                       bind:group={options.mission}
-                      onchange={() => chooseMission(entry)}
                     />
                     <b
                       >{i + 1}. {entry.title}{#if done.has(entry.id)}

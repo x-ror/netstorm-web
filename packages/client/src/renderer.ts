@@ -34,9 +34,11 @@ import { FARM_SLOTS } from './farm-slots.js';
 import {
   MANA_BOLTS,
   SACRIFICE,
+  cargoSlot,
   discOnArm,
   iceCannonSlot,
   shotFrame,
+  launchSound,
   overlayOf,
   shadowOf,
   flyerSlot,
@@ -179,6 +181,10 @@ const STREAK_CORE = { width: 1.5, alpha: 1 };
 const STREAK_STROKES = [STREAK_GLOW, STREAK_CORE];
 const HALF_CELL = 0.5;
 const OVERLAY_Z = 0.5; // an overlay lies just over its own entity, a shadow just under
+const CARGO_Z = 1; // what a carrier holds, over the carrier and its overlay
+/** Pixels from a carrier's hot spot to the crystal's: the mean over a Golem and a Priest, measured
+ * by laying our frames on the original's screen. */
+const CARGO_AT = { x: 10, y: -8 } as const;
 const SHADOW_ALPHA = 0.45; // the original draws shadows translucent; how much is not read (`?`)
 /** At most this many tenths of a second of sparks at once, after a stall or a hidden tab. */
 const MAX_SPARK_STEP = 5;
@@ -626,6 +632,17 @@ export function createWorldRenderer(
       if (shadow) {
         shadow.zIndex = -OVERLAY_Z;
       }
+
+      const cargo = cargos.get(id);
+      const cargoShadow = cargoShadows.get(id);
+
+      if (cargo) {
+        cargo.zIndex = CARGO_Z;
+      }
+
+      if (cargoShadow) {
+        cargoShadow.zIndex = -OVERLAY_Z;
+      }
     }
   }
 
@@ -645,12 +662,15 @@ export function createWorldRenderer(
     aims: new Map<number, number>(),
     states,
     guns: new Map<number, Gun>(),
+    launches: new Map<number, number>(),
   };
   const shadows = new Map<number, Sprite>();
   /** Where each unit was drawn on the previous tick and this one: between ticks it glides. */
   const glides = new Map<number, { from: Point; to: Point }>();
-  /** Altars with a captive on them. */
-  const holding = new Set<number>();
+  /** The crystals shown over their carriers, and the tick each began to flash. */
+  const cargos = new Map<number, Sprite>();
+  const cargoShadows = new Map<number, Sprite>();
+  const flashes = new Map<number, number>();
   entityLayer.sortableChildren = true;
 
   /** Buildings under construction, to hear them finished, and the loops they sound meanwhile. */
@@ -678,6 +698,8 @@ export function createWorldRenderer(
         centres.get(entity.id),
       );
     }
+
+    sounds.play(launchSound(entity), centres.get(entity.id));
   }
 
   /**
@@ -719,7 +741,44 @@ export function createWorldRenderer(
     sprite.zIndex = under.zIndex + z;
     sprite.alpha = under.alpha * alpha;
     // A shadow keeps only its shape: the extraction leaves it in a flat palette colour.
-    sprite.tint = layer === shadows ? COLOR.shadow : COLOR.noTint;
+    sprite.tint = layer === shadows || layer === cargoShadows ? COLOR.shadow : COLOR.noTint;
+  }
+
+  /** Enemies are tinted (ours: the original leaves units as they are); the player's own and his
+   * allies' are not, as their islands and bridges are all of one blue. */
+  function entityTint(entity: DeepReadonly<Entity>): number {
+    if (!('owner' in entity) || !world.hostile(viewer(), entity.owner)) {
+      return COLOR.noTint;
+    }
+
+    return entity.kind === 'priest' ? COLOR.enemyPriestTint : COLOR.enemyBuildingTint;
+  }
+
+  /** The crystal flashing over its carrier, from the tick it is first seen in his hands. */
+  function cargoOf(entity: DeepReadonly<Entity>): readonly [string, number] | null {
+    const id = 'carrying' in entity ? entity.carrying : null;
+
+    if (id === null || world.entities.get(id)?.kind !== 'crystal') {
+      flashes.delete(entity.id);
+      return null;
+    }
+
+    const start = flashes.get(entity.id) ?? world.tick;
+    flashes.set(entity.id, start);
+    return cargoSlot(world.tick - start);
+  }
+
+  function placeCargo(id: number, carrier: Sprite | Graphics): void {
+    for (const layer of [cargos, cargoShadows]) {
+      layer.get(id)?.position.set(carrier.x + CARGO_AT.x, carrier.y + CARGO_AT.y);
+    }
+  }
+
+  /** "When you left-click on the Golem, the object he is carrying will flash briefly" (tutorial 4). */
+  function flash(id: number): void {
+    if (flashes.has(id)) {
+      flashes.set(id, world.tick);
+    }
   }
 
   /** Sparks of a unit on fire, from the streaks laid on its picture the first time it burns. */
@@ -856,7 +915,7 @@ export function createWorldRenderer(
         }
       }
 
-      // A carried crystal is not drawn, nor a Priest chained on an altar: its frames show him.
+      // A carried crystal is drawn with its carrier, a Priest chained on an altar in its frames.
       const chained = entity.kind === 'priest' && entity.state === 'chained';
 
       if (chained || (entity.kind === 'crystal' && entity.carriedBy !== null)) {
@@ -893,23 +952,21 @@ export function createWorldRenderer(
 
       // A flyer is drawn over everything on the ground.
       sprite.zIndex = entity.kind === 'flyer' ? AIR_Z : sy;
-      sprite.tint = entityTint(entity, viewer());
+      sprite.tint = entityTint(entity);
       sprite.alpha = entityAlpha(entity);
       const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
       attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1);
+      const cargo = cargoOf(entity);
+      attach(cargos, entity.id, cargo, sprite, CARGO_Z, 1);
+      attach(cargoShadows, entity.id, shadowOf(cargo), sprite, -OVERLAY_Z, SHADOW_ALPHA);
+      placeCargo(entity.id, sprite);
       attachDisc(entity, sprite);
       attach(shadows, entity.id, bySpot ? shadowOf(slot) : null, sprite, -OVERLAY_Z, SHADOW_ALPHA);
       displayedDepth(entity.id, sprite, entity.kind === 'flyer');
 
-      // An Altar that holds a captive when it goes plays the sacrifice where it stood.
-      if (over?.[0] === 'altar' && over[1] > 0) {
-        holding.add(entity.id);
-      } else {
-        holding.delete(entity.id);
-      }
-
       const bar = healthBars.get(entity.id);
-      const needsBar = 'hp' in entity && entity.hp < entity.hpMax;
+      const regrowing = entity.kind === 'building' && entity.regrow > 0;
+      const needsBar = 'hp' in entity && entity.hp < entity.hpMax && !regrowing;
 
       if (needsBar) {
         const graphic = bar ?? movingBars.addChild(new Graphics());
@@ -941,14 +998,6 @@ export function createWorldRenderer(
 
     for (const [id, sprite] of sprites) {
       if (!world.entities.has(id)) {
-        if (holding.delete(id)) {
-          burst(
-            { type: 'altar', ...SACRIFICE },
-            sprite.position,
-            groups.get(id)?.zIndex ?? sprite.zIndex,
-          );
-        }
-
         sprite.destroy();
         sprites.delete(id);
         widths.delete(id);
@@ -960,6 +1009,7 @@ export function createWorldRenderer(
         glides.delete(id);
         scene.aims.delete(id);
         scene.guns.delete(id);
+        scene.launches.delete(id);
         states.delete(id);
         anchors.delete(id);
         barrels.delete(id);
@@ -968,7 +1018,9 @@ export function createWorldRenderer(
         constructionBars.get(id)?.destroy();
         constructionBars.delete(id);
 
-        for (const layer of [overlays, shadows, discs]) {
+        flashes.delete(id);
+
+        for (const layer of [overlays, shadows, discs, cargos, cargoShadows]) {
           layer.get(id)?.destroy();
           layer.delete(id);
         }
@@ -1671,6 +1723,20 @@ export function createWorldRenderer(
     }
   }
 
+  /** An Altar taken by its Sacrifice plays it where it stood; one that was destroyed does not. Call
+   * before the next sync removes it. An Altar that is Upgraded instead stays. */
+  function sacrificed(id: number): void {
+    const target = sprites.get(id);
+
+    if (target && !world.entities.has(id)) {
+      burst(
+        { type: 'altar', ...SACRIFICE },
+        target.position,
+        groups.get(id)?.zIndex ?? target.zIndex,
+      );
+    }
+  }
+
   /** A cell of bridge that falls rains down in its pixels (Fall); `bridgeFall.wav` is the event's. */
   function fell(cell: { x: number; y: number }): void {
     const plank = textures.get('slot:bridge:0');
@@ -1736,6 +1802,8 @@ export function createWorldRenderer(
 
   return {
     explode,
+    sacrificed,
+    flash,
     collapse,
     fell,
     isletFell,
@@ -1821,6 +1889,7 @@ export function createWorldRenderer(
         );
         overlays.get(id)?.position.copyFrom(sprite.position);
         shadows.get(id)?.position.copyFrom(sprite.position);
+        placeCargo(id, sprite);
         displayedDepth(id, sprite, world.entities.get(id)?.kind === 'flyer');
       }
 
@@ -1831,7 +1900,7 @@ export function createWorldRenderer(
           continue;
         }
 
-        sprite.tint = entityTint(entity, viewer());
+        sprite.tint = entityTint(entity);
         throwSparks(entity, sprite, dt);
 
         if (
@@ -2026,6 +2095,11 @@ function textureKey(entity: DeepReadonly<Entity>): string {
 }
 
 function entityAlpha(entity: DeepReadonly<Entity>): number {
+  // An Ice Tower growing back has pictures of its own for how far it has come.
+  if (entity.kind === 'building' && entity.regrow > 0) {
+    return 1;
+  }
+
   if ('hp' in entity) {
     // An invisible unit is shown as a faint outline to everyone; hiding it from the enemy's
     // screen is a matter for multiplayer.
@@ -2035,21 +2109,6 @@ function entityAlpha(entity: DeepReadonly<Entity>): number {
   }
 
   return 1;
-}
-
-function entityTint(entity: DeepReadonly<Entity>, me: number): number {
-  if (entity.kind === 'priest' && entity.owner !== me) {
-    return COLOR.enemyPriestTint;
-  }
-
-  if (
-    (entity.kind === 'building' || entity.kind === 'transport' || entity.kind === 'flyer')
-    && entity.owner !== me
-  ) {
-    return COLOR.enemyBuildingTint;
-  }
-
-  return COLOR.noTint;
 }
 
 /** The unit type of an entity, by which its hot spot is looked up; a geyser is one too. */

@@ -13,7 +13,9 @@ const CHUNK = 16;
 /** Seeds tried for each island, and the box filled about a seed that took. */
 const TRIES = 30000;
 const REACH = 1;
-/** Farms a chunk of the island in the campaign: the "old code" kept for single player (`?`). */
+const BOX = 2 * REACH + 1;
+/** Farms a chunk of the island in the campaign, whatever its options: the "old code" kept for single
+ * player. The rim of The War Begins! on the screen is these cells, all 271 in view. */
 const CAMPAIGN_PER_CHUNK = 20;
 /** Multiplayer: per chunk `trunc((Sx + Sy + 10) × C / 25)`, S = Map Size − 2 (3 for Large). */
 const MAP_PAD = 6;
@@ -77,51 +79,40 @@ export function growFarms(
     const x1 = (Math.max(...xs) + 1) * CHUNK;
     const y1 = (Math.max(...ys) + 1) * CHUNK;
     const rng = { s: (spec.seed * SEED_STEP) >>> 0 };
-    let made = 0;
+    let left = target;
 
-    // FUN_00401b20 for one cell: of this island, a rim frame, no farm yet, and no inside corner
-    // made of it (FUN_00401960: a diagonal off the island between two sides on it).
-    const takes = (x: number, y: number) => {
-      if (
-        x < 0
-        || y < 0
-        || x >= W
-        || y >= H
-        || ground[y * W + x] !== id
-        || farms.has(y * W + x)
-        || !rim(x, y)
-      ) {
+    // FUN_00401b20 for one cell: of this island, a rim frame and no farm yet. Whether it counts: an
+    // inside corner made of such a cell (FUN_00401960: a diagonal off the island between two sides
+    // on it) gets no farm but is counted as one.
+    const plant = (x: number, y: number) => {
+      const i = y * W + x;
+
+      if (x < 0 || y < 0 || x >= W || y >= H || ground[i] !== id || farms.has(i) || !rim(x, y)) {
         return false;
       }
 
-      return DIAGONALS.every(
-        ([dx, dy]) => isle(x + dx, y + dy) || !isle(x + dx, y) || !isle(x, y + dy),
-      );
-    };
-
-    // A seed that takes fills the box about it, up to `room` farms: "group edge farms together in
-    // clusters". The farms it made.
-    const box = (x: number, y: number, room: number) => {
-      let n = 0;
-
-      for (let dy = -REACH; dy <= REACH; dy++) {
-        for (let dx = -REACH; dx <= REACH; dx++) {
-          if (n < room && takes(x + dx, y + dy)) {
-            farms.add((y + dy) * W + x + dx);
-            n++;
-          }
-        }
+      if (
+        DIAGONALS.every(([dx, dy]) => isle(x + dx, y + dy) || !isle(x + dx, y) || !isle(x, y + dy))
+      ) {
+        farms.add(i);
       }
 
-      return n;
+      left--;
+      return true;
     };
 
-    for (let i = 0; i < TRIES && made < target; i++) {
-      const x = x0 + syncRand(rng, x1 - x0);
+    // The row is drawn before the column. A cell that takes is followed by the box about it,
+    // column by column: "group edge farms together in clusters".
+    for (let i = 0; i < TRIES && left > 0; i++) {
       const y = y0 + syncRand(rng, y1 - y0);
+      const x = x0 + syncRand(rng, x1 - x0);
 
-      if (takes(x, y)) {
-        made += box(x, y, target - made);
+      if (!plant(x, y)) {
+        continue;
+      }
+
+      for (let cell = 0; cell < BOX * BOX && left > 0; cell++) {
+        plant(x + Math.trunc(cell / BOX) - REACH, y + (cell % BOX) - REACH);
       }
     }
   }

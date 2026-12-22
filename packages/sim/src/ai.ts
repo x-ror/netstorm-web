@@ -228,9 +228,15 @@ function aiMoveOn(
         world.inside(captive.x + dx, captive.y + dy)
         && reached[world.at(captive.x + dx, captive.y + dy)] === 1,
     );
+  // Or he is already in the hands of one of its transports, which only waits for an Altar.
+  const held = [...world.entities.values()].some(
+    (e) => e.kind === 'transport' && e.owner === me && holdsCaptive(world, e),
+  );
   const altar = world.defs.get(ALTAR);
   const altarCost =
-    within && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR) ? altar.cost : 0;
+    (within || held) && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR)
+      ? altar.cost
+      : 0;
   let altarHeld = 0;
   const holdAltar = () => {
     const more = Math.min(move.budget, altarCost - altarHeld);
@@ -371,7 +377,7 @@ function aiMoveOn(
   // Raised at once, it would take the Storm Power the first transports and guns are wanted for.
   move.budget += altarHeld;
 
-  if (options.capture !== false && (attack || enemyPriest(world, me, 'down'))) {
+  if (options.capture !== false && (attack || held || enemyPriest(world, me, 'down'))) {
     const before = move.commands.length;
     buildAltar(world, move);
     because('no Altar yet and a captive in sight: the Priest builds one near the Temple');
@@ -1072,6 +1078,7 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
       && free === 0
       && wanted.some((def) => !made.has(def.id) && slotRank(def) <= FIGHTS)
       && b.upgrades < MAX_UPGRADES
+      && b.upgrading === 0
       && move.budget >= upgradeCost(world.def(b.type)) + UPGRADE_SAVINGS
     ) {
       move.commands.push({ t: 'upgradeWorkshop', player: move.me, workshop: b.id });
@@ -1253,13 +1260,18 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
 
 /** Send one transport for a downed enemy priest, unless one is already on its way to him. */
 function capture(world: WorldView, move: Move, transports: View<Transport>[]): void {
-  // A captive held by a transport that stands (a Crab took him, or it was too early for the
-  // Sacrifice) goes on to the Altar.
-  for (const t of transports) {
-    const held = t.carrying === null ? undefined : world.entities.get(t.carrying);
+  const altar = world.buildingsOf(move.me).some((b) => b.type === ALTAR && b.rising === 0);
 
-    if (t.goal === 'idle' && held?.kind === 'priest' && world.hostile(held.owner, move.me)) {
-      move.commands.push({ t: 'capturePriest', player: move.me, transport: t.id, target: held.id });
+  // A captive held by a transport that stands (there was no Altar yet, a Crab took him, or it was
+  // too early for the Sacrifice) goes on to the Altar.
+  for (const t of altar ? transports : []) {
+    if (t.goal === 'idle' && holdsCaptive(world, t)) {
+      move.commands.push({
+        t: 'capturePriest',
+        player: move.me,
+        transport: t.id,
+        target: t.carrying!,
+      });
     }
   }
 
@@ -1276,12 +1288,10 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
   }
 
   const home = world.templeOf(move.me);
-  // Without an Altar that stands, the world refuses the capture: the Altar comes first.
-  const altar = world.buildingsOf(move.me).some((b) => b.type === ALTAR && b.rising === 0);
 
   // He has to be within a step of ground the transports can walk to: a bridge that merely lies
-  // beside his island does not lead onto it.
-  if (!home || !altar) {
+  // beside his island does not lead onto it. An Altar can wait: he heals, but is held.
+  if (!home) {
     return;
   }
 
@@ -1318,6 +1328,12 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
       target: captive.id,
     });
   }
+}
+
+/** Whether the transport has an enemy Priest in its hands. */
+function holdsCaptive(world: WorldView, t: View<Transport>): boolean {
+  const cargo = t.carrying === null ? undefined : world.entities.get(t.carrying);
+  return cargo?.kind === 'priest' && world.hostile(cargo.owner, t.owner);
 }
 
 /** Transports sent for a downed Priest at once (invented). */

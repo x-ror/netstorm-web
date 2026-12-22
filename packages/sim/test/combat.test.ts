@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { World, loadDefs, TPS, type Flyer } from '../src/index.js';
 import { ARM_BUILT, SUN_CANNON_RAISED, discSpin, sunCannonTurn } from '../src/rules/guns.js';
 
-import { shotInterval } from '../src/rules/combat.js';
+import { REGROW_TICKS, shotInterval } from '../src/rules/combat.js';
+import { refuelling } from '../src/rules/flyers.js';
 import { ScanWorld } from './reference-world.js';
 import { equipWorkshops } from './workshops.js';
 
@@ -450,7 +451,7 @@ test('the Wind Tower takes nothing from the side its back is turned to', () => {
   assert.equal(turned.hpMax - turned.hp, 301);
 });
 
-test('a destroyed Ice Tower grows back in forty seconds, and nothing is paid for it', () => {
+test('a destroyed Ice Tower grows back in 37 seconds, and nothing is paid for it', () => {
   const world = mk();
   world.addPlayer(1, 'Blue', 'wind', 0, []);
   world.addPlayer(2, 'Red', 'rain', 0, []);
@@ -467,7 +468,7 @@ test('a destroyed Ice Tower grows back in forty seconds, and nothing is paid for
   assert.equal(world.players.get(1)!.storm, 0);
   assert.equal(cannon.target, null);
 
-  for (let i = 0; i < 40 * TPS - 2; i++) {
+  for (let i = 0; i < REGROW_TICKS - 2; i++) {
     world.step();
   }
 
@@ -751,25 +752,26 @@ test('the Priest walks to an Altar he was told to build, and only then it rises'
   }
 
   assert.ok(world.adjacentTo(priest.x, priest.y, site));
-  // An unfinished Altar is no Altar yet.
+  // The enemy's Priest is picked up without an Altar, and held where the carrier stands.
   const crab = world.spawnTransport('rainwalker', 1, 40, 40);
   const captive = world.addPriest(2, 41, 40);
   captive.hp = 10;
   world.step();
-  assert.equal(
-    world.apply({ t: 'capturePriest', player: 1, transport: crab.id, target: captive.id }),
-    'no altar',
-  );
+  const take = { t: 'capturePriest', player: 1, transport: crab.id, target: captive.id } as const;
+  assert.equal(world.apply(take), null);
+  world.step();
+  assert.deepEqual([captive.state, crab.carrying, crab.goal], ['carried', captive.id, 'idle']);
+  // An unfinished Altar is no Altar yet.
+  assert.equal(world.apply(take), 'no altar');
 
   for (let i = 0; i < 10 * TPS; i++) {
     world.step();
   }
 
   assert.deepEqual([site.hp, site.rising], [site.hpMax, 0]);
-  assert.equal(
-    world.apply({ t: 'capturePriest', player: 1, transport: crab.id, target: captive.id }),
-    null,
-  );
+  assert.deepEqual([captive.state, crab.carrying], ['carried', captive.id]);
+  assert.equal(world.apply(take), null);
+  assert.equal(crab.goal, 'altar');
 });
 
 test('a site the Priest does not reach is taken away and paid back', () => {
@@ -811,7 +813,7 @@ test('a Whirlibase sends up a Whirligig that bombs buildings, never transports, 
   const golem = world.spawnTransport('sunwalker', 2, 25, 41);
   const tower = world.spawnBuilding('sunblocker', 2, 40, 40);
   const far = world.spawnBuilding('sunblocker', 2, 60, 40); // beyond 35 + 1 cells of the base
-  run(world, 4.8);
+  run(world, 8.8);
   assert.equal(flyerOf(world, base), undefined);
   world.step();
   world.step();
@@ -824,15 +826,17 @@ test('a Whirlibase sends up a Whirligig that bombs buildings, never transports, 
   assert.equal(tower.hpMax - tower.hp, 60);
   assert.equal(golem.hp, golem.hpMax);
   assert.equal(far.hp, far.hpMax);
-  // After 75 s in the air it flies home, and the base sends it up anew. On the way home it has no
-  // time left: never less than none, which a snapshot would refuse.
+  // After 75 s in the air it flies home, where it is made whole in six seconds and takes off
+  // again. On the way home it has no time left: never less than none, which a snapshot would refuse.
   run(world, 63);
   run(world, 1);
   assert.deepEqual([gig.returning, gig.life], [true, 0]);
+  gig.hp = 1;
   run(world, 11);
-  assert.ok(!world.entities.has(gig.id));
+  assert.deepEqual([refuelling(gig), gig.hp, gig.target], [true, 1, null]);
   run(world, 6);
-  assert.ok(flyerOf(world, base));
+  assert.deepEqual([gig.returning, gig.hp], [false, gig.hpMax]);
+  assert.equal(flyerOf(world, base), gig);
 });
 
 test('no more than three flyers take one building, and one a transport', () => {
@@ -897,7 +901,7 @@ test('anti-air: the Vander Tower, the Disc Thrower and the Crossbow hit flyers, 
   world.addIsland(0, 0, 120, 100, 2);
   const base = world.spawnBuilding('sunaviary', 1, 20, 40);
   const bulwark = world.spawnBuilding('thunderblocker', 2, 30, 40);
-  run(world, 6);
+  run(world, 10);
   const gig = flyerOf(world, base)!;
   run(world, 10);
   assert.equal(bulwark.hp, bulwark.hpMax);

@@ -37,6 +37,7 @@ import {
   WORKSHOP_SLOTS,
 } from '../src/index.js';
 import { SUN_CANNON_RAISED } from '../src/rules/guns.js';
+import { growFarms } from '../src/farms.js';
 import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(
@@ -134,7 +135,7 @@ test('build: needs tech, storm power, energy and own ground', () => {
   ); // open sky, not off a bridge
   assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 }), null);
   assert.equal(p.storm, 2000 - 400);
-  // Unit Rate: the same unit stays dimmed for UNIT_REFRESH ticks after it is laid.
+  // Unit Rate: the same unit stays dimmed until its clock, running since the start, comes round.
   assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 36, y: 44 }), 'not ready');
 
   for (let i = 0; i < UNIT_REFRESH; i++) {
@@ -143,6 +144,52 @@ test('build: needs tech, storm power, energy and own ground', () => {
 
   assert.deepEqual(p.refresh, []);
   assert.equal(w.apply({ t: 'build', player: 1, type: 'suncannon', x: 32, y: 36 }), 'blocked'); // occupied
+});
+
+test('the clock of a unit type runs on whether it is laid or not', () => {
+  const w = mk();
+  const p = w.players.get(1)!;
+  p.storm = 10_000;
+  const cannon = { t: 'build', player: 1, type: 'suncannon' } as const;
+  const waited = () => {
+    let ticks = 0;
+
+    for (; p.refresh.length > 0; ticks++) {
+      w.step();
+    }
+
+    return ticks;
+  };
+
+  // Laid late in the clock's round, it is back almost at once; laid at its start, a whole Unit
+  // Rate later.
+  while (w.tick < UNIT_REFRESH - 5) {
+    w.step();
+  }
+
+  assert.equal(w.apply({ ...cannon, x: 32, y: 36 }), null);
+  assert.equal(waited(), 5);
+  assert.equal(w.apply({ ...cannon, x: 45, y: 43 }), null);
+  assert.equal(waited(), UNIT_REFRESH);
+
+  // The clock of a type starts when a Workshop takes it into production, and a second Workshop
+  // making the same does not start it again.
+  const [shop] = w.buildingsOf(1).filter((b) => w.def(b.type).cls === 'Production');
+  const made = shop!.slots.find((id) => w.def(id).cls === 'Shooter')!;
+  shop!.slots = [];
+
+  for (let i = 0; i < 7; i++) {
+    w.step();
+  }
+
+  const since = w.tick;
+  assert.equal(w.apply({ t: 'produce', player: 1, workshop: shop!.id, type: made }), null);
+  assert.deepEqual(
+    p.clocks.filter((clock) => clock.type === made),
+    [{ type: made, since }],
+  );
+  const again = World.fromSnapshot(JSON.parse(JSON.stringify(w.snapshot())));
+  assert.deepEqual(again.players.get(1)!.clocks, p.clocks);
 });
 
 test('transport loops between geyser and temple, moving stock into storm power', () => {
@@ -411,7 +458,7 @@ test('Unit Rate, Kill Reward and Money per Geyser follow the battle options', ()
   assert.deepEqual([again.unitRate, again.killReward, again.geyserStock], [15, 150, 5000]);
   // Left alone, or given a value the option does not have, they are the campaign's.
   const plain = createSkirmish(defs, 5, players, [[80, 40]], { unitRate: 7, killReward: 33 });
-  assert.deepEqual([plain.unitRate, plain.killReward, plain.geyserStock], [4, 25, 2000]);
+  assert.deepEqual([plain.unitRate, plain.killReward, plain.geyserStock], [8, 25, 3000]);
 });
 
 test('energy comes from Temples and Generators near the site, letter by letter', () => {
@@ -999,7 +1046,7 @@ test('the island builder grows the same islands from the same descriptions', () 
   ];
   const ground = growIslands(specs);
   const size = (island: number) => ground.reduce((n, of) => n + (of === island ? 1 : 0), 0);
-  assert.deepEqual([size(0), size(1)], [730, 1112]);
+  assert.deepEqual([size(0), size(1)], [759, 1118]);
   assert.deepEqual([...growIslands(specs)], [...ground]);
   // Ground stays inside the chunks of its island.
   const chunks = specs.map((spec) => new Set(islandChunks(spec).map(([cx, cy]) => cx * 16 + cy)));
@@ -1018,6 +1065,46 @@ test('the island builder grows the same islands from the same descriptions', () 
       assert.equal(ground[y * 256 + x], 0);
     }
   }
+});
+
+test('the maps fit the islands grown: every base on ground, no bridge on it, no unit on a farm', () => {
+  const maps = JSON.parse(
+    readFileSync(new URL('../../../data/maps.json', import.meta.url), 'utf8'),
+  ) as Record<string, MissionMap>;
+  let bases = 0;
+
+  // The maps were drawn on the original's islands, so whatever is off by a cell shows here.
+  for (const [name, map] of Object.entries(maps).filter(([, m]) => m.islands?.length)) {
+    const specs = map.islands.map(([shape, cx, cy, seed]) => ({ shape, cx, cy, seed }));
+    const ground = growIslands(specs);
+    const farms = growFarms(ground, specs);
+    assert.ok(farms.size > 0, name);
+
+    for (const [x, y] of map.bridges) {
+      assert.equal(ground[y * 256 + x], -1, `${name}: bridge at ${x},${y}`);
+    }
+
+    for (const [type, , x, y] of map.units) {
+      const def = defs.get(type);
+
+      if (!def || def.cls === 'Aerial Transport') {
+        continue;
+      }
+
+      const base = ['Energy', 'Production', 'Altar'].includes(def.cls);
+      bases += Number(base);
+
+      // A unit is saved by the far corner of its footprint.
+      for (let cy = y - def.footY + 1; cy <= y; cy++) {
+        for (let cx: number = x - def.footX + 1; cx <= x; cx++) {
+          assert.ok(!farms.has(cy * 256 + cx), `${name}: ${type} on a farm at ${cx},${cy}`);
+          assert.ok(!base || ground[cy * 256 + cx]! >= 0, `${name}: ${type} off its island`);
+        }
+      }
+    }
+  }
+
+  assert.ok(bases > 0);
 });
 
 test('a mission is built from its map: islands, bridges, and the units of every side', () => {

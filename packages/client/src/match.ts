@@ -327,6 +327,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     sounds: data.sounds,
     nextViewer,
     changed: () => hud.render(),
+    picked: (id) => renderer.flash(id),
     togglePause,
     context: (x, y) => hud.context(x, y),
   });
@@ -455,6 +456,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   function takeEvents(): void {
     for (const event of match.drainEvents()) {
       hear(event);
+
+      if (event.what === 'sacrifice') {
+        renderer.sacrificed(event.data.altar);
+      }
 
       if (event.what === 'destroyed') {
         renderer.explode(event.data.id);
