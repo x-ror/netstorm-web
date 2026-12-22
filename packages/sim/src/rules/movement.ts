@@ -1,5 +1,6 @@
 import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import { flies } from '../defs.js';
 import { arriveAtObelisk, cast, loseSpell } from './spells.js';
 import { earn } from './economy.js';
@@ -370,13 +371,21 @@ function arriveAtCrystal(world: World, t: Carrier): void {
 }
 
 /** A Bulf that holds a single crystal, which can take one more. */
-function bulfWithOne(world: World, t: Carrier): boolean {
+function bulfWithOne(world: Pick<WorldView, 'entities'>, t: DeepReadonly<Carrier>): boolean {
   const held = t.carrying === null ? undefined : world.entities.get(t.carrying);
   return isBulf(t) && held?.kind === 'crystal' && held.value <= CRYSTAL_VALUE;
 }
 
-function isBulf(t: Carrier): boolean {
+function isBulf(t: DeepReadonly<Carrier>): boolean {
   return t.kind === 'transport' && t.type === BULF;
+}
+
+/** Whether it can take one more crystal. */
+export function hasRoom(
+  world: Pick<WorldView, 'entities'>,
+  carrier: DeepReadonly<Carrier>,
+): boolean {
+  return carrier.carrying === null || bulfWithOne(world, carrier);
 }
 
 /** Head for the Temple with the cargo. `target` is kept so the transport returns to the same geyser. */
@@ -505,8 +514,7 @@ function ownCarrier(world: World, player: number, id: number): Carrier | null {
     return null;
   }
 
-  const free = t.carrying === null || bulfWithOne(world, t);
-  return free && (t.kind === 'transport' || t.state === 'normal') ? t : null;
+  return hasRoom(world, t) && (t.kind === 'transport' || t.state === 'normal') ? t : null;
 }
 
 /**

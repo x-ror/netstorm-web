@@ -1,16 +1,11 @@
 import { type Application, Container, type Graphics, Sprite, type Texture } from 'pixi.js';
 import {
-  atAltar,
-  captiveOf,
-  centreOf,
-  holdsCaptive,
   DIRS,
   PIECES,
   pieceEnds,
   ROTATION_MASK,
   rotateLinks,
   rotatePiece,
-  RUNE_PLACES,
   type Command,
   type DeepReadonly,
   type Entity,
@@ -24,6 +19,7 @@ import { unitSound, type Sounds } from './sound.js';
 import { bridgeSlot } from './texture-selection.js';
 import { cellAt, moveCamera, zoomAt } from './camera.js';
 import { EnergyRings, type EnergySource } from './energy-ring.js';
+import { cursorOf, orderAt, signAt } from './orders.js';
 import { linkedWays, RangeStars, reachOf, spellReach, type Reach } from './range-stars.js';
 import { createPreview, shapeOf } from './placement.js';
 import { anchorFor, entityAt, hasFacing, type Tool, type UiState } from './ui-state.js';
@@ -36,6 +32,7 @@ const CAMERA_MAX_DELTA = 100; // do not replay a stalled navigation gesture
 const MS_PER_SECOND = 1000;
 const DRAG_THRESHOLD = 6; // screen pixels a press may move and still count as a click
 const LONG_PRESS = 500; // milliseconds a finger rests on a unit to open its menu
+const SIGN_TICKS = 5; // what the cursor tells is looked up anew this often
 const CELL_HALF = 0.5;
 // Size, in cells, of the mark at an open end of a piece: across the edge and along it.
 const END_DEPTH = 0.3;
@@ -128,6 +125,8 @@ export function createControls(options: {
   });
   const abort = new AbortController();
   const signal = abort.signal;
+  /** What the cursor was last chosen for. */
+  let signed = '';
 
   function setTool(tool: Tool): void {
     ui.tool = ui.watching ? { kind: 'select' } : tool;
@@ -219,121 +218,37 @@ export function createControls(options: {
     sounds.play((own(entity) ? unitSound(sounds.index, type, what) : undefined) ?? 'select');
   }
 
-  /** The own Priest sent to the own Altar with a captive on it goes to the rune he is to ward; false
-   * when he is there already, or there is no rune for him. */
-  function toRune(priest: View, altar: View | undefined): boolean {
-    const captive = altar?.kind === 'building' ? captiveOf(world, altar.id) : undefined;
-    const place = captive && RUNE_PLACES[captive.runes];
-
-    if (!place || altar?.kind !== 'building' || atAltar(priest.x, priest.y, altar)) {
-      return false;
-    }
-
-    submit({
-      t: 'movePriest',
-      player: ui.viewer,
-      x: altar.x + place[0],
-      y: altar.y + place[1],
-    });
-    return true;
-  }
-
-  /** An own carrier sent to an Altar, the own or an ally's, with the enemy Priest it holds chains him
-   * there. */
-  function toAltar(carrier: View, altar: View | undefined): boolean {
-    if (
-      carrier.kind !== 'transport'
-      || carrier.carrying === null
-      || !holdsCaptive(world, carrier)
-      || altar?.kind !== 'building'
-      || world.def(altar.type).cls !== 'Altar'
-      || world.hostile(altar.owner, ui.viewer)
-    ) {
-      return false;
-    }
-
-    if (!own(altar)) {
-      const [x, y] = centreOf(altar);
-      submit({ t: 'moveTransport', player: ui.viewer, transport: carrier.id, x, y });
-      return true;
-    }
-
-    submit({
-      t: 'capturePriest',
-      player: ui.viewer,
-      transport: carrier.id,
-      target: carrier.carrying,
-    });
-    return true;
+  /** The viewer's own unit that is selected and takes orders. */
+  function commanded(): View | undefined {
+    const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
+    return !ui.watching && own(selected) ? selected : undefined;
   }
 
   /** Give the selected unit an order for the clicked spot; false when the click is a selection. */
   function order(x: number, y: number, target: View | undefined): boolean {
-    const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
+    const selected = commanded();
+    const given = selected && orderAt(world, ui.viewer, selected, x, y, target);
 
-    if (ui.watching || !selected || !own(selected)) {
-      return false;
+    if (given) {
+      submit(given.command);
     }
 
-    // A click on a captive is one on the Altar that holds him.
-    const altar =
-      target?.kind === 'priest' && target.chainedAt !== null
-        ? world.entities.get(target.chainedAt)
-        : target;
+    return !!given;
+  }
 
-    if (toAltar(selected, altar)) {
-      return true;
+  /** Let the cursor tell what a click would do. The way there is looked for twice a second. */
+  function drawSign(target: View | undefined): void {
+    const { x, y } = ui.hover;
+    const now = `${x},${y},${ui.selected},${target?.id},${ui.tool.kind},${Math.floor(world.tick / SIGN_TICKS)}`;
+
+    if (now === signed) {
+      return;
     }
 
-    if (own(target) || own(altar)) {
-      return selected.kind === 'priest' && toRune(selected, altar);
-    }
-
-    // The Priest fetches crystals as a transport does; everything else is for transports only.
-    if ((selected.kind === 'transport' || selected.kind === 'priest') && target) {
-      const transport = selected.id;
-
-      if (target.kind === 'geyser') {
-        submit({ t: 'collect', player: ui.viewer, transport, geyser: target.id });
-        return true;
-      }
-
-      if (target.kind === 'crystal') {
-        submit({ t: 'pickupCrystal', player: ui.viewer, transport, crystal: target.id });
-        return true;
-      }
-
-      if (selected.kind === 'transport' && target.kind === 'obelisk') {
-        submit({ t: 'takeSpell', player: ui.viewer, transport, obelisk: target.id });
-        return true;
-      }
-
-      // A fallen enemy Priest is carried off to the Altar; where the mission allows it, a friendly
-      // one is carried home to safety.
-      const friend = target.kind === 'priest' && !world.hostile(ui.viewer, target.owner);
-
-      if (
-        selected.kind === 'transport'
-        && target.kind === 'priest'
-        && (friend ? world.anyCapture : target.state === 'down')
-      ) {
-        submit({ t: 'capturePriest', player: ui.viewer, transport, target: target.id });
-        return true;
-      }
-    }
-
-    if (selected.kind === 'priest' && target?.kind !== 'building') {
-      submit({ t: 'movePriest', player: ui.viewer, x, y });
-      return true;
-    }
-
-    // "Left-click someplace legal, and the Transport will move there."
-    if (selected.kind === 'transport' && target?.kind !== 'building') {
-      submit({ t: 'moveTransport', player: ui.viewer, transport: selected.id, x, y });
-      return true;
-    }
-
-    return false;
+    signed = now;
+    const sign =
+      ui.tool.kind === 'select' ? signAt(world, ui.viewer, commanded(), x, y, target) : 'pick';
+    app.canvas.style.cursor = cursorOf(sign);
   }
 
   /** Right click or Escape: drop the current tool, then the selection. */
@@ -836,10 +751,10 @@ export function createControls(options: {
   function drawOverlay(): void {
     overlay.clear();
     drawGhost();
+    const hovered = entityAt(world, ui.hover.x, ui.hover.y, ui.viewer);
+    drawSign(hovered);
 
     if (ui.tool.kind === 'select' || ui.tool.kind === 'salvage') {
-      const hovered = entityAt(world, ui.hover.x, ui.hover.y, ui.viewer);
-
       if (hovered && hovered.id !== ui.selected) {
         overlay.poly(footprint(hovered)).stroke({
           color: COLOR.hover,

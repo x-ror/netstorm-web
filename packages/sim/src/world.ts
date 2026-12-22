@@ -83,7 +83,7 @@ import {
 } from './state.js';
 import type { Command, CommandError, CommandResult } from './commands.js';
 import type { Event, EventInput } from './events.js';
-import type { WorldView } from './view.js';
+import type { DeepReadonly, WorldView } from './view.js';
 import { parseSnapshot, SNAPSHOT_VERSION, RULES_VERSION, type WorldSnapshot } from './snapshot.js';
 import { assertWorldInvariants } from './invariants.js';
 export * from './state.js';
@@ -845,7 +845,10 @@ export class World {
 
   /** The way of a transport or a Priest to the nearest cell that meets `goal`: over ground and
    * joined bridge for those on foot, over anything for an Aerial Transport. */
-  wayOf(e: Transport | Priest, goal: (c: [number, number]) => boolean): [number, number][] | null {
+  wayOf(
+    e: DeepReadonly<Transport> | DeepReadonly<Priest>,
+    goal: (c: [number, number]) => boolean,
+  ): [number, number][] | null {
     return e.kind === 'transport' && flies(this.def(e.type))
       ? airPath(e.x, e.y, goal)
       : this.findPath(e.owner, e.x, e.y, goal, e.kind === 'priest');
