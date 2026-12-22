@@ -17,13 +17,13 @@ export interface GrowthStyle {
   readonly shape: number;
 }
 
-/** A building going up, 2 to 9 tenths a pixel (BuildSlow). */
+/** What the Priest builds, 2 to 9 tenths a pixel (BuildSlow). */
 const SLOW: GrowthStyle = { least: 2, most: 9, shape: 0 };
 /** The sign of a rune, as slow, on the dark shape of the whole: measured in the game, the plate
  * under it is 0.6 as bright. */
 export const ON_PLATE: GrowthStyle = { least: 2, most: 9, shape: 102 };
-/** A transport, 1.3 to 2 tenths (BuildFast), out of its dark shape. */
-export const FAST: GrowthStyle = { least: 1.3, most: 2, shape: 115 };
+/** Any other unit, 1.3 to 2 tenths (BuildFast). */
+export const FAST: GrowthStyle = { least: 1.3, most: 2, shape: 0 };
 /** The edge holds at most this many pixels, or a sixth of the picture's. */
 const LEAST_POOL = 500;
 const POOL_PART = 6;

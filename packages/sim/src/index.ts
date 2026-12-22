@@ -33,8 +33,9 @@ export {
   energyIcons,
   energyNeed,
   makerError,
-  makerOf,
   siteFaults,
+  streamWay,
   takesSlot,
+  workTicks,
 } from './rules/building.js';
 export { prayable } from './rules/spells.js';

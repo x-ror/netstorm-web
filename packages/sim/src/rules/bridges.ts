@@ -562,7 +562,7 @@ function flee(world: World, i: number): void {
   for (const e of world.entities.values()) {
     const minds =
       (e.kind === 'priest' && e.state === 'normal')
-      || (e.kind === 'transport' && e.type === CRYSTAL_CRAB && e.goal === 'idle');
+      || (e.kind === 'transport' && e.type === CRYSTAL_CRAB && e.goal === 'idle' && e.rising === 0);
 
     if (!minds || e.x !== x || e.y !== y || e.path.length > 0) {
       continue;

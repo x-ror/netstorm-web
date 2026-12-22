@@ -422,6 +422,7 @@ export class World {
       target: null,
       spell: null,
       casting: 0,
+      rising: 0,
       aloft: false,
       climbing: 0,
       paralyzed: 0,
@@ -858,6 +859,7 @@ export class World {
         if (
           this.hostile(me, transport.owner)
           && transport.hp > 0
+          && transport.rising === 0
           && transport.invisible === 0
           && this.entities.has(transport.id)
           && !flies(this.def(transport.type))

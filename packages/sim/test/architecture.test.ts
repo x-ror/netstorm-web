@@ -36,11 +36,11 @@ const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 test('authoritative hashes stay stable at reference ticks', () => {
   const world = mk();
   const hashes = new Map([
-    [1, 494670528],
-    [60, 3532201984],
-    [101, 1510915254],
-    [200, 3974009166],
-    [400, 3887501849],
+    [1, 3600769472],
+    [60, 2163647024],
+    [101, 2466095168],
+    [200, 614198526],
+    [400, 410957801],
   ]);
 
   for (let index = 0; index < 400; index++) {

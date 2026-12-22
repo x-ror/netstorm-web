@@ -1,7 +1,7 @@
 import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
 import { shakeBridges } from './bridges.js';
-import { tickUpgrade } from './building.js';
+import { tickUpgrade, workTicks } from './building.js';
 import { sacrificing } from './capture.js';
 import { feed, unitValue } from './geysers.js';
 import { breakPrayer } from './spells.js';
@@ -33,7 +33,6 @@ import {
   overlaps,
 } from './fences.js';
 import {
-  BUILD_SECONDS,
   Terrain,
   TPS,
   DIRS,
@@ -502,8 +501,9 @@ const REGROW_SECONDS = 40;
 export const REGROW_TICKS = Math.round((REGROW_FRAMES * REGROW_SECONDS * TPS) / REGROW_LINES);
 
 /**
- * A unit takes ten seconds to build, and its hit points rise evenly over that time whatever hits
- * it meanwhile. A Temple, a Workshop and an Altar wait for the Priest to come up first.
+ * A Temple, a Workshop and an Altar wait for the Priest to come up and take ten seconds; any other
+ * unit waits for the Storm Power Stream and is there 0.6 s later. The hit points rise evenly over
+ * that time whatever hits the unit meanwhile.
  */
 function construct(world: World, b: Building): void {
   if (b.builder !== null) {
@@ -524,7 +524,7 @@ function construct(world: World, b: Building): void {
   }
 
   b.rising--;
-  const total = BUILD_SECONDS * TPS;
+  const total = workTicks(world.def(b.type));
   b.hp = Math.max(1, Math.floor((b.hpMax * (total - b.rising)) / total));
 
   if (b.rising === 0 && holdsIsland(world, b)) {
@@ -791,7 +791,10 @@ export function damage(
 
   // A growing Ice Tower has nothing to hit, and a unit being built takes its hit points from the
   // progress of the work, whatever strikes it meanwhile.
-  if (entity.kind === 'building' && (entity.regrow > 0 || entity.rising > 0)) {
+  if (
+    (entity.kind === 'building' && entity.regrow > 0)
+    || ('rising' in entity && entity.rising > 0)
+  ) {
     return;
   }
 
@@ -902,6 +905,12 @@ export function targetable(world: World, b: { owner: number }, target: Entity): 
         && (target.state === 'normal' || target.state === 'down')
       );
     case 'transport':
+      return (
+        world.hostile(b.owner, target.owner)
+        && target.hp > 0
+        && target.rising === 0
+        && target.invisible === 0
+      );
     case 'flyer':
       return world.hostile(b.owner, target.owner) && target.hp > 0 && target.invisible === 0;
     case 'crystal':

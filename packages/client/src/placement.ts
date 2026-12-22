@@ -185,6 +185,7 @@ function standIn(
       goal: 'idle',
       spell: null,
       casting: 0,
+      rising: 0,
       aloft: false,
       climbing: 0,
     };

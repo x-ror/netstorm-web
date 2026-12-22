@@ -32,11 +32,6 @@ export function easeOut(share: number): number {
   return 1 - (1 - share) * (1 - share);
 }
 
-/** Skip expired stream emissions without scanning their history. */
-export function firstEmission(now: number, start: number, lifetime: number, every: number): number {
-  return start + Math.max(0, Math.ceil((now - lifetime - start) / every)) * every;
-}
-
 export type VisualState = 'idle' | 'walking' | 'turning' | 'firing' | 'constructing' | 'ritual';
 
 /** State entry is tick-owned. Repeated render calls never advance a turn or restart a sequence. */

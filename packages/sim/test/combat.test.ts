@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { World, loadDefs, TPS, type Flyer } from '../src/index.js';
+import { FORM_TICKS, World, loadDefs, streamWay, TPS, type Flyer } from '../src/index.js';
 import { ARM_BUILT, SUN_CANNON_RAISED, discSpin, sunCannonTurn } from '../src/rules/guns.js';
 
 import { REGROW_TICKS, shotInterval } from '../src/rules/combat.js';
@@ -701,41 +701,84 @@ test('the Priest carries crystals like a transport, and drops his load when he g
   assert.deepEqual([crystal.x, crystal.y], [priest.x, priest.y]);
 });
 
-test('a unit takes ten seconds to build, gains hit points evenly and does nothing until then', () => {
+test('a unit forms in 0.6 s once the Storm Power Stream has come from its Workshop', () => {
   const world = mk();
   world.addPlayer(1, 'Blue', 'wind', 5000, ['suncannon']);
   world.addIsland(0, 0, 100, 100, 1);
   world.spawnBuilding('windvortex', 1, 20, 36);
-  equipWorkshops(world);
+  const workshop = world.spawnBuilding('sunfactory', 1, 40, 60);
+  workshop.slots.push('suncannon');
   const target = world.spawnTransport('sunwalker', 2, 60, 40);
-  assert.equal(
-    world.apply({ t: 'build', player: 1, type: 'suncannon', x: 40, y: 39, facing: 1 }),
-    null,
-  );
+  const order = { t: 'build', player: 1, type: 'suncannon', x: 40, y: 39, facing: 1 } as const;
+  assert.equal(world.apply(order), null);
   const cannon = world.buildingsOf(1).find((b) => b.type === 'suncannon')!;
-  assert.equal(cannon.hp, 1);
+  const way = streamWay(world, cannon)!;
+  assert.deepEqual(way[0], [workshop.x + workshop.fx / 2, workshop.y + workshop.fy / 2]);
+  assert.deepEqual(way.at(-1), [cannon.x + cannon.fx / 2, cannon.y + cannon.fy / 2]);
+  // Some 23 cells from middle to middle at 18 a second, then the 0.6 s.
+  const flight = cannon.rising - FORM_TICKS;
+  assert.ok(flight >= 1.2 * TPS && flight <= 1.5 * TPS, `${flight} ticks`);
 
-  for (let i = 0; i < 5 * TPS; i++) {
-    world.step();
-  }
-
+  run(world, flight / TPS);
+  assert.deepEqual([cannon.hp, cannon.rising], [1, FORM_TICKS]);
+  run(world, FORM_TICKS / 2 / TPS);
   assert.equal(cannon.hp, cannon.hpMax / 2);
   assert.equal(target.hp, target.hpMax);
   // Nothing takes it for a target while it is built.
   const foe = world.spawnBuilding('sunarcher', 2, 44, 44);
-  run(world, 1);
+  run(world, 1 / TPS);
   assert.equal(foe.target, null);
   assert.ok(world.entities.has(cannon.id) && cannon.hp > cannon.hpMax / 2);
   foe.hp = 0;
+  run(world, FORM_TICKS / 2 / TPS);
+  assert.deepEqual([cannon.hp, cannon.rising], [cannon.hpMax, 0]);
+  // Built with its barrel flat, it raises it to the east first.
+  run(world, 4);
+  assert.ok(target.hp < target.hpMax);
+});
 
-  for (let i = 0; i <= 5 * TPS; i++) {
+test('the Stream comes from the Temple when no way leads to the Workshop, and late when none does', () => {
+  const world = mk();
+  world.addPlayer(1, 'Blue', 'wind', 5000, ['sunblocker']);
+  world.addIsland(0, 30, 60, 30, 1);
+  world.addIsland(100, 100, 30, 30, 1);
+  world.addIsland(20, 5, 20, 20, 1); // in reach of the Temple's Energy
+  const temple = world.spawnBuilding('windvortex', 1, 20, 36);
+  world.spawnBuilding('sunfactory', 1, 110, 110).slots.push('sunblocker');
+  const near = world.spawnBuilding('sunblocker', 1, 40, 40);
+  assert.deepEqual(streamWay(world, near)?.[0], [
+    temple.x + temple.fx / 2,
+    temple.y + temple.fy / 2,
+  ]);
+  assert.equal(streamWay(world, world.spawnBuilding('sunblocker', 1, 25, 10)), null);
+  const order = { t: 'build', player: 1, type: 'sunblocker', x: 30, y: 15 } as const;
+  assert.equal(world.apply(order), null);
+  const lost = world.buildingsOf(1).find((b) => b.x === 30)!;
+  assert.equal(lost.rising, 5 * TPS + FORM_TICKS);
+});
+
+test('a transport laid takes its orders at once and sets off when it is made', () => {
+  const world = mk();
+  world.addPlayer(1, 'Blue', 'wind', 5000, ['sunwalker']);
+  world.addIsland(0, 0, 100, 100, 1);
+  world.spawnBuilding('windvortex', 1, 20, 36);
+  assert.equal(world.apply({ t: 'build', player: 1, type: 'sunwalker', x: 40, y: 40 }), null);
+  const golem = [...world.entities.values()].find((e) => e.kind === 'transport')!;
+  assert.ok(golem.kind === 'transport' && golem.rising > FORM_TICKS);
+  const foe = world.spawnBuilding('sunarcher', 2, 44, 44);
+  const crystal = world.spawnCrystal(world.spawnTransport('sunwalker', 1, 90, 40), 100);
+  crystal.carriedBy = null;
+  const pickup = { t: 'pickupCrystal', player: 1, crystal: crystal.id } as const;
+  assert.equal(world.apply({ ...pickup, transport: golem.id }), null);
+
+  while (golem.rising > 1) {
     world.step();
   }
 
-  assert.equal(cannon.hp, cannon.hpMax);
-  // Built with its barrel flat, it raises it to the east first.
-  run(world, 3 * TPS);
-  assert.ok(target.hp < target.hpMax);
+  assert.deepEqual([golem.x, golem.hp, foe.target], [40, golem.hpMax, null]);
+  foe.hp = 0;
+  run(world, 2);
+  assert.ok(golem.x > 40);
 });
 
 test('the Priest walks to an Altar he was told to build, and only then it rises', () => {

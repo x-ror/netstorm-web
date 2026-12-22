@@ -179,6 +179,12 @@ export function tickTransport(world: World, t: Transport): void {
     return;
   }
 
+  // Under construction it stands where it was laid, and sets off on its orders once it is made.
+  if (t.rising > 0) {
+    t.rising--;
+    return;
+  }
+
   // "Once you cast the Spell, your Transport will halt in place until the Spell is cast."
   if (t.casting > 0) {
     cast(world, t);
