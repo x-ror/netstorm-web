@@ -173,6 +173,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     data.sounds,
     data.hotFeet,
     data.burning,
+    () => ui.selected,
   );
 
   root.hidden = false;

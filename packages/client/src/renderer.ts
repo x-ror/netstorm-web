@@ -83,6 +83,14 @@ import {
 } from './lightning.js';
 import { PIECE, crumble, scatter, shatter, type Piece } from './shrapnel.js';
 import { MUZZLES } from './muzzles.js';
+import {
+  drawMarks,
+  frameBoxes,
+  healthBar,
+  workBar,
+  type Bar,
+  type Box,
+} from './selection-marks.js';
 
 const SPRITE_ANCHOR_X = 0.5;
 /** The frame groups of residence.type: six frames for each of Sun, Thunder, Wind and Rain. */
@@ -102,7 +110,6 @@ const FRINGE_SCATTER = 3;
 const CLIFF_HEIGHT = 6; // rock face drawn under an island's southern rim
 const SCATTER_X = 7;
 const SCATTER_Y = 13;
-const BAR_GAP = 2; // pixels between a sprite's top and its health bar
 /** The white core of a bolt and its pale-cyan edge (palette 0xc3 and 0x55 of the original). */
 const BOLT_CORE = 0xffffff;
 const BOLT_EDGE = 0x81c0b9;
@@ -115,8 +122,6 @@ const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave f
 const MARKER_RADIUS = 4;
 const CELL_CENTER = 0.5;
 const INVISIBLE_ALPHA = 0.5; // of an invisible unit; ours, the original lightens the ground in its shape
-const BAR_WIDTH = 14;
-const BAR_HEIGHT = 2;
 const COLOR = {
   bridge: 0x8a8f99,
   crackedBridge: 0x5a5148,
@@ -131,9 +136,6 @@ const COLOR = {
   noTint: 0xffffff,
   shadow: 0x000000,
   cliff: 0x3a2a1c,
-  barBack: 0x1b1f2a,
-  barGood: 0x7bd36b,
-  barLow: 0xff5a4a,
   tracer: 0xfff2b0,
   stream: 0xbfe9ff,
 } as const;
@@ -150,7 +152,6 @@ const CORNERS: typeof SIDES = [
   [SKY.south, -1, 1],
   [SKY.west, -1, -1],
 ];
-const LOW_HP = 0.35;
 const AIR_Z = 1e6; // above any screen row
 type Point = { x: number; y: number };
 type Stream = { points: Point[]; cells: number[]; start: number };
@@ -192,6 +193,7 @@ const STREAK_STROKES = [STREAK_GLOW, STREAK_CORE];
 const HALF_CELL = 0.5;
 const OVERLAY_Z = 0.5; // an overlay lies just over its own entity, a shadow just under
 const CARGO_Z = 1; // what a carrier holds, over the carrier and its overlay
+const MARKS_Z = 2; // what marks the selected unit, over all of it
 /** Pixels from a carrier's hot spot to the crystal's: the mean over a Golem and a Priest, measured
  * by laying our frames on the original's screen. */
 const CARGO_AT = { x: 10, y: -8 } as const;
@@ -212,7 +214,7 @@ const TAIL_SPREAD = 3;
 const TAIL_LIFE = 4;
 const PLACE_TICKS = 3;
 const MAX_PLACE_CELLS = 64;
-const PROGRESS_COLOR = 0xbfe9ff;
+const PLACED_COLOR = 0xbfe9ff;
 const DEVIL_FORMS_WEST = -1.4;
 /** Ticks between two bursts of an Ice Cannon, the four shots of one being within a second. */
 const SMOKE_GAP = 10;
@@ -229,7 +231,7 @@ const FIELD_SLOTS: Readonly<
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** What a building has left of its construction, or of an Upgrade: a Workshop being Upgraded is
- * built anew over itself, so it shows the same progress. */
+ * built anew over itself, so it shows the same progress (`?`). */
 function workOf(b: DeepReadonly<Building>): { left: number; whole: number } | null {
   if (b.rising > 0) {
     return { left: b.rising, whole: BUILD_SECONDS };
@@ -251,18 +253,20 @@ export function createWorldRenderer(
   hotFeet: ReadonlyMap<string, readonly [number, number]> = new Map(),
   /** Types that burn below half their hit points (burning.ts `burners`). */
   burning: ReadonlySet<string> = new Set(),
+  /** The unit the player has selected: it alone carries marks and bars (selection-marks.ts). */
+  selected: () => number | null = () => null,
 ) {
   const timeline = new PresentationTime();
   let presentationTick = world.tick;
   const bars = barsLayer.addChild(new Graphics());
-  const movingBars = barsLayer.addChild(new Container());
   const streamG = barsLayer.addChild(new Container());
   const streamBatches = STREAK_STROKES.map(
     ({ alpha }) => new StreamBatch(streamG, COLOR.stream, alpha),
   );
   const polishG = barsLayer.addChild(new Container());
-  const healthBars = new Map<number, Graphics>();
-  const constructionBars = new Map<number, Graphics>();
+  const marks = new Graphics();
+  const boxes = frameBoxes(textures);
+  let marked = ''; // what the marks show, to draw them anew only when it changes
   // Fire on what is below half its hit points (burning.ts); a hit itself shows nothing on the unit,
   // as in the original.
   const fireG = barsLayer.addChild(new Graphics());
@@ -525,6 +529,12 @@ export function createWorldRenderer(
       canvas.height = picture.height;
       const texture = Texture.from(canvas);
       hotSpots.set(texture, spot);
+      const box = boxes.get(sprite.texture);
+
+      if (box) {
+        boxes.set(texture, box);
+      }
+
       g = {
         growth: new Growth(picture.rgba, picture.width, picture.height, Math.random, style),
         context,
@@ -547,6 +557,72 @@ export function createWorldRenderer(
     growths.delete(id);
     building.get(id)?.();
     building.delete(id);
+  }
+
+  /** The bars over a unit, the lowest first: of its hit points, or of the work on it. A building
+   * going up shows only how far it is, as on the recordings of the original. */
+  function barsOf(entity: DeepReadonly<Entity>): Bar[] {
+    const bars: Bar[] = [];
+    const building = entity.kind === 'building' ? entity : null;
+
+    if ('hp' in entity && !building?.rising && !building?.regrow) {
+      bars.push(healthBar(entity.hp / entity.hpMax));
+    }
+
+    const work = building && workOf(building);
+
+    if (work) {
+      bars.push(workBar(1 - work.left / (work.whole * TPS)));
+    }
+
+    return bars;
+  }
+
+  /** Lay the marks of the selected unit on it, wherever it has got to. */
+  function markSelected(): void {
+    const id = selected();
+    const entity = id === null ? undefined : world.entities.get(id);
+    const sprite = entity && sprites.get(entity.id);
+
+    if (!entity || !sprite?.visible || hiddenFrom(entity, viewer())) {
+      marks.removeFromParent();
+      return;
+    }
+
+    const root = entityRoot(entity.id);
+
+    if (marks.parent !== root) {
+      root.addChild(marks);
+      marks.zIndex = MARKS_Z;
+    }
+
+    marks.position.copyFrom(sprite.position);
+    const enemy = 'owner' in entity && world.hostile(viewer(), entity.owner);
+    const bars = barsOf(entity);
+    const box = boxOf(sprite);
+    const look = JSON.stringify([box, enemy, bars]);
+
+    if (look !== marked) {
+      marked = look;
+      drawMarks(marks, box, enemy, bars);
+    }
+  }
+
+  /** The box of the frame a unit is drawn by; of a picture that has none, its own bounds. */
+  function boxOf(sprite: Sprite | Graphics): Box {
+    const known = sprite instanceof Sprite ? boxes.get(sprite.texture) : undefined;
+
+    if (known) {
+      return known;
+    }
+
+    const { minX, minY, width, height } = sprite.getLocalBounds();
+    return {
+      left: Math.round(minX),
+      top: Math.round(minY),
+      width: Math.round(width),
+      height: Math.round(height),
+    };
   }
 
   /** Show a slot on a sprite, hung on the slot's hot spot. */
@@ -935,12 +1011,6 @@ export function createWorldRenderer(
 
       if (chained || (entity.kind === 'crystal' && entity.carriedBy !== null)) {
         sprite.visible = false;
-        const bar = healthBars.get(entity.id);
-
-        if (bar) {
-          bar.visible = false;
-        }
-
         glides.delete(entity.id);
         attach(shadows, entity.id, null, sprite, 0, 0);
         continue;
@@ -982,38 +1052,6 @@ export function createWorldRenderer(
       const shadow = bySpot && !arrivals.has(entity.id) ? shadowOf(slot) : null;
       attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
       displayedDepth(entity.id, sprite, entity.kind === 'flyer');
-
-      const bar = healthBars.get(entity.id);
-      const regrowing = entity.kind === 'building' && entity.regrow > 0;
-      const needsBar = !hidden && 'hp' in entity && entity.hp < entity.hpMax && !regrowing;
-
-      if (needsBar) {
-        const graphic = bar ?? movingBars.addChild(new Graphics());
-        healthBars.set(entity.id, graphic);
-        graphic.clear();
-        drawBar(graphic, entity.hp / entity.hpMax);
-        graphic.visible = true;
-      } else if (bar) {
-        bar.visible = false;
-      }
-
-      const works = !hidden && entity.kind === 'building' && entity.regrow === 0;
-      const work = works ? workOf(entity) : null;
-      const line = constructionBars.get(entity.id);
-
-      if (work) {
-        const graphic = line ?? polishG.addChild(new Graphics());
-        constructionBars.set(entity.id, graphic);
-        graphic.clear();
-        const share = Math.max(0, 1 - work.left / (work.whole * TPS));
-        graphic
-          .moveTo(-BAR_WIDTH / 2, 0)
-          .lineTo(-BAR_WIDTH / 2 + BAR_WIDTH * share, 0)
-          .stroke({ color: PROGRESS_COLOR, width: 1 });
-      } else if (line) {
-        line.destroy();
-        constructionBars.delete(entity.id);
-      }
     }
 
     for (const [id, sprite] of sprites) {
@@ -1034,11 +1072,6 @@ export function createWorldRenderer(
         states.delete(id);
         anchors.delete(id);
         barrels.delete(id);
-        healthBars.get(id)?.destroy();
-        healthBars.delete(id);
-        constructionBars.get(id)?.destroy();
-        constructionBars.delete(id);
-
         flashes.delete(id);
 
         for (const layer of [overlays, shadows, discs, cargos, cargoShadows]) {
@@ -2033,22 +2066,9 @@ export function createWorldRenderer(
             retexture(shadow, under);
           }
         }
-
-        const top =
-          sprite instanceof Sprite ? sprite.y - sprite.height * sprite.anchor.y : sprite.y;
-        const health = healthBars.get(entity.id);
-
-        if (health) {
-          health.position.set(sprite.x, top - BAR_GAP - BAR_HEIGHT);
-        }
-
-        const construction = constructionBars.get(entity.id);
-
-        if (construction) {
-          construction.position.set(sprite.x, top - BAR_GAP);
-        }
       }
 
+      markSelected();
       drawSparks();
       raiseCosts();
 
@@ -2093,22 +2113,13 @@ export function createWorldRenderer(
           accent.graphic = polishG
             .addChild(new Graphics())
             .rect(sx, sy, accent.w * TW, accent.h * TH)
-            .stroke({ color: PROGRESS_COLOR, width: 1 });
+            .stroke({ color: PLACED_COLOR, width: 1 });
         }
 
         accent.graphic.alpha = 1 - easeOut(done);
       }
     },
   };
-}
-
-/** A health bar about its own origin: it is moved to its entity every frame. */
-function drawBar(graphics: Graphics, share: number): void {
-  const left = -BAR_WIDTH / 2;
-  graphics.rect(left, 0, BAR_WIDTH, BAR_HEIGHT).fill(COLOR.barBack);
-  graphics
-    .rect(left, 0, BAR_WIDTH * Math.max(0, share), BAR_HEIGHT)
-    .fill(share < LOW_HP ? COLOR.barLow : COLOR.barGood);
 }
 
 /** The middle of what an entity stands on, in screen pixels. */

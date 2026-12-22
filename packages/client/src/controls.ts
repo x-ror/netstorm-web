@@ -19,6 +19,7 @@ import { hotSpots } from './assets.js';
 import { unitSound, type Sounds } from './sound.js';
 import { bridgeSlot } from './texture-selection.js';
 import { cellAt, moveCamera, zoomAt } from './camera.js';
+import { EnergyRings, type EnergySource } from './energy-ring.js';
 import { createPreview, shapeOf } from './placement.js';
 import { anchorFor, entityAt, hasFacing, type Tool, type UiState } from './ui-state.js';
 
@@ -41,7 +42,7 @@ const COLOR = {
   misfit: 0xff0000, // a piece that cannot lie, as measured on the screen of the original
   valid: 0xffd166,
   invalid: 0xff4444,
-  selection: 0xffffff,
+  end: 0xffffff,
   hover: 0x9fd3ff,
   path: 0x9fd3ff,
   energy: 0x66ccff,
@@ -70,6 +71,11 @@ function footprint(entity: View): number[] {
   return entity.kind === 'building'
     ? rectPoly(entity.x, entity.y, entity.fx, entity.fy)
     : cellPoly(entity.x, entity.y);
+}
+
+/** Whether a unit is a source of Energy: a Temple or a Generator. */
+function givesEnergy(def: Readonly<UnitDef>): boolean {
+  return def.cls === 'Energy' || def.group === 'battery';
 }
 
 /** First cell, along one axis, of a cannon's line of fire in direction `d` (-1, 0 or 1). */
@@ -112,6 +118,9 @@ export function createControls(options: {
       options.submit(command);
     }
   };
+  const rings = new EnergyRings(ghost.addChild(new Container()), textures);
+  /** The Temple or Generator under the cursor. */
+  let held: EnergySource | null = null;
   const planks = ghost.addChild(new Container());
   const preview = createPreview({
     world,
@@ -500,6 +509,7 @@ export function createControls(options: {
     displayedX = camera.x;
     displayedY = camera.y;
     preview.advance(deltaMS);
+    rings.advance(energySources(), world.energyRange, deltaMS);
 
     if (pointer) {
       const cell = cellAt(camera, pointer.x, pointer.y);
@@ -564,6 +574,7 @@ export function createControls(options: {
     let error = false;
 
     planks.removeChildren().forEach((plank) => plank.destroy());
+    held = null;
 
     if (tool.kind !== 'build') {
       preview.hide();
@@ -605,6 +616,10 @@ export function createControls(options: {
       });
       drawEnergy();
       drawReach(def, anchor.x, anchor.y, ui.facing);
+
+      if (givesEnergy(def)) {
+        held = energySource(`hand:${def.id}`, def, anchor.x, anchor.y);
+      }
 
       if (hasFacing(def)) {
         const [dx, dy] = DIRS[ui.facing]!;
@@ -664,22 +679,16 @@ export function createControls(options: {
       // A bar across the edge the end points through.
       const w = dx ? END_DEPTH : END_WIDTH;
       const h = dx ? END_WIDTH : END_DEPTH;
-      overlay.poly(rectPoly(centreX - w / 2, centreY - h / 2, w, h)).fill(COLOR.selection);
+      overlay.poly(rectPoly(centreX - w / 2, centreY - h / 2, w, h)).fill(COLOR.end);
     }
   }
 
-  /** Where a unit reaches, measured as the simulation does: the energy a Generator or a Temple
-   * supplies and the hunting ground of an air base, as circles round its middle; for a shooter a
-   * square of its range from its centre cell, its arc, or a straight line from the muzzle. */
+  /** Where a unit reaches, measured as the simulation does: the hunting ground of an air base, as
+   * a circle round its middle; for a shooter a square of its range from its centre cell, its arc,
+   * or a straight line from the muzzle. The reach of Energy has its ring (energy-ring.ts). */
   function drawReach(def: Readonly<UnitDef>, x: number, y: number, facing: Facing): void {
     const middle = project(x + def.footX / 2, y + def.footY / 2);
     const hunt = huntRadius(def.id, (type) => world.def(type));
-
-    if (def.cls === 'Energy' || def.group === 'battery') {
-      overlay
-        .ellipse(middle.sx, middle.sy, world.energyRange * TW, world.energyRange * TH)
-        .stroke({ color: COLOR.energy, alpha: REACH_ALPHA, width: 1 });
-    }
 
     if (hunt !== null) {
       overlay
@@ -725,7 +734,31 @@ export function createControls(options: {
     overlay.poly(rectPoly(startX, startY, dx ? def.range : 1, dy ? def.range : 1)).stroke(style);
   }
 
-  /** The circles over which the player's Temple and Generators supply energy. */
+  /** A Temple or a Generator with its top-left cell here, as the ring round it needs it. */
+  function energySource(key: string, def: Readonly<UnitDef>, x: number, y: number): EnergySource {
+    const { sx, sy } = project(x + def.footX / 2, y + def.footY / 2);
+    return { key, x: sx, y: sy, fury: def.theme ?? '', temple: def.cls === 'Energy' };
+  }
+
+  /** The sources whose reach is shown: the one under the cursor and the one selected, anyone's.
+   * One still going up has none yet. */
+  function energySources(): EnergySource[] {
+    const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
+    const sources = held ? [held] : [];
+
+    if (selected?.kind === 'building' && selected.rising === 0) {
+      const def = world.def(selected.type);
+
+      if (givesEnergy(def)) {
+        sources.push(energySource(`unit:${selected.id}`, def, selected.x, selected.y));
+      }
+    }
+
+    return sources;
+  }
+
+  /** The circles over which the player's Temple and Generators supply energy: ours, to see at a
+   * glance where a unit in hand would have it. */
   function drawEnergy(): void {
     const rx = world.energyRange * TW;
     const ry = world.energyRange * TH;
@@ -733,7 +766,7 @@ export function createControls(options: {
     for (const building of world.buildingsOf(ui.viewer)) {
       const def = world.def(building.type);
 
-      if (def.cls !== 'Energy' && def.group !== 'battery') {
+      if (!givesEnergy(def)) {
         continue;
       }
 
@@ -765,8 +798,6 @@ export function createControls(options: {
     if (!selected) {
       return;
     }
-
-    overlay.poly(footprint(selected)).stroke({ color: COLOR.selection, width: 1 });
 
     if (selected.kind === 'building') {
       drawReach(world.def(selected.type), selected.x, selected.y, selected.facing);
