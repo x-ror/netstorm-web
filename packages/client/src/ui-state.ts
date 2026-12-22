@@ -6,6 +6,7 @@ import {
   type WorldView,
   facesWhenLaid,
 } from '@netstorm/sim';
+import { overhead } from './flight.js';
 import { hiddenFrom } from './presentation.js';
 
 /** What a left click on the map does. */
@@ -98,11 +99,13 @@ export function entityAt(world: WorldView, x: number, y: number, viewer: number)
       continue;
     }
 
-    if (entity.kind !== 'building' && entity.x === x && entity.y === y) {
+    // What is in the air is picked where it is seen, and it is over all that stands there.
+    const up = 'type' in entity ? Math.round(overhead(entity, world.def(entity.type).speed)) : 0;
+    const distance = Math.max(Math.abs(entity.x - x), Math.abs(entity.y - up - y));
+
+    if (entity.kind !== 'building' && distance <= (up > 0 ? 1 : 0)) {
       return entity;
     }
-
-    const distance = Math.max(Math.abs(entity.x - x), Math.abs(entity.y - y));
 
     if (entity.kind !== 'building' && distance <= 1 && distance < nearDistance) {
       near = entity;

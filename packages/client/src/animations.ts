@@ -298,12 +298,16 @@ const WHIRLIGIG_LAST = 7;
 const FLYER_FRAME: Readonly<Record<string, number>> = { windflyer: 0.08, rainflyer: 0.1 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
+/** A Man o' War strikes on this frame (FUN_0046c160). */
+const STRIKE_FRAME = 6;
+
 /**
  * The slot a flyer shows `ticks` into the battle, fractions of a tick included: the original
- * turns them by the clock, not by the step. A Whirligig's rotor starts where its id puts it.
+ * turns them by the clock, not by the step. A Whirligig's rotor starts where its id puts it, a
+ * Man o' War's frames run on from its last strike, at `struck`.
  */
-export function flyerSlot(type: string, id: number, ticks: number): number {
-  const seconds = ticks / TPS;
+export function flyerSlot(type: string, id: number, ticks: number, struck?: number): number {
+  const seconds = (struck === undefined ? ticks : ticks - struck) / TPS;
 
   if (type === 'sunflyer') {
     const phase = (id % WHIRLIGIG_PERIOD) / WHIRLIGIG_PERIOD;
@@ -311,7 +315,8 @@ export function flyerSlot(type: string, id: number, ticks: number): number {
   }
 
   const frame = FLYER_FRAME[type];
-  return frame ? Math.floor(seconds / frame) % LOOPS[type]! : 0;
+  const first = struck === undefined ? 0 : STRIKE_FRAME;
+  return frame ? (first + Math.floor(seconds / frame)) % LOOPS[type]! : 0;
 }
 
 /** The slot of the shadow that lies under a slot, for the types that have shadows. */

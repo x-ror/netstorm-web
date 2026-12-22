@@ -55,6 +55,7 @@ import {
   signOn,
   slotOf,
 } from '../src/animations.js';
+import { altitude, bodyUp, hang, overhead, shade } from '../src/flight.js';
 import { FAST, Growth } from '../src/growth.js';
 import { boltLines, makeBolt } from '../src/lightning.js';
 import { blow, makeSmoke, puffColour } from '../src/smoke.js';
@@ -1366,6 +1367,11 @@ test('flyers turn their frames by the clock: a Whirligig’s rotor in 0.145 s, t
   // A Man o' War: 0.1 s a frame, sixteen of them; a Dust Devil: 0.08 s, thirteen.
   assert.equal(flyerSlot('rainflyer', 1, 15), 15);
   assert.equal(flyerSlot('rainflyer', 1, 16), 0);
+  // It strikes on its frame 6, and the next strike, 1.6 s later, finds it there again.
+  assert.deepEqual(
+    [20, 21, 30, 36].map((tick) => flyerSlot('rainflyer', 1, tick, 20)),
+    [6, 7, 0, 6],
+  );
   assert.equal(flyerSlot('windflyer', 1, 1), 1);
   assert.equal(flyerSlot('windflyer', 1, 2.5), 3);
   // Within one tick the rotor goes round most of the way.
@@ -1473,4 +1479,45 @@ test('a mission is the player against the computer, whoever the skirmish screen 
   const world = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, opponent: 'watch' });
   assert.ok(!world.players.get(ME)!.ai);
   assert.ok(world.players.get(ENEMY)!.ai);
+});
+
+test('what flies hangs over its place, and its shadow stays on the ground', () => {
+  const world = skirmish();
+  const near = (a: readonly number[], b: readonly number[]) =>
+    a.forEach((v, i) => assert.ok(Math.abs(v - b[i]!) < 1e-6, `${a} is not ${b}`));
+  const base = world.spawnBuilding('sunaviary', ME, 60, 60);
+  const flyer = world.spawnFlyer('sunflyer', ME, base);
+  // A Whirligig leaves its base at the height it rose to, then climbs to its place over it.
+  near(hang(flyer, undefined, 0, 2), [1.95, -1.5]);
+  assert.ok(hang(flyer, [1.95, -1.5], 0, 2)[1] < -1.5);
+  near(hang(flyer, [2, -2.6], 0, 2), [2, -2.5]);
+  // On its way to a target it gains the rest evenly: halfway there it is halfway up.
+  flyer.target = base.id;
+  let at = hang(flyer, [2, -2.5], 10, 2);
+
+  for (let left = 9.8; left > 5; left -= 0.2) {
+    at = hang(flyer, at, left, 2);
+  }
+
+  assert.ok(Math.abs(at[1] + 3.25) < 0.05, `${at[1]}`);
+  near(hang(flyer, at, 0.1, 20), [2, -4]);
+  // Its shadow lies half a cell north of the target's middle.
+  near([2 + shade(flyer, 4)[0], -4 + shade(flyer, 4)[1]], [1.4, -0.5]);
+  // A Dust Devil spins on the ground itself.
+  near(hang(world.spawnFlyer('windflyer', ME, base), undefined, 0, 3), [0, 0]);
+
+  const balloon = world.spawnTransport('sunballoon', ME, 40, 40);
+  assert.equal(altitude(balloon, 2), 0);
+  near(shade(balloon, 0), [0.1, -0.3]);
+  balloon.aloft = true;
+  balloon.climbing = 10; // of the 20 ticks its climb takes
+  assert.equal(altitude(balloon, 2), 2);
+  balloon.climbing = 0;
+  assert.equal(altitude(balloon, 2), 4);
+  near(shade(balloon, 4), [2.1, 3.7]);
+  assert.equal(bodyUp(0), 0);
+  // It is picked where it is seen, not where its shadow lies.
+  const up = Math.round(overhead(balloon, 2));
+  assert.equal(entityAt(world.view(), 40, 40 - up, ME)?.id, balloon.id);
+  assert.notEqual(entityAt(world.view(), 40, 40, ME)?.id, balloon.id);
 });
