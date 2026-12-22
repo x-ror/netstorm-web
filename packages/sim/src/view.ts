@@ -1,5 +1,14 @@
 import type { UnitDef, UnitGroup } from './defs.js';
-import type { Building, Entity, GeyserState, Player, Priest, Shot, SpellOption } from './state.js';
+import type {
+  Building,
+  Entity,
+  GeyserState,
+  Player,
+  Priest,
+  Shot,
+  SpellOption,
+  Transport,
+} from './state.js';
 import type { CommandError } from './commands.js';
 
 export type DeepReadonly<T> =
@@ -55,6 +64,11 @@ export interface WorldView {
     sy: number,
     goal: (cell: [number, number]) => boolean,
     avoidOccupied?: boolean,
+  ) => [number, number][] | null;
+  /** The way of a transport or a Priest to the nearest cell that meets `goal`, by air if it flies. */
+  readonly wayOf: (
+    walker: DeepReadonly<Transport> | DeepReadonly<Priest>,
+    goal: (cell: [number, number]) => boolean,
   ) => [number, number][] | null;
   readonly hostile: (a: number, b: number) => boolean;
   readonly priestOf: (player: number) => DeepReadonly<Priest> | undefined;

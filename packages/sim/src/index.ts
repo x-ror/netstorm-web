@@ -34,7 +34,7 @@ export {
 export { barriers, type Barrier } from './rules/fences.js';
 export { FLYER_SCALE, fuelOf, refuelling } from './rules/flyers.js';
 export { footOf } from './rules/reach.js';
-export { stepShare } from './rules/movement.js';
+export { hasRoom, stepShare } from './rules/movement.js';
 export {
   canMake,
   canProduce,
