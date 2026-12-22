@@ -88,6 +88,9 @@ const LOOPS: Readonly<Record<string, number>> = {
  */
 const GEYSER = { rock: 49, full: 17, plumes: [17, 33], plume: 16 } as const;
 const NUGGET_CYCLE = 9;
+/** A carried crystal shows over its carrier in flashes and then no more. Measured in the original
+ * on a Golem and on a Priest: four flashes of 0.2 s, 0.4 s apart, in ticks. */
+const CARGO_FLASH = { count: 4, on: 2, every: 4 } as const;
 
 /**
  * Units with frames of walking for each heading. `groups` gives, for each of the eight headings
@@ -748,4 +751,10 @@ export function overlayOf(
   }
 
   return null;
+}
+
+/** The crystal over its carrier, `since` ticks after it was picked up or its carrier selected. */
+export function cargoSlot(since: number): Slot | null {
+  const { count, on, every } = CARGO_FLASH;
+  return since >= 0 && since < count * every && since % every < on ? ['nugget', 0] : null;
 }

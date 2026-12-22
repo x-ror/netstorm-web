@@ -34,6 +34,7 @@ import {
 } from '../src/texture-selection.js';
 import {
   SLOT_COUNTS,
+  cargoSlot,
   flyerSlot,
   heading,
   overlayOf,
@@ -419,6 +420,11 @@ test('every unit that faces a way has a frame for each of the four, in the shipp
   );
   const cannon = world.buildingsOf(ME).find((b) => b.type === 'raincannon');
   assert.equal(cannon?.facing, 2);
+});
+
+test('a crystal flashes four times over its carrier and is not seen again', () => {
+  const shown = Array.from({ length: 100 }, (_, tick) => tick).filter((tick) => cargoSlot(tick));
+  assert.deepEqual(shown, [0, 1, 4, 5, 8, 9, 12, 13]);
 });
 
 test('animated entities show a slot of their type for the tick', () => {

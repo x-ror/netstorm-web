@@ -413,7 +413,11 @@ function completeSacrifice(world: World, victim: Priest, altar: Building): void 
     !world.multiplayer || altarGiftError(world, altar, altar.gift) !== null
       ? GIFT_STORM
       : altar.gift;
-  world.emit({ what: 'sacrifice', who: by, data: { victim: victim.owner, gift } });
+  world.emit({
+    what: 'sacrifice',
+    who: by,
+    data: { victim: victim.owner, altar: altar.id, gift },
+  });
 
   if (gift === GIFT_STORM) {
     sacrificer.storm += SACRIFICE_STORM;
