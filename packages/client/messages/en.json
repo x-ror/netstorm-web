@@ -166,7 +166,7 @@
   "praying": "praying for {name}, {seconds} s more",
   "action_pray": "Pray for {name}",
   "transport_hint": "Click a spot to go to, a geyser, a crystal, an Obelisk or a downed enemy Priest",
-  "captive_hint": "Click your Altar to chain the captive there",
+  "captive_hint": "Click an Altar, yours or an ally's, to chain the captive there",
   "runes": "runes: {runes} of {total}",
   "priest_hint": "Click ground to send the Priest there, or a geyser or a crystal",
   "flyer_returning": "flying back to refuel",

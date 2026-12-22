@@ -2,6 +2,7 @@ import { type Application, Container, type Graphics, Sprite, type Texture } from
 import {
   atAltar,
   captiveOf,
+  centreOf,
   holdsCaptive,
   DIRS,
   huntRadius,
@@ -244,7 +245,8 @@ export function createControls(options: {
     return true;
   }
 
-  /** An own carrier sent to the own Altar with the enemy Priest it holds chains him there. */
+  /** An own carrier sent to an Altar, the own or an ally's, with the enemy Priest it holds chains him
+   * there. */
   function toAltar(carrier: View, altar: View | undefined): boolean {
     if (
       carrier.kind !== 'transport'
@@ -252,8 +254,15 @@ export function createControls(options: {
       || !holdsCaptive(world, carrier)
       || altar?.kind !== 'building'
       || world.def(altar.type).cls !== 'Altar'
+      || world.hostile(altar.owner, ui.viewer)
     ) {
       return false;
+    }
+
+    if (!own(altar)) {
+      const [x, y] = centreOf(altar);
+      submit({ t: 'moveTransport', player: ui.viewer, transport: carrier.id, x, y });
+      return true;
     }
 
     submit({
@@ -279,10 +288,12 @@ export function createControls(options: {
         ? world.entities.get(target.chainedAt)
         : target;
 
+    if (toAltar(selected, altar)) {
+      return true;
+    }
+
     if (own(target) || own(altar)) {
-      return selected.kind === 'transport'
-        ? toAltar(selected, altar)
-        : selected.kind === 'priest' && toRune(selected, altar);
+      return selected.kind === 'priest' && toRune(selected, altar);
     }
 
     // The Priest fetches crystals as a transport does; everything else is for transports only.

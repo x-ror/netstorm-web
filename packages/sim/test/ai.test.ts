@@ -908,6 +908,41 @@ test('a transport leaves a geyser under fire alone while another remains, unless
   assert.ok(told?.t === 'collect' && told.geyser === hot.id);
 });
 
+test('a rank that raises no Altar takes the captive to one of an ally, else home, and stands', () => {
+  const world = mk();
+  const temple = world.templeOf(2)!;
+  world.buildingsOf(2).find((b) => b.type === 'altar')!.hp = 0;
+  world.step();
+  const golem = world.spawnTransport('sunwalker', 2, temple.x + 2, temple.y + temple.fy + 4);
+  const priest = world.priestOf(1)!;
+  priest.state = 'carried';
+  priest.carriedBy = golem.id;
+  golem.carrying = priest.id;
+  const sent = () =>
+    aiMove(world.view(), { player: 2, difficulty: 'countess' }).find(
+      (c) => 'transport' in c && c.transport === golem.id,
+    );
+  const order = sent();
+  assert.ok(order?.t === 'moveTransport');
+  world.step([order]);
+  assert.equal(sent(), undefined); // on its way
+
+  for (let i = 0; i < 20 * TPS; i++) {
+    world.step();
+  }
+
+  assert.ok(world.adjacentTo(golem.x, golem.y, temple));
+  assert.equal(golem.carrying, priest.id);
+  assert.equal(sent(), undefined);
+
+  // An ally with an Altar on ground it can walk to.
+  world.addPlayer(3, 'Friend', 'sun', 0, [], [2]);
+  const altar = world.spawnBuilding('altar', 3, 152, 83);
+  const there = sent();
+  assert.ok(there?.t === 'moveTransport');
+  assert.deepEqual([there.x, there.y], [altar.x + 3, altar.y + 3]);
+});
+
 test('guns stand about the Altar while a captive is chained on it, on Hard', () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 1500; // short of hoarding, so only a guard would be laid
