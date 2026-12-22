@@ -291,7 +291,15 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     view,
     ui,
     {
-      setTool: (tool) => controls.setTool(tool),
+      setTool: (tool) => {
+        const storm = world.players.get(ui.viewer)?.storm ?? 0;
+
+        if (tool.kind === 'build' && storm < world.def(tool.type).cost) {
+          hud.blink();
+        }
+
+        controls.setTool(tool);
+      },
       togglePause,
       toggleSound: () => {
         ui.muted = !ui.muted;

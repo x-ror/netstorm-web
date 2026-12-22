@@ -13,14 +13,49 @@ const STRIDES = [
   { over: 0, stride: 1 },
 ] as const;
 
+/** The amount turns yellow, then red, as it runs low (FUN_00448e60). */
+const LOW = 2000;
+const VERY_LOW = 1000;
+/** It goes out and comes back five times when a unit is asked for that it does not cover: a flip
+ * every 0.15 s (FUN_004470e0). */
+const FLIPS = 10;
+const FLIP_MS = 150;
+
+export type Level = 'plenty' | 'low' | 'very low';
+
 export class Counter {
   /** Steps due and not yet taken, a fraction of one between frames. */
   private due = 0;
+  /** Milliseconds of blinking left. */
+  private blinking = 0;
 
   constructor(public shown: number) {}
 
-  /** `ms` later, on the way to `amount`; false if it already shows it. */
+  get level(): Level {
+    if (this.shown <= VERY_LOW) {
+      return 'very low';
+    }
+
+    return this.shown <= LOW ? 'low' : 'plenty';
+  }
+
+  /** Whether the amount is out for the moment, in a blink. */
+  get out(): boolean {
+    return Math.ceil(this.blinking / FLIP_MS) % 2 === 1;
+  }
+
+  blink(): void {
+    this.blinking = FLIPS * FLIP_MS;
+  }
+
+  /** `ms` later, on the way to `amount`; false if nothing of it has changed. */
   advance(amount: number, ms: number): boolean {
+    const wasOut = this.out;
+    this.blinking = Math.max(0, this.blinking - ms);
+    return this.roll(amount, ms) || this.out !== wasOut;
+  }
+
+  private roll(amount: number, ms: number): boolean {
     if (this.shown === amount) {
       this.due = 0;
       return false;
