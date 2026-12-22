@@ -1025,9 +1025,8 @@ test('a Workshop makes what is in its Production Slots, two and one more for eac
   const produce = (workshop: number, type: string) =>
     w.apply({ t: 'produce', player: 1, workshop, type });
   assert.equal(w.canBuild(cannon), 'not in production');
-  // A Wind unit goes into no Sun Workshop, nor what the player does not know, nor a Generator.
+  // A Wind unit goes into no Sun Workshop, nor what the player does not know.
   assert.equal(produce(sun.id, 'windwalker'), 'cannot build');
-  assert.equal(produce(sun.id, 'sunbattery'), 'cannot build');
   assert.equal(produce(sun.id, 'raincannon'), 'cannot build');
   assert.equal(produce(sun.id, 'suncannon'), null);
   assert.equal(produce(sun.id, 'suncannon'), 'bad target');
@@ -1069,6 +1068,54 @@ test('a Workshop makes what is in its Production Slots, two and one more for eac
   // A destroyed Workshop takes what it made with it.
   w.entities.delete(sun.id);
   assert.equal(w.canBuild(cannon), 'no workshop');
+});
+
+test('Generators take a slot: the Sun Workshop makes those of every Fury, each in one Workshop', () => {
+  const w = createSkirmish(defs, 1, players, [[80, 40]]);
+  w.players.get(1)!.storm = 9000;
+  const wind = w.buildingsOf(1).find((b) => b.type === 'windfactory')!;
+  const sun = w.spawnBuilding('sunfactory', 1, 43, 41);
+  const battery = { t: 'build', player: 1, type: 'windbattery', x: 32, y: 36 } as const;
+  const produce = (workshop: number, type: string) =>
+    w.apply({ t: 'produce', player: 1, workshop, type });
+  assert.equal(w.canBuild(battery), 'not in production');
+  assert.equal(produce(wind.id, 'sunbattery'), 'cannot build');
+  assert.equal(produce(sun.id, 'windbattery'), null);
+  assert.equal(w.canBuild(battery), null);
+  // What one of his Workshops makes, no other is offered.
+  assert.equal(produce(wind.id, 'windbattery'), 'bad target');
+  assert.equal(produce(sun.id, 'sunbattery'), null);
+  assert.equal(produce(sun.id, 'suncannon'), 'no free slot');
+});
+
+test('the Priest raises Workshops of the Furies he knows, and one Temple and one Altar', () => {
+  const w = createSkirmish(defs, 1, players, [[80, 40]]);
+  const p = w.players.get(1)!;
+  p.storm = 90_000;
+  const raise = (type: string) => w.canBuild({ player: 1, type, x: 34, y: 42 });
+  // A Generator alone is no Knowledge of its Fury.
+  p.tech.add('rainbattery');
+  assert.equal(raise('rainfactory'), 'no knowledge');
+  p.tech.add('raincannon');
+  assert.notEqual(raise('rainfactory'), 'no knowledge');
+  assert.equal(raise('rainvortex'), 'one temple');
+  assert.equal(raise('altar'), 'one altar');
+
+  // Without them he may raise any Temple, and the island takes its Fury.
+  const temple = w.templeOf(1)!;
+  const { x, y } = temple;
+  assert.equal(w.apply({ t: 'salvage', player: 1, target: temple.id }), null);
+  const priest = w.priestOf(1)!;
+  const build = { t: 'build', player: 1, type: 'rainvortex', x, y } as const;
+  assert.equal(w.apply(build), null);
+  assert.equal(raise('thundervortex'), 'one temple');
+
+  for (let t = 0; t < 60 * TPS && w.templeOf(1)?.rising !== 0; t++) {
+    w.step();
+  }
+
+  assert.equal(w.templeOf(1)?.rising, 0, `the Priest at ${priest.x},${priest.y} raised it`);
+  assert.equal(p.theme, 'rain');
 });
 
 test('units without rules yet cannot be built', () => {

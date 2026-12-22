@@ -1,4 +1,4 @@
-import { takesSlot, type World } from '../src/index.js';
+import { canMake, takesSlot, type World } from '../src/index.js';
 
 const CORNER_Y = 246; // a row of islets along the bottom of the map, out of every test's way
 const CORNER_STEP = 10;
@@ -8,7 +8,7 @@ const ISLET_H = 7;
 /**
  * Let every player build what he knows, as tests written before Production Slots expect: a Sun
  * Workshop on an islet of his own at the bottom of the map, and every Workshop he has making all
- * the units of its Fury he knows, past the slots a Workshop really has.
+ * the units he knows that it can make, past the slots a Workshop really has.
  */
 export function equipWorkshops(w: World): World {
   for (const player of w.players.values()) {
@@ -28,7 +28,7 @@ export function equipWorkshops(w: World): World {
 
       b.slots = [...player.tech].filter((id) => {
         const def = w.defs.get(id);
-        return def !== undefined && takesSlot(def) && (def.theme ?? 'sun') === maker.theme;
+        return def !== undefined && takesSlot(def) && canMake(maker, def);
       });
     }
   }

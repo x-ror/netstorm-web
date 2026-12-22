@@ -111,7 +111,7 @@ export function canBuild(
     return 'cannot build';
   }
 
-  const maker = makerError(world, command.player, def);
+  const maker = makerError(world, command.player, def) ?? priestError(world, command.player, def);
 
   if (maker) {
     return maker;
@@ -215,31 +215,56 @@ export function makerError(world: WorldView, player: number, def: UnitDef): Comm
     return 'no workshop';
   }
 
-  return !takesSlot(def) || workshops.some((b) => b.slots.includes(def.id))
-    ? null
-    : 'not in production';
+  return workshops.some((b) => b.slots.includes(def.id)) ? null : 'not in production';
 }
 
-/** The player's finished Workshops of the unit's Fury (a unit of no Fury counts as Sun's). */
-function workshopsFor(world: WorldView, player: number, def: UnitDef) {
-  const fury = def.theme ?? 'sun';
-  return world.buildingsOf(player).filter((b) => {
-    const maker = world.def(b.type);
-    return maker.cls === 'Production' && maker.theme === fury && b.rising === 0;
+/**
+ * What the Priest may not raise. "You may not build a Workshop of that alignment until you control
+ * Knowledge of the same alignment" (tell `NoTechTheme`): a unit of its Fury that is no Generator
+ * (FUN_004bcc80). One Temple and one Altar at a time, the one being built included: with either
+ * the original's Construct menu offers no other (0x4be0a9, 0x4be363).
+ */
+export function priestError(world: WorldView, player: number, def: UnitDef): CommandError | null {
+  if (def.cls === 'Production' && def.id !== OUTPOST) {
+    return knowsFury(world, player, def.theme ?? 'sun') ? null : 'no knowledge';
+  }
+
+  if (def.cls !== 'Energy' && def.cls !== 'Altar') {
+    return null;
+  }
+
+  const stands = world.buildingsOf(player).some((b) => world.def(b.type).cls === def.cls);
+  const refusal = def.cls === 'Altar' ? 'one altar' : 'one temple';
+  return stands ? refusal : null;
+}
+
+function knowsFury(world: WorldView, player: number, fury: string): boolean {
+  return [...(world.players.get(player)?.tech ?? [])].some((id) => {
+    const def = world.defs.get(id);
+    return def && takesSlot(def) && def.group !== 'battery' && (def.theme ?? 'sun') === fury;
   });
 }
 
-/** Whether a unit has to be put into a Production Slot before it is built. Generators stand apart
- * from the units in the original's Workshop menu ("a line seperator between generators and
- * units", DevLog); that they take no slot is our reading (`?`). */
-export function takesSlot(def: UnitDef): boolean {
+/** Whether a Workshop can make a unit: "Each Workshop can only build the units corresponding to its
+ * alignment", but the Sun's makes the Generators of every Fury (0x4622c2; a unit of no Fury counts
+ * as Sun's). */
+export function canMake(maker: Readonly<UnitDef>, def: Readonly<UnitDef>): boolean {
   return (
-    def.level > 0
-    && def.id !== GOLEM
-    && !PRIEST_BUILT.has(def.cls)
-    && def.group !== 'battery'
-    && BUILDABLE.has(def.cls)
+    maker.cls === 'Production'
+    && maker.id !== OUTPOST
+    && ((def.theme ?? 'sun') === maker.theme || (maker.theme === 'sun' && def.group === 'battery'))
   );
+}
+
+/** The player's finished Workshops that can make the unit. */
+function workshopsFor(world: WorldView, player: number, def: UnitDef) {
+  return world.buildingsOf(player).filter((b) => canMake(world.def(b.type), def) && b.rising === 0);
+}
+
+/** Whether a unit has to be put into a Production Slot before it is built: whatever comes from a
+ * Workshop, Generators too (seen in the game). */
+export function takesSlot(def: UnitDef): boolean {
+  return def.level > 0 && def.id !== GOLEM && !PRIEST_BUILT.has(def.cls) && BUILDABLE.has(def.cls);
 }
 
 const HALF = 0.5;
@@ -263,7 +288,7 @@ export function streamWay(
 
   const temple = world.templeOf(unit.owner);
   const makers = workshopsFor(world, unit.owner, def).filter(
-    (b) => def.id !== GOLEM && (!takesSlot(def) || b.slots.includes(def.id)),
+    (b) => def.id !== GOLEM && b.slots.includes(def.id),
   );
 
   for (const sources of [makers, temple ? [temple] : []]) {
@@ -312,8 +337,9 @@ function makingTicks(world: World, unit: Building | Transport): number {
   return work + Math.ceil((cells * TPS) / STREAM_SPEED);
 }
 
-/** Why a unit cannot be put into a free Production Slot of the Workshop, or null. "Each Workshop
- * can only build the units corresponding to its alignment", and only what the player knows. */
+/** Why a unit cannot be put into a free Production Slot of the Workshop, or null: only what the
+ * Workshop can make, the player knows and no other Workshop of his makes yet (what one does is
+ * gone from the lists of the rest, seen in the game). */
 export function canProduce(
   world: WorldView,
   command: { player: number; workshop: number; type: string },
@@ -332,7 +358,7 @@ export function canProduce(
     return 'bad target';
   }
 
-  if (!def || !takesSlot(def) || (def.theme ?? 'sun') !== maker.theme) {
+  if (!def || !takesSlot(def) || !canMake(maker, def)) {
     return 'cannot build';
   }
 
@@ -340,7 +366,7 @@ export function canProduce(
     return 'unknown tech';
   }
 
-  if (b.slots.includes(def.id)) {
+  if (world.buildingsOf(command.player).some((other) => other.slots.includes(def.id))) {
     return 'bad target';
   }
 

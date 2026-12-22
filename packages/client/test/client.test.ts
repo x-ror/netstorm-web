@@ -1493,6 +1493,50 @@ test('an Ice Cannon’s smoke blows ten puffs and fades from pale to deep blue-g
   assert.equal(puffColour(0), 0x366482);
 });
 
+test('the Priest and the Workshops are offered what the original offers them', () => {
+  const opts = { ...DEFAULT_OPTIONS, mode: 'skirmish' as const, theme: 'wind' as const };
+  const world = createMatchWorld(defs, maps, missions, opts, { known: [], altarLevel: 1 });
+  const ui = createUiState(ME);
+  const offer = (id: number, kind: 'build' | 'produce') => {
+    ui.selected = id;
+    const { actions } = hudModel(world.view(), ME, ui, { atlases: [], frames: {} }).selected!;
+    return actions.flatMap((action) => (action.kind === kind ? action.type : []));
+  };
+  const { tech } = world.players.get(ME)!;
+  tech.clear();
+
+  for (const id of ['suncannon', 'sunbattery', 'rainbattery', 'raincannon', 'thunderbattery']) {
+    tech.add(id);
+  }
+
+  // A Temple stands, so none is offered; a Generator alone opens no Workshop of its Fury.
+  const priest = world.priestOf(ME)!.id;
+  assert.deepEqual(offer(priest, 'build'), ['rainfactory', 'sunfactory', 'altar']);
+  const temple = world.templeOf(ME)!;
+  const { x, y } = temple;
+  world.apply({ t: 'salvage', player: ME, target: temple.id });
+  assert.deepEqual(offer(priest, 'build').slice(0, 3), [
+    'windvortex',
+    'rainvortex',
+    'thundervortex',
+  ]);
+
+  // The Sun Workshop lists the Generators of every Fury before its units; what another Workshop
+  // makes is gone from its list.
+  const sun = world.spawnBuilding('sunfactory', ME, x, y);
+  const rain = world.spawnBuilding('rainfactory', ME, x + 10, y);
+  assert.deepEqual(offer(rain.id, 'produce'), ['rainbattery', 'raincannon']);
+  assert.deepEqual(offer(sun.id, 'produce').sort(), [
+    'rainbattery',
+    'sunbattery',
+    'suncannon',
+    'thunderbattery',
+  ]);
+  assert.equal(offer(sun.id, 'produce').at(-1), 'suncannon');
+  rain.slots.push('rainbattery');
+  assert.ok(!offer(sun.id, 'produce').includes('rainbattery'));
+});
+
 test('the gift window of a Sacrifice offers the units of the Altar’s Level of all four Furies', () => {
   const opts = { ...DEFAULT_OPTIONS, mode: 'skirmish' as const, theme: 'wind' as const };
   const world = createMatchWorld(defs, maps, missions, opts, { known: [], altarLevel: 1 });

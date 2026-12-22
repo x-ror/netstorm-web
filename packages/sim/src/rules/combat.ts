@@ -543,6 +543,13 @@ function construct(world: World, b: Building): void {
   b.hp = Math.max(1, Math.floor((b.hpMax * (total - b.rising)) / total));
 
   if (b.rising === 0 && holdsIsland(world, b)) {
+    const { cls, theme } = world.def(b.type);
+
+    // "The island will change to reflect the theme of which ever temple you build."
+    if (cls === 'Energy' && theme) {
+      world.players.get(b.owner)!.theme = theme;
+    }
+
     dominate(world, b.x, b.y);
   }
 }

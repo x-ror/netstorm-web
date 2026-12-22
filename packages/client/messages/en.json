@@ -151,7 +151,7 @@
   "workshop_makes": "makes: {names}",
   "workshop_empty": "slots empty",
   "slot_final": "A slot is chosen for good: it cannot be changed",
-  "slot_no_knowledge": "No Knowledge of this Fury to fill a slot",
+  "slot_no_knowledge": "No more Knowledge that this Workshop could make",
   "slots_full": "All slots are taken: an Upgrade adds one more",
   "action_produce": "Produce: {name}",
   "action_upgrade": "Upgrade to level {level}",
@@ -379,5 +379,8 @@
   "key_cancel": "Cancel",
   "key_salvage": "Salvage what is selected",
   "key_pause": "Pause",
-  "key_pan": "Move the map"
+  "key_pan": "Move the map",
+  "rejected_no_knowledge": "you control no Knowledge of this Fury yet",
+  "rejected_one_temple": "you have a Temple already",
+  "rejected_one_altar": "you have an Altar already"
 }

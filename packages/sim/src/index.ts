@@ -35,11 +35,13 @@ export { barriers, type Barrier } from './rules/fences.js';
 export { FLYER_SCALE, huntRadius, refuelling } from './rules/flyers.js';
 export { stepShare } from './rules/movement.js';
 export {
+  canMake,
   canProduce,
   canUpgrade,
   energyIcons,
   energyNeed,
   makerError,
+  priestError,
   siteFaults,
   streamWay,
   takesSlot,
