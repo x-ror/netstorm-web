@@ -140,7 +140,9 @@ try {
   assert.equal(await page.evaluate(() => window.ns.ui.selected), transport.id);
   const geyser = await page.evaluate(() => {
     const { world, camera } = window.ns;
-    // A geyser out in the open sky, not one that happens to sit on the island.
+    const priest = world.priestOf(1);
+    // A geyser out in the open sky, not one that happens to sit on the island, and out of reach:
+    // the map is a new one each time, and on some the first piece already leads to a geyser.
     const open = (e) =>
       [
         [-2, 0],
@@ -148,7 +150,11 @@ try {
         [0, -2],
         [0, 2],
       ].every(([dx, dy]) => world.terrain[(e.y + dy) * 256 + e.x + dx] === 0);
-    const g = [...world.entities.values()].find((e) => e.kind === 'geyser' && open(e));
+    const reached = (e) =>
+      world.wayOf(priest, ([x, y]) => Math.abs(x - e.x) + Math.abs(y - e.y) === 1) !== null;
+    const g = [...world.entities.values()].find(
+      (e) => e.kind === 'geyser' && open(e) && !reached(e),
+    );
     camera.position.set(
       640 - (g.x + 0.5) * 16 * camera.scale.x,
       400 - (g.y + 0.5) * 11 * camera.scale.y,

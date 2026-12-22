@@ -465,9 +465,16 @@ test('every unit that faces a way has a frame for each of the four, in the shipp
   assert.equal(cannon?.facing, 2);
 });
 
-test('a crystal flashes four times over its carrier and is not seen again', () => {
-  const shown = Array.from({ length: 100 }, (_, tick) => tick).filter((tick) => cargoSlot(tick));
-  assert.deepEqual(shown, [0, 1, 4, 5, 8, 9, 12, 13]);
+test('a crystal or a captive flashes four times over its carrier and is not seen again', () => {
+  for (const cargo of ['crystal', 'priest'] as const) {
+    const shown = Array.from({ length: 100 }, (_, tick) => tick).filter((tick) =>
+      cargoSlot(tick, cargo),
+    );
+    assert.deepEqual(shown, [0, 1, 4, 5, 8, 9, 12, 13]);
+  }
+
+  assert.deepEqual(cargoSlot(0, 'crystal'), ['nugget', 0]);
+  assert.deepEqual(cargoSlot(0, 'priest'), ['priest', 18]);
 });
 
 test('animated entities show a slot of their type for the tick', () => {
