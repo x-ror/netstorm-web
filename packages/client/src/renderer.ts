@@ -63,6 +63,7 @@ import { unitSound, type Sounds } from './sound.js';
 import {
   easeOut,
   firstEmission,
+  hiddenFrom,
   PresentationTime,
   progress,
   VisualStates,
@@ -113,7 +114,7 @@ const SKY_BOLT = 150; // pixels up from which a Thunder Strike falls
 const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave from
 const MARKER_RADIUS = 4;
 const CELL_CENTER = 0.5;
-const INVISIBLE_ALPHA = 0.5; // of an invisible unit; ours, the original's share is not read (`?`)
+const INVISIBLE_ALPHA = 0.5; // of an invisible unit; ours, the original lightens the ground in its shape
 const BAR_WIDTH = 14;
 const BAR_HEIGHT = 2;
 const COLOR = {
@@ -946,6 +947,8 @@ export function createWorldRenderer(
       }
 
       sprite.visible = true;
+      const hidden = hiddenFrom(entity, viewer());
+      entityRoot(entity.id).visible = !hidden;
       centres.set(entity.id, middle(entity));
       listen(entity);
       // Large things stand on the bottom edge of their footprint, units on the middle of their cell.
@@ -982,7 +985,7 @@ export function createWorldRenderer(
 
       const bar = healthBars.get(entity.id);
       const regrowing = entity.kind === 'building' && entity.regrow > 0;
-      const needsBar = 'hp' in entity && entity.hp < entity.hpMax && !regrowing;
+      const needsBar = !hidden && 'hp' in entity && entity.hp < entity.hpMax && !regrowing;
 
       if (needsBar) {
         const graphic = bar ?? movingBars.addChild(new Graphics());
@@ -994,7 +997,8 @@ export function createWorldRenderer(
         bar.visible = false;
       }
 
-      const work = entity.kind === 'building' && entity.regrow === 0 ? workOf(entity) : null;
+      const works = !hidden && entity.kind === 'building' && entity.regrow === 0;
+      const work = works ? workOf(entity) : null;
       const line = constructionBars.get(entity.id);
 
       if (work) {
@@ -1976,7 +1980,7 @@ export function createWorldRenderer(
       for (const entity of world.entities.values()) {
         const sprite = sprites.get(entity.id);
 
-        if (!sprite?.visible) {
+        if (!sprite?.visible || hiddenFrom(entity, viewer())) {
           continue;
         }
 
@@ -2169,8 +2173,8 @@ function terrainColor(terrain: number, owner: number, me: number): number {
 }
 
 /** Damage does not show in how solid a unit is: the original draws the hurt and the whole alike
- * (FUN_004c2f30), and what is below half of its hit points burns. An invisible unit is shown as a faint outline to
- * everyone; the original draws it for its owner only, a matter for multiplayer. */
+ * (FUN_004c2f30), and what is below half of its hit points burns. An invisible unit is a faint
+ * picture to its owner and nothing to the others (hiddenFrom). */
 function entityAlpha(entity: DeepReadonly<Entity>): number {
   return 'invisible' in entity && entity.invisible > 0 ? INVISIBLE_ALPHA : 1;
 }

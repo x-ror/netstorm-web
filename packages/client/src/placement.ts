@@ -100,7 +100,7 @@ export function costLabel(cost: number, textures: ReadonlyMap<string, Texture>):
 const shapes = new WeakMap<Texture, Texture>();
 
 /** The shape of a picture, all white, to be drawn in one colour. */
-function shapeOf(texture: Texture): Texture {
+export function shapeOf(texture: Texture): Texture {
   const known = shapes.get(texture);
 
   if (known) {

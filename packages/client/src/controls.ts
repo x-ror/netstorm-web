@@ -19,7 +19,7 @@ import { hotSpots } from './assets.js';
 import { unitSound, type Sounds } from './sound.js';
 import { bridgeSlot } from './texture-selection.js';
 import { cellAt, moveCamera, zoomAt } from './camera.js';
-import { createPreview } from './placement.js';
+import { createPreview, shapeOf } from './placement.js';
 import { anchorFor, entityAt, hasFacing, type Tool, type UiState } from './ui-state.js';
 
 const ZOOM_IN = 1.1;
@@ -36,9 +36,9 @@ const ARC_TAN = 0.577; // tan 30°, half the width of the Crossbow's arc at a di
 const END_DEPTH = 0.3;
 const END_WIDTH = 0.6;
 const PLANK_DROP = 9; // from the top of a cell down to the hot spot of its Bridge frame
-const PLANK_ALPHA = 0.75;
 const COLOR = {
   plank: 0xffffff,
+  misfit: 0xff0000, // a piece that cannot lie, as measured on the screen of the original
   valid: 0xffd166,
   invalid: 0xff4444,
   selection: 0xffffff,
@@ -171,7 +171,7 @@ export function createControls(options: {
       return;
     }
 
-    const target = entityAt(world, x, y);
+    const target = entityAt(world, x, y, ui.viewer);
 
     if (tool.kind === 'salvage') {
       salvage(target);
@@ -276,7 +276,8 @@ export function createControls(options: {
    */
   function secondary(clientX: number, clientY: number): void {
     const cell = cellAt(camera, clientX, clientY);
-    const target = ui.tool.kind === 'select' ? entityAt(world, cell.x, cell.y) : undefined;
+    const target =
+      ui.tool.kind === 'select' ? entityAt(world, cell.x, cell.y, ui.viewer) : undefined;
 
     if (!target) {
       cancel();
@@ -578,7 +579,7 @@ export function createControls(options: {
         && world.canDropPiece({ player: ui.viewer, hand: handIndex(tool), x, y, rot: ui.rot })
           !== null;
 
-      // The piece is shown as the bridge it will be, red where it cannot lie.
+      // The piece is shown as the bridge it will be; where it cannot lie, as its shape in flat red.
       if (piece && drawPlanks(cells, rotateLinks(piece.piece, ui.rot), error)) {
         return;
       }
@@ -638,12 +639,11 @@ export function createControls(options: {
         return false;
       }
 
-      const plank = planks.addChild(new Sprite(texture));
+      const plank = planks.addChild(new Sprite(error ? shapeOf(texture) : texture));
       const { sx, sy } = project(cx, cy);
       plank.anchor.set(spot.x, spot.y);
       plank.position.set(sx + TW - 1, sy + PLANK_DROP);
-      plank.alpha = PLANK_ALPHA;
-      plank.tint = error ? COLOR.invalid : COLOR.plank;
+      plank.tint = error ? COLOR.misfit : COLOR.plank;
     }
 
     return true;
@@ -749,7 +749,7 @@ export function createControls(options: {
     drawGhost();
 
     if (ui.tool.kind === 'select' || ui.tool.kind === 'salvage') {
-      const hovered = entityAt(world, ui.hover.x, ui.hover.y);
+      const hovered = entityAt(world, ui.hover.x, ui.hover.y, ui.viewer);
 
       if (hovered && hovered.id !== ui.selected) {
         overlay.poly(footprint(hovered)).stroke({

@@ -19,6 +19,8 @@ export type HudProps = {
 export type HudExports = {
   /** Draw the panels anew from the world as it is now. */
   update(model: HudModel): void;
+  /** Show an amount of Storm Power, which rolls apart from the rest. */
+  count(storm: number): void;
   /** Put lines on top of the log, the newest last in `lines`. */
   addLog(lines: LogLine[]): void;
   showPage(page: Page): void;

@@ -24,6 +24,7 @@
 
   // Each is replaced whole and never changed in place: no proxies for what is only read.
   let model: HudModel | null = $state.raw(null);
+  let storm = $state(0);
   let log: LogLine[] = $state.raw([]);
   let page: Page | null = $state.raw(null);
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
@@ -34,6 +35,11 @@
   /** Draw the panels anew from the world as it is now. */
   export function update(next: HudModel): void {
     model = next;
+  }
+
+  /** Show an amount of Storm Power, on its way to the player's. */
+  export function count(amount: number): void {
+    storm = amount;
   }
 
   /** Put lines on top of the log, the newest first. */
@@ -136,7 +142,7 @@
   <header id="topbar">
     <span class="stat storm" title={m.hud_storm()}>
       <Glyph name="storm" /><span class="label">{m.hud_storm()}</span
-      ><b data-testid="storm">{model.storm}</b>
+      ><b data-testid="storm">{storm}</b>
     </span>
     <span class="stat energy" title={m.hud_energy()}>
       <Glyph name="energy" /><span class="label">{m.hud_energy_label()}</span

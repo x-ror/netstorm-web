@@ -43,7 +43,6 @@ import { hasFacing, placeable, type Tool, type UiState } from './ui-state.js';
  * each refresh, and drawn by Hud.svelte, which decides nothing.
  */
 export interface HudModel {
-  storm: number;
   energy: { own: number; total: number };
   clock: string;
   paused: boolean;
@@ -266,7 +265,6 @@ export function hudModel(
   const seconds = Math.floor(world.tick / TPS);
   const handTool = ui.tool.kind === 'piece' ? ui.tool.hand : -1;
   return {
-    storm: player.storm,
     energy: world.energy(me),
     clock: `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(
       seconds % SECONDS_PER_MINUTE,

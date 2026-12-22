@@ -66,6 +66,7 @@ import {
   missileSpeed,
 } from '../src/effects.js';
 import { loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
+import { Counter } from '../src/counter.js';
 import { anchorFor, createUiState, entityAt, placeable } from '../src/ui-state.js';
 import { describeEvent } from '../src/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
@@ -233,11 +234,43 @@ test('a click picks the unit on the cell, then the building, then a unit next to
   const view = world.view();
   const priest = world.priestOf(ME)!;
   const transport = [...world.entities.values()].find((e) => e.kind === 'transport')!;
-  assert.equal(entityAt(view, priest.x, priest.y)?.id, priest.id);
-  assert.equal(entityAt(view, transport.x, transport.y)?.id, transport.id);
+  assert.equal(entityAt(view, priest.x, priest.y, ME)?.id, priest.id);
+  assert.equal(entityAt(view, transport.x, transport.y, ME)?.id, transport.id);
   const temple = world.buildingsOf(ME).find((b) => b.type === 'windvortex')!;
-  assert.equal(entityAt(view, temple.x + 1, temple.y + 1)?.id, temple.id);
-  assert.equal(entityAt(view, -1, -1), undefined);
+  assert.equal(entityAt(view, temple.x + 1, temple.y + 1, ME)?.id, temple.id);
+  assert.equal(entityAt(view, -1, -1, ME), undefined);
+});
+
+test('an invisible unit is under the cursor of its owner alone', () => {
+  const world = skirmish();
+  const view = world.view();
+
+  for (const unit of [world.priestOf(ENEMY)!, world.buildingsOf(ENEMY)[0]!]) {
+    assert.equal(entityAt(view, unit.x, unit.y, ME)?.id, unit.id);
+    unit.invisible = 10;
+    assert.notEqual(entityAt(view, unit.x, unit.y, ME)?.id, unit.id);
+    assert.equal(entityAt(view, unit.x, unit.y, ENEMY)?.id, unit.id);
+  }
+});
+
+test('the Storm Power on the panel rolls to its new amount as on the recordings', () => {
+  const counter = new Counter(3100);
+  const seen: number[] = [];
+
+  // A Golem's 400: one step of a hundred, 27 of ten, 30 of one, at 110 a second.
+  for (let step = 0; step < 58; step++) {
+    assert.ok(counter.advance(2700, 1000 / 110 + 1e-6));
+    seen.push(counter.shown);
+  }
+
+  assert.deepEqual(
+    [seen[0], seen[1], seen[27], seen[28], seen.at(-1)],
+    [3000, 2990, 2730, 2729, 2700],
+  );
+  assert.equal(counter.advance(2700, 1000), false);
+  // Upwards alike, however long the frame; never past the amount.
+  assert.ok(counter.advance(2900, 5000));
+  assert.equal(counter.shown, 2900);
 });
 
 test('the log speaks of the local player and hides the enemy routine', () => {
