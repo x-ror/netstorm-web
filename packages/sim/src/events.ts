@@ -12,6 +12,8 @@ type Payloads = {
   produce: { workshop: number; type: string };
   upgrade: { workshop: number; level: number };
   destroyed: { id: number; type: string };
+  /** An Ice Tower was destroyed; it stands on as a stump and grows back. */
+  shattered: { id: number };
   reward: { id: number; amount: number };
   salvaged: { id: number; type: string; refund: number };
   delivered: { transport: number };

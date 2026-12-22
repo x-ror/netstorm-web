@@ -216,7 +216,7 @@ const WORKSHOP_GROUP: Readonly<Record<string, number>> = {
  * An Altar is two pictures: the ring (type Dais) and the horns over it (type Altar). The ring
  * shows how many of the five runes are warded: a still for each count (slots 3, 14, 25, ... for
  * Level 1; the ring of Level 2 from slot 64, of Level 3 from 120, the table at 0x005fc85c of
- * dais.cpp) and ten frames of the next one going. The horns hold the captive, who struggles
+ * dais.cpp) and ten frames of the next one's stairs falling. The horns hold the captive, who struggles
  * through 13 frames. A Priest warding a rune chants the 18 frames of that stage, after his 77 other
  * slots. In the Sacrifice the ring has no horns in its picture, for they burn away: of the seven
  * such frames of each Level the original goes through three and stays on the third, since it works
@@ -231,6 +231,27 @@ const DAIS = {
   alight: [176, 183, 190],
   flickers: 3,
 } as const;
+/**
+ * A rune: its sign (type Rune, a slot for each) grows on its plate for 10 s, as a building does
+ * (FUN_004540d0), then its stairs fall, 0.1 s a frame (FUN_00456ae0). Before that the original's
+ * Priest walks over to the plate, for the rest of the 15 s. `at` is where each plate is, in pixels
+ * from the hot spot of the ring: _shapes.shp has it before the ring's frame for that rune, and the
+ * original takes it from Level 1 whatever the Level (FUN_00453750).
+ */
+const SIGN = {
+  seconds: 10,
+  stair: 0.1,
+  at: [
+    [-89, -46],
+    [-76, -3],
+    [-11, -1],
+    [-4, -44],
+    [-38, -65],
+  ],
+} as const;
+/** The ticks into a rune at which its stairs begin to fall, and its sign to grow. */
+const STAIRS_FALL = RUNE_INTERVAL - Math.round(DAIS.frames * SIGN.stair * TPS);
+const SIGN_GROWS = STAIRS_FALL - SIGN.seconds * TPS;
 /** An Altar's Upgrade: 45 frames of 0.12 s from Level 1 to 2 (type DaisExtraFrames, slots 0 to
  * 44), and from 2 to 3 (45 to 89); the horns are hidden meanwhile (dais.cpp, FUN_00454140). */
 const ALTAR_UPGRADE = { frames: 45, frame: 0.12 } as const;
@@ -489,11 +510,32 @@ function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
 
   const warded = Math.min(captive?.runes ?? 0, RUNES);
   const going =
-    captive && captive.runeTimer > 0 && warded < RUNES
-      ? Math.min(DAIS.frames - 1, Math.floor((captive.runeTimer * DAIS.frames) / RUNE_INTERVAL))
+    captive && captive.runeTimer >= STAIRS_FALL && warded < RUNES
+      ? Math.floor((captive.runeTimer - STAIRS_FALL) / (SIGN.stair * TPS))
       : -1;
   const ring = DAIS.rings[Math.min(b.upgrades, DAIS.rings.length - 1)]!;
   return ['dais', ring + warded * DAIS.stage + (going < 0 ? 0 : 1 + going)];
+}
+
+/** The sign growing on the plate of the rune being warded at an Altar: its slot, where it hangs from
+ * the hot spot of the ring, and how much of it is there. Null when none is; once the stairs fall it
+ * is in the frames of the ring. */
+export function signOn(
+  b: DeepReadonly<Building>,
+  world: WorldView,
+): { slot: Slot; at: readonly [number, number]; share: number } | null {
+  const captive = b.type === 'altar' && b.upgrading === 0 ? captiveOf(world, b.id) : undefined;
+  const at = captive && SIGN.at[captive.runes];
+
+  if (!at || captive.runeTimer < SIGN_GROWS || captive.runeTimer >= STAIRS_FALL) {
+    return null;
+  }
+
+  return {
+    slot: ['rune', captive.runes],
+    at,
+    share: (captive.runeTimer - SIGN_GROWS) / (STAIRS_FALL - SIGN_GROWS),
+  };
 }
 
 /** The frame of a Devil Maker `ticks` into its cycle: the steps it has turned. */
@@ -593,7 +635,7 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
       return b.regrow > 0
         ? [
             'growingrainblocker',
-            Math.floor(((REGROW_TICKS - b.regrow) * REGROW_FRAMES) / REGROW_TICKS),
+            1 + Math.floor(((REGROW_TICKS - b.regrow) * REGROW_FRAMES) / REGROW_TICKS),
           ]
         : [b.type, 0];
     case 'raincannon':
@@ -769,7 +811,7 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
     return [type, walker.groups[going]! * walker.frames + (elapsed % walker.frames)];
   }
 
-  // Standing by his altar while a rune is warded, the Priest chants.
+  // Standing by his altar while the sign of a rune grows, the Priest chants.
   if (ritual) {
     return [type, CHANT.first + ritual.runes * CHANT.frames + (tick % CHANT.frames)];
   }
@@ -778,13 +820,14 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
   return [type, stood === undefined ? walker.idle : walker.groups[stood]! * walker.frames];
 }
 
-/** The captive whose rune a player's Priest is warding right now, if he is at it. */
+/** The captive whose rune a player's Priest is warding right now, while its sign grows. */
 function ritualOf(world: WorldView, owner: number): DeepReadonly<Priest> | undefined {
   for (const e of world.entities.values()) {
     if (
       e.kind === 'priest'
       && e.chainedAt !== null
-      && e.runeTimer > 0
+      && e.runeTimer >= SIGN_GROWS
+      && e.runeTimer < STAIRS_FALL
       && e.runes < RUNES
       && world.entities.get(e.chainedAt)?.kind === 'building'
       && (world.entities.get(e.chainedAt) as DeepReadonly<Building>).owner === owner

@@ -44,6 +44,7 @@ SLOTS = {
     "windaviary": 6,
     "rainaviary": 13,
     "dais": 193,  # the ring of an Altar of each of the three Levels, through the runes, then alight
+    "rune": 5,  # the sign on each plate of that ring: wind, sun, rain, thunder, storm
     "daisextraframes": 90,  # an Altar's Upgrade: Level 1 to 2, then 2 to 3
     "altar": 89,  # its horns, the captive struggling between them, then the sacrifice
     "windarcher": 80,  # for each facing: five frames of a shot, then twenty of turning
