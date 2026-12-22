@@ -35,7 +35,7 @@ import { createHotkeys, keyList } from './hotkeys.js';
 import { knowledgeCard, priestBuilds } from './hud-model.js';
 import { createHud } from './hud.js';
 import type { Atlas } from './assets.js';
-import { loudness, sideOf, type Sounds } from './sound.js';
+import { loudness, sideOf, type Sounds, unitSound } from './sound.js';
 import { createMinimap } from './minimap.js';
 import { describeEvent } from './messages.js';
 import { m } from './paraglide/messages.js';
@@ -64,6 +64,8 @@ const SACRIFICE_THUNDER = 2.8;
 /** The Altar crackles on 12 of 100 steps of the 0.12 s of its Sacrifice (FUN_00455fd0), which is one
  * tick in ten. */
 const CRACKLE_CHANCE = 0.1;
+/** Seconds from the lightning that brings a Spell to its own sound (carrier.cpp, 0x42b91d). */
+const SPELL_HEARD = 1.5;
 /** Seconds from an Altar's blast to the page of the battle's end: the original clears the Altar's
  * site 3 s later (FUN_00455fd0), and in the recorded mission the page came then. */
 const AFTERMATH_SECONDS = 3;
@@ -441,9 +443,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   }
 
   /** Sounds due a while after what made them, by the tick they are due. */
-  const echoes: { tick: number; name: string }[] = [];
+  const echoes: { tick: number; name: string | undefined }[] = [];
 
-  function later(name: string, seconds: number): void {
+  function later(name: string | undefined, seconds: number): void {
     echoes.push({ tick: world.tick + Math.round(seconds * TPS), name });
   }
 
@@ -499,8 +501,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         );
         return sounds.play(mine ? 'upgradecomplete' : undefined);
       }
+      // The Spell is heard by its owner alone, after the crack of the lightning.
       case 'spell':
-        return sounds.unit(event.data.spell, 'active');
+        return mine
+          ? later(unitSound(sounds.index, event.data.spell, 'active'), SPELL_HEARD)
+          : undefined;
       case 'cast':
         return sounds.unit(event.data.spell, 'fire');
       case 'captured':
@@ -564,6 +569,8 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         renderer.isletFell(event.data);
       } else if (event.what === 'ricochet') {
         renderer.ricochet(event.data.hit, event.data.to);
+      } else if (event.what === 'spell') {
+        renderer.strikeDown(event.data.transport);
       } else if (event.what === 'cast') {
         renderer.cast(event.data.transport, event.data.spell);
       } else if (event.what === 'bridge') {
