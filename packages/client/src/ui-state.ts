@@ -6,6 +6,7 @@ import {
   type WorldView,
   facesWhenLaid,
 } from '@netstorm/sim';
+import { hiddenFrom } from './presentation.js';
 
 /** What a left click on the map does. */
 export type Tool =
@@ -82,8 +83,9 @@ export function anchorFor(def: Readonly<UnitDef>, x: number, y: number): { x: nu
 
 type View = DeepReadonly<Entity>;
 
-/** The entity a click on a cell means: one standing on the cell, then anything next to it. */
-export function entityAt(world: WorldView, x: number, y: number): View | undefined {
+/** The entity a click of `viewer` on a cell means: one standing on the cell, then anything next to
+ * it. */
+export function entityAt(world: WorldView, x: number, y: number, viewer: number): View | undefined {
   if (!world.inside(x, y)) {
     return undefined;
   }
@@ -92,7 +94,7 @@ export function entityAt(world: WorldView, x: number, y: number): View | undefin
   let nearDistance = Infinity;
 
   for (const entity of world.entities.values()) {
-    if (!isPickable(entity)) {
+    if (!isPickable(entity) || hiddenFrom(entity, viewer)) {
       continue;
     }
 
@@ -108,7 +110,8 @@ export function entityAt(world: WorldView, x: number, y: number): View | undefin
     }
   }
 
-  return world.entities.get(world.occupant[world.at(x, y)] ?? 0) ?? near;
+  const building = world.entities.get(world.occupant[world.at(x, y)] ?? 0);
+  return building && !hiddenFrom(building, viewer) ? building : near;
 }
 
 function isPickable(entity: View): boolean {

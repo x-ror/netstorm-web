@@ -2,6 +2,7 @@ import type { Container } from 'pixi.js';
 import { H, Terrain, W, type WorldView } from '@netstorm/sim';
 import { project, TH, TW } from './projection.js';
 import { centerOnScreenPoint, viewCorners } from './camera.js';
+import { hiddenFrom } from './presentation.js';
 
 /** Minimap pixels per screen pixel of the map at 1×. */
 const SCALE = 0.05;
@@ -99,7 +100,7 @@ export function createMinimap(
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     for (const entity of world.entities.values()) {
-      if (entity.kind === 'crystal') {
+      if (entity.kind === 'crystal' || hiddenFrom(entity, viewer())) {
         continue;
       }
 

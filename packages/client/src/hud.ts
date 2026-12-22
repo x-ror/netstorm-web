@@ -1,6 +1,7 @@
 import { mount, unmount } from 'svelte';
 import type { WorldView } from '@netstorm/sim';
 import type { Atlas } from './assets.js';
+import { Counter } from './counter.js';
 import { hudModel, type HudActions, type LogLine } from './hud-model.js';
 import type { UiState } from './ui-state.js';
 import { contract, typed, type HudExports, type HudProps } from './ui/contracts.js';
@@ -21,12 +22,27 @@ export function createHud(
   const hud = contract(
     'Hud',
     mount(typed<HudProps, HudExports>(Hud), { target: root, props: { atlas, actions } }),
-    ['update', 'addLog', 'showPage', 'hidePage', 'openContext'],
+    ['update', 'count', 'addLog', 'showPage', 'hidePage', 'openContext'],
   );
+
+  const storm = () => Math.floor(world.players.get(ui.viewer)!.storm);
+  let side = ui.viewer;
+  let counter = new Counter(storm());
+  hud.count(counter.shown);
 
   return {
     render(): void {
       hud.update(hudModel(world, ui.viewer, ui, atlas, aiLog));
+    },
+    /** `ms` later: the Storm Power rolls on to the player's. Another side's is shown at once. */
+    advance(ms: number): void {
+      if (side !== ui.viewer) {
+        side = ui.viewer;
+        counter = new Counter(storm());
+        hud.count(counter.shown);
+      } else if (counter.advance(storm(), ms)) {
+        hud.count(counter.shown);
+      }
     },
     /** Put lines of the battle log on top, the newest last in `lines`. */
     log(lines: LogLine[]): void {

@@ -1,3 +1,11 @@
+import type { DeepReadonly, Entity } from '@netstorm/sim';
+
+/** An invisible unit is there for its owner alone: the original draws it for no one else, allies
+ * included (FUN_004c2f30), and passes over it under their cursor (517c5d). */
+export function hiddenFrom(entity: DeepReadonly<Entity>, viewer: number): boolean {
+  return 'invisible' in entity && entity.invisible > 0 && entity.owner !== viewer;
+}
+
 /** Presentation time never follows discarded wall time or rewinds after a clock reset. */
 export class PresentationTime {
   private tick = 0;

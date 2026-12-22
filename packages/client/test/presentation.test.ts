@@ -216,7 +216,7 @@ test('a transport laid is a dark shape until its Energy has flown to it from the
   assert.deepEqual([sprite.tint, sprite.alpha], [0xffffff, 1]);
 });
 
-test('a hit leaves the unit as solid as it was and of its colour; only invisibility thins it', () => {
+test('a hit leaves the unit as solid as it was and of its colour', () => {
   const { world, renderer, layer } = fixture();
   const unit = world.spawnTransport('sunwalker', 2, 40, 40);
   renderer.sync(1);
@@ -228,10 +228,31 @@ test('a hit leaves the unit as solid as it was and of its colour; only invisibil
   renderer.sync(0);
   assert.equal(sprite.tint, ownership);
   assert.equal(sprite.alpha, 1);
-  unit.invisible = 10;
+});
+
+test('an invisible unit is faint to its owner and gone for the others, its health bar with it', () => {
+  const { world, renderer, layer, bars } = fixture();
+  const lit = () => bars.children[1]!.children.filter((bar) => bar.visible).length;
+  const shown = [1, 2].map((owner) => {
+    const unit = world.spawnTransport('sunwalker', owner, 40 + owner * 2, 40);
+    unit.hp /= 2;
+    unit.invisible = 10;
+    return unit;
+  });
+  renderer.sync(1);
+  const [own, enemy] = layer.children as [Container, Container];
+  assert.deepEqual([own.visible, own.children[0]!.alpha], [true, 0.5]);
+  assert.equal(enemy.visible, false);
+  assert.equal(lit(), 1);
+
+  for (const unit of shown) {
+    unit.invisible = 0;
+  }
+
   world.tick++;
-  renderer.capture();
-  assert.equal(sprite.alpha, 0.5);
+  renderer.sync(1);
+  assert.deepEqual([own.children[0]!.alpha, enemy.visible, enemy.children[0]!.alpha], [1, true, 1]);
+  assert.equal(lit(), 2);
 });
 
 test('missiles sample fractional positions, land once, initialize frame zero and keep expiry', () => {

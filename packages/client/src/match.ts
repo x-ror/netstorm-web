@@ -26,6 +26,7 @@ import {
 import { opponentOf, type MatchOptions } from './options.js';
 import { createMatchWorld, ME } from './setup.js';
 import { saveProfile } from './profile.js';
+import { hiddenFrom } from './presentation.js';
 import { markDone } from './campaign.js';
 import { nextEvent } from './mission-events.js';
 import { createWorldRenderer } from './renderer.js';
@@ -758,9 +759,13 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       renderer.sync(clock.alpha);
     }
 
-    if (ui.selected !== null && !world.entities.has(ui.selected)) {
+    const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
+
+    if (!selected || hiddenFrom(selected, ui.viewer)) {
       ui.selected = null;
     }
+
+    hud.advance(t.deltaMS);
 
     if (steps) {
       controls.drawOverlay();
