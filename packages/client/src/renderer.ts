@@ -2251,9 +2251,10 @@ export function createWorldRenderer(
         accents: placementsAccent.length,
       };
     },
-    /** Where the middle of a unit was on the last tick it stood. */
+    /** The cell of the map a unit was on when it last stood. */
     placeOf(id: number): Point | undefined {
-      return placements.get(id)?.at;
+      const unit = placements.get(id)?.entity;
+      return unit && { x: unit.x, y: unit.y };
     },
     /** Draw the map anew at once, as for another side's eyes: even while the game is paused. */
     repaint() {
