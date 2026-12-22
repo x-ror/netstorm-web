@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Container, Graphics, Texture, TextureSource } from 'pixi.js';
+import { Container, Graphics, type Sprite, Texture, TextureSource } from 'pixi.js';
 import { FixedStepClock, ReplayRecorder, World, loadDefs, playReplay, TPS } from '@netstorm/sim';
 import { createWorldRenderer } from '../src/renderer.js';
 import { hotSpots } from '../src/assets.js';
@@ -177,6 +177,43 @@ test('depth follows displayed feet and attachments stay in an atomic entity grou
   assert.equal(group.zIndex, sprite.y);
   const health = bars.children[1]!.getLocalBounds();
   assert.equal(health.minY, sprite.y - 4);
+});
+
+test('a transport laid is a dark shape until its Energy has flown to it from the Temple', () => {
+  const { world, renderer, layer, texture, textures } = fixture();
+
+  for (let i = 0; i < 64; i++) {
+    textures.set(`slot:sunwalker:${i}`, texture);
+  }
+
+  const temple = world.spawnBuilding('windvortex', 1, 30, 40);
+  renderer.sync(1);
+  const unit = world.spawnTransport('sunwalker', 1, temple.x + 4 + 18, temple.y + 4);
+  world.tick++;
+  renderer.laid(unit.id, true);
+  renderer.sync(0);
+  const sprite = layer.children
+    .map((group) => group.children[0])
+    .find((picture) => picture?.x === (unit.x + 0.5) * 16) as Sprite;
+  assert.deepEqual([renderer.inspect().arrivals, renderer.inspect().bolts], [1, 1]);
+  assert.deepEqual([sprite.tint, sprite.alpha], [0, 0.45]);
+
+  // About eighteen cells at eighteen a second, then 0.3 s to appear.
+  for (let i = 0; i < 9; i++) {
+    world.tick++;
+    renderer.capture();
+  }
+
+  assert.equal(renderer.inspect().arrivals, 1);
+
+  for (let i = 0; i < 6; i++) {
+    world.tick++;
+    renderer.capture();
+  }
+
+  renderer.sync(0);
+  assert.deepEqual([renderer.inspect().arrivals, renderer.inspect().bolts], [0, 0]);
+  assert.deepEqual([sprite.tint, sprite.alpha], [0xffffff, 1]);
 });
 
 test('a hit leaves the unit its ownership tint, as the original flashes nothing, and its HP alpha', () => {

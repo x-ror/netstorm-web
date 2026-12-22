@@ -46,6 +46,7 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   meteoreffect: 15,
   forcefield: 30,
   manabolt: 4,
+  mana: 4, // the same in grey: Energy a unit under the cursor lacks
   bridge: 59,
   bridgeconnector: 4, // the ground a bridge lands on, by where the island lies: N, E, S, W
   fringe: 83,

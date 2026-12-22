@@ -51,7 +51,7 @@ import {
   shotFrame,
   slotOf,
 } from '../src/animations.js';
-import { Growth } from '../src/growth.js';
+import { FAST, Growth } from '../src/growth.js';
 import { boltLines, makeBolt } from '../src/lightning.js';
 import { blow, makeSmoke, puffColour } from '../src/smoke.js';
 import { VisualStates } from '../src/presentation.js';
@@ -1203,6 +1203,17 @@ test('a building going up shows its pixels from the base up, as many as the work
   growth.step(1, 1);
   growth.step(20, 1);
   assert.deepEqual([...growth.out], [...rgba]);
+
+  // A transport comes out of its dark shape, and is whole 0.3 s after its Energy has come.
+  const quick = new Growth(rgba, 6, 6, () => 0.5, FAST);
+  assert.ok(
+    [...Array(36).keys()].every((i) => quick.out[i * 4 + 3] === (rgba[i * 4 + 3] ? 115 : 0)),
+  );
+  quick.step(1, 1);
+  assert.notDeepEqual([...quick.out], [...rgba]);
+  quick.step(1, 1);
+  quick.step(1, 1);
+  assert.deepEqual([...quick.out], [...rgba]);
 });
 
 test('a bolt runs crooked from one point exactly to the other, with twigs, and is gone in 0.4 s', () => {

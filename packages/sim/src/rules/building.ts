@@ -441,19 +441,33 @@ export function energyNeed(def: UnitDef): string {
   return def.level === 2 ? own + ANY : own + own + ANY;
 }
 
+/** Whether the site has all the Energy the unit needs. */
+function hasEnergy(world: WorldView, player: number, def: UnitDef, x: number, y: number): boolean {
+  return energyIcons(world, player, def, x, y).every(({ lit }) => lit);
+}
+
+/** The Furies, in the order the original numbers their pictures. */
+const FURIES: readonly Theme[] = ['wind', 'rain', 'thunder', 'sun'];
+
 /**
- * Whether Temples and Generators of the player and his allies cover the site with the Energy the
- * unit needs (FUN_0048f7c0, FUN_0048fab0). A Temple gives two of its Fury, a Generator one, the
+ * The Energy icons of a unit at a site, each lit if Temples and Generators of the player and his
+ * allies cover the site with it (FUN_0048f7c0, FUN_0048fab0). A Temple gives two of its Fury, a Generator one, the
  * Sun Generator one of Sun. A Fury's icon takes a source of that Fury; the "any" icon a Sun one
  * first, else any left. Nothing is used up: one source serves every unit. A source covers the
  * site when the distance between their middles is below the range, widened by half the
  * diagonal of the unit's footprint.
  */
-function hasEnergy(world: WorldView, player: number, def: UnitDef, x: number, y: number): boolean {
+export function energyIcons(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x: number,
+  y: number,
+): { fury: Theme; lit: boolean }[] {
   const need = energyNeed(def);
 
   if (!need) {
-    return true;
+    return [];
   }
 
   const reach = world.energyRange ** 2 + (def.footX * def.footX) / 2;
@@ -475,18 +489,96 @@ function hasEnergy(world: WorldView, player: number, def: UnitDef, x: number, y:
     }
   }
 
-  for (const icon of need) {
+  return [...need].map((icon) => {
     const found = sources.indexOf(icon);
     const at = icon === ANY && found < 0 ? sources.length - 1 : found;
 
-    if (at < 0) {
-      return false;
+    if (at >= 0) {
+      sources.splice(at, 1);
     }
 
-    sources.splice(at, 1);
+    return { fury: FURIES.find((fury) => LETTERS[fury] === icon)!, lit: at >= 0 };
+  });
+}
+
+/** What keeps a unit off one cell whatever its neighbours are: something there already, or an
+ * island that is not the player's to build on. Open sky is no fault here. */
+function cellFaults(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+): (x: number, y: number) => 'taken' | 'foreign' | null {
+  let joined: Uint8Array | null | undefined;
+  const allied = (x: number, y: number) => {
+    const owner = world.owner[world.at(x, y)]!;
+    return owner !== 0 && owner !== player && !world.hostile(player, owner);
+  };
+
+  return (x, y) => {
+    if (
+      !world.inside(x, y)
+      || world.occupant[world.at(x, y)]
+      || world.priestAt(x, y)
+      || world.residenceAt(x, y)
+    ) {
+      return 'taken';
+    }
+
+    const terrain = world.terrain[world.at(x, y)];
+
+    if (isBridge(terrain) || terrain === Terrain.EdgeFarm) {
+      return 'taken';
+    }
+
+    return terrain === Terrain.Island
+      && !world.isOwnGround(player, x, y)
+      // An ally's island takes the unit if his ground joins it to the player's own.
+      && !(allied(x, y) && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1)
+      // A Temple and an Outpost may also go up on an island nobody owns, which is how it is
+      // taken: a Temple may be laid "any place your Priest can walk" (tutorial2).
+      && !((def.id === OUTPOST || def.cls === 'Energy') && world.owner[world.at(x, y)] === 0)
+      ? 'foreign'
+      : null;
+  };
+}
+
+/**
+ * The cells that keep a unit from being laid with its top-left cell at (x0, y0), for the picture
+ * under the cursor, and whether one of them is an island the player does not control. Where the
+ * site is partly over the edge of an island its cells of sky are at fault; a site all in the sky
+ * has none, even if no bridge ends beside it.
+ */
+export function siteFaults(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x0: number,
+  y0: number,
+): { cells: [number, number][]; foreign: boolean } {
+  const fault = cellFaults(world, player, def);
+  const cells: [number, number][] = [];
+  const sky: [number, number][] = [];
+  let foreign = false;
+
+  for (let y = y0; y < y0 + def.footY; y++) {
+    for (let x = x0; x < x0 + def.footX; x++) {
+      const why = fault(x, y);
+
+      if (why) {
+        cells.push([x, y]);
+        foreign ||= why === 'foreign';
+      } else if (world.terrain[world.at(x, y)] === Terrain.Sky) {
+        sky.push([x, y]);
+      }
+    }
   }
 
-  return true;
+  // A transport walks, so it never stands in the sky; nor does what makes no islet of its own.
+  const floats = def.createsIsland && !TRANSPORTS.has(def.cls);
+  return {
+    cells: floats && sky.length === def.footX * def.footY ? cells : [...cells, ...sky],
+    foreign,
+  };
 }
 
 /** "You can build units on your home island, on any un-owned island connected by bridges, or off of
@@ -501,42 +593,15 @@ function siteError(
 ): CommandError | null {
   let sky = 0;
   let offBridge = false;
-  let joined: Uint8Array | null | undefined;
-  const allied = (x: number, y: number) => {
-    const owner = world.owner[world.at(x, y)]!;
-    return owner !== 0 && owner !== player && !world.hostile(player, owner);
-  };
+  const fault = cellFaults(world, player, def);
 
   for (let y = y0; y < y0 + def.footY; y++) {
     for (let x = x0; x < x0 + def.footX; x++) {
-      if (
-        !world.inside(x, y)
-        || world.occupant[world.at(x, y)]
-        || world.priestAt(x, y)
-        || world.residenceAt(x, y)
-      ) {
+      if (fault(x, y)) {
         return 'blocked';
       }
 
-      const terrain = world.terrain[world.at(x, y)];
-
-      if (
-        isBridge(terrain)
-        || terrain === Terrain.EdgeFarm
-        || (terrain === Terrain.Island
-          && !world.isOwnGround(player, x, y)
-          // An ally's island takes the unit if his ground joins it to the player's own.
-          && !(
-            allied(x, y) && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1
-          )
-          // A Temple and an Outpost may also go up on an island nobody owns, which is how it is
-          // taken: a Temple may be laid "any place your Priest can walk" (tutorial2).
-          && !((def.id === OUTPOST || def.cls === 'Energy') && world.owner[world.at(x, y)] === 0))
-      ) {
-        return 'blocked';
-      }
-
-      if (terrain !== Terrain.Sky) {
+      if (world.terrain[world.at(x, y)] !== Terrain.Sky) {
         continue;
       }
 

@@ -201,6 +201,8 @@
   "rejected_unknown_unit": "unknown unit",
   "rejected_unknown_tech": "you do not know this unit yet",
   "rejected_no_storm_power": "not enough Storm Power",
+  "placement_no_energy": "Energy not satisfied",
+  "placement_foreign": "Only on a controlled island",
   "rejected_no_energy": "not enough energy nearby",
   "rejected_bad_target": "wrong target",
   "rejected_no_temple": "no Temple",
