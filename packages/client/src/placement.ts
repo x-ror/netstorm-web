@@ -327,7 +327,7 @@ export function createPreview(options: {
     letters.position.set(sx, sy);
   }
 
-  function hintFor(what: Placement, foreign: boolean): string {
+  function hintFor(what: Placement, foreign: boolean, cells: [number, number][]): string {
     if (what.error === 'no energy') {
       return m.placement_no_energy();
     }
@@ -336,7 +336,11 @@ export function createPreview(options: {
       return '';
     }
 
-    return what.def.cls.endsWith('Transport') ? m.placement_foreign() : m.placement_unjoined();
+    // An island nobody owns takes any unit but a transport, once bridges join it to the Temple.
+    const enemys = cells.some(([x, y]) => world.hostile(what.player, world.owner[world.at(x, y)]!));
+    return enemys || what.def.cls.endsWith('Transport')
+      ? m.placement_foreign()
+      : m.placement_unjoined();
   }
 
   function clear(): void {
@@ -398,7 +402,7 @@ export function createPreview(options: {
       }
 
       drawGems(what, left, corner.sy + height);
-      write(what, hintFor(what, foreign));
+      write(what, hintFor(what, foreign, cells));
 
       // An icon is seen at once wherever the cursor comes to.
       if (place !== `${def.id} ${x} ${y}`) {

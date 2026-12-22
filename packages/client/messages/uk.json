@@ -220,7 +220,7 @@
   "rejected_no_storm_power": "бракує Буресили",
   "placement_no_energy": "Не вистачає енергії",
   "placement_foreign": "Лише на своєму острові",
-  "placement_unjoined": "Лише на своєму чи нічийному острові, приєднаному мостом",
+  "placement_unjoined": "Острів не приєднано мостом",
   "rejected_no_energy": "бракує енергії поруч",
   "rejected_bad_target": "невідповідна ціль",
   "rejected_no_temple": "немає Храму",

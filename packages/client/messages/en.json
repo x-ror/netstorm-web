@@ -220,7 +220,7 @@
   "rejected_no_storm_power": "not enough Storm Power",
   "placement_no_energy": "Energy not satisfied",
   "placement_foreign": "Only on a controlled island",
-  "placement_unjoined": "Only on your island, or an unowned one joined by bridge",
+  "placement_unjoined": "No bridge joins this island",
   "rejected_no_energy": "not enough energy nearby",
   "rejected_bad_target": "wrong target",
   "rejected_no_temple": "no Temple",
