@@ -1,5 +1,5 @@
 import type { DeepReadonly, Entity } from '@netstorm/sim';
-import { SHADOW_BASE, SLOT_COUNTS } from './slots.js';
+import { MEDALLION, SHADOW_BASE, SLOT_COUNTS, SPELL_TYPES } from './slots.js';
 
 /** The pseudo-gif under which the manifest lists frames by slot. */
 export const SLOT_GIF = '@';
@@ -245,6 +245,9 @@ export const TEXTURES: ReadonlyArray<readonly [string, string, string, number?]>
   ),
   // The crystal beside an amount of Storm Power.
   ['slot:fortgump:3', 'fortgump', SLOT_GIF, 3],
+  ...SPELL_TYPES.map(
+    (spell) => [`slot:${spell}:${MEDALLION}`, spell, SLOT_GIF, MEDALLION] as const,
+  ),
   ['sunwalker', 'sunwalker', 'golem'],
   ['windwalker', 'windwalker', 'wwalker'],
   ['rainwalker', 'rainwalker', 'rcrab'],

@@ -32,8 +32,7 @@ export {
   sacrificing,
 } from './rules/capture.js';
 export { barriers, type Barrier } from './rules/fences.js';
-export { fireLine } from './rules/reach.js';
-export { FLYER_SCALE, huntRadius, refuelling } from './rules/flyers.js';
+export { FLYER_SCALE, refuelling } from './rules/flyers.js';
 export { stepShare } from './rules/movement.js';
 export {
   canMake,

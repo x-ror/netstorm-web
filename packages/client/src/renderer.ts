@@ -42,6 +42,7 @@ import {
   MANA_BOLTS,
   SACRIFICE,
   cargoSlot,
+  MEDALLION,
   discOnArm,
   iceCannonSlot,
   shotFrame,
@@ -77,6 +78,7 @@ import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } f
 import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
 import { costLabel } from './placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
+import { Sparkles } from './sparkles.js';
 import {
   BOLT_LIFE,
   SPELL_BOLT_LIFE,
@@ -214,6 +216,11 @@ const MARKS_Z = 2; // what marks the selected unit, over all of it
 const CARGO_AT = { x: 10, y: -8 } as const;
 /** The same to a captive Priest's hot spot, from a Golem's: measured the same way, to the pixel. */
 const CAPTIVE_AT = { x: 0, y: -9 } as const;
+/** The same to the medallion of a Spell, as it flashes over the carrier and as it lies under his
+ * feet while he casts it. */
+const MEDALLION_AT = { x: 8, y: -11 } as const;
+const MEDALLION_CAST_AT = { x: 8, y: 2 } as const;
+const CAST_Z = -0.25; // under the caster, over his shadow
 const SHADOW_ALPHA = 0.4; // the ground under a shadow keeps 0.6 of its brightness (FUN_00444f60)
 /** At most this many tenths of a second of sparks at once, after a stall or a hidden tab. */
 const MAX_SPARK_STEP = 5;
@@ -958,7 +965,7 @@ export function createWorldRenderer(
       const cargoShadow = cargoShadows.get(id);
 
       if (cargo) {
-        cargo.zIndex = CARGO_Z;
+        cargo.zIndex = castBy(world.entities.get(id)) ? CAST_Z : CARGO_Z;
       }
 
       if (cargoShadow) {
@@ -996,7 +1003,10 @@ export function createWorldRenderer(
   /** The crystals shown over their carriers, and the tick each began to flash. */
   const cargos = new Map<number, Sprite>();
   const cargoShadows = new Map<number, Sprite>();
-  const flashes = new Map<number, number>();
+  const flashes = new Map<number, { cargo: string; start: number }>();
+  /** The units seen to cast a Spell, and the sparkles over them. */
+  const casters = new Map<number, Point>();
+  const sparkles = new Sparkles(polishG.addChild(new Container()), textures);
   entityLayer.sortableChildren = true;
 
   /** Units under construction, to hear them finished, and the loops they sound meanwhile. */
@@ -1098,26 +1108,60 @@ export function createWorldRenderer(
     return held?.kind === 'crystal' || held?.kind === 'priest' ? held : undefined;
   }
 
-  /** What flashes over its carrier, from the tick it is first seen in his hands. */
-  function cargoOf(entity: DeepReadonly<Entity>): readonly [string, number] | null {
-    const held = heldBy(entity.id);
+  /** The Spell this unit is casting. */
+  function castBy(entity: DeepReadonly<Entity> | undefined): string | null {
+    return entity && 'casting' in entity && entity.casting > 0 ? entity.spell : null;
+  }
 
-    if (!held) {
+  /** What flashes over its carrier, from the tick it is first seen in his hands; a Spell being cast
+   * is there all the time. */
+  function cargoOf(entity: DeepReadonly<Entity>): readonly [string, number] | null {
+    const cast = castBy(entity);
+
+    if (cast) {
+      return [cast, MEDALLION];
+    }
+
+    const cargo = heldBy(entity.id)?.kind ?? ('casting' in entity ? entity.spell : null);
+
+    if (!cargo) {
       flashes.delete(entity.id);
       return null;
     }
 
-    const start = flashes.get(entity.id) ?? world.tick;
-    flashes.set(entity.id, start);
-    return cargoSlot(world.tick - start, held.kind);
+    let shown = flashes.get(entity.id);
+
+    if (shown?.cargo !== cargo) {
+      shown = { cargo, start: world.tick };
+      flashes.set(entity.id, shown);
+    }
+
+    return cargoSlot(world.tick - shown.start, cargo);
+  }
+
+  function cargoSpot(id: number): Point {
+    const carrier = world.entities.get(id);
+
+    if (castBy(carrier)) {
+      return MEDALLION_CAST_AT;
+    }
+
+    switch (heldBy(id)?.kind) {
+      case 'priest':
+        return CAPTIVE_AT;
+      case 'crystal':
+        return CARGO_AT;
+      default:
+        return MEDALLION_AT;
+    }
   }
 
   function placeCargo(id: number, carrier: Sprite | Graphics): void {
     const held = heldBy(id);
-    const at = held?.kind === 'priest' ? CAPTIVE_AT : CARGO_AT;
+    const at = cargoSpot(id);
     const cargo = cargos.get(id);
 
-    if (cargo && held) {
+    if (cargo && held && !castBy(world.entities.get(id))) {
       cargo.tint = entityTint(held);
     }
 
@@ -1130,8 +1174,10 @@ export function createWorldRenderer(
 
   /** "When you left-click on the Golem, the object he is carrying will flash briefly" (tutorial 4). */
   function flash(id: number): void {
-    if (flashes.has(id)) {
-      flashes.set(id, world.tick);
+    const shown = flashes.get(id);
+
+    if (shown) {
+      shown.start = world.tick;
     }
   }
 
@@ -1318,9 +1364,10 @@ export function createWorldRenderer(
       const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
       attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1);
       const cargo = cargoOf(entity);
-      attach(cargos, entity.id, cargo, sprite, CARGO_Z, 1);
+      attach(cargos, entity.id, cargo, sprite, castBy(entity) ? CAST_Z : CARGO_Z, 1);
       attach(cargoShadows, entity.id, shadowOf(cargo), sprite, -OVERLAY_Z, SHADOW_ALPHA);
       placeCargo(entity.id, sprite);
+      startCast(entity);
       attachDisc(entity, sprite);
       const flag = flagOf(entity);
       attach(flags, entity.id, flag, sprite, FLAG_Z, 1);
@@ -1357,6 +1404,7 @@ export function createWorldRenderer(
         anchors.delete(id);
         barrels.delete(id);
         flashes.delete(id);
+        casters.delete(id);
 
         for (const layer of [overlays, shadows, discs, cargos, cargoShadows, flags]) {
           layer.get(id)?.destroy();
@@ -1423,14 +1471,36 @@ export function createWorldRenderer(
     }
 
     const { fx, fy } = unit.kind === 'building' ? unit : { fx: 1, fy: 1 };
-    const cost = world.def(unit.type).cost;
 
-    if (paid && cost > 0 && typeof document !== 'undefined') {
-      const { sx, sy } = project(unit.x + fx / 2, unit.y + fy);
+    if (paid) {
+      raiseCost(world.def(unit.type).cost, unit.x + fx / 2, unit.y + fy);
+    }
+  }
+
+  /** The price of a unit or a Spell sets off from this spot of the map. */
+  function raiseCost(cost: number, x: number, y: number): void {
+    if (cost > 0 && typeof document !== 'undefined') {
+      const { sx, sy } = project(x, y);
       const label = polishG.addChild(costLabel(cost, textures));
       label.position.set(sx, sy);
       costs.push({ label, y: sy, start: world.tick });
     }
+  }
+
+  /** Note who casts a Spell. As he begins, its price rises from him for the one who has paid. */
+  function startCast(entity: DeepReadonly<Entity>): void {
+    const spell = castBy(entity);
+
+    if (!spell || !('owner' in entity) || hiddenFrom(entity, viewer())) {
+      casters.delete(entity.id);
+      return;
+    }
+
+    if (!casters.has(entity.id) && entityTick >= 0 && entity.owner === viewer()) {
+      raiseCost(world.def(spell).cost, entity.x + 1 / 2, entity.y + 1);
+    }
+
+    casters.set(entity.id, sprites.get(entity.id)!.position);
   }
 
   function raiseCosts(): void {
@@ -2251,6 +2321,11 @@ export function createWorldRenderer(
         accents: placementsAccent.length,
       };
     },
+    /** Where a unit is drawn, in pixels of the map. */
+    spotOf(id: number): Point | null {
+      const sprite = sprites.get(id);
+      return sprite?.visible ? { x: sprite.x, y: sprite.y } : null;
+    },
     /** The cell of the map a unit was on when it last stood. */
     placeOf(id: number): Point | undefined {
       const unit = placements.get(id)?.entity;
@@ -2387,6 +2462,7 @@ export function createWorldRenderer(
       markSelected();
       drawSparks();
       raiseCosts();
+      sparkles.advance(casters, dt);
 
       for (const effect of [...missiles, ...bolts]) {
         // Current-tick projectile interpolation: endpoints are never extrapolated. Removal and

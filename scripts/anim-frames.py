@@ -58,6 +58,7 @@ SLOTS = {
     "lightning": 1,
     "healeffect": 9,  # what a Spell leaves on what it touches
     "gravitationeffect": 10,
+    "flare": 7,  # a sparkle over a unit that casts a Spell
     "meteoreffect": 15,
     "forcefield": 30,  # the ring that forms around a Priest struck down
     "manabolt": 4,  # the bolt of Storm Power of each Fury: wind, rain, thunder, sun
@@ -88,6 +89,31 @@ SLOTS = {
 # Single slots of types of which the client uses nothing else.
 PICKED = {
     "fortgump": [3],  # the crystal beside an amount of Storm Power
+    # The medallion of each Spell.
+    **dict.fromkeys(
+        [
+            "bombexplodesmall",
+            "bombexplodemedium",
+            "bombexplodelarge",
+            "bombspecialone",
+            "bombgraviton",
+            "bombhardener",
+            "bombheal",
+            "bombinvisible",
+            "bombparalyze",
+            "bombtreason",
+            "bomblightingwave",
+            "bomblightingzap",
+            "bombmeteor",
+            "bombtwister",
+            "bombiitwister",
+            "bombiiitwister",
+            "bombimano",
+            "bombiimano",
+            "bombiiimano",
+        ],
+        [1],
+    ),
 }
 
 # The frame lines of each .type file that names shadows: the shadow of slot n is slot n plus this.

@@ -39,10 +39,10 @@ import {
 
 type Slot = readonly [type: string, slot: number];
 
-import { SHADOW_BASE } from './slots.js';
+import { MEDALLION, SHADOW_BASE } from './slots.js';
 import type { VisualState, VisualStates } from './presentation.js';
 
-export { SHADOW_BASE, SLOT_COUNTS } from './slots.js';
+export { MEDALLION, SHADOW_BASE, SLOT_COUNTS, SPELL_TYPES } from './slots.js';
 
 /** What the choice of a frame may look at besides the entity itself. */
 export interface Scene {
@@ -947,13 +947,20 @@ export function overlayOf(
 }
 
 /** The crystal over its carrier, `since` ticks after it was picked up or its carrier selected; or
- * the captive Priest, who stands there in his default frame. */
-export function cargoSlot(since: number, cargo: 'crystal' | 'priest'): Slot | null {
+ * the captive Priest, who stands there in his default frame; or the medallion of a Spell. */
+export function cargoSlot(since: number, cargo: string): Slot | null {
   const { count, on, every } = CARGO_FLASH;
 
   if (since < 0 || since >= count * every || since % every >= on) {
     return null;
   }
 
-  return cargo === 'priest' ? ['priest', WALKERS.priest!.idle] : ['nugget', 0];
+  switch (cargo) {
+    case 'crystal':
+      return ['nugget', 0];
+    case 'priest':
+      return ['priest', WALKERS.priest!.idle];
+    default:
+      return [cargo, MEDALLION];
+  }
 }
