@@ -37,6 +37,7 @@ import {
   WORKSHOP_SLOTS,
 } from '../src/index.js';
 import { SUN_CANNON_RAISED } from '../src/rules/guns.js';
+import { growFarms } from '../src/farms.js';
 import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(
@@ -1045,7 +1046,7 @@ test('the island builder grows the same islands from the same descriptions', () 
   ];
   const ground = growIslands(specs);
   const size = (island: number) => ground.reduce((n, of) => n + (of === island ? 1 : 0), 0);
-  assert.deepEqual([size(0), size(1)], [730, 1112]);
+  assert.deepEqual([size(0), size(1)], [759, 1118]);
   assert.deepEqual([...growIslands(specs)], [...ground]);
   // Ground stays inside the chunks of its island.
   const chunks = specs.map((spec) => new Set(islandChunks(spec).map(([cx, cy]) => cx * 16 + cy)));
@@ -1064,6 +1065,46 @@ test('the island builder grows the same islands from the same descriptions', () 
       assert.equal(ground[y * 256 + x], 0);
     }
   }
+});
+
+test('the maps fit the islands grown: every base on ground, no bridge on it, no unit on a farm', () => {
+  const maps = JSON.parse(
+    readFileSync(new URL('../../../data/maps.json', import.meta.url), 'utf8'),
+  ) as Record<string, MissionMap>;
+  let bases = 0;
+
+  // The maps were drawn on the original's islands, so whatever is off by a cell shows here.
+  for (const [name, map] of Object.entries(maps).filter(([, m]) => m.islands?.length)) {
+    const specs = map.islands.map(([shape, cx, cy, seed]) => ({ shape, cx, cy, seed }));
+    const ground = growIslands(specs);
+    const farms = growFarms(ground, specs);
+    assert.ok(farms.size > 0, name);
+
+    for (const [x, y] of map.bridges) {
+      assert.equal(ground[y * 256 + x], -1, `${name}: bridge at ${x},${y}`);
+    }
+
+    for (const [type, , x, y] of map.units) {
+      const def = defs.get(type);
+
+      if (!def || def.cls === 'Aerial Transport') {
+        continue;
+      }
+
+      const base = ['Energy', 'Production', 'Altar'].includes(def.cls);
+      bases += Number(base);
+
+      // A unit is saved by the far corner of its footprint.
+      for (let cy = y - def.footY + 1; cy <= y; cy++) {
+        for (let cx: number = x - def.footX + 1; cx <= x; cx++) {
+          assert.ok(!farms.has(cy * 256 + cx), `${name}: ${type} on a farm at ${cx},${cy}`);
+          assert.ok(!base || ground[cy * 256 + cx]! >= 0, `${name}: ${type} off its island`);
+        }
+      }
+    }
+  }
+
+  assert.ok(bases > 0);
 });
 
 test('a mission is built from its map: islands, bridges, and the units of every side', () => {

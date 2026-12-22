@@ -262,7 +262,9 @@ export function growIslands(specs: readonly IslandSpec[]): Int16Array {
       }
 
       // The chunk is to be 50 to 79 per cent ground, less what it has, and gains a fifth at least.
-      const share = Math.max(20, new Lcg(block).next(30) + 50 - ((filled * 100) >> 8));
+      // Its draw has the same seed as its growth below (0x4f5684, 0x4f5956).
+      const rng = new Lcg(seed + (count[id]! - 1) * 0x10e3);
+      const share = Math.max(20, rng.next(30) + 50 - ((filled * 100) >> 8));
       budget[c] = Math.trunc((share << 8) / 100);
     }
   }

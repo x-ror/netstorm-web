@@ -108,7 +108,7 @@ test('a mission with moreGeysers makes a geyser every 30 s once the pool holds a
   assert.equal(geysersOf(world).length, 2);
 });
 
-test('a multiplayer battle grows Edge Farms on the rims of its islands; nothing goes on one', () => {
+test('Edge Farms grow on the rims of the islands; nothing goes on one', () => {
   const world = battle();
   const farms = [...world.terrain.keys()].filter((i) => world.terrain[i] === Terrain.EdgeFarm);
   assert.ok(farms.length > 0);
@@ -124,17 +124,15 @@ test('a multiplayer battle grows Edge Farms on the rims of its islands; nothing 
     assert.ok(!world.walkable(1, x, y));
   }
 
-  // The same seed grows the same farms; the campaign's maps grow none.
+  // The same seed grows the same farms. The campaign's maps grow theirs too, always as many.
   const again = battle();
   assert.deepEqual(
     farms,
     [...again.terrain.keys()].filter((i) => again.terrain[i] === Terrain.EdgeFarm),
   );
   const map = generateMap(42, { islands: 4, sides });
-  const campaign = createMission(defs, 42, map, (id) => ({
-    name: String(id),
-    theme: 'wind',
-    storm: 0,
-  }));
-  assert.ok(!campaign.terrain.includes(Terrain.EdgeFarm));
+  const campaign = (seed: number) =>
+    createMission(defs, seed, map, (id) => ({ name: String(id), theme: 'wind', storm: 0 }));
+  assert.ok(campaign(42).terrain.includes(Terrain.EdgeFarm));
+  assert.deepEqual(campaign(42).terrain, campaign(7).terrain);
 });
