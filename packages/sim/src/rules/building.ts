@@ -20,7 +20,7 @@ import {
 } from '../state.js';
 import { connectedToTemple, friendlyGround, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
-import { homeIsland } from './capture.js';
+import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
 
@@ -379,6 +379,7 @@ export function tickUpgrade(world: World, b: Building): void {
       who: b.owner,
       data: { altar: b.id, level: b.upgrades + 1 },
     });
+    completeSacrifice(world, b);
     return;
   }
 
@@ -717,6 +718,11 @@ export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): Co
 
   if (!unit || (unit.kind !== 'building' && unit.kind !== 'transport') || unit.owner !== c.player) {
     return 'bad target';
+  }
+
+  // The Furies are at it (ours, `?`: the original's answer is not read).
+  if (sacrificing(world, unit.id)) {
+    return 'not ready';
   }
 
   const def = world.def(unit.type);

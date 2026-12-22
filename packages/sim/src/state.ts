@@ -72,6 +72,10 @@ export const GIFT_UPGRADE = 'upgrade';
 export const SACRIFICE_STORM = 5000;
 /** The Altar's Upgrade plays 45 frames of 0.12 s (dais.cpp, FUN_00455b40). */
 export const ALTAR_UPGRADE_SECONDS = 5.4;
+/** Seconds from the last rune until the Altar blows up and its captive with it: the 74 frames of the
+ * Sacrifice in altar.type, 0.12 s each, the first shown at once (dais.cpp, FUN_00455fd0). */
+const SACRIFICE_SECONDS = 8.76;
+export const SACRIFICE_TICKS = Math.round(SACRIFICE_SECONDS * TPS);
 /** Share of a unit's cost paid for destroying an enemy unit and, at full health, for salvaging your own. */
 export const REFUND_SHARE = 0.25;
 // Radius, in cells, of the circle a Temple or Generator spreads its Energy over. Measured in the
@@ -368,7 +372,7 @@ export interface Building {
   /** Times a Workshop has been Upgraded, each adding a slot; 0 for every other building. */
   upgrades: number;
   /** Ticks until the Upgrade under way is done; 0 when none is. A Workshop's takes 15 s; an
-   * Altar's plays for 5.4 s after the Sacrifice that bought it. */
+   * Altar's plays for 5.4 s after the last rune of the Sacrifice that buys it. */
   upgrading: number;
   /** An Altar's gift from the Furies for its next Sacrifice: GIFT_STORM, GIFT_UPGRADE or a unit to
    * know. GIFT_STORM for every other building. */

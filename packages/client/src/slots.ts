@@ -30,7 +30,7 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   growingrainblocker: 14, // the Ice Tower growing back
   windaviary: 6,
   rainaviary: 13,
-  dais: 176, // the ring of an Altar of each of the three Levels, through the five stages of a sacrifice
+  dais: 193, // the ring of an Altar of each of the three Levels, through the runes, then alight
   daisextraframes: 90, // an Altar's Upgrade: Level 1 to 2, then 2 to 3
   altar: 89,
   windarcher: 80,

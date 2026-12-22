@@ -623,6 +623,26 @@ test('animated entities show a slot of their type for the tick', () => {
   captive.runeTimer = 75; // half way through the third rune
   assert.deepEqual(slotOf(altar, 5, headings), ['dais', 2 * 11 + 4 + 5]);
   assert.deepEqual(slotOf(world.priestOf(ME)!, 5, headings), ['priest', 77 + 2 * 18 + 5]);
+  // With the last rune warded the horns burn away, 0.12 s a frame, over a ring alight without them,
+  // and the Priest chants no more.
+  const burning = (ticks: number) => {
+    captive.runes = 5;
+    captive.runeTimer = ticks;
+    return [slotOf(altar, 5, headings), overlayOf(altar, 5, world.view())];
+  };
+  assert.deepEqual(burning(0), [
+    ['dais', 176],
+    ['altar', 16],
+  ]);
+  assert.deepEqual(burning(12), [
+    ['dais', 178],
+    ['altar', 26],
+  ]);
+  assert.deepEqual(burning(87), [
+    ['dais', 178],
+    ['altar', 88],
+  ]);
+  assert.notEqual(slotOf(world.priestOf(ME)!, 5, headings)![1], 77 + 4 * 18 + 5);
 });
 
 test('a mission gives its computer sides their orders, income and pace, and its script messages', () => {

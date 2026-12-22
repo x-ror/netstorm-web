@@ -35,9 +35,11 @@ import {
   energyNeed,
   siteFaults,
   type Building,
+  type Priest,
   upgradeCost,
   WORKSHOP_SLOTS,
 } from '../src/index.js';
+import { damage } from '../src/rules/combat.js';
 import { SUN_CANNON_RAISED } from '../src/rules/guns.js';
 import { growFarms } from '../src/farms.js';
 import { equipWorkshops } from './workshops.js';
@@ -300,8 +302,8 @@ test('priest: immobilized at half HP, carried by a transport, sacrificed with fi
   }
 
   assert.equal(w.winner, 1);
-  // five runes of 15 s each, plus the priest's walk to the altar
-  assert.ok(w.tick - started >= 75 * TPS && w.tick - started < 95 * TPS);
+  // five runes of 15 s each and the 8.8 s of the Sacrifice, plus the priest's walk to the altar
+  assert.ok(w.tick - started >= 84 * TPS && w.tick - started < 100 * TPS);
   assert.equal(w.drainEvents().filter((e) => e.what === 'rune').length, 5);
   assert.ok(!w.entities.has(altar.id), 'the altar is consumed by the sacrifice');
   assert.ok(!w.entities.has(red.id));
@@ -1206,9 +1208,8 @@ test('a mission is built from its map: islands, bridges, and the units of every 
   }
 });
 
-/** The last rune of a Sacrifice of Red on Blue's Altar all but warded, Blue's Priest beside it;
- * steps until it is done. */
-function sacrifice(w: World, altar: Building) {
+/** The last rune of a Sacrifice of Red on Blue's Altar is warded, Blue's Priest beside it. */
+function wardLast(w: World, altar: Building): Priest {
   const red = w.priestOf(2)!;
   const blue = w.priestOf(1)!;
   red.state = 'chained';
@@ -1216,8 +1217,16 @@ function sacrifice(w: World, altar: Building) {
   red.runes = RUNES - 1;
   red.runeTimer = RUNE_INTERVAL - 1;
   [blue.x, blue.y] = [altar.x - 1, altar.y];
+  w.step();
+  assert.equal(red.runes, RUNES);
+  return red;
+}
 
-  for (let i = 0; i < 3 && w.entities.has(red.id); i++) {
+/** That Sacrifice to its end, which gives its gift. */
+function sacrifice(w: World, altar: Building) {
+  const red = wardLast(w, altar);
+
+  for (let i = 0; i < 100 && w.entities.has(red.id); i++) {
     w.step();
   }
 
@@ -1247,17 +1256,55 @@ test('an Altar given its Upgrade for a gift stays after the Sacrifice and plays 
   );
   w.entities.delete(away.id);
   assert.equal(gift(GIFT_UPGRADE), null);
-  assert.equal(sacrifice(w, altar), GIFT_UPGRADE);
-  assert.ok(w.entities.has(altar.id), 'the Upgrade keeps the Altar');
-  assert.equal(altar.upgrading, 54);
-  assert.equal(w.players.get(1)!.altarLevel, 2, 'the Level is kept for the next battles');
+  const red = wardLast(w, altar);
 
-  for (let i = 0; i < 54; i++) {
+  // The captive is gone only as the Upgrade ends.
+  for (let i = 0; i < 53; i++) {
     w.step();
   }
 
-  assert.equal(altar.upgrades, 1);
-  assert.ok(w.drainEvents().some((e) => e.what === 'altar upgrade' && e.data.level === 2));
+  assert.ok(w.entities.has(red.id));
+  assert.equal(w.players.get(1)!.altarLevel, 1);
+
+  for (let i = 0; i < 2; i++) {
+    w.step();
+  }
+
+  assert.ok(!w.entities.has(red.id));
+  assert.equal(w.winner, 1);
+  assert.ok(w.entities.has(altar.id), 'the Upgrade keeps the Altar');
+  assert.deepEqual([altar.upgrades, altar.upgrading, altar.gift], [1, 0, GIFT_STORM]);
+  assert.equal(w.players.get(1)!.altarLevel, 2, 'the Level is kept for the next battles');
+  const events = w.drainEvents();
+  assert.ok(events.some((e) => e.what === 'altar upgrade' && e.data.level === 2));
+  assert.ok(events.some((e) => e.what === 'sacrifice' && e.data.gift === GIFT_UPGRADE));
+});
+
+test('nothing stops a Sacrifice once the last rune is warded, and the Altar blows up 8.8 s later', () => {
+  const w = mk();
+  w.multiplayer = true;
+  const altar = w.buildingsOf(1).find((b) => b.type === 'altar')!;
+  const red = wardLast(w, altar);
+  // The gift is settled, the Altar cannot be sold or hurt, and Blue's Priest may fall.
+  assert.equal(
+    w.apply({ t: 'altarGift', player: 1, altar: altar.id, gift: GIFT_STORM }),
+    'bad target',
+  );
+  assert.equal(w.apply({ t: 'salvage', player: 1, target: altar.id }), 'not ready');
+  const { hp } = altar;
+  damage(w, 2, altar, 5000);
+  assert.equal(altar.hp, hp);
+  damage(w, 2, w.priestOf(1)!, 5000);
+
+  for (let i = 0; i < 87; i++) {
+    w.step();
+  }
+
+  assert.ok(w.entities.has(red.id) && w.entities.has(altar.id));
+  assert.equal(w.winner, null);
+  w.step();
+  assert.ok(!w.entities.has(red.id) && !w.entities.has(altar.id));
+  assert.equal(w.winner, 1);
 });
 
 test('a Sacrifice grants a unit of the Altar’s Level of any Fury, or 5000 Storm Power', () => {
