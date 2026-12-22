@@ -842,10 +842,10 @@ function noticed(
   return (b) => world.tick - memory.firstSeen.get(b.id)! >= reactionSeconds * TPS;
 }
 
-/** "Lest the Priest fall": standing under the enemy's guns, he walks to the nearest cell out of
- * their reach, and does nothing else this move. */
+/** "Lest the Priest fall": in a skirmish, standing under the enemy's guns, he walks to the nearest
+ * cell out of their reach, and does nothing else this move. */
 function shelter(world: WorldView, move: Move): void {
-  const priest = world.priestOf(move.me);
+  const priest = move.params.priestFlees ? world.priestOf(move.me) : undefined;
 
   if (!priest || priest.state !== 'normal' || move.threat[world.at(priest.x, priest.y)] === 0) {
     return;
@@ -1882,6 +1882,17 @@ function geysersFor(world: WorldView, me: number): View<Geyser>[] {
 
 /** Geysers with stock on the AI's own ground that a transport can walk to from the Temple,
  * nearest to the Temple first. */
+/** Whether one of the four cells beside a thing one cell across is among those reached. */
+function besideReached(
+  world: WorldView,
+  { x, y }: { x: number; y: number },
+  reached: Uint8Array,
+): boolean {
+  return DIRS.some(
+    ([dx, dy]) => world.inside(x + dx, y + dy) && reached[world.at(x + dx, y + dy)] === 1,
+  );
+}
+
 /** The side's geysers with a walkable cell beside them, nearest the Temple first. `reached` is
  * `walkableFrom(world, me, home)`, found once for the move. */
 function reachableGeysers(
@@ -1896,11 +1907,9 @@ function reachableGeysers(
       (e): e is View<Geyser> =>
         e.kind === 'geyser'
         && e.stock > 0
-        && world.owner[world.at(e.x, e.y)] === me
-        && DIRS.some(
-          ([dx, dy]) =>
-            world.inside(e.x + dx, e.y + dy) && reached[world.at(e.x + dx, e.y + dy)] === 1,
-        ),
+        // On its own islet the geyser is the side's; on an island it stays nobody's.
+        && (world.owner[world.at(e.x, e.y)] === me || world.owner[world.at(e.x, e.y)] === 0)
+        && besideReached(world, e, reached),
     )
     .sort((a, b) => distance(a.x, a.y, x, y) - distance(b.x, b.y, x, y) || a.id - b.id);
 }
@@ -2388,6 +2397,8 @@ function bridgeTargets(
         entity.kind !== 'geyser'
         || entity.stock <= 0
         || world.owner[world.at(entity.x, entity.y)]
+        // Come to already, on an island that is nobody's.
+        || (reached && besideReached(world, entity, reached))
       ) {
         continue;
       }
