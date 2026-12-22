@@ -1,17 +1,27 @@
 import { type Container, Sprite, type Texture } from 'pixi.js';
 import { hotSpots } from './assets.js';
+import { TH, TW } from './projection.js';
+import type { Box } from './selection-marks.js';
 
 /**
- * The white sparkles over a unit that casts a Spell (type `flare` of netstorm.game 10.82), as
- * measured on a recording of a Golem casting Invisibility: five at a time, each at a place of its
- * own by the unit's body, growing and dying away through the frames of the type in 0.7 s, the first
- * and the last of them blank. When the Spell has gone off those still alight burn out. Time is in
- * tenths of a second, a frame each.
+ * The white sparkles over a unit that casts a Spell and over a Workshop that takes a Knowledge or
+ * ends its Upgrade (type `flare` of netstorm.game 10.82, FUN_00469e20, 0x469c40). Six at a time,
+ * each at a place of its own and at a pace of its own, run through the frames of the type, of which
+ * the first and the last are blank. As one goes out the next is lit beside it. When a Spell has gone
+ * off those still alight burn out. Time is in tenths of a second.
  */
-const AT_ONCE = 5;
-const FRAMES = 7;
-/** The box the sparkles keep to, in pixels from the unit's hot spot to theirs. */
-const BOX = { left: 1, top: -24, width: 14, height: 21 } as const;
+const AT_ONCE = 6;
+/** The blank last frame of one is the first of the next. */
+const FRAMES = 6;
+/** How long a frame lasts, and how long they wait to be lit. */
+const PACE = { least: 0.5, most: 1.3 } as const;
+const WAIT = { least: 0.5, most: 1.2 } as const;
+/** How far from the corner of a cell nearest to the last the next one is, in cells. */
+const STRAY = 0.4;
+/** Over a Workshop each is lit twice. */
+const TWICE = 2;
+/** The box they keep to by one who casts, as measured on a recording of a Golem. */
+const BY_CASTER: Box = { left: 1, top: -24, width: 14, height: 21 };
 
 export interface Spot {
   readonly x: number;
@@ -19,13 +29,19 @@ export interface Spot {
 }
 
 interface Sparkle {
-  sprite: Sprite;
-  /** Tenths of a second since it was lit; less than none while it is still to come. */
-  age: number;
+  readonly sprite: Sprite;
+  /** The unit that casts, or null over a Workshop. */
+  readonly caster: number | null;
+  /** How many times more it is to be lit, unless it is by one who casts. */
+  left: number;
+  /** Frames since it was lit; less than none while it is still to come. */
+  frame: number;
+  pace: number;
 }
 
 export class Sparkles {
-  private readonly lit = new Map<number, Sparkle[]>();
+  private readonly lit = new Set<Sparkle>();
+  private readonly casting = new Set<number>();
 
   constructor(
     private readonly layer: Container,
@@ -33,48 +49,72 @@ export class Sparkles {
     private readonly random: () => number = Math.random,
   ) {}
 
+  /** Over the whole picture of a Workshop, which `box` bounds from its hot spot, `delay` from now. */
+  over(at: Spot, box: Box, delay = 0): void {
+    this.light(at, box, delay, null);
+  }
+
   /** `tenths` later, with these units casting, each at its hot spot. */
   advance(casters: ReadonlyMap<number, Spot>, tenths: number): void {
-    for (const [id, at] of casters) {
-      if (!this.lit.has(id)) {
-        const sparkles = Array.from({ length: AT_ONCE }, () => {
-          const sprite = this.layer.addChild(new Sprite());
-          this.place(sprite, at);
-          // They do not all begin at once.
-          return { sprite, age: -this.random() * FRAMES };
-        });
-        this.lit.set(id, sparkles);
+    for (const id of this.casting) {
+      if (!casters.has(id)) {
+        this.casting.delete(id);
       }
     }
 
-    for (const [id, sparkles] of this.lit) {
-      const at = casters.get(id);
-      const left = sparkles.filter((sparkle) => this.burn(sparkle, at, tenths));
+    for (const [id, at] of casters) {
+      if (!this.casting.has(id)) {
+        this.casting.add(id);
+        this.light(at, BY_CASTER, 0, id);
+      }
+    }
 
-      if (left.length > 0) {
-        this.lit.set(id, left);
-      } else {
-        this.lit.delete(id);
+    for (const sparkle of this.lit) {
+      if (!this.burn(sparkle, tenths)) {
+        sparkle.sprite.destroy();
+        this.lit.delete(sparkle);
       }
     }
   }
 
-  /** One sparkle burns on; false once it is over, with nobody casting any more. */
-  private burn(sparkle: Sparkle, at: Spot | undefined, tenths: number): boolean {
-    const { sprite } = sparkle;
-    sparkle.age += tenths;
-
-    if (at && sparkle.age >= FRAMES) {
-      sparkle.age %= FRAMES;
-      this.place(sprite, at);
+  private light(at: Spot, box: Box, delay: number, caster: number | null): void {
+    for (let i = 0; i < AT_ONCE; i++) {
+      const sprite = this.layer.addChild(new Sprite());
+      sprite.visible = false;
+      sprite.position.set(
+        Math.round(at.x + box.left + this.random() * box.width),
+        Math.round(at.y + box.top + this.random() * box.height),
+      );
+      const pace = this.between(PACE);
+      const frame = -(delay + this.between(WAIT)) / pace;
+      this.lit.add({ sprite, caster, left: TWICE, frame, pace });
     }
+  }
 
-    if (!at && (sparkle.age < 0 || sparkle.age >= FRAMES)) {
-      sprite.destroy();
+  /** One sparkle burns on; false once it is over. */
+  private burn(sparkle: Sparkle, tenths: number): boolean {
+    const { sprite, caster } = sparkle;
+    const casts = caster !== null && this.casting.has(caster);
+
+    if (caster !== null && !casts && sparkle.frame < 0) {
       return false;
     }
 
-    const texture = this.textures.get(`slot:flare:${Math.floor(sparkle.age)}`);
+    sparkle.frame += tenths / sparkle.pace;
+
+    if (sparkle.frame >= FRAMES) {
+      sparkle.left--;
+
+      if (caster === null ? sparkle.left <= 0 : !casts) {
+        return false;
+      }
+
+      sparkle.frame %= FRAMES;
+      sparkle.pace = this.between(PACE);
+      sprite.position.set(this.beside(sprite.x, TW), this.beside(sprite.y, TH));
+    }
+
+    const texture = this.textures.get(`slot:flare:${Math.floor(sparkle.frame)}`);
     const spot = texture && hotSpots.get(texture);
     sprite.visible = spot !== undefined;
 
@@ -86,10 +126,11 @@ export class Sparkles {
     return true;
   }
 
-  private place(sprite: Sprite, at: Spot): void {
-    sprite.position.set(
-      Math.round(at.x) + BOX.left + Math.floor(this.random() * BOX.width),
-      Math.round(at.y) + BOX.top + Math.floor(this.random() * BOX.height),
-    );
+  private beside(at: number, cell: number): number {
+    return Math.round((Math.round(at / cell) + (2 * this.random() - 1) * STRAY) * cell);
+  }
+
+  private between({ least, most }: { readonly least: number; readonly most: number }): number {
+    return least + this.random() * (most - least);
   }
 }

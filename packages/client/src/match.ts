@@ -554,6 +554,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       ) {
         // "SacrificeMenu": the gift is chosen in a window for 15 s (its $Timeout).
         ui.gift = { altar: event.data.altar, until: world.tick + GIFT_SECONDS * TPS };
+      } else if (event.what === 'produce') {
+        renderer.twinkle(event.data.workshop, 2);
+      } else if (event.what === 'upgrade') {
+        renderer.twinkle(event.data.workshop, 1);
       } else if (event.what === 'bridge fell') {
         renderer.fell(event.data);
       } else if (event.what === 'islet fell') {
