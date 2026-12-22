@@ -38,8 +38,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 42;
-export const RULES_VERSION = 85;
+export const SNAPSHOT_VERSION = 43;
+export const RULES_VERSION = 86;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -315,6 +315,7 @@ function parseEntity(raw: unknown): Entity {
         'target',
         'spell',
         'casting',
+        'rising',
         'aloft',
         'climbing',
       ],
@@ -340,6 +341,7 @@ function parseEntity(raw: unknown): Entity {
       target: nullableId(value.target, 'transport.target'),
       spell: value.spell === null ? null : text(value.spell, 'transport.spell'),
       casting: integer(value.casting, 'transport.casting', 0),
+      rising: integer(value.rising, 'transport.rising', 0),
       aloft: boolean(value.aloft, 'transport.aloft'),
       climbing: integer(value.climbing, 'transport.climbing', 0),
       paralyzed,

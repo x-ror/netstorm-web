@@ -1,10 +1,11 @@
 import type { World } from '../world.js';
 import type { Command, CommandError } from '../commands.js';
-import type { DeepReadonly, WorldView } from '../view.js';
+import type { WorldView } from '../view.js';
 import { upgradeCost, type Theme, type UnitDef } from '../defs.js';
 import {
   DIRS,
   BUILD_SECONDS,
+  FORM_TICKS,
   MAX_FACING,
   REFUND_SHARE,
   Terrain,
@@ -13,10 +14,13 @@ import {
   oppositeDir,
   OUTPOST,
   MAX_UPGRADES,
+  STREAM_LOST_SECONDS,
+  STREAM_SPEED,
   UPGRADE_SECONDS,
   WORKSHOP_SLOTS,
   type Building,
   type Player,
+  type Transport,
 } from '../state.js';
 import { connectedToTemple, friendlyGround, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
@@ -139,6 +143,12 @@ export function canBuild(
  * and "the Priest will walk to it and begin construction". */
 const PRIEST_BUILT: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
 
+/** Ticks the work on a unit takes once it has begun: ten seconds for the Priest's, 0.6 s for any
+ * other, which begins as the Storm Power Stream reaches it (FUN_0044e960, FUN_004501b0). */
+export function workTicks(def: UnitDef): number {
+  return PRIEST_BUILT.has(def.cls) ? BUILD_SECONDS * TPS : FORM_TICKS;
+}
+
 /**
  * The way of the player's Priest to a cell beside the site. "Your Priest must be able to walk to
  * the build location", and he "cannot construct buildings while immobilized".
@@ -231,33 +241,74 @@ export function takesSlot(def: UnitDef): boolean {
   );
 }
 
-/** Where the Storm Power Stream of a unit comes from: the nearest of the player's Workshops that
- * make it ("a Storm Power Stream streaks from the Workshop to the build site"), or the Temple for
- * a Golem. Null for what the Priest builds or when nothing makes it. */
-export function makerOf(
-  world: WorldView,
-  player: number,
-  type: string,
-  x: number,
-  y: number,
-): DeepReadonly<Building> | null {
-  const def = world.defs.get(type);
+const HALF = 0.5;
 
-  if (!def || def.level === 0 || PRIEST_BUILT.has(def.cls)) {
+/**
+ * The way of the Storm Power Stream to a unit laid, as points in cells: "a Storm Power Stream
+ * streaks from the Workshop to the build site". It runs where a transport would walk, from the
+ * nearest of the player's Workshops that make the unit; from his Temple for a Golem, or where no
+ * way leads to such a Workshop (FUN_004b86d0). Null for what the Priest builds, or when no way
+ * leads to the site at all.
+ */
+export function streamWay(
+  world: WorldView,
+  unit: { readonly owner: number; readonly type: string; readonly x: number; readonly y: number },
+): [number, number][] | null {
+  const def = world.def(unit.type);
+
+  if (PRIEST_BUILT.has(def.cls)) {
     return null;
   }
 
-  if (def.id === GOLEM) {
-    return world.templeOf(player) ?? null;
+  const temple = world.templeOf(unit.owner);
+  const makers = workshopsFor(world, unit.owner, def).filter(
+    (b) => def.id !== GOLEM && (!takesSlot(def) || b.slots.includes(def.id)),
+  );
+
+  for (const sources of [makers, temple ? [temple] : []]) {
+    const beside = (x: number, y: number) =>
+      sources.find((b) => x >= b.x - 1 && x <= b.x + b.fx && y >= b.y - 1 && y <= b.y + b.fy);
+    // From the site, whose corner is on its walkable rim, to the rim of the building.
+    const way = sources.length
+      ? world.findPath(unit.owner, unit.x, unit.y, ([x, y]) => beside(x, y) !== undefined)
+      : null;
+
+    if (way) {
+      const [x, y] = way.at(-1) ?? [unit.x, unit.y];
+      const from = beside(x, y)!;
+      return [
+        [from.x + from.fx / 2, from.y + from.fy / 2],
+        ...way.reverse().map(([cx, cy]): [number, number] => [cx + HALF, cy + HALF]),
+        [unit.x + def.footX / 2, unit.y + def.footY / 2],
+      ];
+    }
   }
 
-  const away = (b: DeepReadonly<Building>) =>
-    (b.x + b.fx / 2 - x - def.footX / 2) ** 2 + (b.y + b.fy / 2 - y - def.footY / 2) ** 2;
-  return (
-    workshopsFor(world, player, def)
-      .filter((b) => !takesSlot(def) || b.slots.includes(def.id))
-      .sort((a, b) => away(a) - away(b) || a.id - b.id)[0] ?? null
-  );
+  return null;
+}
+
+/** Ticks from the order to lay a unit until it is made: the run of the Stream and the work. */
+function makingTicks(world: World, unit: Building | Transport): number {
+  const work = workTicks(world.def(unit.type));
+
+  if (work !== FORM_TICKS) {
+    return work;
+  }
+
+  const way = streamWay(world, unit);
+
+  if (!way) {
+    return work + STREAM_LOST_SECONDS * TPS;
+  }
+
+  let cells = 0;
+
+  for (const [i, [x, y]] of way.entries()) {
+    const [px, py] = way[i - 1] ?? [x, y];
+    cells += Math.sqrt((x - px) ** 2 + (y - py) ** 2);
+  }
+
+  return work + Math.ceil((cells * TPS) / STREAM_SPEED);
 }
 
 /** Why a unit cannot be put into a free Production Slot of the Workshop, or null. "Each Workshop
@@ -666,6 +717,7 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   // away from where it was laid.
   if (TRANSPORTS.has(def.cls)) {
     const transport = world.spawnTransport(def.id, c.player, c.x, c.y);
+    transport.rising = makingTicks(world, transport);
     world.emit({ what: 'build', who: c.player, data: { id: transport.id, type: def.id } });
     return null;
   }
@@ -695,7 +747,7 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   }
 
   // Its hit points grow with the work, from next to nothing to all of them.
-  b.rising = BUILD_SECONDS * TPS;
+  b.rising = makingTicks(world, b);
   b.hp = 1;
   const priest = world.priestOf(c.player);
 

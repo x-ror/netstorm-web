@@ -12,16 +12,18 @@ import {
   barriers,
   FLYER_SCALE,
   DIRS,
-  makerOf,
   oppositeDir,
   type Building,
   type Crystal,
   type Priest,
+  type UnitDef,
   stepShare,
-  BUILD_SECONDS,
   RESIDENCE_FOOT,
   SUN_CANNON_FIRE,
+  STREAM_SPEED,
   UPGRADE_SECONDS,
+  streamWay,
+  workTicks,
 } from '@netstorm/sim';
 import {
   GROUND_FRAMES,
@@ -63,14 +65,7 @@ import {
 } from './effects.js';
 import { hotSpots } from './assets.js';
 import { unitSound, type Sounds } from './sound.js';
-import {
-  easeOut,
-  firstEmission,
-  hiddenFrom,
-  PresentationTime,
-  progress,
-  VisualStates,
-} from './presentation.js';
+import { easeOut, hiddenFrom, PresentationTime, progress, VisualStates } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
 import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
@@ -158,18 +153,17 @@ const CORNERS: typeof SIDES = [
 const AIR_Z = 1e6; // above any screen row
 const FLOOR_Z = -1; // below them all
 type Point = { x: number; y: number };
+
+/** Whether the unit is still being made: laid, but not yet there. */
+function isRising(e: DeepReadonly<Entity>): boolean {
+  return 'rising' in e && e.rising > 0;
+}
+
 type Stream = { points: Point[]; cells: number[]; start: number };
-const BOLT_SPEED = 18; // cells a second: `speed` of manabolt.type
-/** A transport is made in 0.1 s once its Energy has come (FUN_0044ee10), and the last of its pixels
- * takes its colour 0.2 s later (BuildFast). */
-const ARRIVE_TICKS = 1;
-const ARRIVED_TICKS = ARRIVE_TICKS + 2;
-const SHAPE_ALPHA = 0.45; // the dark shape of a transport on its way, measured on the screen
-const SITE_ALPHA = 0.4; // that of a building going up: the ground under it is 0.6 as bright
+const SITE_ALPHA = 0.4; // the dark shape of a unit to be: the ground under it is 0.6 as bright
 /** The cost of a unit laid falls upwards off the screen, pixels per second squared (measured). */
 const COST_RISE = 230;
 const COST_HEIGHT = 20; // pixels, more than the label is tall
-const STREAM_EVERY = 5; // ticks between the streaks of a Storm Power Stream (ours)
 const STREAK_CELLS = 4; // cells a streak of the stream is long (ours)
 const STREAM_LIFT = 6; // pixels the stream runs above the ground (ours)
 
@@ -195,7 +189,6 @@ function pointAt(points: readonly Point[], cells: readonly number[], d: number):
 const STREAK_GLOW = { width: 4, alpha: 0.3 };
 const STREAK_CORE = { width: 1.5, alpha: 1 };
 const STREAK_STROKES = [STREAK_GLOW, STREAK_CORE];
-const HALF_CELL = 0.5;
 const OVERLAY_Z = 0.5; // an overlay lies just over its own entity, a shadow just under
 const CARGO_Z = 1; // what a carrier holds, over the carrier and its overlay
 const MARKS_Z = 2; // what marks the selected unit, over all of it
@@ -239,12 +232,12 @@ const FIELD_SLOTS: Readonly<
 
 /** What a building has left of its construction, or of an Upgrade: a Workshop being Upgraded is
  * built anew over itself, so it shows the same progress (`?`). */
-function workOf(b: DeepReadonly<Building>): { left: number; whole: number } | null {
+function workOf(b: DeepReadonly<Building>, def: UnitDef): { left: number; whole: number } | null {
   if (b.rising > 0) {
-    return { left: b.rising, whole: BUILD_SECONDS };
+    return { left: b.rising, whole: workTicks(def) };
   }
 
-  return b.upgrading > 0 ? { left: b.upgrading, whole: UPGRADE_SECONDS } : null;
+  return b.upgrading > 0 ? { left: b.upgrading, whole: UPGRADE_SECONDS * TPS } : null;
 }
 
 export function createWorldRenderer(
@@ -600,14 +593,14 @@ export function createWorldRenderer(
     const bars: Bar[] = [];
     const building = entity.kind === 'building' ? entity : null;
 
-    if ('hp' in entity && !building?.rising && !building?.regrow) {
+    if ('hp' in entity && !isRising(entity) && !building?.regrow) {
       bars.push(healthBar(entity.hp / entity.hpMax));
     }
 
-    const work = building && workOf(building);
+    const work = building && workOf(building, world.def(building.type));
 
     if (work) {
-      bars.push(workBar(1 - work.left / (work.whole * TPS)));
+      bars.push(workBar(Math.max(0, 1 - work.left / work.whole)));
     }
 
     return bars;
@@ -804,24 +797,32 @@ export function createWorldRenderer(
   const flashes = new Map<number, number>();
   entityLayer.sortableChildren = true;
 
-  /** Buildings under construction, to hear them finished, and the loops they sound meanwhile. */
+  /** Units under construction, to hear them finished, and the loops they sound meanwhile. */
   const rising = new Set<number>();
   const building = new Map<number, () => void>();
 
   /** A building sounds when it is finished: with the sound of its .type file, or the original's
    * "buildDone" (ours). Units do not sound for what they do by themselves: only when ordered. */
   function listen(entity: DeepReadonly<Entity>): void {
+    if (entity.kind === 'transport' && entity.rising === 0 && rising.delete(entity.id)) {
+      stopGrowing(entity.id);
+    }
+
+    if (isRising(entity)) {
+      rising.add(entity.id);
+    }
+
     if (entity.kind !== 'building') {
       return;
     }
 
     if (entity.rising > 0) {
-      if (entity.builder === null && !building.has(entity.id)) {
-        // "jimBuild.wav" loops while it goes up (ConstructionProcess, FUN_0044e960).
+      const long = workTicks(world.def(entity.type)) > TPS;
+
+      if (long && entity.builder === null && !building.has(entity.id)) {
+        // "jimBuild.wav" loops over any work longer than a second (FUN_0044e960).
         building.set(entity.id, sounds.loop('jimbuild', centres.get(entity.id)));
       }
-
-      rising.add(entity.id);
     } else if (rising.delete(entity.id)) {
       stopGrowing(entity.id);
       sounds.play(
@@ -936,7 +937,8 @@ export function createWorldRenderer(
       'type' in entity
       && 'hp' in entity
       && burning.has(entity.type)
-      && !(entity.kind === 'building' && (entity.rising > 0 || entity.regrow > 0))
+      && !isRising(entity)
+      && !(entity.kind === 'building' && entity.regrow > 0)
         ? streaksOf(entity.hp, entity.hpMax)
         : 0;
 
@@ -1009,11 +1011,6 @@ export function createWorldRenderer(
       }
 
       const slot = slotOf(entity, world.tick, scene);
-
-      if (world.tick >= (arrivals.get(entity.id) ?? Infinity) + ARRIVED_TICKS) {
-        arrivals.delete(entity.id);
-        stopGrowing(entity.id);
-      }
 
       // A Sun Cannon's barrel creaks at every frame of a turn (sunCannonRaiseLower1..9, at random).
       if (entity.kind === 'building' && entity.type === 'suncannon' && slot) {
@@ -1113,8 +1110,7 @@ export function createWorldRenderer(
       placeCargo(entity.id, sprite);
       attachDisc(entity, sprite);
       // What is not made yet throws no shadow.
-      const made = !arrivals.has(entity.id) && !(entity.kind === 'building' && entity.rising > 0);
-      const shadow = bySpot && made ? shadowOf(slot) : null;
+      const shadow = bySpot && !isRising(entity) ? shadowOf(slot) : null;
       attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
       displayedDepth(entity.id, sprite, entity.kind === 'flyer');
     }
@@ -1128,7 +1124,6 @@ export function createWorldRenderer(
         rising.delete(id);
         dropSign(id);
         dropSite(id);
-        arrivals.delete(id);
         smoked.delete(id);
         headings.delete(id);
         glides.delete(id);
@@ -1175,20 +1170,24 @@ export function createWorldRenderer(
 
   /**
    * "When a Workshop creates a unit, a Storm Power Stream streaks from the Workshop to the build
-   * site. When it combines with the proper Energy the unit will be created on the spot." As
-   * construction starts, one bolt of the Energy it takes (type Manabolt, 18 cells a second) flies
-   * straight to the site from the nearest Temple or Generator that powers it, and the stream sets
-   * off from the Workshop that makes the unit (the Temple, for a Golem) and runs on until the unit
-   * stands. The stream keeps to the way a transport would walk, found once when construction
-   * starts, so a bridge that falls meanwhile does not turn it: so the author of this project saw it
-   * in the original. How either is drawn is ours (`?`).
+   * site. When it combines with the proper Energy the unit will be created on the spot." As a unit
+   * is laid, one bolt of the Energy it takes (type Manabolt, 18 cells a second) flies straight to
+   * the site from the nearest Temple or Generator that powers it and waits there; the Stream, one
+   * streak, sets off from the Workshop that makes the unit (the Temple, for a Golem) along the way
+   * a transport would walk, found once, so a bridge that falls meanwhile does not turn it. When it
+   * comes, the unit forms (`streamWay`, `workTicks`; so on the recording of a Sun Cannon). How the
+   * streak is drawn is ours (`?`).
    */
-  const bolts: { sprite: Sprite; from: Point; to: Point; start: number; ticks: number }[] = [];
+  const bolts: {
+    sprite: Sprite;
+    from: Point;
+    to: Point;
+    start: number;
+    ticks: number;
+    site: number;
+  }[] = [];
   /** The stream to each building site: its way in screen points with the cells walked to each. */
   const streams = new Map<number, Stream>();
-  /** Transports laid and not yet made, with the tick their Energy comes. The simulation has them
-   * whole from the start, so one may walk off meanwhile (whether the original's waits is `?`). */
-  const arrivals = new Map<number, number>();
   /** The costs on their way up, each from the footprint it was paid for. */
   const costs: { label: Container; y: number; start: number }[] = [];
 
@@ -1202,14 +1201,6 @@ export function createWorldRenderer(
 
     const { fx, fy } = unit.kind === 'building' ? unit : { fx: 1, fy: 1 };
     const cost = world.def(unit.type).cost;
-
-    if (unit.kind === 'transport') {
-      const site = { x: unit.x + CELL_CENTER, y: unit.y + CELL_CENTER };
-      const source = energySource(unit.owner, site);
-      const wait = source ? bolt(source, site, world.def(source.type).theme ?? 'sun') : 0;
-      arrivals.set(id, world.tick + wait);
-      streams.set(id, streamTo({ ...unit, fx, fy }));
-    }
 
     if (paid && cost > 0 && typeof document !== 'undefined') {
       const { sx, sy } = project(unit.x + fx / 2, unit.y + fy);
@@ -1233,39 +1224,38 @@ export function createWorldRenderer(
   }
 
   function flyBolts(): void {
-    for (const b of world.entities.values()) {
-      if (b.kind !== 'building' || b.rising === 0 || b.builder !== null || streams.has(b.id)) {
+    for (const unit of world.entities.values()) {
+      if (!('rising' in unit) || unit.rising === 0 || streams.has(unit.id)) {
         continue;
       }
 
-      const site = { x: b.x + b.fx / 2, y: b.y + b.fy / 2 };
-      const source = energySource(b.owner, site);
-      streams.set(b.id, streamTo(b));
+      const def = world.def(unit.type);
+      const way = streamWay(world, unit);
+      streams.set(unit.id, streamAlong(way ?? []));
+      const site = { x: unit.x + def.footX / 2, y: unit.y + def.footY / 2 };
+      const source = energySource(unit.owner, site);
 
-      // What the Priest builds takes no Energy.
-      if (source && (world.defs.get(b.type)?.level ?? 0) > 0) {
-        bolt(source, site, world.defs.get(source.type)?.theme ?? 'sun');
+      // What the Priest builds takes no Energy, nor does a unit of the first Level.
+      if (source && way && def.level > 0) {
+        bolt(source, site, world.defs.get(source.type)?.theme ?? 'sun', unit.id);
       }
     }
 
-    for (const id of streams.keys()) {
-      const b = world.entities.get(id);
-      const coming = world.tick < (arrivals.get(id) ?? -Infinity);
+    const made = (id: number) => {
+      const unit = world.entities.get(id);
+      return !unit || !isRising(unit);
+    };
 
-      if (!coming && (b?.kind !== 'building' || b.rising === 0)) {
+    for (const id of streams.keys()) {
+      if (made(id)) {
         streams.delete(id);
       }
     }
 
     for (let i = bolts.length - 1; i >= 0; i--) {
-      const { sprite, from, to, start, ticks } = bolts[i]!;
-      const done = (world.tick - start) / ticks;
-
-      if (done >= 1) {
-        sprite.destroy();
+      if (made(bolts[i]!.site)) {
+        bolts[i]!.sprite.destroy();
         bolts.splice(i, 1);
-      } else {
-        sprite.position.set(from.x + (to.x - from.x) * done, from.y + (to.y - from.y) * done);
       }
     }
   }
@@ -1293,19 +1283,19 @@ export function createWorldRenderer(
     return best;
   }
 
-  /** One Manabolt of a Fury from a building to a spot, in cells; the ticks it flies. */
-  function bolt(from: DeepReadonly<Building>, to: Point, fury: string): number {
+  /** One Manabolt of a Fury from a building to the middle of a site, in cells. */
+  function bolt(from: DeepReadonly<Building>, to: Point, fury: string, site: number): void {
     const texture = textures.get(`slot:manabolt:${MANA_BOLTS[fury]}`);
     const spot = texture && hotSpots.get(texture);
 
     if (!texture || !spot) {
-      return 0;
+      return;
     }
 
     const a = project(from.x + from.fx / 2, from.y + from.fy / 2);
     const b = project(to.x, to.y);
     const cells = Math.hypot(from.x + from.fx / 2 - to.x, from.y + from.fy / 2 - to.y);
-    const ticks = Math.max(1, Math.round((cells / BOLT_SPEED) * TPS));
+    const ticks = Math.max(1, Math.round((cells / STREAM_SPEED) * TPS));
     const sprite = entityLayer.addChild(new Sprite(texture));
     sprite.anchor.set(spot.x, spot.y);
     sprite.zIndex = AIR_Z;
@@ -1315,31 +1305,12 @@ export function createWorldRenderer(
       to: { x: b.sx, y: b.sy },
       start: world.tick,
       ticks,
+      site,
     });
-    return ticks;
   }
 
-  /** The way of the stream to a site: walked from the Workshop that makes the unit, or straight
-   * where none does (a Temple, a Workshop and an Altar are the Priest's work) or no way leads. */
-  function streamTo(
-    b: Pick<DeepReadonly<Building>, 'owner' | 'type' | 'x' | 'y' | 'fx' | 'fy'>,
-  ): Stream {
-    const maker = makerOf(world, b.owner, b.type, b.x, b.y);
-    const end: [number, number] = [b.x + b.fx / 2, b.y + b.fy / 2];
-
-    if (!maker) {
-      return { points: [], cells: [], start: world.tick };
-    }
-
-    const near = (x: number, y: number) =>
-      x >= maker.x - 1 && x <= maker.x + maker.fx && y >= maker.y - 1 && y <= maker.y + maker.fy;
-    // From the site, whose corner is on its walkable rim, to the rim of the Workshop.
-    const walked = world.findPath(b.owner, b.x, b.y, ([x, y]) => near(x, y)) ?? [];
-    const way: [number, number][] = [
-      [maker.x + maker.fx / 2, maker.y + maker.fy / 2],
-      ...walked.reverse().map(([x, y]): [number, number] => [x + HALF_CELL, y + HALF_CELL]),
-      end,
-    ];
+  /** A stream that sets off now along a way in cells. */
+  function streamAlong(way: readonly (readonly [number, number])[]): Stream {
     const points: Point[] = [];
     const cells: number[] = [];
 
@@ -1353,52 +1324,38 @@ export function createWorldRenderer(
     return { points, cells, start: world.tick };
   }
 
-  /** Streaks of Storm Power running along the way of a stream, one sent every STREAM_EVERY ticks. */
+  /** The streak of Storm Power running along the way of a stream, once. */
   function drawStream(stream: Stream, now: number): void {
     const { points, cells, start } = stream;
     const length = cells.at(-1) ?? 0;
+    const head = ((now - start) * STREAM_SPEED) / TPS;
+    const tail = head - STREAK_CELLS;
 
-    if (points.length < 2) {
+    if (points.length < 2 || tail >= length) {
       return;
     }
 
-    const first = firstEmission(
-      now,
-      start,
-      ((length + STREAK_CELLS) * TPS) / BOLT_SPEED,
-      STREAM_EVERY,
-    );
+    const line = [pointAt(points, cells, Math.max(0, tail))];
 
-    for (let sent = first; sent <= now; sent += STREAM_EVERY) {
-      const head = ((now - sent) * BOLT_SPEED) / TPS;
-      const tail = head - STREAK_CELLS;
-
-      if (tail >= length) {
-        continue;
+    for (const [i, d] of cells.entries()) {
+      if (d > Math.max(0, tail) && d < Math.min(head, length)) {
+        line.push(points[i]!);
       }
+    }
 
-      const line = [pointAt(points, cells, Math.max(0, tail))];
+    line.push(pointAt(points, cells, Math.min(head, length)));
 
-      for (const [i, d] of cells.entries()) {
-        if (d > Math.max(0, tail) && d < Math.min(head, length)) {
-          line.push(points[i]!);
-        }
-      }
-
-      line.push(pointAt(points, cells, Math.min(head, length)));
-
-      for (const [stroke, { width }] of STREAK_STROKES.entries()) {
-        for (let i = 1; i < line.length; i++) {
-          const from = line[i - 1]!;
-          const to = line[i]!;
-          streamBatches[stroke]!.segment(
-            from.x,
-            from.y - STREAM_LIFT,
-            to.x,
-            to.y - STREAM_LIFT,
-            width,
-          );
-        }
+    for (const [stroke, { width }] of STREAK_STROKES.entries()) {
+      for (let i = 1; i < line.length; i++) {
+        const from = line[i - 1]!;
+        const to = line[i]!;
+        streamBatches[stroke]!.segment(
+          from.x,
+          from.y - STREAM_LIFT,
+          to.x,
+          to.y - STREAM_LIFT,
+          width,
+        );
       }
     }
   }
@@ -2055,7 +2012,6 @@ export function createWorldRenderer(
         streams: streams.size,
         beams: strikes.length,
         accents: placementsAccent.length,
-        arrivals: arrivals.size,
       };
     },
     /** Paint the ground anew, as for another side's eyes. */
@@ -2139,12 +2095,15 @@ export function createWorldRenderer(
           }
         }
 
-        if (entity.kind === 'building' && entity.rising > 0 && sprite instanceof Sprite) {
+        if ('rising' in entity && entity.rising > 0 && sprite instanceof Sprite) {
+          const whole = workTicks(world.def(entity.type));
+          const waits = entity.kind === 'building' && entity.builder !== null;
           drawSite(entity.id, sprite);
 
-          // Until the Priest is there the site is the shape alone.
-          if (entity.builder === null) {
-            grow(entity.id, sprite, dt, 1 - entity.rising / (BUILD_SECONDS * TPS));
+          // Until the Priest is there, or the Storm Power Stream, the site is the shape alone.
+          if (!waits && entity.rising <= whole) {
+            const style = whole > TPS ? undefined : FAST;
+            grow(entity.id, sprite, dt, 1 - entity.rising / whole, style);
           } else {
             sprite.alpha = 0;
           }
@@ -2154,17 +2113,6 @@ export function createWorldRenderer(
 
         if (isAltar(entity) && sprite instanceof Sprite) {
           drawSign(entity, sprite, dt);
-        }
-
-        const arrival = arrivals.get(entity.id);
-
-        if (arrival !== undefined && sprite instanceof Sprite) {
-          if (presentationTick < arrival) {
-            sprite.tint = COLOR.shadow;
-            sprite.alpha = SHAPE_ALPHA;
-          } else {
-            grow(entity.id, sprite, dt, (presentationTick - arrival) / ARRIVE_TICKS, FAST);
-          }
         }
 
         // A flyer's frames run by the clock, faster than the steps for a Whirligig.

@@ -1287,11 +1287,8 @@ test('a building going up shows its pixels from the base up, as many as the work
   growth.step(20, 1);
   assert.deepEqual([...growth.out], [...rgba]);
 
-  // A transport comes out of its dark shape, and is whole 0.3 s after its Energy has come.
+  // A unit from a Workshop takes its colours 0.2 s after its last pixel is there.
   const quick = new Growth(rgba, 6, 6, () => 0.5, FAST);
-  assert.ok(
-    [...Array(36).keys()].every((i) => quick.out[i * 4 + 3] === (rgba[i * 4 + 3] ? 115 : 0)),
-  );
   quick.step(1, 1);
   assert.notDeepEqual([...quick.out], [...rgba]);
   quick.step(1, 1);

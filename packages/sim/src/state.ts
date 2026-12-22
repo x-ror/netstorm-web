@@ -1,8 +1,15 @@
 import type { Theme } from './defs.js';
 
 export const TPS = 10; // simulation ticks per second
-/** Seconds any unit takes to build, from construction.cpp of netstorm.game 10.82. */
+/** Seconds what the Priest builds takes, from construction.cpp of netstorm.game 10.82. */
 export const BUILD_SECONDS = 10;
+const FORM_SECONDS = 0.6;
+/** Ticks any other unit takes to form once the Storm Power Stream has reached it (0x5fc730). */
+export const FORM_TICKS = Math.round(FORM_SECONDS * TPS);
+/** Cells a second the Storm Power Stream runs: `speed` of manabolt.type. */
+export const STREAM_SPEED = 18;
+/** Seconds the Stream takes where no way leads to the site (0x5a2ca0, `?`). */
+export const STREAM_LOST_SECONDS = 5;
 export const W = 256;
 export const H = 256; // world size in cells
 // From the original's Production Window code (netstorm.game 10.82): a free bridge slot is refilled
@@ -379,7 +386,8 @@ export interface Building {
   islet: boolean;
   /** Ticks until a destroyed Ice Tower has grown back; 0 while the building stands. */
   regrow: number;
-  /** Ticks of construction left; 0 once the unit is built. It does nothing until then. */
+  /** Ticks of construction left, with those the Storm Power Stream still has to run; 0 once the
+   * unit is built. It does nothing until then. */
   rising: number;
   /** The Priest who has to walk up before construction starts; null once it has. */
   builder: number | null;
@@ -419,6 +427,8 @@ export interface Transport {
   spell: string | null;
   /** Ticks until the Spell it is casting goes off; it stands still meanwhile. 0: not casting. */
   casting: number;
+  /** Ticks until it is made, as of a building: it takes orders, but stands until then. */
+  rising: number;
   /** An Aerial Transport in the air, between its take-off and its landing. */
   aloft: boolean;
   /** Ticks of an Aerial Transport's take-off or landing left; 0 for every other. */

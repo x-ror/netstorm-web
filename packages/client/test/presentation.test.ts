@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Container, Graphics, type Sprite, Texture, TextureSource } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture, TextureSource } from 'pixi.js';
 import {
+  FORM_TICKS,
   FixedStepClock,
   ReplayRecorder,
   World,
@@ -13,7 +14,7 @@ import {
 } from '@netstorm/sim';
 import { createWorldRenderer } from '../src/renderer.js';
 import { hotSpots } from '../src/assets.js';
-import { firstEmission, PresentationTime, progress, VisualStates } from '../src/presentation.js';
+import { PresentationTime, progress, VisualStates } from '../src/presentation.js';
 import { slotOf } from '../src/animations.js';
 import { physicalPixel } from '../src/camera.js';
 import { StreamBatch } from '../src/stream-batch.js';
@@ -124,7 +125,6 @@ test('presentation reset freezes partial pose without rewinding or following dis
   assert.equal(time.sample(11, 0.2), 11.2);
   assert.equal(progress(12, 10, 2), 1);
   assert.equal(progress(9, 10, 2), 0);
-  assert.ok(firstEmission(100000, 0, 20, 5) >= 99980);
 });
 
 test('visual states restart walking only on entry and cleanly cancel on removal', () => {
@@ -192,41 +192,43 @@ test('depth follows displayed feet and attachments stay in an atomic entity grou
   assert.deepEqual([marks.x, marks.y], [sprite.x, sprite.y]);
 });
 
-test('a transport laid is a dark shape until its Energy has flown to it from the Temple', () => {
+test('a transport laid is a dark shape until the Stream has run to it from the Temple', () => {
   const { world, renderer, layer, texture, textures } = fixture();
 
   for (let i = 0; i < 64; i++) {
     textures.set(`slot:sunwalker:${i}`, texture);
   }
 
-  const temple = world.spawnBuilding('windvortex', 1, 30, 40);
-  renderer.sync(1);
+  const temple = world.spawnBuilding('windvortex', 1, 36, 40);
   const unit = world.spawnTransport('sunwalker', 1, temple.x + 4 + 18, temple.y + 4);
-  world.tick++;
+  unit.rising = 10 + FORM_TICKS;
   renderer.laid(unit.id, true);
   renderer.sync(0);
-  const sprite = layer.children
-    .map((group) => group.children[0])
-    .find((picture) => picture?.x === (unit.x + 0.5) * 16) as Sprite;
-  assert.deepEqual([renderer.inspect().arrivals, renderer.inspect().bolts], [1, 1]);
-  assert.deepEqual([sprite.tint, sprite.alpha], [0, 0.45]);
+  const golem = () =>
+    layer.children
+      .flatMap((group) => group.children)
+      .filter((picture) => picture.x === (unit.x + 0.5) * 16 && picture instanceof Sprite)
+      .map((picture) => (picture as Sprite).alpha)
+      .sort();
+  assert.deepEqual([renderer.inspect().streams, renderer.inspect().bolts], [1, 1]);
+  // The shape on the ground, and nothing of the unit itself.
+  assert.deepEqual(golem(), [0, 0.4]);
 
-  // About eighteen cells at eighteen a second, then 0.3 s to appear.
-  for (let i = 0; i < 9; i++) {
-    world.tick++;
-    renderer.capture();
-  }
+  const pass = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) {
+      unit.rising--;
+      world.tick++;
+      renderer.capture();
+    }
 
-  assert.equal(renderer.inspect().arrivals, 1);
-
-  for (let i = 0; i < 6; i++) {
-    world.tick++;
-    renderer.capture();
-  }
-
-  renderer.sync(0);
-  assert.deepEqual([renderer.inspect().arrivals, renderer.inspect().bolts], [0, 0]);
-  assert.deepEqual([sprite.tint, sprite.alpha], [0xffffff, 1]);
+    renderer.sync(0);
+  };
+  // The Energy has come and waits for the Stream.
+  pass(FORM_TICKS + 10 - 1);
+  assert.equal(renderer.inspect().bolts, 1);
+  pass(1);
+  assert.deepEqual([renderer.inspect().streams, renderer.inspect().bolts], [0, 0]);
+  assert.deepEqual(golem(), [1]);
 });
 
 test('a hit leaves the unit as solid as it was and of its colour', () => {
