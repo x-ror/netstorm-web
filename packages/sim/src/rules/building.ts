@@ -22,7 +22,7 @@ import {
   type Player,
   type Transport,
 } from '../state.js';
-import { connectedToTemple, friendlyGround, joins, shakeBridges } from './bridges.js';
+import { friendlyGround, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
 import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
 import { earn } from './economy.js';
@@ -615,7 +615,7 @@ function cellFaults(
     return terrain === Terrain.Island
       && !world.isOwnGround(player, x, y)
       // An ally's island takes the unit if his ground joins it to the player's own.
-      && !(allied(x, y) && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1)
+      && !(allied(x, y) && (joined ??= world.attachedGround(player))?.[world.at(x, y)] === 1)
       // A Temple and an Outpost may also go up on an island nobody owns, which is how it is
       // taken: a Temple may be laid "any place your Priest can walk" (tutorial2).
       && !((def.id === OUTPOST || def.cls === 'Energy') && world.owner[world.at(x, y)] === 0)

@@ -893,6 +893,130 @@ test('the transports with the shortest way go for a downed priest, nearest first
   assert.ok(sent[0]!.t === 'capturePriest' && sent[0]!.transport === near.id);
 });
 
+test('an enemy Priest down where nothing walks is flown off, by a transport bought for it', () => {
+  const world = equipWorkshops(mk());
+  const [player, priest] = [world.players.get(2)!, world.priestOf(1)!];
+  player.storm = 5000;
+  priest.state = 'down';
+  priest.hp = 1;
+  // A Cloud Floater takes Energy of three sources: the Temple and two Generators.
+  world.spawnBuilding('rainbattery', 2, 141, 83);
+  world.spawnBuilding('rainbattery', 2, 145, 83);
+  const orders = () => aiMove(world.view(), { player: 2, difficulty: 'emperor' });
+  // The transports on foot have no way to him, and are not sent.
+  const bought = orders();
+  assert.ok(!bought.some((c) => c.t === 'capturePriest'));
+  const balloon = bought.find((c) => c.t === 'build' && c.type === 'rainballoon');
+  assert.ok(balloon);
+  world.step([balloon]);
+  const sent = orders();
+  assert.ok(!sent.some((c) => c.t === 'build' && c.type === 'rainballoon')); // one is enough
+  const fetch = sent.find((c) => c.t === 'capturePriest');
+  assert.ok(fetch);
+  world.step([fetch]);
+
+  for (let i = 0; i < 120 * TPS && world.priestOf(1)!.state !== 'chained'; i++) {
+    priest.hp = 1; // guns would keep him down while the transport comes
+    world.step(i % MOVE === 0 ? orders().filter((c) => c.t === 'capturePriest') : []);
+  }
+
+  assert.equal(world.priestOf(1)!.state, 'chained');
+});
+
+test('a Workshop makes a transport that flies before anything else for a Priest nothing walks to', () => {
+  const world = mk();
+  world.players.get(2)!.storm = 5000;
+  world.spawnBuilding('rainfactory', 2, 141, 83);
+  world.priestOf(1)!.state = 'down';
+  const made = aiMove(world.view(), { player: 2, difficulty: 'emperor' }).flatMap((c) =>
+    c.t === 'produce' ? [c.type] : [],
+  );
+  assert.equal(made[0], 'rainballoon');
+});
+
+test('a transport on foot is not sent for a downed Priest through fire that would kill it', () => {
+  const world = mk();
+  const priest = world.priestOf(1)!;
+  priest.state = 'down';
+  priest.hp = 1;
+  world.addIsland(70, 99, 85, 1, 2);
+  world.addIsland(70, 99, 5, 45, 2);
+  world.invalidateTerrain();
+
+  for (const e of world.entities.values()) {
+    if (e.kind === 'transport') {
+      e.hp = 50; // as weak as a Golem
+    }
+  }
+
+  const sent = () =>
+    aiMove(world.view(), { player: 2 }).filter((command) => command.t === 'capturePriest').length;
+  assert.equal(sent(), 1);
+  // A battery of the enemy's beside the only way there.
+  world.addIsland(76, 118, 6, 12, 1);
+
+  for (const y of [118, 122, 126]) {
+    world.spawnBuilding('sunarcher', 1, 77, y);
+  }
+
+  world.invalidateTerrain();
+  assert.equal(sent(), 0);
+});
+
+test('guns are laid against the one that keeps the own Priest down', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 3000;
+  const priest = world.priestOf(2)!;
+  priest.state = 'down';
+  priest.hp = 1;
+  const range = world.defs.get('suncannon')!.range;
+  world.addIsland(priest.x - range, priest.y - 2, 5, 5, 1);
+  const gun = world.spawnBuilding('suncannon', 1, priest.x - range + 1, priest.y - 1)!;
+  world.invalidateTerrain();
+  const reasons: string[] = [];
+  aiMove(world.view(), { player: 2, difficulty: 'emperor' }, undefined, (line) =>
+    reasons.push(line),
+  );
+  const laid = reasons.filter((line) => line.includes('the own Priest lies under enemy guns'));
+  assert.ok(laid.some((line) => line.includes('build type')));
+  assert.ok(gun);
+});
+
+test('the Priest collects by ways out of fire, and near home while there are transports', () => {
+  const world = mk();
+  world.players.get(2)!.storm = 0;
+  const priest = world.priestOf(2)!;
+
+  for (const e of [...world.entities.values()].filter((one) => one.kind === 'geyser')) {
+    world.entities.delete(e.id);
+  }
+
+  // The one geyser stands on a strip of own ground west of the island.
+  world.addIsland(80, 92, 60, 3, 2);
+  const geyser = world.addGeyser(112, 93, 2000, false);
+  world.invalidateTerrain();
+  const collects = () =>
+    aiMove(world.view(), { player: 2 }).some((c) => c.t === 'collect' && c.transport === priest.id);
+  assert.ok(collects());
+  // Too far for him, unless he is all the side has.
+  [geyser.x, geyser.y] = [84, 93];
+  assert.ok(!collects());
+
+  for (const e of [...world.entities.values()]) {
+    if (e.kind === 'transport') {
+      world.entities.delete(e.id);
+    }
+  }
+
+  assert.ok(collects());
+  // An archer of the enemy's by the way, out of reach of the geyser and of him.
+  world.addIsland(116, 95, 4, 4, 1);
+  world.spawnBuilding('sunarcher', 1, 117, 96);
+  world.invalidateTerrain();
+  assert.equal(threatMap(world.view(), 2)[world.at(geyser.x, geyser.y)], 0);
+  assert.ok(!collects());
+});
+
 test('a transport leaves a geyser under fire alone while another remains, unless told not to', () => {
   const world = mk();
   world.players.get(2)!.storm = 100;
@@ -995,6 +1119,36 @@ test("Easy lays one gun on the enemy's Priest and waits; Hard keeps laying until
     );
   assert.equal(laid('knight').length, 0);
   assert.ok(laid('prince').length >= 1);
+});
+
+test('a gun of another Fury gets a Generator of its own, in the Workshop and before the enemy', () => {
+  const mine = mk();
+  const { tech } = mine.players.get(2)!;
+  mine.players.get(2)!.storm = 3000;
+  ['thundercannon', 'thunderbattery', 'bulf'].forEach((id) => tech.add(id));
+  ['outpost', 'raincannon'].forEach((id) => tech.delete(id)); // the Storm Power is for the gun
+  const shop = mine.spawnBuilding('thunderfactory', 2, 141, 83);
+  const slots = aiMove(mine.view(), { player: 2 }).flatMap((c) =>
+    c.t === 'produce' && c.workshop === shop.id ? [c.type] : [],
+  );
+  assert.deepEqual(slots, ['thundercannon', 'thunderbattery']);
+
+  // Own ground on the rows of the enemy's Temple, where the Thunder Cannon alone reaches it from,
+  // with the Energy of the side's own Fury.
+  equipWorkshops(mine);
+  const temple = mine.templeOf(1)!;
+  const reach = mine.defs.get('suncannon')!.range + 6;
+  mine.addIsland(temple.x + reach, 99, 155 - temple.x - reach, 1, 2);
+  mine.addIsland(temple.x + reach, 99, 12, temple.y + 10 - 99, 2);
+  mine.invalidateTerrain();
+  mine.spawnBuilding('rainbattery', 2, temple.x + reach + 8, temple.y - 6);
+  const laid = () =>
+    aiMove(mine.view(), { player: 2, difficulty: 'emperor', geysers: 0 }).flatMap((c) =>
+      c.t === 'build' && c.type.startsWith('thunder') ? [c.type] : [],
+    );
+  assert.deepEqual(laid(), ['thunderbattery']);
+  mine.spawnBuilding('thunderbattery', 2, temple.x + reach + 8, temple.y - 3);
+  assert.deepEqual(laid(), ['thundercannon']);
 });
 
 test('with nothing to build the Priest carries crystals from a safe geyser, unless denied', () => {

@@ -587,6 +587,11 @@ function regrow(b: Building): void {
   }
 }
 
+/** Whether a gun that faces a side when laid turns to another later: the Sun Cannon alone. */
+export function turns(type: string): boolean {
+  return type === SUN_CANNON;
+}
+
 /** Units that are aimed when they are laid: cannons along their line of fire, the Crossbow into
  * its arc, the Wind Tower with its invulnerable back. */
 export function facesWhenLaid(def: UnitDef): boolean {

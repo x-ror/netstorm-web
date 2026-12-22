@@ -74,6 +74,8 @@ export interface WorldView {
   readonly priestOf: (player: number) => DeepReadonly<Priest> | undefined;
   readonly templeOf: (player: number) => DeepReadonly<Building> | undefined;
   readonly depotsOf: (player: number) => DeepReadonly<Building>[];
+  /** Cells joined to the player's Temple or Outposts, 1 each; null with neither. */
+  readonly attachedGround: (player: number) => Uint8Array | null;
   readonly buildingsOf: (
     player: number,
     group?: UnitGroup,
