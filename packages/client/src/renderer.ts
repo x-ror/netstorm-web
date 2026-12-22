@@ -113,7 +113,7 @@ const SKY_BOLT = 150; // pixels up from which a Thunder Strike falls
 const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave from
 const MARKER_RADIUS = 4;
 const CELL_CENTER = 0.5;
-const MIN_ALPHA = 0.5; // alpha of an entity at zero hp
+const INVISIBLE_ALPHA = 0.5; // of an invisible unit; ours, the original's share is not read (`?`)
 const BAR_WIDTH = 14;
 const BAR_HEIGHT = 2;
 const COLOR = {
@@ -1300,7 +1300,7 @@ export function createWorldRenderer(
     }
   }
 
-  /** Runs of frames played once at a place: explosions, the sacrifice, the mark of a Spell. */
+  /** Runs of frames played once at a place: explosions, the mark of a Spell. */
   const bursts: (Burst & { at: Point; z: number; start: number; sprite?: Sprite })[] = [];
 
   function burst(run: Burst, at: Point, z: number): void {
@@ -1784,23 +1784,34 @@ export function createWorldRenderer(
     const at = centres.get(id);
 
     if (target && at) {
-      burst(explosionFor(widths.get(id) ?? 1), at, (groups.get(id)?.zIndex ?? target.zIndex) + 1);
-      sounds.play('explosion', at);
+      blast(id, target, at);
       breakUp(target, false);
     }
   }
 
-  /** An Altar taken by its Sacrifice plays it where it stood; one that was destroyed does not. Call
-   * before the next sync removes it. An Altar that is Upgraded instead stays. */
-  function sacrificed(id: number): void {
-    const target = sprites.get(id);
+  function blast(id: number, target: Sprite | Graphics, at: Point): void {
+    burst(explosionFor(widths.get(id) ?? 1), at, (groups.get(id)?.zIndex ?? target.zIndex) + 1);
+    sounds.play('explosion', at);
+  }
 
-    if (target && !world.entities.has(id)) {
-      burst(
-        { type: 'altar', ...SACRIFICE },
-        target.position,
-        groups.get(id)?.zIndex ?? target.zIndex,
-      );
+  /** The end of a Sacrifice: the Altar blows up. The frames of the Sacrifice have come round to the
+   * first, so what flies apart is the horns with the captive between them, and the ring is just gone
+   * (dais.cpp, FUN_00455fd0). Call before the next sync removes it. An Altar that is Upgraded
+   * instead stays. */
+  function sacrificed(id: number): void {
+    const ring = sprites.get(id);
+    const at = centres.get(id);
+    const horns = textures.get(`slot:altar:${SACRIFICE.first}`);
+    const spot = horns && hotSpots.get(horns);
+
+    if (!ring || !at || world.entities.has(id)) {
+      return;
+    }
+
+    blast(id, ring, at);
+
+    if (spot) {
+      shatter(pieces, horns, ring.x - spot.x * horns.width, ring.y - spot.y * horns.height, false);
     }
   }
 
@@ -2157,21 +2168,11 @@ function terrainColor(terrain: number, owner: number, me: number): number {
   return COLOR.neutralLand;
 }
 
+/** Damage does not show in how solid a unit is: the original draws the hurt and the whole alike
+ * (FUN_004c2f30), and what is below half of its hit points burns. An invisible unit is shown as a faint outline to
+ * everyone; the original draws it for its owner only, a matter for multiplayer. */
 function entityAlpha(entity: DeepReadonly<Entity>): number {
-  // An Ice Tower growing back has pictures of its own for how far it has come.
-  if (entity.kind === 'building' && entity.regrow > 0) {
-    return 1;
-  }
-
-  if ('hp' in entity) {
-    // An invisible unit is shown as a faint outline to everyone; hiding it from the enemy's
-    // screen is a matter for multiplayer.
-    return entity.invisible > 0
-      ? MIN_ALPHA
-      : MIN_ALPHA + ((1 - MIN_ALPHA) * entity.hp) / entity.hpMax;
-  }
-
-  return 1;
+  return 'invisible' in entity && entity.invisible > 0 ? INVISIBLE_ALPHA : 1;
 }
 
 /** The unit type of an entity, by which its hot spot is looked up; a geyser is one too. */

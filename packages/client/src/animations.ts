@@ -15,6 +15,7 @@ import {
   armSlot,
   barriers,
   bearingTo,
+  captiveOf,
   CROSSBOW_BEARINGS,
   CROSSBOW_PER_FACING,
   REGROW_FRAMES,
@@ -141,8 +142,9 @@ interface Turn {
 /** The Crossbow's five frames to each of its twenty bearings (guns.ts `CROSSBOW_BEARINGS`), and
  * the frame of a bearing by ticks since a shot. */
 const CROSSBOW = { shot: 5, reload: [4, 3, 2, 2, 1, 1] } as const;
-/** The frames of a sacrifice in the Altar type, after the horns and the struggling captive. */
-export const SACRIFICE = { first: 15, frames: 74 } as const;
+/** The frames of a Sacrifice in the Altar type, after the horns and the struggling captive, 0.12 s
+ * each; the first is over at once (dais.cpp, FUN_00455fd0). */
+export const SACRIFICE = { first: 15, frames: 74, frame: 0.12 } as const;
 
 /** The Ice Cannon has three frames to a facing, the Thunder Cannon nine: at rest, then eight it
  * charges through, 0.5 s each, the last the one it fires on (GunAnim.cpp). */
@@ -216,9 +218,19 @@ const WORKSHOP_GROUP: Readonly<Record<string, number>> = {
  * Level 1; the ring of Level 2 from slot 64, of Level 3 from 120, the table at 0x005fc85c of
  * dais.cpp) and ten frames of the next one going. The horns hold the captive, who struggles
  * through 13 frames. A Priest warding a rune chants the 18 frames of that stage, after his 77 other
- * slots.
+ * slots. In the Sacrifice the ring has no horns in its picture, for they burn away: of the seven
+ * such frames of each Level the original goes through three and stays on the third, since it works
+ * out the others and never sets them (dais.cpp, FUN_00454400).
  */
-const DAIS = { rising: 1, laid: 2, rings: [3, 64, 120], stage: 11, frames: 10 } as const;
+const DAIS = {
+  rising: 1,
+  laid: 2,
+  rings: [3, 64, 120],
+  stage: 11,
+  frames: 10,
+  alight: [176, 183, 190],
+  flickers: 3,
+} as const;
 /** An Altar's Upgrade: 45 frames of 0.12 s from Level 1 to 2 (type DaisExtraFrames, slots 0 to
  * 44), and from 2 to 3 (45 to 89); the horns are hidden meanwhile (dais.cpp, FUN_00454140). */
 const ALTAR_UPGRADE = { frames: 45, frame: 0.12 } as const;
@@ -438,18 +450,19 @@ function crossbowFrame(since: number): number {
   return since >= 0 && since < CROSSBOW.reload.length ? CROSSBOW.reload[since]! : 0;
 }
 
-/** The Priest chained on an altar, if any. */
-function captiveOf(world: WorldView, altar: number): DeepReadonly<Priest> | undefined {
-  for (const e of world.entities.values()) {
-    if (e.kind === 'priest' && e.chainedAt === altar) {
-      return e;
-    }
-  }
-
-  return undefined;
+/** The step of 0.12 s a Sacrifice is at since the last rune, or null when none is under way. An
+ * Upgrade has pictures of its own. */
+function sacrificeStep(
+  b: DeepReadonly<Building>,
+  captive: DeepReadonly<Priest> | undefined,
+): number | null {
+  return captive && captive.runes >= RUNES && b.upgrading === 0
+    ? Math.floor(captive.runeTimer / (SACRIFICE.frame * TPS))
+    : null;
 }
 
-/** The ring of an Altar: being built, at rest, or with the next rune going. */
+/** The ring of an Altar: being built, at rest, with the next rune going, or alight in the
+ * Sacrifice. */
 function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
   if (b.rising > 0) {
     return [
@@ -468,6 +481,12 @@ function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
   }
 
   const captive = captiveOf(world, b.id);
+  const step = sacrificeStep(b, captive);
+
+  if (step !== null) {
+    return ['dais', DAIS.alight[b.upgrades]! + Math.min(step, DAIS.flickers - 1)];
+  }
+
   const warded = Math.min(captive?.runes ?? 0, RUNES);
   const going =
     captive && captive.runeTimer > 0 && warded < RUNES
@@ -752,10 +771,7 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
 
   // Standing by his altar while a rune is warded, the Priest chants.
   if (ritual) {
-    return [
-      type,
-      CHANT.first + Math.min(ritual.runes, RUNES - 1) * CHANT.frames + (tick % CHANT.frames),
-    ];
+    return [type, CHANT.first + ritual.runes * CHANT.frames + (tick % CHANT.frames)];
   }
 
   const stood = headings.get(entity.id);
@@ -769,6 +785,7 @@ function ritualOf(world: WorldView, owner: number): DeepReadonly<Priest> | undef
       e.kind === 'priest'
       && e.chainedAt !== null
       && e.runeTimer > 0
+      && e.runes < RUNES
       && world.entities.get(e.chainedAt)?.kind === 'building'
       && (world.entities.get(e.chainedAt) as DeepReadonly<Building>).owner === owner
     ) {
@@ -815,6 +832,12 @@ export function overlayOf(
     }
 
     const held = captiveOf(world, entity.id);
+    const step = sacrificeStep(entity, held);
+
+    if (step !== null) {
+      return ['altar', SACRIFICE.first + Math.min(step + 1, SACRIFICE.frames - 1)];
+    }
+
     return ['altar', held ? HORNS.struggle + (tick % HORNS.frames) : HORNS.empty];
   }
 

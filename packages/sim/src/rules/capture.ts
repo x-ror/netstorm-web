@@ -2,13 +2,14 @@ import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import { shakeBridges } from './bridges.js';
 import { removeBuilding } from './combat.js';
-import type { WorldView } from '../view.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import {
   ALTAR_UPGRADE_SECONDS,
   GIFT_STORM,
   GIFT_UPGRADE,
   MAX_ALTAR_UPGRADES,
   SACRIFICE_STORM,
+  SACRIFICE_TICKS,
   RUNES,
   RUNE_INTERVAL,
   TPS,
@@ -114,6 +115,7 @@ export function altarGift(
     || world.def(altar.type).cls !== 'Altar'
     || altar.rising > 0
     || altar.upgrading > 0
+    || sacrificing(world, altar.id)
   ) {
     return 'bad target';
   }
@@ -137,15 +139,21 @@ function stop(t: Transport): void {
   t.target = null;
 }
 
-/** The Sacrificial Circle holds one priest. */
-function captiveOf(world: World, altar: Building): Priest | undefined {
+/** The Priest chained on an Altar, if any: the Sacrificial Circle holds one. */
+export function captiveOf(world: WorldView, altar: number): DeepReadonly<Priest> | undefined {
   for (const e of world.entities.values()) {
-    if (e.kind === 'priest' && e.chainedAt === altar.id) {
+    if (e.kind === 'priest' && e.chainedAt === altar) {
       return e;
     }
   }
 
   return undefined;
+}
+
+/** Whether the last rune is warded on an Altar and the Furies are taking the captive. Nothing stops
+ * them any more: the Altar cannot be hurt (FUN_00454780), and its owner's Priest is free to go. */
+export function sacrificing(world: WorldView, altar: number): boolean {
+  return (captiveOf(world, altar)?.runes ?? 0) >= RUNES;
 }
 
 /** Nearest free ground cell, scanning rings in row-major order so the result is deterministic. */
@@ -329,7 +337,7 @@ export function arriveAtAltar(world: World, t: Transport): void {
     return;
   }
 
-  if (captiveOf(world, altar)) {
+  if (captiveOf(world, altar.id)) {
     return; // wait until the circle is free
   }
 
@@ -351,13 +359,23 @@ export function arriveAtAltar(world: World, t: Transport): void {
   world.emit({ what: 'chained', who: t.owner, data: { priest: p.id, altar: altar.id } });
 }
 
-/** One tick of a chained priest: the altar owner's priest wards five runes to complete the Sacrifice. */
+/** One tick of a chained priest: the altar owner's priest wards five runes, and then the Furies take
+ * the captive. */
 export function tickRitual(world: World, p: Priest): void {
   const altar = p.chainedAt === null ? undefined : world.building(p.chainedAt);
 
   // "When an Altar is destroyed, a captive Priest will go free."
   if (!altar || altar.hp <= 0) {
     releasePriest(world, p, p.x, p.y);
+    return;
+  }
+
+  if (p.runes >= RUNES) {
+    // An Upgrade ends it itself (tickUpgrade).
+    if (altar.gift !== GIFT_UPGRADE && ++p.runeTimer >= SACRIFICE_TICKS) {
+      completeSacrifice(world, altar);
+    }
+
     return;
   }
 
@@ -391,28 +409,40 @@ export function tickRitual(world: World, p: Priest): void {
   world.emit({ what: 'rune', who: altar.owner, data: { priest: p.id, runes: p.runes } });
 
   if (p.runes >= RUNES) {
-    completeSacrifice(world, p, altar);
+    beginSacrifice(world, altar);
   }
 }
 
-function completeSacrifice(world: World, victim: Priest, altar: Building): void {
+/** The last rune is warded: the gift is settled, and the Upgrade, if it is that, starts to play. The
+ * campaign has no window to choose in: 5000 Storm Power. */
+function beginSacrifice(world: World, altar: Building): void {
+  if (!world.multiplayer || altarGiftError(world, altar, altar.gift) !== null) {
+    altar.gift = GIFT_STORM;
+  }
+
+  if (altar.gift === GIFT_UPGRADE) {
+    altar.upgrading = Math.round(ALTAR_UPGRADE_SECONDS * TPS);
+  }
+}
+
+/** The captive is gone, and the Altar with him unless it was Upgraded. The original blanks the Altar
+ * here too, and hands the gift over as it clears the site 3 s later. */
+export function completeSacrifice(world: World, altar: Building): void {
   const by = altar.owner;
-  const loser = world.players.get(victim.owner);
+  const victim = captiveOf(world, altar.id);
+  const loser = victim && world.players.get(victim.owner);
 
   if (!loser) {
-    throw new Error(`Unknown player ${victim.owner}`);
+    throw new Error(`No captive of a player on the Altar ${altar.id}`);
   }
 
   loser.alive = false;
   world.entities.delete(victim.id);
   // The gift of the window (FUN_004554d0, FUN_00453f80): a unit known from now on, 5000 Storm
   // Power, or the Altar's Upgrade, which keeps it. Every gift but the Upgrade consumes the Altar
-  // and takes the Level kept between battles back to 1. The campaign has no window: 5000.
+  // and takes the Level kept between battles back to 1.
   const sacrificer = world.players.get(by)!;
-  const gift =
-    !world.multiplayer || altarGiftError(world, altar, altar.gift) !== null
-      ? GIFT_STORM
-      : altar.gift;
+  const { gift } = altar;
   world.emit({
     what: 'sacrifice',
     who: by,
@@ -426,12 +456,10 @@ function completeSacrifice(world: World, victim: Priest, altar: Building): void 
   }
 
   if (gift === GIFT_UPGRADE) {
-    sacrificer.altarLevel = altar.upgrades + 2;
+    sacrificer.altarLevel = altar.upgrades + 1;
     altar.gift = GIFT_STORM;
-    altar.upgrading = Math.round(ALTAR_UPGRADE_SECONDS * TPS);
   } else {
     sacrificer.altarLevel = 1;
-    // In the original it blows up a few seconds after the last rune.
     removeBuilding(world, altar);
     shakeBridges(world, altar);
   }

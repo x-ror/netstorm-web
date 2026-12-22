@@ -216,7 +216,7 @@ test('a transport laid is a dark shape until its Energy has flown to it from the
   assert.deepEqual([sprite.tint, sprite.alpha], [0xffffff, 1]);
 });
 
-test('a hit leaves the unit its ownership tint, as the original flashes nothing, and its HP alpha', () => {
+test('a hit leaves the unit as solid as it was and of its colour; only invisibility thins it', () => {
   const { world, renderer, layer } = fixture();
   const unit = world.spawnTransport('sunwalker', 2, 40, 40);
   renderer.sync(1);
@@ -227,7 +227,11 @@ test('a hit leaves the unit its ownership tint, as the original flashes nothing,
   renderer.capture();
   renderer.sync(0);
   assert.equal(sprite.tint, ownership);
-  assert.equal(sprite.alpha, 0.75);
+  assert.equal(sprite.alpha, 1);
+  unit.invisible = 10;
+  world.tick++;
+  renderer.capture();
+  assert.equal(sprite.alpha, 0.5);
 });
 
 test('missiles sample fractional positions, land once, initialize frame zero and keep expiry', () => {
@@ -342,44 +346,25 @@ test('shots keep recorded target coordinates and survive removal in their launch
   assert.deepEqual(missile.to, { x: 44.5 * 16, y: 40.5 * 11 });
 });
 
-test('an altar taken by its sacrifice plays it where it stood; a destroyed one does not', () => {
+test('an Altar taken by its Sacrifice blows up where it stood; an Upgraded one stays', () => {
   const { world, renderer, texture, textures } = fixture();
 
-  for (const type of ['altar', 'dais']) {
-    for (let i = 0; i < 100; i++) {
-      textures.set(`slot:${type}:${i}`, texture);
-    }
+  for (let i = 0; i < 88; i++) {
+    textures.set(`slot:anim:${i}`, texture);
   }
 
-  const occupied = (x: number) => {
-    const altar = world.spawnBuilding('altar', 1, x, 40);
-    altar.rising = 0;
-    const priest = world.addPriest(2, x, 40);
-    priest.state = 'chained';
-    priest.chainedAt = altar.id;
-    return { altar, priest };
-  };
-  const stormed = occupied(40);
-  const offered = occupied(60);
+  const altar = world.spawnBuilding('altar', 1, 60, 40);
+  altar.rising = 0;
   renderer.sync(1);
 
-  // Brought down by the enemy: its captive goes free.
-  world.entities.delete(stormed.altar.id);
-  stormed.priest.state = 'normal';
-  stormed.priest.chainedAt = null;
+  // An Upgrade keeps the Altar, and nothing blows up.
+  renderer.sacrificed(altar.id);
+  assert.deepEqual(renderer.inspect().bursts, []);
+  world.entities.delete(altar.id);
+  renderer.sacrificed(altar.id);
   world.tick++;
   renderer.capture();
-  assert.deepEqual(renderer.inspect().bursts, []);
-
-  // An Upgrade keeps the Altar, and there is nothing to play.
-  renderer.sacrificed(offered.altar.id);
-  assert.deepEqual(renderer.inspect().bursts, []);
-  world.entities.delete(offered.altar.id);
-  world.entities.delete(offered.priest.id);
-  renderer.sacrificed(offered.altar.id);
-  world.tick++;
-  renderer.capture();
-  assert.equal(renderer.inspect().bursts[0]?.type, 'altar');
+  assert.equal(renderer.inspect().bursts[0]?.type, 'anim');
   assert.equal(renderer.inspect().bursts[0]?.initialized, true);
 });
 

@@ -4,11 +4,15 @@ import {
   aiMove,
   DIFFICULTY,
   GIFT_UPGRADE,
+  RUNES,
   ReplayRecorder,
   TPS,
   playReplay,
+  sacrificing,
+  type Building,
   type Command,
   type DefTable,
+  type Entity,
   type Event as SimEvent,
 } from '@netstorm/sim';
 import {
@@ -46,12 +50,18 @@ const MS_PER_SECOND = 1000;
 const GIFT_SECONDS = 15;
 const ALTAR = 'altar';
 const HALF_CELL = 0.5;
-/** Seconds after the last rune that the Furies are heard (dais.cpp, FUN_004558e0). */
 /** The four Fury tracks of the battle music, in the order they follow each other. */
 const FURY_TRACKS = ['wind22', 'rain22', 'thu22', 'sun22'] as const;
+/** Seconds after the last rune that the Furies are heard (dais.cpp, FUN_004558e0). */
 const UPGRADE_CRY = 1.5;
 const SACRIFICE_CRY = 4;
 const SACRIFICE_THUNDER = 2.8;
+/** The Altar crackles on 12 of 100 steps of the 0.12 s of its Sacrifice (FUN_00455fd0), which is one
+ * tick in ten. */
+const CRACKLE_CHANCE = 0.1;
+/** Seconds from an Altar's blast to the page of the battle's end: the original clears the Altar's
+ * site 3 s later (FUN_00455fd0), and in the recorded mission the page came then. */
+const AFTERMATH_SECONDS = 3;
 
 /** The middle of a map cell, in the pixels the map is drawn in: where its sound is made. */
 function cellMiddle(cell: { x: number; y: number }): { x: number; y: number } {
@@ -357,7 +367,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         return;
       }
 
-      if (sacrificing()) {
+      if (warding()) {
         data.sounds.music('sacrifice', false, () => playFury((at + 1) % FURY_TRACKS.length));
       } else {
         playFury((at + 1) % FURY_TRACKS.length);
@@ -365,23 +375,18 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     });
   }
 
+  /** The Altar a Priest is chained on. */
+  function altarOf(captive: Entity | undefined): Building | undefined {
+    return captive?.kind === 'priest' && captive.chainedAt !== null
+      ? world.building(captive.chainedAt)
+      : undefined;
+  }
+
   /** Whether the player's Altar holds a captive with a rune warded (FUN_00454cb0). */
-  function sacrificing(): boolean {
-    for (const e of world.entities.values()) {
-      const altar =
-        e.kind === 'priest' && e.chainedAt !== null ? world.entities.get(e.chainedAt) : undefined;
-
-      if (
-        altar?.kind === 'building'
-        && altar.owner === ui.viewer
-        && e.kind === 'priest'
-        && e.runes > 0
-      ) {
-        return true;
-      }
-    }
-
-    return false;
+  function warding(): boolean {
+    return [...world.entities.values()].some(
+      (e) => e.kind === 'priest' && e.runes > 0 && altarOf(e)?.owner === ui.viewer,
+    );
   }
 
   /** Sounds due a while after what made them, by the tick they are due. */
@@ -395,6 +400,28 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     for (let i = echoes.length - 1; i >= 0; i--) {
       if (echoes[i]!.tick <= world.tick) {
         data.sounds.play(echoes.splice(i, 1)[0]!.name);
+      }
+    }
+  }
+
+  /** "itIsDone2.wav" as the last rune is warded, then the Furies' answer (dais.cpp, FUN_004558e0):
+   * for an Upgrade priestSacrifice4.wav at 1.5 s, else priestSacrifice2.wav at 4 s, and
+   * thunderCrack.wav at 2.8 s either way. */
+  function furies(captive: number): void {
+    const altar = altarOf(world.entities.get(captive));
+    const upgrade = altar?.gift === GIFT_UPGRADE;
+    later(upgrade ? 'priestsacrifice4' : 'priestsacrifice2', upgrade ? UPGRADE_CRY : SACRIFICE_CRY);
+    later('thundercrack', SACRIFICE_THUNDER);
+    data.sounds.play('itisdone2');
+  }
+
+  /** altarBurnCollapse.wav now and then from an Altar whose captive the Furies are taking. */
+  function crackle(): void {
+    for (const e of world.entities.values()) {
+      const altar = altarOf(e);
+
+      if (altar?.upgrading === 0 && sacrificing(view, altar.id) && Math.random() < CRACKLE_CHANCE) {
+        data.sounds.play('altarburncollapse', cellMiddle(altar));
       }
     }
   }
@@ -431,16 +458,8 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         return sounds.play(mine ? 'ourpriestimmobile' : undefined);
       case 'released':
         return sounds.play('priestfree');
-      // "itIsDone2.wav" as the last rune is warded, then the Furies' answer (dais.cpp,
-      // FUN_004558e0): for an Upgrade priestSacrifice4.wav at 1.5 s, else priestSacrifice2.wav at
-      // 4 s, and thunderCrack.wav at 2.8 s either way.
-      case 'sacrifice':
-        later(
-          event.data.gift === GIFT_UPGRADE ? 'priestsacrifice4' : 'priestsacrifice2',
-          event.data.gift === GIFT_UPGRADE ? UPGRADE_CRY : SACRIFICE_CRY,
-        );
-        later('thundercrack', SACRIFICE_THUNDER);
-        return sounds.play('itisdone2');
+      case 'rune':
+        return event.data.runes === RUNES ? furies(event.data.priest) : undefined;
       case 'bridge cracked':
         return sounds.play('bridgecrack', cellMiddle(event.data));
       case 'bridge fell':
@@ -460,6 +479,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
       if (event.what === 'sacrifice') {
         renderer.sacrificed(event.data.altar);
+        curtain = world.tick + AFTERMATH_SECONDS * TPS;
       }
 
       if (event.what === 'destroyed') {
@@ -551,6 +571,8 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
   let hudTick = -1;
   let ended = false;
+  /** The tick before which no page is opened, for a Sacrifice has just ended. */
+  let curtain = 0;
   /** A page of the script is open: the game stands still and no event is raised meanwhile. */
   let reading = false;
   /** The buttons of the page of the script that is shown, in their order on it. */
@@ -724,6 +746,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
           takeEvents();
           watchHome();
           echo();
+          crackle();
           renderer.capture();
           return true;
         });
@@ -750,14 +773,15 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       minimap.draw();
     }
 
-    const told = reading || ended ? undefined : nextPage();
+    const watched = world.tick < curtain;
+    const told = reading || ended || watched ? undefined : nextPage();
 
     if (told) {
       show('', told);
     }
 
     // A skirmish ends on the simulation's verdict, with the multiplayer end's music.
-    const result = mission || ended ? null : outcome(world, ME);
+    const result = mission || ended || watched ? null : outcome(world, ME);
 
     if (result) {
       ended = true;

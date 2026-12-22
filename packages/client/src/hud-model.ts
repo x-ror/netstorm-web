@@ -21,6 +21,7 @@ import {
   RUNES,
   TPS,
   blastDamage,
+  sacrificing,
   shotInterval,
   rotatePiece,
   type Building,
@@ -511,7 +512,7 @@ function altar(
   say(m.altar_fact({ level, gift: name(b.gift) }));
   const player = world.players.get(me);
 
-  if (b.owner !== me || b.upgrading > 0 || !player) {
+  if (b.owner !== me || b.upgrading > 0 || sacrificing(world, b.id) || !player) {
     return;
   }
 

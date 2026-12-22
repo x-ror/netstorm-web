@@ -2,6 +2,7 @@ import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
 import { shakeBridges } from './bridges.js';
 import { tickUpgrade } from './building.js';
+import { sacrificing } from './capture.js';
 import { feed, unitValue } from './geysers.js';
 import { breakPrayer } from './spells.js';
 import {
@@ -789,6 +790,15 @@ export function damage(
   // A growing Ice Tower has nothing to hit, and a unit being built takes its hit points from the
   // progress of the work, whatever strikes it meanwhile.
   if (entity.kind === 'building' && (entity.regrow > 0 || entity.rising > 0)) {
+    return;
+  }
+
+  // Nor can an Altar be hurt once the last rune is warded (FUN_00454780).
+  if (
+    entity.kind === 'building'
+    && world.def(entity.type).cls === 'Altar'
+    && sacrificing(world, entity.id)
+  ) {
     return;
   }
 
