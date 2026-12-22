@@ -51,6 +51,8 @@ const MS_PER_SECOND = 1000;
 const GIFT_SECONDS = 15;
 const ALTAR = 'altar';
 const HALF_CELL = 0.5;
+/** What the Priest calls at each rune (the table at 0x5fc89c). */
+const RUNE_CALLS = ['forwind2', 'forsun2', 'forrain2', 'forthunder2', 'forstorm2'] as const;
 /** The four Fury tracks of the battle music, in the order they follow each other. */
 const FURY_TRACKS = ['wind22', 'rain22', 'thu22', 'sun22'] as const;
 /** Seconds after the last rune that the Furies are heard (dais.cpp, FUN_004558e0). */
@@ -460,6 +462,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         return sounds.play(mine ? 'ourpriestimmobile' : undefined);
       case 'released':
         return sounds.play('priestfree');
+      case 'rune call':
+        return sounds.play(
+          RUNE_CALLS[event.data.rune],
+          cellMiddle(world.entities.get(event.data.priest)!),
+        );
       case 'rune':
         return event.data.runes === RUNES ? furies(event.data.priest) : undefined;
       case 'bridge cracked':

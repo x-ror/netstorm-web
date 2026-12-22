@@ -11,11 +11,14 @@ import {
   SACRIFICE_STORM,
   SACRIFICE_TICKS,
   RUNES,
-  RUNE_INTERVAL,
+  RUNE_PLACES,
+  RUNE_SIGN,
+  RUNE_STAIRS,
   TPS,
   Terrain,
   W,
   isGround,
+  signStarts,
   type Building,
   type Priest,
   type Transport,
@@ -359,6 +362,41 @@ export function arriveAtAltar(world: World, t: Transport): void {
   world.emit({ what: 'chained', who: t.owner, data: { priest: p.id, altar: altar.id } });
 }
 
+/** Whether (x, y) is at an Altar: on it or in a cell around it (FUN_004535f0). */
+export function atAltar(x: number, y: number, altar: DeepReadonly<Building>): boolean {
+  return x >= altar.x - 1 && x <= altar.x + altar.fx && y >= altar.y - 1 && y <= altar.y + altar.fy;
+}
+
+/**
+ * Whether a Priest is where he wards a rune from. While he stands at the Altar with nothing else to
+ * do he goes there by himself (FUN_00455300); an order of his player is not overridden.
+ */
+function inPlace(world: World, priest: Priest, altar: Building, rune: number): boolean {
+  if (!atAltar(priest.x, priest.y, altar) || priest.path.length > 0) {
+    return false;
+  }
+
+  const [dx, dy] = RUNE_PLACES[rune]!;
+  const way = world.findPath(
+    priest.owner,
+    priest.x,
+    priest.y,
+    ([x, y]) => x === altar.x + dx && y === altar.y + dy,
+    true,
+  );
+
+  // A place he has no way to: he wards the rune from where he is (invented).
+  if (!way?.length) {
+    return true;
+  }
+
+  if (priest.goal === 'idle' && priest.casting === 0 && priest.praying === 0) {
+    priest.path = way;
+  }
+
+  return false;
+}
+
 /** One tick of a chained priest: the altar owner's priest wards five runes, and then the Furies take
  * the captive. */
 export function tickRitual(world: World, p: Priest): void {
@@ -379,6 +417,13 @@ export function tickRitual(world: World, p: Priest): void {
     return;
   }
 
+  // The stairs of the rune before fall whatever the Priest does.
+  const falling = p.runes > 0 && p.runeTimer < RUNE_STAIRS;
+
+  if (falling) {
+    p.runeTimer++;
+  }
+
   const sacrificer = world.priestOf(altar.owner);
 
   if (!sacrificer) {
@@ -396,11 +441,16 @@ export function tickRitual(world: World, p: Priest): void {
   }
 
   // The Sacrifice commences whenever the owner's priest is at the altar; away from it, it pauses.
-  if (!world.adjacentTo(sacrificer.x, sacrificer.y, altar)) {
+  if (!inPlace(world, sacrificer, altar, p.runes) || falling) {
     return;
   }
 
-  if (++p.runeTimer < RUNE_INTERVAL) {
+  if (p.runeTimer <= RUNE_STAIRS) {
+    p.runeTimer = RUNE_STAIRS; // no stairs fall before the first rune
+    world.emit({ what: 'rune call', who: altar.owner, data: { priest: p.id, rune: p.runes } });
+  }
+
+  if (++p.runeTimer < signStarts(p.runes) + RUNE_SIGN) {
     return;
   }
 

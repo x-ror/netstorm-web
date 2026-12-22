@@ -83,10 +83,31 @@ export const REFUND_SHARE = 0.25;
 // lie on a circle of radius 30.0 around the building's centre. See docs/game-rules.md.
 export const ENERGY_RANGE = 30;
 export const RUNES = 5; // runes the sacrificing priest must ward
-// Measured in the original (campaign, The War Begins!): the runes were warded 14, 29, 44, 59 and
-// 75 s after the Sacrifice was ordered, the priest walking to a new spot by the altar for each.
-const RUNE_SECONDS = 15;
-export const RUNE_INTERVAL = RUNE_SECONDS * TPS;
+// A rune, as `Priest.runeTimer` of the captive counts it: the stairs of the rune before fall, ten
+// pictures of 0.1 s (FUN_00453d90), while the Priest walks to the spot of this one; there he calls the
+// Fury for as long as the call sounds (the table at 0x5fc89c), and then the sign grows for 10 s
+// (FUN_004540d0). With the walk it comes to the 14, 29, 44, 59 and 75 s measured in the original.
+/** Ticks the stairs of the rune before take to fall, whatever the Priest does meanwhile. */
+export const RUNE_STAIRS = TPS;
+/** Ticks the sign of a rune grows. */
+export const RUNE_SIGN = 10 * TPS;
+/* biome-ignore-start lint/style/noMagicNumbers: a line for each rune: Wind, Sun, Rain, Thunder, Storm */
+const RUNE_CALLS = [1.96, 2.25, 1.88, 2.22, 2.41];
+/** The cell of the Altar's footprint the Priest wards each rune from: his places in _shapes.shp, given
+ * from the hot spot of the ring (FUN_004537d0). All lie on the rim, which can be walked on. */
+export const RUNE_PLACES = [
+  [0, 1],
+  [0, 6],
+  [6, 6],
+  [6, 2],
+  [4, 0],
+] as const;
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
+
+/** The tick of a rune at which its sign begins to grow. */
+export function signStarts(rune: number): number {
+  return RUNE_STAIRS + Math.round(RUNE_CALLS[rune]! * TPS);
+}
 // "When you lay a unit down in the game its image in the Production Window will stay dimmed for a
 // while" (Unit Rate option). The stuffRefreshRate = 4 of setup.cfg is read by nothing in 10.82: a
 // mission starts with the option at Fast (`mov [0x619a6b], 2`).
@@ -420,7 +441,7 @@ export interface Priest {
   carriedBy: number | null; // enemy transport carrying this priest
   chainedAt: number | null; // enemy altar this priest is chained on
   runes: number; // runes warded so far in the sacrifice of this priest
-  runeTimer: number; // ticks spent on the current rune
+  runeTimer: number; // ticks into the current rune, without the walk to it (RUNE_STAIRS)
   path: [number, number][];
   move: number;
   /** "Like the Golem, your Priest also serves as a Transport": the crystal he carries. */

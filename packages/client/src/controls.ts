@@ -1,5 +1,7 @@
 import { type Application, Container, type Graphics, Sprite, type Texture } from 'pixi.js';
 import {
+  atAltar,
+  captiveOf,
   DIRS,
   huntRadius,
   PIECES,
@@ -7,6 +9,7 @@ import {
   ROTATION_MASK,
   rotateLinks,
   rotatePiece,
+  RUNE_PLACES,
   type Command,
   type DeepReadonly,
   type Entity,
@@ -188,8 +191,11 @@ export function createControls(options: {
     }
 
     if (order(x, y, target)) {
-      // The unit answers its order: a carrier sent for something with its pickup sound.
-      voice(world.entities.get(ui.selected!), target ? 'pickup' : 'move');
+      // The unit answers its order: a carrier sent for something with its pickup sound. A Priest sent
+      // to the Altar only walks there.
+      const altar =
+        target?.kind === 'building' || (target?.kind === 'priest' && target.chainedAt !== null);
+      voice(world.entities.get(ui.selected!), target && !altar ? 'pickup' : 'move');
       return;
     }
 
@@ -218,12 +224,41 @@ export function createControls(options: {
     sounds.play((own(entity) ? unitSound(sounds.index, type, what) : undefined) ?? 'select');
   }
 
+  /** The own Priest sent to the own Altar with a captive on it goes to the rune he is to ward; false
+   * when he is there already, or there is no rune for him. */
+  function toRune(priest: View, altar: View | undefined): boolean {
+    const captive = altar?.kind === 'building' ? captiveOf(world, altar.id) : undefined;
+    const place = captive && RUNE_PLACES[captive.runes];
+
+    if (!place || altar?.kind !== 'building' || atAltar(priest.x, priest.y, altar)) {
+      return false;
+    }
+
+    submit({
+      t: 'movePriest',
+      player: ui.viewer,
+      x: altar.x + place[0],
+      y: altar.y + place[1],
+    });
+    return true;
+  }
+
   /** Give the selected unit an order for the clicked spot; false when the click is a selection. */
   function order(x: number, y: number, target: View | undefined): boolean {
     const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
 
-    if (ui.watching || !selected || !own(selected) || own(target)) {
+    if (ui.watching || !selected || !own(selected)) {
       return false;
+    }
+
+    // A click on a captive is one on the Altar that holds him.
+    const altar =
+      target?.kind === 'priest' && target.chainedAt !== null
+        ? world.entities.get(target.chainedAt)
+        : target;
+
+    if (own(target) || own(altar)) {
+      return selected.kind === 'priest' && toRune(selected, altar);
     }
 
     // The Priest fetches crystals as a transport does; everything else is for transports only.

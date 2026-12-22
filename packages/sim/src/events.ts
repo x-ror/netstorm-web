@@ -24,6 +24,8 @@ type Payloads = {
   /** "Too Early! Priests may not be Sacrificed within the first few minutes": the carrier holds
    * its captive and stops. */
   'too early': { transport: number };
+  /** The Priest is in his place for a rune, 0 to 4, and calls its Fury. */
+  'rune call': { priest: number; rune: number };
   rune: { priest: number; runes: number };
   released: { priest: number };
   saved: { priest: number; owner: number };
