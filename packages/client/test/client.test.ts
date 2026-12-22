@@ -39,6 +39,7 @@ import {
   TEXTURES,
   bridgeSlot,
   fringeSlot,
+  windowSwitched,
   parsePath,
   shoreFrame,
 } from '../src/texture-selection.js';
@@ -504,16 +505,38 @@ test('an island cell gets the rim frame of the sides the sky is on', () => {
   assert.equal(shoreFrame(SKY.north | SKY.west, 0, 1), 31);
   // Ground all round and sky across the south-west corner: an inside corner.
   assert.equal(shoreFrame(0, SKY.south, 0), 17);
-  // Rock hangs under the southern rim only: an edge, or one of the two southern corners.
-  assert.deepEqual(
-    [SKY.north, SKY.south, SKY.south | SKY.west, SKY.south | SKY.east].map((sides) =>
-      fringeSlot(sides, 0),
-    ),
-    [undefined, 0, 39, 63],
-  );
   // A spit one cell wide has no frame of its own: the nearest corner, with its rock face.
   assert.equal(shoreFrame(SKY.north | SKY.south | SKY.west, 0, 0), 16);
   assert.equal(shoreFrame(SKY.north | SKY.south | SKY.east | SKY.west, 0, 0), 16);
+});
+
+test('rock hangs under the southern rim, with windows where somebody lives', () => {
+  const north = shoreFrame(SKY.north, 0, 0)!;
+  const south = shoreFrame(SKY.south, 0, 0)!;
+  const west = shoreFrame(SKY.south | SKY.west, 0, 0)!;
+  const east = shoreFrame(SKY.south | SKY.east, 0, 0)!;
+  // The two inside corners the sky is south of have a piece of their own, the northern ones none.
+  const inside = [SKY.south, SKY.east, SKY.north, SKY.west].map((c) => shoreFrame(0, c, 0)!);
+  assert.deepEqual(
+    [north, south, west, east, ...inside].map((shore) => fringeSlot(shore, 0, true)),
+    [undefined, 0, 39, 63, 81, 82, undefined, undefined],
+  );
+
+  const all = (shore: number, inhabited: boolean) =>
+    [
+      ...new Set(Array.from({ length: 100 }, (_, pick) => fringeSlot(shore, pick, inhabited)!)),
+    ].sort((a, b) => a - b);
+  // Nobody's island: bare rock. Somebody's: lit windows too, none of them dark at first.
+  assert.deepEqual(all(south, false), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(all(west, true), [39, 40, 41, 43]);
+  assert.deepEqual(
+    all(south, true).slice(9),
+    Array.from({ length: 15 }, (_, i) => 9 + 2 * i),
+  );
+
+  // A window is put out and lit again; bare rock has none.
+  assert.deepEqual([9, 10, 37, 38, 41, 44, 68].map(windowSwitched), [10, 9, 38, 37, 42, 43, 67]);
+  assert.deepEqual([0, 8, 39, 40, 63, 81, 82].map(windowSwitched), Array(7).fill(undefined));
 });
 
 test('every unit that faces a way has a frame for each of the four, in the shipped sprites', () => {

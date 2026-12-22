@@ -96,23 +96,56 @@ export function bridgeSlot(
   return frames[pick % BRIDGE_SCATTER === 0 ? frames.length - 1 : 0]!;
 }
 
-/**
- * Slots of the Fringe type: the rock that hangs under an island's southern rim. fringe.type names
- * its groups after the rim frames they go with: EA under a southern edge, IA under a south-west
- * corner, HA under a south-east one. Each group also has frames with lit and unlit windows, and
- * there are two for inside corners; those are not used.
- */
-const FRINGE_SLOTS: Readonly<Record<number, readonly number[]>> = {
-  [SKY.south]: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-  [SKY.south | SKY.west]: [39, 40],
-  [SKY.south | SKY.east]: [63, 64],
-};
+/** A group of the Fringe type: its first slot, how many frames without a window it opens with, and
+ * how many pairs of a lit window and the same one unlit follow them. */
+interface FringeGroup {
+  readonly first: number;
+  readonly plain: number;
+  readonly windows: number;
+}
 
-/** The Fringe slot under an island cell with the sky on `sides`, or undefined for none. */
-export function fringeSlot(sides: number, pick: number): number | undefined {
-  const corner = sides & (SKY.south | SKY.west | SKY.east);
-  const group = sides & SKY.south ? (FRINGE_SLOTS[corner] ?? FRINGE_SLOTS[SKY.south]) : undefined;
-  return group?.[pick % group.length];
+/* biome-ignore-start lint/style/noMagicNumbers: slots of the groups in fringe.type, and the rim
+   frames of isle.type that carry them (its `fringe` flag) */
+const FRINGE_EDGE: FringeGroup = { first: 0, plain: 9, windows: 15 }; // EA
+const FRINGE_SOUTH_WEST: FringeGroup = { first: 39, plain: 2, windows: 2 }; // IA
+const FRINGE_SOUTH_EAST: FringeGroup = { first: 63, plain: 2, windows: 2 }; // HA
+const FRINGE_INSIDE_WEST: FringeGroup = { first: 81, plain: 1, windows: 0 }; // AB
+const FRINGE_INSIDE_EAST: FringeGroup = { first: 82, plain: 1, windows: 0 }; // AE
+/** The rock that hangs under an island's southern rim: its group for each rim frame it goes with.
+ * fringe.type names its groups after those of isle.type. */
+const FRINGE_OF_SHORE: ReadonlyMap<number, FringeGroup> = new Map([
+  ...[21, 22, 23, 24, 25, 26].map((shore) => [shore, FRINGE_EDGE] as const),
+  ...[16, 28].map((shore) => [shore, FRINGE_SOUTH_WEST] as const),
+  ...[15, 27].map((shore) => [shore, FRINGE_SOUTH_EAST] as const),
+  ...[17, 29].map((shore) => [shore, FRINGE_INSIDE_WEST] as const),
+  ...[18, 30].map((shore) => [shore, FRINGE_INSIDE_EAST] as const),
+]);
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
+const FRINGE_GROUPS: readonly FringeGroup[] = [...new Set(FRINGE_OF_SHORE.values())];
+
+/**
+ * The Fringe slot under the rim frame `shore`, or undefined for none; `pick` chooses among the
+ * variants. The original asks for any frame but an unlit window on an island that belongs to
+ * somebody, and for no windows at all on one that is nobody's (FUN_004f4230).
+ */
+export function fringeSlot(shore: number, pick: number, inhabited: boolean): number | undefined {
+  const group = FRINGE_OF_SHORE.get(shore);
+
+  if (!group) {
+    return undefined;
+  }
+
+  const chosen = pick % (group.plain + (inhabited ? group.windows : 0));
+  return group.first + chosen + Math.max(0, chosen - group.plain);
+}
+
+/** The slot of the same rock with its window lit, or put out; undefined where it has no window. */
+export function windowSwitched(slot: number): number | undefined {
+  const group = FRINGE_GROUPS.find(
+    ({ first, plain, windows }) => slot >= first && slot < first + plain + 2 * windows,
+  );
+  const along = group ? slot - group.first - group.plain : -1;
+  return along < 0 ? undefined : slot + (along % 2 === 0 ? 1 : -1);
 }
 
 /** For a cell the original's islands never have, with sky on three sides or on opposite ones: the
