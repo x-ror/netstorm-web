@@ -282,6 +282,7 @@ export class World {
       pieceTimer: PIECE_INTERVAL,
       piecesDrawn: 0,
       refresh: [],
+      clocks: [],
       alive: true,
       allies: [...allies].sort((a, b) => a - b),
       income,

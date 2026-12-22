@@ -17,7 +17,7 @@ const PIECE_HARDEN_SECONDS = 6;
 export const PIECE_HARDEN = PIECE_HARDEN_SECONDS * TPS;
 /* biome-ignore-start lint/style/noMagicNumbers: the values of battle options in netstorm.game 10.82 */
 export const BRIDGE_SLOTS = [2, 4, 6] as const;
-/** "Unit Rate": seconds a unit type stays dimmed after it is laid (Slow, Medium, Fast, Very Fast). */
+/** "Unit Rate": seconds between two units of a type (Slow, Medium, Fast, Very Fast). */
 export const UNIT_RATES = [30, 15, 8, 4] as const;
 /** "Kill Reward": per cent of a destroyed enemy unit's cost paid to the player who destroyed it. */
 export const KILL_REWARDS = [0, 25, 50, 75, 100, 150] as const;
@@ -38,8 +38,9 @@ export const GEYSER_RESPAWNS = [0.8, 0.9, 1, 1.1, 1.25] as const;
 /** "Starting Geysers": what the count of geysers at the start is multiplied by. */
 export const STARTING_GEYSERS = [0, 0.8, 1, 1.5, 5] as const;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
-/** What the options are when nothing chooses them: the campaign's values. */
-export const DEFAULT_UNIT_RATE = 4;
+/** What the options are when nothing chooses them, and in the campaign: the defaults of the
+ * original's table of options (0x5f8650). */
+export const DEFAULT_UNIT_RATE = 8;
 export const DEFAULT_KILL_REWARD = 25;
 export const HAND_SIZE = 6; // the most bridge slots there can be, and the number in the campaign
 // Both as the original computes them (netstorm.game 10.82): mining a crystal subtracts the cost
@@ -83,8 +84,8 @@ export const RUNES = 5; // runes the sacrificing priest must ward
 const RUNE_SECONDS = 15;
 export const RUNE_INTERVAL = RUNE_SECONDS * TPS;
 // "When you lay a unit down in the game its image in the Production Window will stay dimmed for a
-// while" (Unit Rate option). The campaign default is stuffRefreshRate = 4 in setup.cfg, read as
-// seconds; the unit of that number is not stated anywhere (`?`).
+// while" (Unit Rate option). The stuffRefreshRate = 4 of setup.cfg is read by nothing in 10.82: a
+// mission starts with the option at Fast (`mov [0x619a6b], 2`).
 export const UNIT_REFRESH = DEFAULT_UNIT_RATE * TPS;
 export const MAX_PLAYERS = 8;
 export const MAX_ID = 0x7fffffff; // ids fit a signed 32-bit integer
@@ -310,6 +311,9 @@ export interface Player {
   piecesDrawn: number;
   /** Unit types laid down recently, with the ticks left before they can be laid again. */
   refresh: { type: string; ticks: number }[];
+  /** The tick each type came into the Production Window, from which its clock runs; a type that is
+   * not listed has been there since the battle began. */
+  clocks: { type: string; since: number }[];
   alive: boolean;
   /** Players this one is allied with. Two sides are allies when either names the other. */
   allies: number[];

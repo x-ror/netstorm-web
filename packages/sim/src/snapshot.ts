@@ -38,8 +38,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 41;
-export const RULES_VERSION = 77;
+export const SNAPSHOT_VERSION = 42;
+export const RULES_VERSION = 78;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -445,6 +445,7 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       'pieceTimer',
       'piecesDrawn',
       'refresh',
+      'clocks',
       'alive',
       'allies',
       'income',
@@ -477,6 +478,14 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       return {
         type: text(entry.type, 'refresh.type'),
         ticks: integer(entry.ticks, 'refresh.ticks', 1),
+      };
+    }),
+    clocks: list(value.clocks, 'player.clocks').map((rawClock) => {
+      const clock = record(rawClock, 'clock');
+      keys(clock, ['type', 'since'], 'clock');
+      return {
+        type: text(clock.type, 'clock.type'),
+        since: integer(clock.since, 'clock.since', 0),
       };
     }),
     alive: boolean(value.alive, 'player.alive'),
