@@ -33,6 +33,7 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   dais: 193, // the ring of an Altar of each of the three Levels, through the runes, then alight
   rune: 5, // the sign on each plate of that ring: wind, sun, rain, thunder, storm
   daisextraframes: 90, // an Altar's Upgrade: Level 1 to 2, then 2 to 3
+  playerbanner: 8, // the flag of each player over his units (F7)
   altar: 89,
   windarcher: 80,
   anim: 88,

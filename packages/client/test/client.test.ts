@@ -74,7 +74,8 @@ import {
 import { evened, loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
 import { Counter } from '../src/counter.js';
 import { glassPixels } from '../src/glass.js';
-import { anchorFor, createUiState, entityAt, placeable } from '../src/ui-state.js';
+import { createHotkeys, hotkeyOf } from '../src/hotkeys.js';
+import { anchorFor, createUiState, entityAt, placeable, type Tool } from '../src/ui-state.js';
 import { describeEvent } from '../src/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { hudModel, iconOf } from '../src/hud-model.js';
@@ -1576,4 +1577,90 @@ test('what flies hangs over its place, and its shadow stays on the ground', () =
   const up = Math.round(overhead(balloon, 2));
   assert.equal(entityAt(world.view(), 40, 40 - up, ME)?.id, balloon.id);
   assert.notEqual(entityAt(world.view(), 40, 40, ME)?.id, balloon.id);
+});
+
+test('the keys of the original answer by where they lie, and leave the browser its own', () => {
+  const plain = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
+  assert.equal(hotkeyOf({ ...plain, code: 'F7' }), 'colours');
+  assert.deepEqual(hotkeyOf({ ...plain, code: 'KeyS' }), { piece: 3 });
+  assert.deepEqual(hotkeyOf({ ...plain, code: 'KeyS', shiftKey: true }), { build: ['sunfactory'] });
+  assert.equal(hotkeyOf({ ...plain, code: 'KeyS', ctrlKey: true }), null);
+
+  for (const code of ['F5', 'KeyR', 'KeyF', 'Digit1', 'Space', 'Delete']) {
+    assert.equal(hotkeyOf({ ...plain, code }), null, code);
+  }
+});
+
+test('the jump keys go through the units and remember the last ones', () => {
+  const world = skirmish();
+  const ui = createUiState(1);
+  const seen: [number, number][] = [];
+  const tools: Tool[] = [];
+  const keys = createHotkeys({
+    world: world.view(),
+    ui,
+    setTool: (tool) => tools.push(tool),
+    priestBuilds: () => ['rainvortex', 'sunfactory'],
+    goTo: (x, y) => seen.push([x, y]),
+    selected: () => {},
+    repaint: () => {},
+    togglePause: () => {},
+    toggleCard: () => {},
+  });
+  const press = (code: string, shiftKey = false) =>
+    keys.press({ code, shiftKey, ctrlKey: false, altKey: false, metaKey: false });
+
+  // "Select your Priest - press it again to go to your Priest."
+  const priest = world.priestOf(1)!;
+  press('KeyP');
+  assert.equal(ui.selected, priest.id);
+  assert.deepEqual(seen, []);
+  press('KeyP');
+  assert.deepEqual(seen.pop(), [priest.x, priest.y]);
+
+  // The Transports in turn, and round again.
+  const first = world.spawnTransport('sunwalker', 1, priest.x + 1, priest.y);
+  const second = world.spawnTransport('sunwalker', 1, priest.x + 2, priest.y);
+  const others = [...world.entities.values()].filter(
+    (e) => e.kind === 'transport' && e.owner === 1 && e.id < first.id,
+  );
+  others.forEach((e) => world.entities.delete(e.id));
+  const order = Array.from({ length: 3 }, () => {
+    press('KeyN');
+    return ui.selected;
+  });
+  assert.deepEqual(order, [first.id, second.id, first.id]);
+
+  // "The last five units you've placed", the last first; what is gone is passed over.
+  keys.laid(first.id);
+  keys.laid(second.id);
+  keys.laid(-1);
+  ui.selected = null;
+  press('Tab');
+  assert.equal(ui.selected, second.id);
+
+  // Nothing is lost yet, then a unit is.
+  seen.length = 0;
+  press('KeyU');
+  assert.deepEqual(seen, []);
+  keys.lost({ x: 7, y: 9 });
+  press('KeyU');
+  assert.deepEqual(seen, [[7, 9]]);
+
+  // A key builds only what the Priest can; D repeats what was last taken.
+  press('KeyS', true);
+  press('KeyQ', true);
+  press('KeyD');
+  keys.picked('sunarcher');
+  press('KeyD');
+  assert.deepEqual(tools, [
+    { kind: 'build', type: 'sunfactory' },
+    { kind: 'build', type: 'sunarcher' },
+  ]);
+
+  // One who looks on gives no orders, but may look around.
+  ui.watching = true;
+  assert.equal(press('KeyQ'), false);
+  assert.equal(press('F2'), true);
+  assert.equal(ui.seeThrough, true);
 });

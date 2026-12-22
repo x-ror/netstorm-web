@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     LOG_LINES,
+    type Card,
     type HudModel,
     type LogLine,
     type Page,
@@ -32,6 +33,7 @@
   });
   let log: LogLine[] = $state.raw([]);
   let page: Page | null = $state.raw(null);
+  let card: Card | null = $state.raw(null);
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
   let menu: { x: number; y: number } | null = $state.raw(null);
   let about = $state(false);
@@ -58,6 +60,16 @@
 
   export function hidePage(): void {
     page = null;
+  }
+
+  export function toggleCard(next: Card): void {
+    card = card?.kind === next.kind ? null : next;
+  }
+
+  function closeCard(ev: KeyboardEvent): void {
+    if (ev.key === 'Escape') {
+      card = null;
+    }
   }
 
   export function openContext(x: number, y: number): void {
@@ -202,6 +214,14 @@
       onclick={actions.toggleSound}
     >
       <Glyph name={model.muted ? 'muted' : 'sound'} />
+    </button>
+    <button
+      class="icon-button"
+      aria-label={m.hud_keys()}
+      title="{m.hud_keys()} (F1)"
+      onclick={actions.keys}
+    >
+      ?
     </button>
     <button
       class="icon-button"
@@ -448,6 +468,42 @@
           {gift.storm}
         </button>
       </div>
+    </div>
+  </div>
+{/if}
+
+<svelte:window onkeydown={closeCard} />
+
+{#if card}
+  <div id="overlay">
+    <div
+      class={['menu-card', card.kind === 'keys' ? 'keys' : 'known']}
+      role="dialog"
+      aria-label={card.kind === 'keys' ? m.hud_keys() : m.menu_knowledge()}
+    >
+      {#if card.kind === 'keys'}
+        <h2>{m.hud_keys()}</h2>
+        <dl>
+          {#each card.rows as row (row.keys)}
+            <dt><kbd>{row.keys}</kbd></dt>
+            <dd>{row.what}</dd>
+          {/each}
+        </dl>
+      {:else}
+        <h2>{m.menu_knowledge()}</h2>
+        {#each card.rows as row (row.fury)}
+          <div class="known-row theme-{row.fury}">
+            <b>{row.name}</b>
+            {#each row.units as unit (unit.id)}
+              <span class={{ unknown: !unit.known }}>
+                <UnitIcon {atlas} type={unit.id} name={unit.name} size={CARD_ICON} />
+                <small>{unit.name}</small>
+              </span>
+            {/each}
+          </div>
+        {/each}
+      {/if}
+      <button class="primary" onclick={() => (card = null)}>{m.page_continue()}</button>
     </div>
   </div>
 {/if}
