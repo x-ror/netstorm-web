@@ -31,6 +31,7 @@ import {
   SKY,
   bridgeSlot,
   fringeSlot,
+  windowSwitched,
   shoreFrame,
   textureKey,
 } from './texture-selection.js';
@@ -106,8 +107,15 @@ const BRIDGE_DROP = 9; // from the top of a cell down to the hot spot of its Bri
 // The ground a bridge lands on hangs two rows lower: so its rails run on from the bridge's (fitted
 // to the pictures, ours).
 const LANDING_DROP = BRIDGE_DROP + 2;
-const FRINGE_DROP = 44; // from the top of a rim cell down to the hot spot of its Fringe
-const FRINGE_SCATTER = 3;
+/** The rock under a rim cell is put four cells south of it (isle code FUN_004f6470: `y + 4.0`), and
+ * its hot spot lies just as far under the top of its picture: it starts where the cell ends. */
+const FRINGE_ROWS = 4;
+// Whoever lives in a Residence puts the light on and off, theirs every 15 to 35 seconds; and each
+// second they look at one spot near by, and switch the window in the rock there if there is one
+// (ResidenceType, FUN_004c53e0). Cells from the Residence, the last one not included.
+const HOUSE_LIGHT = { from: 15, to: 35 } as const;
+const STROLL = { west: -48, east: 32, north: -32, south: 32 } as const;
+const STROLL_LOOK = { side: 1, north: 3 } as const;
 const CLIFF_HEIGHT = 6; // rock face drawn under an island's southern rim
 const SCATTER_X = 7;
 const SCATTER_Y = 13;
@@ -320,6 +328,11 @@ export function createWorldRenderer(
   const tiles: Sprite[] = [];
   /** The picture of each cell of bridge as it was last drawn, for when it falls. */
   const planks = new Map<number, Texture>();
+  /** The rock under each southern rim cell: chosen once, whoever holds the island later. */
+  const cliffs = new Map<number, { x: number; y: number; slot: number; rock?: Sprite }>();
+  /** The Residences: their pictures, and when each switches its light next, in seconds. */
+  const houses: { house?: Sprite; switched: boolean; next: number }[] = [];
+  let litSecond = 0;
 
   function drawTerrain() {
     terrainG.clear();
@@ -386,15 +399,10 @@ export function createWorldRenderer(
           continue;
         }
 
-        const hung = textures.get(`slot:fringe:${fringeSlot(sides, x * FRINGE_SCATTER + y)}`);
-        const spot = hung && hotSpots.get(hung);
+        const rock = shore === undefined ? undefined : rockUnder(x, y, shore);
 
-        if (hung && spot) {
-          // The hot spot of a Fringe frame lies four rows under the top of its picture. That the
-          // picture starts level with its rim cell is our reading of that (`?`).
-          const rock = new Sprite(hung);
-          rock.anchor.set(spot.x, spot.y);
-          rock.position.set(sx + TW - 1, sy + FRINGE_DROP);
+        if (rock) {
+          rock.position.set(sx + TW - 1, sy + TH - 1 + FRINGE_ROWS * TH);
           hanging.push(rock);
         }
 
@@ -433,8 +441,12 @@ export function createWorldRenderer(
       tiles.push(landing);
     }
 
-    for (const [x, y] of world.residences) {
-      const texture = textures.get(`slot:residence:${residenceSlot(x, y)}`);
+    for (const [i, [x, y]] of world.residences.entries()) {
+      houses[i] ??= {
+        switched: false,
+        next: litSecond + between(HOUSE_LIGHT.from, HOUSE_LIGHT.to),
+      };
+      const texture = residenceTexture(i, x, y);
       const spot = texture && hotSpots.get(texture);
 
       if (texture && spot) {
@@ -444,6 +456,7 @@ export function createWorldRenderer(
         house.position.set(sx, sy);
         ground.addChild(house);
         tiles.push(house);
+        houses[i].house = house;
       }
     }
 
@@ -452,6 +465,84 @@ export function createWorldRenderer(
       ground.addChildAt(rock, 0);
       tiles.push(rock);
     }
+  }
+
+  /** The rock that hangs under a rim cell with the frame `shore`, if any does. */
+  function rockUnder(x: number, y: number, shore: number): Sprite | undefined {
+    const cell = y * W + x;
+    const inhabited = (world.owner[cell] || farmOwner(x, y)) !== 0;
+    const slot =
+      cliffs.get(cell)?.slot ?? fringeSlot(shore, (x * SCATTER_X) ^ (y * SCATTER_Y), inhabited);
+    const texture = textures.get(`slot:fringe:${slot}`);
+    const spot = texture && hotSpots.get(texture);
+
+    if (slot === undefined || !texture || !spot) {
+      return undefined;
+    }
+
+    const rock = new Sprite(texture);
+    rock.anchor.set(spot.x, spot.y);
+    cliffs.set(cell, { x, y, slot, rock });
+    return rock;
+  }
+
+  /** Lights go on and off in the Residences and in the rock around them, once a second. */
+  function tendLights() {
+    const second = Math.floor(world.tick / TPS);
+
+    if (second === litSecond) {
+      return;
+    }
+
+    litSecond = second;
+
+    for (const [i, [x, y]] of world.residences.entries()) {
+      const home = houses[i];
+
+      if (home && second >= home.next) {
+        home.switched = !home.switched;
+        home.next = second + between(HOUSE_LIGHT.from, HOUSE_LIGHT.to);
+        const texture = residenceTexture(i, x, y);
+
+        if (home.house && texture) {
+          home.house.texture = texture;
+        }
+      }
+
+      switchWindowNear(x + RESIDENCE_FOOT, y + RESIDENCE_FOOT);
+    }
+  }
+
+  /** Somebody from the Residence at (x, y) looks at a spot near it, and at the window there. */
+  function switchWindowNear(x: number, y: number) {
+    const atX = x + between(STROLL.west, STROLL.east);
+    const atY = y + between(STROLL.north, STROLL.south);
+
+    for (const cliff of cliffs.values()) {
+      const south = atY - (cliff.y + FRINGE_ROWS);
+      const slot = windowSwitched(cliff.slot);
+
+      if (
+        slot !== undefined
+        && Math.abs(cliff.x - atX) <= STROLL_LOOK.side
+        && south >= 0
+        && south <= STROLL_LOOK.north
+      ) {
+        const texture = textures.get(`slot:fringe:${slot}`);
+        cliff.slot = slot;
+
+        if (cliff.rock && texture) {
+          cliff.rock.texture = texture;
+        }
+
+        return;
+      }
+    }
+  }
+
+  /** A whole number from `low` up to but not including `high`. */
+  function between(low: number, high: number): number {
+    return low + Math.floor(Math.random() * (high - low));
   }
 
   /**
@@ -716,11 +807,14 @@ export function createWorldRenderer(
   }
 
   /** A Residence takes the alignment of the Temple of its island (help: "As a Temple is built,
-   * the alignment of that Temple grows into the Residence"); its six frames, lit and unlit,
-   * are scattered by place. */
-  function residenceSlot(x: number, y: number): number {
+   * the alignment of that Temple grows into the Residence"); its six frames, three houses unlit
+   * and lit, are scattered by place. */
+  function residenceTexture(i: number, x: number, y: number): Texture | undefined {
     const theme = world.players.get(world.owner[y * W + x]!)?.theme ?? 'sun';
-    return RESIDENCE_FURIES.indexOf(theme) * RESIDENCE_FRAMES + ((x + y) % RESIDENCE_FRAMES);
+    const frame = ((x + y) % RESIDENCE_FRAMES) ^ (houses[i]?.switched ? 1 : 0);
+    return textures.get(
+      `slot:residence:${RESIDENCE_FURIES.indexOf(theme) * RESIDENCE_FRAMES + frame}`,
+    );
   }
 
   function groundSet(owner: number): string {
@@ -2064,6 +2158,7 @@ export function createWorldRenderer(
   function capture(): void {
     if (entityTick !== world.tick) {
       syncEntities();
+      tendLights();
       entityTick = world.tick;
     }
   }
