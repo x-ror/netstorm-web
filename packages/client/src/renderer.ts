@@ -24,6 +24,7 @@ import {
   UPGRADE_SECONDS,
   streamWay,
   workTicks,
+  flies,
 } from '@netstorm/sim';
 import {
   GROUND_FRAMES,
@@ -35,6 +36,7 @@ import {
 } from './texture-selection.js';
 import { project, TW, TH } from './projection.js';
 import { FARM_SLOTS } from './farm-slots.js';
+import { altitude, bodyUp, hang, shade, type Offset } from './flight.js';
 import {
   MANA_BOLTS,
   SACRIFICE,
@@ -116,6 +118,7 @@ const ICE_IMPACTS = 4;
 /** A Whirligig's bomb falls four rows of the board (flyer.cpp: `y + 9t² + 10t` to `y + 4`). */
 const BOMB_ROWS = 4;
 const BOMB_DROP = BOMB_ROWS * TH;
+const MAN_O_WAR = 'rainflyer';
 const SKY_BOLT = 150; // pixels up from which a Thunder Strike falls
 const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave from
 const MARKER_RADIUS = 4;
@@ -153,6 +156,8 @@ const CORNERS: typeof SIDES = [
 const AIR_Z = 1e6; // above any screen row
 const FLOOR_Z = -1; // below them all
 type Point = { x: number; y: number };
+/** A place a unit glides through, and how far from it its shadow lies. */
+type Glide = Point & { shadeX: number; shadeY: number };
 
 /** Whether the unit is still being made: laid, but not yet there. */
 function isRising(e: DeepReadonly<Entity>): boolean {
@@ -197,7 +202,7 @@ const MARKS_Z = 2; // what marks the selected unit, over all of it
 const CARGO_AT = { x: 10, y: -8 } as const;
 /** The same to a captive Priest's hot spot, from a Golem's: measured the same way, to the pixel. */
 const CAPTIVE_AT = { x: 0, y: -9 } as const;
-const SHADOW_ALPHA = 0.45; // the original draws shadows translucent; how much is not read (`?`)
+const SHADOW_ALPHA = 0.4; // the ground under a shadow keeps 0.6 of its brightness (FUN_00444f60)
 /** At most this many tenths of a second of sparks at once, after a stall or a hidden tab. */
 const MAX_SPARK_STEP = 5;
 const RAISE_SOUNDS = 9;
@@ -767,6 +772,38 @@ export function createWorldRenderer(
     return group;
   }
 
+  /** Whether a unit is of the kinds that fly and throw their shadow from afar. */
+  function airborne(e: DeepReadonly<Entity>): boolean {
+    return e.kind === 'flyer' || (e.kind === 'transport' && flies(world.def(e.type)));
+  }
+
+  /** Whether it is off the ground now, over all that stands there. */
+  function inAir(e: DeepReadonly<Entity>): boolean {
+    return e.kind === 'flyer' || (e.kind === 'transport' && (e.aloft || e.climbing > 0));
+  }
+
+  /** Where the picture of a unit hangs this tick from the point it is over, in cells. */
+  function hangOf(e: DeepReadonly<Entity>): Offset {
+    if (e.kind === 'transport') {
+      return inAir(e) ? [0, -altitude(e, world.def(e.type).speed)] : [0, 0];
+    }
+
+    if (e.kind !== 'flyer') {
+      return [0, 0];
+    }
+
+    const target = e.target === null ? undefined : world.entities.get(e.target);
+    const [here, there] = [middle(e), target ? middle(target) : flyerSpot(e.hx, e.hy)];
+    const left = Math.hypot((there.x - here.x) / TW, (there.y - here.y) / TH);
+    return hang(e, hangs.get(e.id), left, world.def(e.type).speed);
+  }
+
+  /** The middle of a unit's picture: of its body, when it is in the air. */
+  function bodyOf(e: DeepReadonly<Entity>): Point {
+    const at = middle(e);
+    return { x: at.x, y: at.y - bodyUp(-(hangs.get(e.id)?.[1] ?? 0)) * TH };
+  }
+
   function displayedDepth(id: number, sprite: Sprite | Graphics, flying: boolean): void {
     const group = groups.get(id);
 
@@ -818,8 +855,13 @@ export function createWorldRenderer(
     launches: new Map<number, number>(),
   };
   const shadows = new Map<number, Sprite>();
-  /** Where each unit was drawn on the previous tick and this one: between ticks it glides. */
-  const glides = new Map<number, { from: Point; to: Point }>();
+  /** Where each unit was drawn on the previous tick and this one, and how far off its shadow lay:
+   * between ticks it glides. */
+  const glides = new Map<number, { from: Glide; to: Glide }>();
+  /** Where the picture of each flyer hangs from the point it is over, in cells (flight.ts). */
+  const hangs = new Map<number, Offset>();
+  /** The tick each Man o' War last struck: its frames follow it. */
+  const stungAt = new Map<number, number>();
   /** The crystals shown over their carriers, and the tick each began to flash. */
   const cargos = new Map<number, Sprite>();
   const cargoShadows = new Map<number, Sprite>();
@@ -948,9 +990,11 @@ export function createWorldRenderer(
       cargo.tint = entityTint(held);
     }
 
-    for (const layer of [cargos, cargoShadows]) {
-      layer.get(id)?.position.set(carrier.x + at.x, carrier.y + at.y);
-    }
+    cargo?.position.set(carrier.x + at.x, carrier.y + at.y);
+    // Its shadow lies where its carrier's does: far under a transport in the air.
+    const shadow = shadows.get(id);
+    const under = shadow?.visible ? shadow : carrier;
+    cargoShadows.get(id)?.position.set(under.x + at.x, under.y + at.y);
   }
 
   /** "When you left-click on the Golem, the object he is carrying will flash briefly" (tutorial 4). */
@@ -1109,7 +1153,8 @@ export function createWorldRenderer(
       const hidden = hiddenFrom(entity, viewer());
       sprite.visible = !(hidden && isAltar(entity)); // its ring is not in the group hidden below
       entityRoot(entity.id).visible = !hidden;
-      centres.set(entity.id, middle(entity));
+      hangs.set(entity.id, hangOf(entity));
+      centres.set(entity.id, bodyOf(entity));
       listen(entity);
       // Large things stand on the bottom edge of their footprint, units on the middle of their cell.
       const foot = footprintOf(entity);
@@ -1118,17 +1163,23 @@ export function createWorldRenderer(
       const { sx, sy } = foot
         ? project(foot.x + (bySpot ? foot.w - inX : foot.w / 2), foot.y + foot.h - inY)
         : unitSpot(entity);
-      sprite.position.set(sx, sy);
+      const [hangX, hangY] = hangs.get(entity.id)!;
+      sprite.position.set(sx + hangX * TW, sy + hangY * TH);
+      const flying = inAir(entity);
 
       if (!foot) {
-        glides.set(entity.id, {
-          from: glides.get(entity.id)?.to ?? { x: sx, y: sy },
-          to: { x: sx, y: sy },
-        });
+        const [shadeX, shadeY] = airborne(entity) ? shade(entity, -hangY) : [0, 0];
+        const to = {
+          x: sprite.x,
+          y: sprite.y,
+          shadeX: shadeX * TW,
+          shadeY: shadeY * TH,
+        };
+        glides.set(entity.id, { from: glides.get(entity.id)?.to ?? to, to });
       }
 
       // A flyer is drawn over everything on the ground.
-      sprite.zIndex = entity.kind === 'flyer' ? AIR_Z : sy;
+      sprite.zIndex = flying ? AIR_Z : sy;
       sprite.tint = entityTint(entity);
       sprite.alpha = entityAlpha(entity);
       const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
@@ -1141,7 +1192,7 @@ export function createWorldRenderer(
       // What is not made yet throws no shadow.
       const shadow = bySpot && !isRising(entity) ? shadowOf(slot) : null;
       attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
-      displayedDepth(entity.id, sprite, entity.kind === 'flyer');
+      displayedDepth(entity.id, sprite, flying);
     }
 
     for (const [id, sprite] of sprites) {
@@ -1157,6 +1208,8 @@ export function createWorldRenderer(
         smoked.delete(id);
         headings.delete(id);
         glides.delete(id);
+        hangs.delete(id);
+        stungAt.delete(id);
         scene.aims.delete(id);
         scene.guns.delete(id);
         scene.launches.delete(id);
@@ -1190,7 +1243,7 @@ export function createWorldRenderer(
 
     for (const entity of world.entities.values()) {
       placements.set(entity.id, {
-        at: middle(entity),
+        at: bodyOf(entity),
         type: kindOf(entity),
         height: sprites.get(entity.id)?.height ?? 0,
         entity,
@@ -1429,7 +1482,7 @@ export function createWorldRenderer(
     }
 
     if (show.here) {
-      burst(show.here, middle(by), AIR_Z);
+      burst(show.here, bodyOf(by), AIR_Z);
     }
 
     for (const e of world.entities.values()) {
@@ -1443,13 +1496,13 @@ export function createWorldRenderer(
       }
 
       if (show.each && (!show.air || flying)) {
-        burst(show.each, middle(e), AIR_Z);
+        burst(show.each, bodyOf(e), AIR_Z);
       }
 
       if (show.bolt && !flying) {
-        const at = middle(e);
+        const at = bodyOf(e);
         beam(
-          show.bolt === 'sky' ? { x: at.x, y: at.y - SKY_BOLT } : middle(by),
+          show.bolt === 'sky' ? { x: at.x, y: at.y - SKY_BOLT } : bodyOf(by),
           at,
           'thundercrack',
           SPELL_BOLT_LIFE,
@@ -1557,9 +1610,7 @@ export function createWorldRenderer(
     }
 
     for (const entity of shooters.values()) {
-      const bomber = entity.kind === 'flyer' && entity.type in MISSILES;
-
-      if (entity.kind !== 'building' && !(entity.kind === 'flyer' && bomber)) {
+      if (entity.kind !== 'building' && entity.kind !== 'flyer') {
         continue;
       }
 
@@ -1567,24 +1618,35 @@ export function createWorldRenderer(
       // waits a tick with its cooldown frozen.
       const fired = entity.cooldown > (cooldowns.get(entity.id) ?? Infinity);
       cooldowns.set(entity.id, entity.cooldown);
+      const bomber = entity.kind === 'flyer' && entity.type in MISSILES;
+
+      if (entity.kind === 'flyer' && !bomber) {
+        // A Man o' War throws nothing: it is heard, and seen, to strike.
+        if (fired && entity.type === MAN_O_WAR && entity.target !== null) {
+          stungAt.set(entity.id, world.tick);
+          sounds.unit(entity.type, 'fire', bodyOf(entity));
+        }
+
+        continue;
+      }
+
       const from = sprites.get(entity.id);
       const previous = placements.get(entity.id);
       const aim = entity.target === null ? undefined : world.entities.get(entity.target);
 
-      let endpoint = aim ? middle(aim) : placements.get(entity.target ?? -1)?.at;
+      let endpoint = aim ? bodyOf(aim) : placements.get(entity.target ?? -1)?.at;
 
       if (!fired || (!from && !previous) || !endpoint) {
         continue;
       }
 
-      // A gun shoots from its top; a Whirligig drops its bomb from where it hangs.
       // A gun's missile leaves from the launch point of the frame it fires on, from the hot spot
       // its frames are drawn at; a Whirligig drops its bomb from where it hangs.
       const muzzle = entity.kind === 'building' && from ? muzzleOf(entity, from) : null;
       const start =
         muzzle
         ?? (bomber
-          ? { x: from?.x ?? previous!.at.x, y: (from?.y ?? previous!.at.y) - BOMB_DROP }
+          ? { x: middle(entity).x, y: middle(entity).y - BOMB_DROP }
           : {
               x: middle(entity).x,
               y: (from?.y ?? previous!.at.y) - (from?.height ?? previous!.height) * TRACER_LIFT,
@@ -1619,7 +1681,9 @@ export function createWorldRenderer(
           cannon && entity.kind === 'building' ? entity.facing : -1,
         );
         const point = project(px, py);
-        endpoint = { x: point.sx, y: point.sy };
+        // At something in the air it goes up to it.
+        const up = target && !shot.blocked ? middle(target).y - bodyOf(target).y : 0;
+        endpoint = { x: point.sx, y: point.sy - up };
       }
 
       // An Ice Cannon blows smoke out of its muzzle as its burst begins (Smoke, FUN_004d6e30).
@@ -2093,9 +2157,15 @@ export function createWorldRenderer(
           from.y + (to.y - from.y) * poseAlpha,
         );
         overlays.get(id)?.position.copyFrom(sprite.position);
-        shadows.get(id)?.position.copyFrom(sprite.position);
+        shadows
+          .get(id)
+          ?.position.set(
+            sprite.x + from.shadeX + (to.shadeX - from.shadeX) * poseAlpha,
+            sprite.y + from.shadeY + (to.shadeY - from.shadeY) * poseAlpha,
+          );
         placeCargo(id, sprite);
-        displayedDepth(id, sprite, world.entities.get(id)?.kind === 'flyer');
+        const entity = world.entities.get(id);
+        displayedDepth(id, sprite, entity !== undefined && inAir(entity));
       }
 
       for (const entity of world.entities.values()) {
@@ -2149,7 +2219,7 @@ export function createWorldRenderer(
         if (entity.kind === 'flyer' && sprite instanceof Sprite) {
           const slot: [string, number] = [
             entity.type,
-            flyerSlot(entity.type, entity.id, presentationTick),
+            flyerSlot(entity.type, entity.id, presentationTick, stungAt.get(entity.id)),
           ];
           retexture(sprite, slot);
           const shadow = shadows.get(entity.id);
@@ -2226,10 +2296,17 @@ function middle(entity: DeepReadonly<Entity>): Point {
   return { x: at.sx, y: at.sy };
 }
 
+/** A flyer's place, in hundredths of a cell, on the board. */
+function flyerSpot(px: number, py: number): Point {
+  const { sx, sy } = project(px / FLYER_SCALE, py / FLYER_SCALE);
+  return { x: sx, y: sy };
+}
+
 /** Where a unit of one cell is drawn: a flyer at its exact place, the rest mid-cell. */
 function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number } {
   if (entity.kind === 'flyer') {
-    return project(entity.px / FLYER_SCALE, entity.py / FLYER_SCALE);
+    const { x, y } = flyerSpot(entity.px, entity.py);
+    return { sx: x, sy: y };
   }
 
   // A walker is drawn on its way to the next cell of its path, as far as its move has come.
