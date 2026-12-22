@@ -200,6 +200,34 @@ test('a carrier lays its captive in the centre of the Altar, by its far side, an
   assert.equal(Math.abs(next.golem.x - cx) + Math.abs(next.golem.y - cy), 5);
 });
 
+test('a captive is chained on an Altar of an ally too, whose Priest sacrifices him', () => {
+  const world = mk();
+  world.addPlayer(3, 'Friend', 'sun', 0, [], [1]);
+  world.addIsland(70, 10, 20, 40, 3);
+  const altar = world.spawnBuilding('altar', 3, 75, 20);
+  const foe = world.spawnBuilding('altar', 2, 75, 35);
+  const { golem, red, send } = withCaptive(world, 65, 24);
+  assert.equal(world.apply(send), 'no altar'); // of its own
+  const to = (b: { x: number; y: number }) =>
+    world.apply({
+      t: 'moveTransport',
+      player: 1,
+      transport: golem.id,
+      x: b.x + 3,
+      y: b.y + 3,
+    });
+  assert.equal(to(foe), null);
+  run(world, 40 * TPS);
+  assert.equal(red.state, 'carried');
+  assert.equal(to(altar), null);
+  assert.deepEqual([golem.goal, golem.target], ['altar', altar.id]);
+  run(world, 60 * TPS);
+  assert.deepEqual([red.state, red.chainedAt, golem.carrying], ['chained', altar.id, null]);
+  const friend = world.addPriest(3, altar.x - 1, altar.y);
+  run(world, 20 * TPS);
+  assert.ok(red.runes > 0 && friend.state === 'normal');
+});
+
 test('in multiplayer the Sacrifice does not begin in the first 120 s, though the captive is chained', () => {
   const world = mk();
   world.multiplayer = true;

@@ -305,6 +305,29 @@ export function arriveAtPriest(world: World, t: Transport): void {
   world.emit({ what: 'captured', who: t.owner, data: { priest: p.id } });
 }
 
+/** The finished Altar, its player's own or an ally's, whose centre is (x, y): a captive brought
+ * there is chained (FUN_0042ba90). */
+export function friendlyAltarAt(
+  world: World,
+  player: number,
+  x: number,
+  y: number,
+): Building | undefined {
+  const altar = world.building(world.occupant[world.at(x, y)]!);
+
+  if (
+    !altar
+    || world.def(altar.type).cls !== 'Altar'
+    || altar.rising > 0
+    || world.hostile(altar.owner, player)
+  ) {
+    return undefined;
+  }
+
+  const [cx, cy] = centreOf(altar);
+  return x === cx && y === cy ? altar : undefined;
+}
+
 /** The way of a carrier to the centre of an Altar. */
 function wayToCentre(
   world: World,
@@ -323,11 +346,12 @@ export function arriveAtAltar(world: World, t: Transport): void {
     throw new Error(`Missing captive for transport ${t.id}`);
   }
 
-  const altar = t.target === null ? undefined : world.building(t.target);
+  const altar = friendlyAltarAt(world, t.owner, t.x, t.y);
+  const reached = altar?.id === t.target;
   stop(t);
 
   // The Altar is gone or the way to it was cut: he is held where the carrier stands.
-  if (altar?.owner !== t.owner || t.x !== centreOf(altar)[0] || t.y !== centreOf(altar)[1]) {
+  if (!altar || !reached) {
     return;
   }
 

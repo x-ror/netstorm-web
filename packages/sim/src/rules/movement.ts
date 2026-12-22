@@ -3,7 +3,14 @@ import type { World } from '../world.js';
 import { flies } from '../defs.js';
 import { arriveAtObelisk, cast, loseSpell } from './spells.js';
 import { earn } from './economy.js';
-import { arriveAtAltar, arriveAtPriest, hail, releasePriest } from './capture.js';
+import {
+  arriveAtAltar,
+  arriveAtPriest,
+  friendlyAltarAt,
+  hail,
+  holdsCaptive,
+  releasePriest,
+} from './capture.js';
 import { TPS, CRYSTAL_VALUE, Terrain, type Transport, type Priest, type Geyser } from '../state.js';
 
 // From carrier.cpp of netstorm.game 10.82.
@@ -568,6 +575,15 @@ export function moveTransport(
   t.path = path;
   t.goal = cargo?.kind === 'crystal' ? 'home' : 'idle';
   t.target = null;
+
+  // Sent with a captive into the middle of an Altar, an ally's as well, it chains him there.
+  const altar = holdsCaptive(world, t) ? friendlyAltarAt(world, t.owner, c.x, c.y) : undefined;
+
+  if (altar) {
+    t.goal = 'altar';
+    t.target = altar.id;
+  }
+
   return null;
 }
 

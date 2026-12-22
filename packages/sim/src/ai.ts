@@ -37,6 +37,7 @@ import {
   W,
   WORKSHOP_SLOTS,
   H,
+  centreOf,
   isBridge,
   oppositeDir,
   pieceEnds,
@@ -1344,6 +1345,13 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
     }
   }
 
+  // With no Altar to take him to, he is kept at an ally's or at home.
+  for (const t of altar ? [] : transports) {
+    if (t.goal === 'idle' && t.path.length === 0 && holdsCaptive(world, t)) {
+      keepCaptive(world, move, t);
+    }
+  }
+
   const captive = enemyPriest(world, move.me, 'down');
 
   if (!captive) {
@@ -1396,6 +1404,59 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
       transport: t.id,
       target: captive.id,
     });
+  }
+}
+
+/**
+ * A carrier with a captive and no own Altar: he is taken to an ally's Altar that is free, else home,
+ * where it stands beside the Temple with him (FUN_0040e000, FUN_004097c0). So do the ranks that
+ * sacrifice no player.
+ */
+function keepCaptive(world: WorldView, move: Move, t: View<Transport>): void {
+  const send = (x: number, y: number) =>
+    move.commands.push({ t: 'moveTransport', player: move.me, transport: t.id, x, y });
+  const flying = flies(world.def(t.type));
+  const way = (goal: (cell: [number, number]) => boolean) =>
+    world.findPath(move.me, t.x, t.y, goal);
+
+  for (const b of world.entities.values()) {
+    if (
+      b.kind === 'building'
+      && b.type === ALTAR
+      && b.rising === 0
+      && !world.hostile(b.owner, move.me)
+      && !captiveOf(world, b.id)
+    ) {
+      const [cx, cy] = centreOf(b);
+
+      if (flying || way(([x, y]) => x === cx && y === cy)) {
+        send(cx, cy);
+        return;
+      }
+    }
+  }
+
+  const home = world.templeOf(move.me);
+
+  if (!home) {
+    return;
+  }
+
+  const near = (x: number, y: number): [number, number] => [
+    Math.max(home.x - 1, Math.min(x, home.x + home.fx)),
+    Math.max(home.y - 1, Math.min(y, home.y + home.fy)),
+  ];
+  const atHome = ([x, y]: [number, number]): boolean => {
+    const [nx, ny] = near(x, y);
+    return x === nx && y === ny;
+  };
+
+  if (!atHome([t.x, t.y])) {
+    const end = flying ? near(t.x, t.y) : way(atHome)?.at(-1);
+
+    if (end) {
+      send(...end);
+    }
   }
 }
 
