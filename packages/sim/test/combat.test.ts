@@ -888,6 +888,38 @@ test('a Whirlibase sends up a Whirligig that bombs buildings, never transports, 
   assert.equal(flyerOf(world, base), gig);
 });
 
+test('a Whirligig with nothing to strike burns no fuel, and comes home once its last target is gone', () => {
+  const world = mk();
+  world.addIsland(0, 0, 120, 100, 2);
+  const base = world.spawnBuilding('sunaviary', 1, 20, 40);
+  run(world, 9);
+  const gig = flyerOf(world, base)!;
+  const full = gig.life;
+  run(world, 100);
+  assert.deepEqual([gig.life, gig.returning, gig.px, gig.py], [full, false, gig.hx, gig.hy]);
+
+  // It looks around every five seconds.
+  const tower = world.spawnBuilding('sunblocker', 2, 30, 40);
+  let ticks = 0;
+
+  while (gig.target === null && ticks < 100) {
+    world.step();
+    ticks++;
+  }
+
+  assert.equal(gig.target, tower.id);
+  assert.ok(ticks <= 5 * TPS, `${ticks} ticks`);
+  run(world, 8);
+  assert.ok(tower.hp < tower.hpMax && gig.life < full);
+
+  tower.hp = 0;
+  gig.hp = 1;
+  run(world, 0.2);
+  assert.deepEqual([gig.returning, gig.target], [true, null]);
+  run(world, 12);
+  assert.deepEqual([gig.returning, gig.life, gig.hp], [false, full, gig.hpMax]);
+});
+
 test('no more than three flyers take one building, and one a transport', () => {
   const world = mk();
   world.addIsland(0, 0, 120, 100, 2);
