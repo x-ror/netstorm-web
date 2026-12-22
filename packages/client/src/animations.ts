@@ -339,7 +339,8 @@ export function heading(dx: number, dy: number): number | undefined {
 
 /**
  * What a gun has done since it was last looked at: a Sun Cannon whose barrel moved has begun to
- * turn; any other gun whose cooldown went up has fired, or begun the cycle that ends in a shot.
+ * turn; any other gun whose cooldown went up has fired, or begun the cycle that ends in a shot,
+ * unless it has no target: then it counts the time to its next look for one.
  */
 export function gunOf(
   guns: Map<number, Gun>,
@@ -371,9 +372,9 @@ export function gunOf(
   if (turned) {
     const from = known.barrel < 0 ? SUN_CANNON_FLAT : known.barrel;
     known.turn = { path: sunCannonTurn(from, b.facing), start: tick };
-  } else if (b.cooldown > known.cooldown) {
+  } else if (b.target !== null && b.cooldown > known.cooldown) {
     known.fired = tick;
-    const target = b.target === null ? undefined : world.entities.get(b.target);
+    const target = world.entities.get(b.target);
 
     if (b.type === 'sunarcher' && target) {
       const from = known.barrel < 0 ? ARM_BUILT : known.barrel;
