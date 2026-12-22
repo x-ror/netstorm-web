@@ -67,6 +67,8 @@ import {
   type Burst,
 } from './effects.js';
 import { hotSpots } from './assets.js';
+import type { UiState } from './ui-state.js';
+import { paintOf } from './owner-colours.js';
 import { unitSound, type Sounds } from './sound.js';
 import { easeOut, hiddenFrom, PresentationTime, progress, VisualStates } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
@@ -204,6 +206,8 @@ const STREAK_CORE = { width: 1.5, alpha: 1 };
 const STREAK_STROKES = [STREAK_GLOW, STREAK_CORE];
 const OVERLAY_Z = 0.5; // an overlay lies just over its own entity, a shadow just under
 const CARGO_Z = 1; // what a carrier holds, over the carrier and its overlay
+const FLAG_Z = 2; // the player's flag, over the unit and all it carries
+const FLAGS = 8; // frames of playerbanner.type, a colour for each player
 const MARKS_Z = 2; // what marks the selected unit, over all of it
 /** Pixels from a carrier's hot spot to the crystal's: the mean over a Golem and a Priest, measured
  * by laying our frames on the original's screen. */
@@ -268,6 +272,8 @@ export function createWorldRenderer(
   burning: ReadonlySet<string> = new Set(),
   /** The unit the player has selected: it alone carries marks and bars (selection-marks.ts). */
   selected: () => number | null = () => null,
+  /** What the player hides and shows of the map (F2, F7). */
+  look: Readonly<Pick<UiState, 'seeThrough' | 'banners'>> = { seeThrough: false, banners: false },
 ) {
   const timeline = new PresentationTime();
   let presentationTick = world.tick;
@@ -288,6 +294,7 @@ export function createWorldRenderer(
   const anchors = new Map<number, number[][][]>();
   /** The slot each Sun Cannon showed last, to hear its turns. */
   const barrels = new Map<number, number>();
+  const flags = new Map<number, Sprite>();
   const discs = new Map<number, Sprite>();
   let sparkTick = world.tick;
   const placementsAccent: {
@@ -575,9 +582,10 @@ export function createWorldRenderer(
   }
 
   /** A rim or bridge frame in the colour of its owner's side: blue for the player and his allies,
-   * red for the enemy, as saved for nobody (owner-colours.ts). */
+   * red for the enemy, as saved for nobody (owner-colours.ts). While flags are up, no rim has an
+   * owner's colour; the rails of the bridges keep theirs (seen in the game under F7). */
   function painted(key: string, owner: number): Texture | undefined {
-    if (owner === 0) {
+    if (owner === 0 || (look.banners && paintOf(key) === 'rim')) {
       return textures.get(key);
     }
 
@@ -676,11 +684,40 @@ export function createWorldRenderer(
     sites.delete(id);
   }
 
-  /** The shapes of the viewer's invisible units, in place of their pictures. */
+  /** Whether only the shape of a unit is drawn. Hidden buildings show as an invisible unit does to
+   * its owner: Temples, geysers and what flies among them; what walks, the crystals and the flat
+   * ring of an Altar stay (seen in the game under F2; the Altar was not, `?`). */
+  function isGlass(entity: DeepReadonly<Entity>): boolean {
+    return isInvisible(entity) || (look.seeThrough && !isRising(entity) && canHide(entity));
+  }
+
+  function canHide(entity: DeepReadonly<Entity>): boolean {
+    if (entity.kind === 'building') {
+      return !isAltar(entity);
+    }
+
+    return entity.kind === 'geyser' || entity.kind === 'flyer' || airborne(entity);
+  }
+
+  /** The player's flag over each unit that can stand on an islet of its own, in the colour of its
+   * number, while the flags are up; none on an islet, whose unit needs no telling (FUN_004c2f30,
+   * 0x4c31f4). */
+  function flagOf(entity: DeepReadonly<Entity>): [string, number] | null {
+    return look.banners
+      && entity.kind === 'building'
+      && entity.owner > 0
+      && !entity.islet
+      && entity.invisible === 0
+      && world.def(entity.type).createsIsland
+      ? ['playerbanner', (entity.owner - 1) % FLAGS]
+      : null;
+  }
+
+  /** The shapes of the units of which nothing else is drawn, in place of their pictures. */
   const glasses = new Map<number, Sprite>();
 
   function drawGlass(entity: DeepReadonly<Entity>, whole: Sprite): void {
-    const texture = isInvisible(entity) ? glassOf(whole.texture) : null;
+    const texture = isGlass(entity) ? glassOf(whole.texture) : null;
     let glass = glasses.get(entity.id);
 
     if (!texture) {
@@ -1275,7 +1312,9 @@ export function createWorldRenderer(
       // A flyer is drawn over everything on the ground.
       sprite.zIndex = flying ? AIR_Z : sy;
       sprite.tint = entityTint(entity);
-      sprite.alpha = entityAlpha(entity);
+      // Damage does not show in how solid a unit is: the original draws the hurt and the whole alike
+      // (FUN_004c2f30), and what is below half of its hit points burns.
+      sprite.alpha = isGlass(entity) ? 0 : 1;
       const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
       attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1);
       const cargo = cargoOf(entity);
@@ -1283,6 +1322,13 @@ export function createWorldRenderer(
       attach(cargoShadows, entity.id, shadowOf(cargo), sprite, -OVERLAY_Z, SHADOW_ALPHA);
       placeCargo(entity.id, sprite);
       attachDisc(entity, sprite);
+      const flag = flagOf(entity);
+      attach(flags, entity.id, flag, sprite, FLAG_Z, 1);
+
+      if (flag) {
+        flags.get(entity.id)!.alpha = 1; // over a hidden building too
+      }
+
       // What is not made yet throws no shadow.
       const shadow = bySpot && !isRising(entity) ? shadowOf(slot) : null;
       attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
@@ -1312,7 +1358,7 @@ export function createWorldRenderer(
         barrels.delete(id);
         flashes.delete(id);
 
-        for (const layer of [overlays, shadows, discs, cargos, cargoShadows]) {
+        for (const layer of [overlays, shadows, discs, cargos, cargoShadows, flags]) {
           layer.get(id)?.destroy();
           layer.delete(id);
         }
@@ -1950,6 +1996,7 @@ export function createWorldRenderer(
     disc.anchor.set(spot.x, spot.y);
     disc.position.set(under.x + point[0], under.y + point[1]);
     disc.zIndex = under.zIndex + OVERLAY_Z * 2;
+    disc.alpha = under.alpha;
     disc.visible = true;
   }
 
@@ -2204,9 +2251,14 @@ export function createWorldRenderer(
         accents: placementsAccent.length,
       };
     },
-    /** Paint the ground anew, as for another side's eyes. */
+    /** Where the middle of a unit was on the last tick it stood. */
+    placeOf(id: number): Point | undefined {
+      return placements.get(id)?.at;
+    },
+    /** Draw the map anew at once, as for another side's eyes: even while the game is paused. */
     repaint() {
       terrainRevision = -1;
+      entityTick = -1;
     },
     /** `alpha`: how far the time is between the last tick and the next (FixedStepClock.alpha). */
     sync(alpha = 1) {
@@ -2462,13 +2514,7 @@ function terrainColor(terrain: number, owner: number, me: number): number {
   return COLOR.neutralLand;
 }
 
-/** Damage does not show in how solid a unit is: the original draws the hurt and the whole alike
- * (FUN_004c2f30), and what is below half of its hit points burns. An invisible unit is glass to
- * its owner (drawGlass) and nothing to the others (hiddenFrom). */
-function entityAlpha(entity: DeepReadonly<Entity>): number {
-  return isInvisible(entity) ? 0 : 1;
-}
-
+/** An invisible unit is glass to its owner (drawGlass) and nothing to the others (hiddenFrom). */
 function isInvisible(entity: DeepReadonly<Entity>): boolean {
   return 'invisible' in entity && entity.invisible > 0;
 }

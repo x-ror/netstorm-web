@@ -3,7 +3,7 @@ import type { DefTable } from '@netstorm/sim';
 import type { Atlas } from '../assets.js';
 import type { Level } from '../counter.js';
 import type { Chapter, Mission } from '../game-data.js';
-import type { HudActions, HudModel, LogLine, Page } from '../hud-model.js';
+import type { Card, HudActions, HudModel, LogLine, Page } from '../hud-model.js';
 import type { MatchOptions } from '../options.js';
 
 /**
@@ -27,6 +27,8 @@ export type HudExports = {
   addLog(lines: LogLine[]): void;
   showPage(page: Page): void;
   hidePage(): void;
+  /** Show a card, or put it away if one of its kind is shown. */
+  toggleCard(card: Card): void;
   /** Open the menu of the selected unit at a point on the screen. */
   openContext(x: number, y: number): void;
 };

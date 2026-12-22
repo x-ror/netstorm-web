@@ -2,7 +2,7 @@ import { mount, unmount } from 'svelte';
 import type { WorldView } from '@netstorm/sim';
 import type { Atlas } from './assets.js';
 import { Counter } from './counter.js';
-import { hudModel, type HudActions, type LogLine } from './hud-model.js';
+import { hudModel, type Card, type HudActions, type LogLine } from './hud-model.js';
 import type { UiState } from './ui-state.js';
 import { contract, typed, type HudExports, type HudProps } from './ui/contracts.js';
 import Hud from './ui/Hud.svelte';
@@ -22,7 +22,7 @@ export function createHud(
   const hud = contract(
     'Hud',
     mount(typed<HudProps, HudExports>(Hud), { target: root, props: { atlas, actions } }),
-    ['update', 'count', 'addLog', 'showPage', 'hidePage', 'openContext'],
+    ['update', 'count', 'addLog', 'showPage', 'hidePage', 'openContext', 'toggleCard'],
   );
 
   const storm = () => Math.floor(world.players.get(ui.viewer)!.storm);
@@ -62,6 +62,10 @@ export function createHud(
     },
     hidePage(): void {
       hud.hidePage();
+    },
+    /** Bring up a card over the map, or put it away if it is the one shown. */
+    toggleCard(card: Card): void {
+      hud.toggleCard(card);
     },
     /** The menu of the selected unit, opened at a point on the screen. */
     context(x: number, y: number): void {

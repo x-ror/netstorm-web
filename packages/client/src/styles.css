@@ -221,6 +221,50 @@ pre {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+/* The cards the keys bring up: the player's Knowledge, and the keys themselves. */
+.menu-card.keys dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 12px 0 18px;
+}
+.menu-card.keys dt {
+  text-align: right;
+}
+.menu-card.keys dd {
+  margin: 0;
+}
+.known-row {
+  display: grid;
+  grid-template-columns: 72px repeat(7, 1fr);
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.known-row span:not(.icon) {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.known-row small {
+  font-size: 11px;
+  line-height: 1.15;
+}
+.known-row .unknown {
+  opacity: 0.6;
+}
+.known-row .unknown .icon {
+  filter: brightness(0.15);
+}
+@media (max-width: 600px) {
+  .known-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .known-row > b {
+    grid-column: 1 / -1;
+  }
+}
 /* --- the start screen: the original's title over the islands, and under it one sheet of the
  * chart holding the menu, as the original hung its buttons under the logo. */
 #menu {

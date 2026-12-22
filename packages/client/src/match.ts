@@ -31,6 +31,8 @@ import { markDone } from './campaign.js';
 import { nextEvent } from './mission-events.js';
 import { createWorldRenderer } from './renderer.js';
 import { createControls } from './controls.js';
+import { createHotkeys, keyList } from './hotkeys.js';
+import { knowledgeCard, priestBuilds } from './hud-model.js';
 import { createHud } from './hud.js';
 import type { Atlas } from './assets.js';
 import { loudness, sideOf, type Sounds } from './sound.js';
@@ -40,7 +42,7 @@ import { m } from './paraglide/messages.js';
 import { cellAt, centerOn, snapZoom, zoomAt } from './camera.js';
 import { createAlarm } from './alarm.js';
 import { project, ZOOM } from './projection.js';
-import { createUiState } from './ui-state.js';
+import { createUiState, type Tool } from './ui-state.js';
 import { PerformanceMonitor } from './perf.js';
 import { AiSchedule } from './ai-schedule.js';
 import type { AiReply, AiRequest } from './ai-worker.js';
@@ -182,6 +184,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     data.hotFeet,
     data.burning,
     () => ui.selected,
+    ui,
   );
 
   root.hidden = false;
@@ -293,20 +296,29 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
     hud.log([{ id: logId++, time: formatTime(world.tick), text: said, tone: 'info' }]);
   };
+  const setTool = (tool: Tool) => {
+    const storm = world.players.get(ui.viewer)?.storm ?? 0;
+
+    if (tool.kind === 'build') {
+      hotkeys.picked(tool.type);
+
+      if (storm < world.def(tool.type).cost) {
+        hud.blink();
+      }
+    }
+
+    controls.setTool(tool);
+  };
+  const toggleCard = (card: 'knowledge' | 'keys') =>
+    hud.toggleCard(
+      card === 'keys' ? { kind: 'keys', rows: keyList() } : knowledgeCard(view, ui.viewer),
+    );
   const hud = createHud(
     root,
     view,
     ui,
     {
-      setTool: (tool) => {
-        const storm = world.players.get(ui.viewer)?.storm ?? 0;
-
-        if (tool.kind === 'build' && storm < world.def(tool.type).cost) {
-          hud.blink();
-        }
-
-        controls.setTool(tool);
-      },
+      setTool,
       togglePause,
       toggleSound: () => {
         ui.muted = !ui.muted;
@@ -335,6 +347,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       dropSelected: () => controls.dropSelected(),
       deliverSelected: () => controls.deliverSelected(),
       view: lookThrough,
+      keys: () => toggleCard('keys'),
       copyAiLog: () => void copyAiLog(),
       page: (button) => press(shown[button]),
       // In a mission the menu holds what the original's does there (FUN_00506820): the objectives
@@ -360,6 +373,24 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     picked: (id) => renderer.flash(id),
     togglePause,
     context: (x, y) => hud.context(x, y),
+  });
+  const hotkeys = createHotkeys({
+    world: view,
+    ui,
+    setTool,
+    priestBuilds: () => priestBuilds(view, ui.viewer).map((def) => def.id),
+    goTo: (x, y) => centerOn(camera, x, y),
+    selected: () => {
+      if (ui.selected !== null) {
+        renderer.flash(ui.selected);
+      }
+
+      hud.render();
+      controls.drawOverlay();
+    },
+    repaint: () => renderer.repaint(),
+    togglePause,
+    toggleCard,
   });
   const minimapCanvas = document.createElement('canvas');
   minimapCanvas.id = 'minimap';
@@ -506,6 +537,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         curtain = world.tick + AFTERMATH_SECONDS * TPS;
       }
 
+      if (event.what === 'destroyed' && event.who === ui.viewer) {
+        hotkeys.lost(renderer.placeOf(event.data.id));
+      }
+
       if (event.what === 'destroyed' || event.what === 'shattered') {
         renderer.explode(event.data.id);
       } else if (event.what === 'salvaged') {
@@ -530,6 +565,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         renderer.placed(event.data);
       } else if (event.what === 'build') {
         renderer.laid(event.data.id, event.who === ui.viewer);
+
+        if (event.who === ui.viewer) {
+          hotkeys.laid(event.data.id);
+        }
       } else if (
         event.what === 'sacrifice'
         && event.who === ME
@@ -694,17 +733,29 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     };
   }
 
-  /** "Review Mission Objectives - F8": the first page of the briefing again. */
-  function review(event: KeyboardEvent): void {
+  /** Whether a key is for a field, or for the buttons of a window over the map. */
+  function elsewhere(event: KeyboardEvent): boolean {
+    return (
+      event.target instanceof HTMLInputElement
+      || event.target instanceof HTMLSelectElement
+      || (event.code === 'Tab' && document.querySelector('#overlay') !== null)
+    );
+  }
+
+  /** "Review Mission Objectives - F8": the first page of the briefing again; and the other keys of
+   * the original, unless a page is open. */
+  function onKey(event: KeyboardEvent): void {
     const objectives = mission?.pages['a.'];
 
     if (event.key === 'F8' && objectives && !reading) {
       event.preventDefault();
       show('', objectives);
+    } else if (!reading && !event.repeat && !elsewhere(event) && hotkeys.press(event)) {
+      event.preventDefault();
     }
   }
 
-  window.addEventListener('keydown', review);
+  window.addEventListener('keydown', onKey);
 
   /** The next page the mission's script brings up: an event the engine raised, or a timed one
    * that has come, unless the player's own Priest is dead (FUN_004fa120). */
@@ -833,7 +884,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   minimap.dispose();
   hud.dispose();
   document.removeEventListener('visibilitychange', resetClock);
-  window.removeEventListener('keydown', review);
+  window.removeEventListener('keydown', onKey);
   perf?.dispose();
   aiWorker?.terminate();
   app.destroy(true, { children: true });

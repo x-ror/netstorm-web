@@ -33,6 +33,7 @@ import {
   type WorldView,
 } from '@netstorm/sim';
 import type { Atlas } from './assets.js';
+import { knowledgeTable } from './hotkeys.js';
 import { className, unitName } from './messages.js';
 import { m } from './paraglide/messages.js';
 import { TH, TW } from './projection.js';
@@ -85,6 +86,34 @@ export interface GiftWindow {
 const GIFT_FURIES = ['wind', 'rain', 'thunder', 'sun'] as const;
 const ENERGY_LETTERS: Readonly<Record<string, Theme>> = { w: 'wind', r: 'rain', t: 'thunder' };
 
+/** The card of the player's Knowledge. */
+export function knowledgeCard(world: WorldView, me: number): Card {
+  const tech = world.players.get(me)?.tech ?? new Set<string>();
+  return {
+    kind: 'knowledge',
+    rows: knowledgeTable(tech).map(({ fury, units }) => ({
+      fury,
+      name: (FURIES[fury] ?? m.fury_sun)(),
+      units: units.map(({ id, known }) => ({
+        id,
+        known,
+        name: unitName(id, world.defs.get(id)?.name ?? id),
+      })),
+    })),
+  };
+}
+
+/** What the player's Priest can be sent to build, in the order it is offered. "Use your High Priest
+ * to build Temples, Workshops, and Altars." The Outpost is offered to a side that has it: in the
+ * original, in multiplayer only. */
+export function priestBuilds(world: WorldView, me: number): Readonly<UnitDef>[] {
+  const player = world.players.get(me);
+
+  return [`${player?.theme}vortex`, `${player?.theme}factory`, 'sunfactory', 'altar', OUTPOST]
+    .filter((id) => id !== OUTPOST || player?.tech.has(OUTPOST))
+    .flatMap((id) => world.defs.get(id) ?? []);
+}
+
 /** The gift window of `ui.gift`, or null when it is not open. */
 function giftWindow(world: WorldView, me: number, ui: UiState): GiftWindow | null {
   const site = ui.gift === null ? undefined : world.entities.get(ui.gift.altar);
@@ -126,6 +155,8 @@ export interface HudActions {
   setTool(tool: Tool): void;
   togglePause(): void;
   toggleSound(): void;
+  /** Open the card of the keys, or put it away. */
+  keys(): void;
   salvageSelected(): void;
   /** Put a unit into a free Production Slot of the selected Workshop. */
   produceSelected(type: string): void;
@@ -162,6 +193,20 @@ export interface LogLine {
 export const LOG_LINES = 60;
 
 /** A page of the mission's script over the map, with its buttons. */
+/** A card a key brings up over the map, and puts away again. */
+export type Card =
+  /** "Show the Knowledge you control" (F6): a row for each Fury, the units known lit. */
+  | {
+      kind: 'knowledge';
+      rows: {
+        fury: Theme;
+        name: string;
+        units: { id: string; name: string; known: boolean }[];
+      }[];
+    }
+  /** The keys, and what each does (F1). */
+  | { kind: 'keys'; rows: { keys: string; what: string }[] };
+
 export interface Page {
   title: string;
   text: string;
@@ -694,22 +739,13 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
         }
       }
 
-      // "Use your High Priest to build Temples, Workshops, and Altars."
-      const player = world.players.get(me);
-      const theme = player?.theme;
-
-      // The Outpost is offered to a side that has it: in the original, in multiplayer only.
-      for (const id of [`${theme}vortex`, `${theme}factory`, 'sunfactory', 'altar', OUTPOST]) {
-        const def = world.defs.get(id);
-
-        if (def && (id !== OUTPOST || player?.tech.has(OUTPOST))) {
-          actions.push({
-            kind: 'build',
-            type: def.id,
-            label: m.action_build({ name: unitName(def.id, def.name) }),
-            cost: def.cost,
-          });
-        }
+      for (const def of priestBuilds(world, me)) {
+        actions.push({
+          kind: 'build',
+          type: def.id,
+          label: m.action_build({ name: unitName(def.id, def.name) }),
+          cost: def.cost,
+        });
       }
     }
   } else if (entity.kind === 'flyer') {
