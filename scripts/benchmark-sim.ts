@@ -1,8 +1,6 @@
-import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { World, createSkirmish, loadDefs, type DefTable } from '../packages/sim/src/index.js';
-import { ScanWorld } from '../packages/sim/test/reference-world.js';
 
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../data/units.json', import.meta.url), 'utf8')),
@@ -12,8 +10,8 @@ const durable: DefTable = new Map([...defs].map(([id, def]) => [id, { ...def, hp
 const samples = 120;
 const warmup = 20;
 
-function fixture(scan: boolean, combat: boolean): World {
-  const world = scan ? new ScanWorld(durable) : new World(durable, 42);
+function fixture(combat: boolean): World {
+  const world = new World(durable, 42);
   world.addIsland(0, 0, 256, 256, 0);
 
   for (let i = 0; i < 24; i++) {
@@ -62,20 +60,13 @@ function measure(world: World) {
 const results = [];
 
 for (const combat of [true, false]) {
-  const scan = fixture(true, combat);
-  const indexed = fixture(false, combat);
-  const before = measure(scan);
-  const after = measure(indexed);
-  assert.equal(indexed.hash(), scan.hash(), 'Benchmark changed simulation results');
+  const { p50, p95 } = measure(fixture(combat));
   results.push({
     scenario: combat
       ? '24 towers, 536 transports, targets in range'
       : '24 towers, 512 transports, targets out of range',
-    'scan p50 ms': before.p50.toFixed(3),
-    'indexed p50 ms': after.p50.toFixed(3),
-    'scan p95 ms': before.p95.toFixed(3),
-    'indexed p95 ms': after.p95.toFixed(3),
-    'p50 speedup': `${(before.p50 / after.p50).toFixed(1)}x`,
+    'p50 ms': p50.toFixed(3),
+    'p95 ms': p95.toFixed(3),
   });
 }
 

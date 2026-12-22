@@ -1,22 +1,24 @@
 /**
  * Where the enemy's guns reach, for the computer opponent: a grid of the damage per second that
- * hostile shooters can bring onto each cell, measured as rules/combat.ts aims them. Radius guns
- * cover a square (Chebyshev) around their centre; the Crossbow only its 30° arc; cannons a line
- * of cells from the muzzle, and the Sun Cannon, which turns, all four lines. Guns that hit only
+ * hostile shooters can bring onto each cell, for a transport or a Priest who stands there, as
+ * rules/reach.ts measures it. Archers cover a circle around their middle; the Crossbow only its
+ * 30° arc; cannons a line of cells, and the Sun Cannon, which turns, all four. Guns that hit only
  * the air (the Vander Tower) and barriers add nothing to the ground. Invisible guns are not seen.
  *
  * On top of it, the path a bridge should take through the sky: a shortest path where each cell
  * costs one plus a share of the threat on it, so a bridge goes around the fire when the detour is
  * worth it.
  */
+import type { UnitDef } from '../defs.js';
+import { boxOf, fireLine, inArc, inCircle, inLine } from '../rules/reach.js';
 import { DIRS, FACINGS, H, Terrain, W, type Building, type Facing } from '../state.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 
 const CROSSBOW = 'windarcher';
 const VANDER_TOWER = 'thunderarcher';
 const SUN_CANNON = 'suncannon';
-// tan²(30°) is a third: a cell is within the arc when 3·across² <= along² (rules/combat.ts).
-const ARC_RATIO = 3;
+/** Rows over its cell in which a transport on foot or a Priest is hit: `height` of theirs. */
+const WALKER_HEIGHT = 1;
 /** Damage per second that costs a bridge one more cell of length to cross (invented). */
 export const THREAT_UNIT = 10;
 const DX = DIRS.map(([dx]) => dx);
@@ -59,72 +61,57 @@ export function threatMap(
       const facings: readonly Facing[] = e.type === SUN_CANNON ? FACINGS : [e.facing];
 
       for (const facing of facings) {
-        line(grid, e, def.range, facing, def.dps);
+        line(grid, e, def, facing);
       }
     } else {
-      square(grid, e, def.range, def.dps, e.type === CROSSBOW ? e.facing : null);
+      circle(grid, e, def, e.type === CROSSBOW ? e.facing : null);
     }
   }
 
   return grid;
 }
 
-/** A cannon's line of fire: `range` cells from the muzzle, as lineTarget walks it. */
+/** The cells a cannon hits a walker on: its line of fire, and the row under it. */
 function line(
   grid: Int32Array,
   b: DeepReadonly<Building>,
-  range: number,
+  def: Readonly<UnitDef>,
   facing: Facing,
-  dps: number,
 ): void {
-  const [dx, dy] = DIRS[facing]!;
-  let x = b.x + (b.fx >> 1);
-  let y = b.y + (b.fy >> 1);
+  const { x0, y0, x1, y1 } = fireLine(def, b.x, b.y, facing);
 
-  if (facing === 0) {
-    y = b.y - 1;
-  } else if (facing === 1) {
-    x = b.x + b.fx;
-  } else if (facing === 2) {
-    y = b.y + b.fy;
-  } else {
-    x = b.x - 1;
-  }
+  for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1 + WALKER_HEIGHT); y++) {
+    for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+      const mark = { x, y };
 
-  for (let r = 0; r < range && x >= 0 && y >= 0 && x < W && y < H; r++, x += dx, y += dy) {
-    grid[y * W + x]! += dps;
+      if (inLine(def, b.x, b.y, facing, mark, boxOf(mark, WALKER_HEIGHT))) {
+        grid[y * W + x]! += def.dps;
+      }
+    }
   }
 }
 
-/** A radius gun's square, or the Crossbow's arc within it, as inRadius and inArc measure. */
-function square(
+/** The cells an archer hits a walker on, or the Crossbow within its arc. */
+function circle(
   grid: Int32Array,
   b: DeepReadonly<Building>,
-  range: number,
-  dps: number,
+  def: Readonly<UnitDef>,
   arc: Facing | null,
 ): void {
+  const { range } = def;
   const cx = b.x + (b.fx >> 1);
   const cy = b.y + (b.fy >> 1);
-  // Twice the centre, in half cells, like combat's centre2.
-  const cx2 = b.x + b.x + b.fx - 1;
-  const cy2 = b.y + b.y + b.fy - 1;
 
-  for (let y = Math.max(0, cy - range); y <= Math.min(H - 1, cy + range); y++) {
+  for (let y = Math.max(0, cy - range); y <= Math.min(H - 1, cy + range + WALKER_HEIGHT); y++) {
     for (let x = Math.max(0, cx - range); x <= Math.min(W - 1, cx + range); x++) {
-      if (arc !== null) {
-        const [fx, fy] = DIRS[arc]!;
-        const tx = x + x - cx2;
-        const ty = y + y - cy2;
-        const along = tx * fx + ty * fy;
-        const across = tx * fy - ty * fx;
+      const mark = { x, y };
 
-        if (along <= 0 || ARC_RATIO * across * across > along * along) {
-          continue;
-        }
+      if (
+        inCircle(def, b.x, b.y, range, boxOf(mark, WALKER_HEIGHT))
+        && (arc === null || inArc(def, b.x, b.y, arc, mark))
+      ) {
+        grid[y * W + x]! += def.dps;
       }
-
-      grid[y * W + x]! += dps;
     }
   }
 }

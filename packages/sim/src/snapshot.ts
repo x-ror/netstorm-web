@@ -39,8 +39,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 44;
-export const RULES_VERSION = 93;
+export const SNAPSHOT_VERSION = 45;
+export const RULES_VERSION = 94;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -92,6 +92,7 @@ function parseDef(raw: unknown): UnitDef {
       'dps',
       'footX',
       'footY',
+      'height',
       'speed',
       'group',
       'delay',
@@ -127,6 +128,7 @@ function parseDef(raw: unknown): UnitDef {
     dps: finite(value.dps, 'definition.dps'),
     footX: integer(value.footX, 'definition.footX', 0, W),
     footY: integer(value.footY, 'definition.footY', 0, H),
+    height: integer(value.height, 'definition.height', 0, H),
     speed: finite(value.speed, 'definition.speed'),
     group: choice(value.group, UNIT_GROUPS, 'definition.group'),
     delay: finite(value.delay, 'definition.delay'),

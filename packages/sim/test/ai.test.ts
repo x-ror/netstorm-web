@@ -523,16 +523,20 @@ test("under the enemy's guns the Priest walks out of their reach and builds noth
   );
 });
 
-test("the threat map covers a cannon's line and a Disc Thrower's square, not an invisible gun", () => {
+test("the threat map covers a cannon's line and a Disc Thrower's circle, not an invisible gun", () => {
   const world = mk();
   const cannon = world.spawnBuilding('raincannon', 1, 60, 140, 1); // Ice Cannon facing east
   const archer = world.spawnBuilding('sunarcher', 1, 80, 160);
   const threat = threatMap(world.view(), 2);
-  const row = cannon.y + (cannon.fy >> 1);
-  assert.equal(threat[world.at(cannon.x + cannon.fx, row)], defs.get('raincannon')!.dps);
-  assert.equal(threat[world.at(cannon.x + cannon.fx, row + 1)], 0);
-  assert.equal(threat[world.at(archer.x + 1 + 8, archer.y + 1 + 8)], defs.get('sunarcher')!.dps);
-  assert.equal(threat[world.at(archer.x + 1 + 9, archer.y + 1)], 0);
+  // The line runs along the top row of the footprint, and a walker is hit a row over his cell too.
+  const beside = [-1, 0, 1, 2].map((row) => threat[world.at(cannon.x + 4, cannon.y + row)]);
+  const { dps } = defs.get('raincannon')!;
+  assert.deepEqual(beside, [0, dps, dps, 0]);
+  const disc = (dx: number, dy: number) => threat[world.at(archer.x + 1 + dx, archer.y + 1 + dy)];
+  assert.equal(disc(8, 0), defs.get('sunarcher')!.dps);
+  assert.equal(disc(9, 0), 0);
+  assert.equal(disc(-6, -6), defs.get('sunarcher')!.dps);
+  assert.equal(disc(-7, -6), 0);
   archer.invisible = 100;
   assert.equal(threatMap(world.view(), 2)[world.at(archer.x + 1, archer.y + 1)], 0);
 });

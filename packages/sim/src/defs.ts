@@ -55,6 +55,7 @@ export interface UnitDef {
   dps: number; // hpPerSec
   footX: number;
   footY: number;
+  height: number; // rows over the footprint in which a gun still hits it (rules/reach.ts)
   speed: number; // cells per second (transports)
   group: UnitGroup;
   delay: number; // delayBetweenShots (s)
@@ -126,6 +127,7 @@ export function loadDefs(raw: unknown): DefTable {
       dps: num(r.hpPerSec),
       footX: num(r.foot_x, 1),
       footY: num(r.foot_y, 1),
+      height: num(r.height),
       speed: num(r.speed),
       group: oneOf(r.group, UNIT_GROUPS, 'group'),
       delay: num(r.delayBetweenShots),

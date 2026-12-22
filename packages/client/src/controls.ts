@@ -12,6 +12,7 @@ import {
   rotateLinks,
   rotatePiece,
   RUNE_PLACES,
+  fireLine,
   type Command,
   type DeepReadonly,
   type Entity,
@@ -81,15 +82,6 @@ function footprint(entity: View): number[] {
 /** Whether a unit is a source of Energy: a Temple or a Generator. */
 function givesEnergy(def: Readonly<UnitDef>): boolean {
   return def.cls === 'Energy' || def.group === 'battery';
-}
-
-/** First cell, along one axis, of a cannon's line of fire in direction `d` (-1, 0 or 1). */
-function lineStart(d: number, origin: number, foot: number, centre: number, range: number): number {
-  if (d > 0) {
-    return origin + foot;
-  }
-
-  return d < 0 ? origin - range : centre;
 }
 
 /** Browser input becomes commands; only the fixed-step loop submits them to the world. */
@@ -759,9 +751,9 @@ export function createControls(options: {
     }
   }
 
-  /** Where a unit reaches, measured as the simulation does: the hunting ground of an air base, as
-   * a circle round its middle; for a shooter a square of its range from its centre cell, its arc,
-   * or a straight line from the muzzle. The reach of Energy has its ring (energy-ring.ts). */
+  /** Where a unit reaches, measured as the simulation does: the hunting ground of an air base and
+   * the range of an archer, as a circle round its middle; the arc of the Crossbow; the row or the
+   * column a cannon fires along. The reach of Energy has its ring (energy-ring.ts). */
   function drawReach(def: Readonly<UnitDef>, x: number, y: number, facing: Facing): void {
     const middle = project(x + def.footX / 2, y + def.footY / 2);
     const hunt = huntRadius(def.id, (type) => world.def(type));
@@ -798,16 +790,12 @@ export function createControls(options: {
     }
 
     if (def.group !== 'cannon') {
-      overlay
-        .poly(rectPoly(cx - def.range, cy - def.range, def.range * 2 + 1, def.range * 2 + 1))
-        .stroke(style);
+      overlay.ellipse(middle.sx, middle.sy, def.range * TW, def.range * TH).stroke(style);
       return;
     }
 
-    const [dx, dy] = DIRS[facing]!;
-    const startX = lineStart(dx, x, def.footX, cx, def.range);
-    const startY = lineStart(dy, y, def.footY, cy, def.range);
-    overlay.poly(rectPoly(startX, startY, dx ? def.range : 1, dy ? def.range : 1)).stroke(style);
+    const { x0, y0, x1, y1 } = fireLine(def, x, y, facing);
+    overlay.poly(rectPoly(x0, y0, x1 - x0 + 1, y1 - y0 + 1)).stroke(style);
   }
 
   /** A Temple or a Generator with its top-left cell here, as the ring round it needs it. */

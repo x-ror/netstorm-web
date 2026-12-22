@@ -50,6 +50,7 @@ import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
 import { facesWhenLaid } from './rules/combat.js';
+import { boxOf, inArc, inCircle, inLine, sideOf } from './rules/reach.js';
 import type { DeepReadonly, WorldView } from './view.js';
 import type { Building, Crystal, Entity, Geyser, Living, Priest, Transport } from './state.js';
 
@@ -1834,7 +1835,7 @@ const MARK_DRIFT = 8;
 /**
  * Where to bring the bridge to for the guns to reach the enemy's Temple: a cell of open sky on one
  * of the Temple's rows or columns, within the range of the longest cannon the side knows, so a
- * cannon laid there fires down the line into it; without a cannon, a cell within a square gun's
+ * cannon laid there fires down the line into it; without a cannon, a cell within an archer's
  * range of it. The nearest such cell to the side's own Temple, so the bridge is shortest. A gun
  * stands only beside an open end of the bridge, which is why the end must come to this very cell.
  */
@@ -1911,7 +1912,7 @@ function siegePoint(
     && reachable(kept.x, kept.y)
     && !memory.badSieges.has(world.at(kept.x, kept.y))
     && ((kept.x >= temple.x && kept.x <= x1) || (kept.y >= temple.y && kept.y <= y1))
-    && nearRect(kept, { x: temple.x, y: temple.y, fx: temple.fx, fy: temple.fy }) <= range - 1
+    && nearRect(kept, temple) <= range - 1
   ) {
     return { ...kept, enemy: true, temple: true, exact: true };
   }
@@ -1968,7 +1969,9 @@ function siegePoint(
 
     for (let y = temple.y - (range - 1); y <= y1 + range - 1; y++) {
       for (let x = temple.x - (range - 1); x <= x1 + range - 1; x++) {
-        consider(x, y, Math.sign(x - mid.x), Math.sign(y - mid.y));
+        if (farRect({ x, y }, temple) <= (range - 1) * (range - 1)) {
+          consider(x, y, Math.sign(x - mid.x), Math.sign(y - mid.y));
+        }
       }
     }
   }
@@ -2565,7 +2568,7 @@ function bestUnit(
 
   // A gun that hits only the air is worth its price once the enemy flies.
   const air = enemyFlies(world, move.me);
-  // Alternate cannons, which fire along a line, with shooters that cover a square around them, so
+  // Alternate cannons, which fire along a line, with shooters that cover a circle around them, so
   // a priest standing off the cannons' lines is still hit.
   const built = world
     .buildingsOf(move.me)
@@ -2607,7 +2610,7 @@ function bestUnit(
   let short = false;
 
   for (const def of shooters) {
-    // Aimed at the enemy's Priest, a gun goes only where it reaches him: a square gun within its
+    // Aimed at the enemy's Priest, a gun goes only where it reaches him: an archer within its
     // range of him, a cannon on his row or column; otherwise the move keeps the Storm Power and
     // the bridge goes on. A defence, or a gun bought with a hoard, stands wherever there is room.
     const fit = aims ? (x: number, y: number) => reachesAny(def, x, y, aims) : undefined;
@@ -2689,9 +2692,8 @@ function carryEnergy(
 
 /**
  * Whether a gun laid at (x, y) hits the mark, and facing which way: false if it does not, the
- * facing to lay it with if it is aimed when laid, undefined if it needs none. A cannon's line runs
- * from the middle of its footprint along its facing, a square gun covers `range` (Chebyshev)
- * around its middle cell, as rules/combat.ts aims them.
+ * facing to lay it with if it is aimed when laid, undefined if it needs none. Measured as the guns
+ * themselves do (rules/reach.ts).
  */
 function reaches(
   def: Readonly<UnitDef>,
@@ -2699,43 +2701,25 @@ function reaches(
   y: number,
   mark: Mark,
 ): Facing | undefined | false {
-  const cx = x + (def.footX >> 1);
-  const cy = y + (def.footY >> 1);
-  // The mark's footprint: a cell, or a building's rectangle.
-  const x0 = mark.x;
-  const y0 = mark.y;
-  const x1 = mark.x + (mark.fx ?? 1) - 1;
-  const y1 = mark.y + (mark.fy ?? 1) - 1;
-  const dx = Math.max(x0 - cx, 0, cx - x1);
-  const dy = Math.max(y0 - cy, 0, cy - y1);
+  // A walker is hit a row over its cell as well, a building by the height of its type.
+  const box = boxOf(mark, mark.height ?? (mark.fx === undefined ? 1 : 0));
+  const facing = sideOf(def, x, y, mark);
 
-  if (def.group !== 'cannon') {
-    if (Math.max(dx, dy) > def.range) {
-      return false;
-    }
-
-    // The Crossbow fires into an arc ahead of it, so it faces the mark; the rest turn or cover all
-    // around them.
-    return facesWhenLaid(def)
-      ? toward({ x: cx, y: cy }, { x: (x0 + x1) >> 1, y: (y0 + y1) >> 1 })
-      : undefined;
+  if (def.group === 'cannon') {
+    return inLine(def, x, y, facing, mark, box) && facing;
   }
 
-  // A cannon's line runs along its column or row and must cross the footprint within range.
-  if (dx === 0 && dy > 0 && dy <= def.range) {
-    return y0 < cy ? 0 : 2; // N, S
+  if (!inCircle(def, x, y, def.range, box)) {
+    return false;
   }
 
-  if (dy === 0 && dx > 0 && dx <= def.range) {
-    // biome-ignore lint/style/noMagicNumbers: E, W
-    return x0 > cx ? 1 : 3;
-  }
-
-  return false;
+  // The Crossbow fires into an arc ahead of it, so it faces the mark; the rest turn or cover all
+  // around them.
+  return facesWhenLaid(def) ? inArc(def, x, y, facing, mark) && facing : undefined;
 }
 
-/** What a gun is aimed at: a cell, or a building by its top-left cell and footprint. */
-type Mark = { x: number; y: number; fx?: number; fy?: number };
+/** What a gun is aimed at: a cell, or a building by its first cell, footprint and height. */
+type Mark = { x: number; y: number; fx?: number; fy?: number; height?: number };
 
 /** The first of the marks a gun laid here reaches, with the facing for it; false if none. */
 function reachesAny(
@@ -3061,7 +3045,7 @@ function headsNear(
 }
 
 /** What the guns at the enemy are for: his Temple about the target, and his Priest where he stands
- * (on his feet or down; not carried off already). */
+ * (on his feet or down; not carried off or chained already: nothing fires at him then). */
 function enemyMarks(world: WorldView, me: number, target: Target): Mark[] {
   const marks = enemyTemples(world, me, target);
 
@@ -3069,7 +3053,7 @@ function enemyMarks(world: WorldView, me: number, target: Target): Mark[] {
     const priest = other.alive && world.hostile(id, me) ? world.priestOf(id) : undefined;
 
     // His Priest wherever he stands: he is what the guns are for.
-    if (priest && priest.state !== 'carried' && priest.invisible === 0) {
+    if (priest && (priest.state === 'normal' || priest.state === 'down') && !priest.invisible) {
       marks.push({ x: priest.x, y: priest.y });
     }
   }
@@ -3078,8 +3062,7 @@ function enemyMarks(world: WorldView, me: number, target: Target): Mark[] {
 }
 
 /** The square of the straight distance from a point to the nearest cell of a mark's footprint:
- * for ordering ground by how near it is, where a square gun's measure would call a whole side of an
- * island equally near. */
+ * for ordering ground by how near it is, and for what an archer reaches. */
 function farRect(from: { x: number; y: number }, mark: Mark): number {
   const x1 = mark.x + (mark.fx ?? 1) - 1;
   const y1 = mark.y + (mark.fy ?? 1) - 1;
@@ -3088,7 +3071,7 @@ function farRect(from: { x: number; y: number }, mark: Mark): number {
   return dx * dx + dy * dy;
 }
 
-/** Cells from a point to the nearest cell of a mark's footprint, as a square gun measures. */
+/** Cells from a point to the nearest cell of a mark's footprint, along the longer axis. */
 function nearRect(from: { x: number; y: number }, mark: Mark): number {
   const x1 = mark.x + (mark.fx ?? 1) - 1;
   const y1 = mark.y + (mark.fy ?? 1) - 1;
