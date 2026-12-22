@@ -6,7 +6,6 @@
 import {
   ALTAR_UPGRADE_SECONDS,
   ARM_BUILT,
-  BUILD_SECONDS,
   SUN_CANNON_FIRE,
   SUN_CANNON_FLAT,
   SUN_CANNON_RAISED,
@@ -226,8 +225,6 @@ const WORKSHOP_GROUP: Readonly<Record<string, number>> = {
  * out the others and never sets them (dais.cpp, FUN_00454400).
  */
 const DAIS = {
-  rising: 1,
-  laid: 2,
   rings: [3, 64, 120],
   stage: 11,
   frames: 10,
@@ -484,11 +481,9 @@ function sacrificeStep(
 /** The ring of an Altar: being built, at rest, with the stairs of the last rune falling, or alight in
  * the Sacrifice. */
 function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
+  // It goes up whole, horns and all: they are in the frame at rest too.
   if (b.rising > 0) {
-    return [
-      'dais',
-      b.builder !== null || b.rising * 2 > BUILD_SECONDS * TPS ? DAIS.rising : DAIS.laid,
-    ];
+    return ['dais', DAIS.rings[0]];
   }
 
   if (b.upgrading > 0) {

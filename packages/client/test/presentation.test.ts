@@ -445,6 +445,41 @@ test('a selected site shows its work alone, an Upgrade its work over its hit poi
   assert.equal(top(), one - 3);
 });
 
+test('a site is a dark shape on the ground until it is built, and waits for the Priest as that alone', () => {
+  const { world, renderer, layer, texture, textures } = fixture();
+  textures.set('slot:dais:3', texture);
+  const site = world.spawnBuilding('altar', 1, 40, 40);
+  const priest = world.addPriest(1, 60, 60);
+  site.rising = 50;
+  site.builder = priest.id;
+  renderer.sync(1);
+  // The floor lies under every unit; the shape is under the ring that is to grow on it.
+  const floor = layer.children.find((group) => group.zIndex < 0)!;
+  const byDepth = () => [...floor.children].sort((a, b) => a.zIndex - b.zIndex);
+  assert.deepEqual(
+    byDepth().map((sprite) => sprite.alpha),
+    [0.4, 0],
+  );
+  const [shape, ring] = byDepth();
+  assert.deepEqual([shape!.x, shape!.y], [ring!.x, ring!.y]);
+  site.builder = null;
+  world.tick++;
+  renderer.capture();
+  renderer.sync(1);
+  assert.deepEqual(
+    byDepth().map((sprite) => sprite.alpha),
+    [0.4, 1],
+  );
+  site.rising = 0;
+  world.tick++;
+  renderer.capture();
+  renderer.sync(1);
+  assert.deepEqual(
+    byDepth().map((sprite) => sprite.alpha),
+    [1],
+  );
+});
+
 test('placement accents are bounded and short', () => {
   const { world, renderer } = fixture();
   renderer.placed(Array.from({ length: 100 }, (_, x) => [x, 40] as const));
