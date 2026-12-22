@@ -767,11 +767,17 @@ test('animated entities show a slot of their type for the tick', () => {
       ['bulf', 56 + 4],
     ],
   );
-  // Struck down, a Priest floats: the twelve frames after his walking ones.
+  // Struck down, a Priest floats: the twelve frames after his walking ones, in a golden ring.
   const fallen = world.priestOf(ENEMY)!;
   fallen.state = 'down';
   assert.deepEqual(slotOf(fallen, 14, headings), ['priest', 65 + 2]);
+  assert.deepEqual(overlayOf(fallen, 14, world.view()), ['forcefield', 17]);
   fallen.state = 'normal';
+  assert.equal(overlayOf(fallen, 14, world.view()), null);
+  // So he does with no ground under him.
+  const adrift = { ...fallen, x: 2, y: 2 };
+  assert.deepEqual(slotOf(adrift, 14, headings), ['priest', 65 + 2]);
+  assert.deepEqual(overlayOf(adrift, 14, world.view()), ['forcefield', 17]);
   // A shadow is the slot of the same frame past the frame lines of the file.
   assert.deepEqual(shadowOf(['sunwalker', 5]), ['sunwalker', 66 + 5]);
   assert.equal(shadowOf(['thundercannon', 0]), null);
