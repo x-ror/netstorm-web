@@ -5,6 +5,7 @@ import { removeBuilding } from './combat.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 import {
   ALTAR_UPGRADE_SECONDS,
+  DIRS,
   GIFT_STORM,
   GIFT_UPGRADE,
   MAX_ALTAR_UPGRADES,
@@ -17,6 +18,7 @@ import {
   TPS,
   Terrain,
   W,
+  centreOf,
   isGround,
   signStarts,
   type Building,
@@ -142,6 +144,12 @@ function stop(t: Transport): void {
   t.target = null;
 }
 
+/** Whether a transport has an enemy Priest in its hands. */
+export function holdsCaptive(world: WorldView, t: DeepReadonly<Transport>): boolean {
+  const cargo = t.carrying === null ? undefined : world.entities.get(t.carrying);
+  return cargo?.kind === 'priest' && world.hostile(cargo.owner, t.owner);
+}
+
 /** The Priest chained on an Altar, if any: the Sacrificial Circle holds one. */
 export function captiveOf(world: WorldView, altar: number): DeepReadonly<Priest> | undefined {
   for (const e of world.entities.values()) {
@@ -203,7 +211,7 @@ export function capturePriest(
   const t = world.entities.get(c.transport);
   const p = world.entities.get(c.target);
 
-  // A captive it holds it is sent with to the Altar: after a Crab took him, or a refusal.
+  // The captive it holds it is sent with to the Altar.
   if (
     t?.kind === 'transport'
     && t.owner === c.player
@@ -212,7 +220,7 @@ export function capturePriest(
     && world.hostile(p.owner, c.player)
   ) {
     const altar = ownAltar(world, c.player);
-    const path = altar && world.wayOf(t, (cell) => world.adjacentTo(cell[0], cell[1], altar));
+    const path = altar && wayToCentre(world, t, altar);
 
     if (!altar || !path) {
       return altar ? 'no path' : 'no altar';
@@ -238,15 +246,11 @@ export function capturePriest(
     return 'bad target';
   }
 
-  // A mission with `allowAnyCapture` lets a friendly Priest be picked up as he stands and
-  // carried home: "bring me to safety by dropping me on your island".
+  // A mission with `allowAnyCapture` lets a friendly Priest be picked up as he stands: "bring me to
+  // safety by dropping me on your island".
   if (!world.hostile(p.owner, c.player)) {
     if (!world.anyCapture || (p.state !== 'normal' && p.state !== 'down')) {
       return 'bad target';
-    }
-
-    if (!world.templeOf(c.player)) {
-      return 'no temple';
     }
   } else if (p.state !== 'down') {
     // No Altar is asked for: tutorial 4 has the captive picked up first and the Altar built after.
@@ -279,8 +283,7 @@ export function hail(world: World, by: number, p: Priest, x: number, y: number):
 export function arriveAtPriest(world: World, t: Transport): void {
   const p = t.target === null ? undefined : world.entities.get(t.target);
   const friend = p?.kind === 'priest' && !world.hostile(p.owner, t.owner);
-  // A friend is taken to the Temple, a captive to the Altar if there is one.
-  const altar = friend ? world.templeOf(t.owner) : ownAltar(world, t.owner);
+  stop(t);
 
   // A priest that regenerated above half of his Hit Points resists being captured.
   if (
@@ -289,34 +292,26 @@ export function arriveAtPriest(world: World, t: Transport): void {
     || (friend ? p.state !== 'normal' && p.state !== 'down' : p.state !== 'down')
     || Math.abs(p.x - t.x) + Math.abs(p.y - t.y) > 1
   ) {
-    stop(t);
     return;
   }
 
-  const path = altar && world.wayOf(t, (cell) => world.adjacentTo(cell[0], cell[1], altar));
-
-  if (friend && !path) {
-    stop(t);
-    return;
-  }
-
-  // Picking up is instant here; how long it takes in the original is unknown.
+  // He is picked up at once. The carrier then stands and holds him until it is sent on: only for
+  // crystals does it know the way by itself (FUN_0042bb00).
   p.state = 'carried';
   p.carriedBy = t.id;
   p.path = [];
   t.carrying = p.id;
-
-  if (altar && path) {
-    t.path = path;
-    t.goal = 'altar';
-    t.target = altar.id;
-  } else {
-    // With no Altar to take him to, it stands and holds him until it is sent to one. Whether the
-    // original's carrier sets off home meanwhile is unknown (`?`).
-    stop(t);
-  }
-
   world.emit({ what: 'captured', who: t.owner, data: { priest: p.id } });
+}
+
+/** The way of a carrier to the centre of an Altar. */
+function wayToCentre(
+  world: World,
+  t: Transport,
+  altar: DeepReadonly<Building>,
+): [number, number][] | null {
+  const [cx, cy] = centreOf(altar);
+  return world.wayOf(t, ([x, y]) => x === cx && y === cy);
 }
 
 /** Transport carrying a priest reached the end of its way to the altar. */
@@ -328,38 +323,51 @@ export function arriveAtAltar(world: World, t: Transport): void {
   }
 
   const altar = t.target === null ? undefined : world.building(t.target);
-  const friend = !world.hostile(p.owner, t.owner);
-
-  // The altar is gone or the way to it was cut: the transport lets the priest go. A friend is
-  // let go in any case: carried to the Temple, he is set down on the carrier's island and saved.
-  if (friend || !altar || altar.owner !== t.owner || !world.adjacentTo(t.x, t.y, altar)) {
-    t.carrying = null;
-    stop(t);
-    releasePriest(world, p, t.x, t.y);
-    hail(world, t.owner, p, t.x, t.y);
-    return;
-  }
-
-  if (captiveOf(world, altar.id)) {
-    return; // wait until the circle is free
-  }
-
-  // In multiplayer no Priest is chained in the first 120 s of the battle (FUN_00453700): the
-  // order is refused, and the carrier stands with its captive until it is sent again.
-  if (world.multiplayer && world.tick < EARLY_SACRIFICE_SECONDS * TPS) {
-    stop(t);
-    world.emit({ what: 'too early', who: t.owner, data: { transport: t.id } });
-    return;
-  }
-
-  p.state = 'chained';
-  p.carriedBy = null;
-  p.chainedAt = altar.id;
-  p.x = altar.x + (altar.fx >> 1);
-  p.y = altar.y + (altar.fy >> 1);
-  t.carrying = null;
   stop(t);
-  world.emit({ what: 'chained', who: t.owner, data: { priest: p.id, altar: altar.id } });
+
+  // The Altar is gone or the way to it was cut: he is held where the carrier stands.
+  if (altar?.owner !== t.owner || t.x !== centreOf(altar)[0] || t.y !== centreOf(altar)[1]) {
+    return;
+  }
+
+  if (!captiveOf(world, altar.id)) {
+    p.state = 'chained';
+    p.carriedBy = null;
+    p.chainedAt = altar.id;
+    [p.x, p.y] = [t.x, t.y];
+    t.carrying = null;
+    world.emit({ what: 'chained', who: t.owner, data: { priest: p.id, altar: altar.id } });
+  }
+
+  stepAside(world, t);
+}
+
+/** Cells a carrier goes off the Altar once it has been there. */
+const ASIDE = 5;
+
+/** A carrier does not stay on the Altar, whether it left its captive there or not: it goes five
+ * cells off, up, down, left or right as the way is and chance has it (FUN_0042b1e0). */
+function stepAside(world: World, t: Transport): void {
+  const first = world.rng.int(DIRS.length);
+
+  for (let i = 0; i < DIRS.length; i++) {
+    const [dx, dy] = DIRS[(first + i) % DIRS.length]!;
+    const [x, y] = [t.x + dx * ASIDE, t.y + dy * ASIDE];
+    const way = world.inside(x, y)
+      ? world.wayOf(t, (cell) => cell[0] === x && cell[1] === y)
+      : null;
+
+    if (way) {
+      t.path = way;
+      return;
+    }
+  }
+}
+
+/** "Priests may not be Sacrificed within the first few minutes of game play": in multiplayer the
+ * Priest is not sent to his captive, nor does he begin, for 120 s (FUN_00453700). */
+export function tooEarly(world: WorldView): boolean {
+  return world.multiplayer && world.tick < EARLY_SACRIFICE_SECONDS * TPS;
 }
 
 /** Whether (x, y) is at an Altar: on it or in a cell around it (FUN_004535f0). */
@@ -441,7 +449,7 @@ export function tickRitual(world: World, p: Priest): void {
   }
 
   // The Sacrifice commences whenever the owner's priest is at the altar; away from it, it pauses.
-  if (!inPlace(world, sacrificer, altar, p.runes) || falling) {
+  if (tooEarly(world) || !inPlace(world, sacrificer, altar, p.runes) || falling) {
     return;
   }
 

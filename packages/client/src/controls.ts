@@ -2,6 +2,7 @@ import { type Application, Container, type Graphics, Sprite, type Texture } from
 import {
   atAltar,
   captiveOf,
+  holdsCaptive,
   DIRS,
   huntRadius,
   PIECES,
@@ -191,8 +192,8 @@ export function createControls(options: {
     }
 
     if (order(x, y, target)) {
-      // The unit answers its order: a carrier sent for something with its pickup sound. A Priest sent
-      // to the Altar only walks there.
+      // The unit answers its order: a carrier sent for something with its pickup sound. A Priest or
+      // a captive sent to the Altar is only a walk.
       const altar =
         target?.kind === 'building' || (target?.kind === 'priest' && target.chainedAt !== null);
       voice(world.entities.get(ui.selected!), target && !altar ? 'pickup' : 'move');
@@ -243,6 +244,27 @@ export function createControls(options: {
     return true;
   }
 
+  /** An own carrier sent to the own Altar with the enemy Priest it holds chains him there. */
+  function toAltar(carrier: View, altar: View | undefined): boolean {
+    if (
+      carrier.kind !== 'transport'
+      || carrier.carrying === null
+      || !holdsCaptive(world, carrier)
+      || altar?.kind !== 'building'
+      || world.def(altar.type).cls !== 'Altar'
+    ) {
+      return false;
+    }
+
+    submit({
+      t: 'capturePriest',
+      player: ui.viewer,
+      transport: carrier.id,
+      target: carrier.carrying,
+    });
+    return true;
+  }
+
   /** Give the selected unit an order for the clicked spot; false when the click is a selection. */
   function order(x: number, y: number, target: View | undefined): boolean {
     const selected = ui.selected === null ? undefined : world.entities.get(ui.selected);
@@ -258,7 +280,9 @@ export function createControls(options: {
         : target;
 
     if (own(target) || own(altar)) {
-      return selected.kind === 'priest' && toRune(selected, altar);
+      return selected.kind === 'transport'
+        ? toAltar(selected, altar)
+        : selected.kind === 'priest' && toRune(selected, altar);
     }
 
     // The Priest fetches crystals as a transport does; everything else is for transports only.

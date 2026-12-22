@@ -1171,7 +1171,7 @@ test('an Ice Cannon throws ricochets to the side, missiles of their own that dea
   assert.equal(strayed % 12, 0);
 });
 
-test('where a mission allows it, a transport carries a friendly Priest home to safety', () => {
+test('where a mission allows it, a transport picks up a friendly Priest and is sent home with him', () => {
   const world = mk();
   world.addPlayer(1, 'Blue', 'wind', 0, [], [2]);
   world.addPlayer(2, 'Friend', 'rain', 0, []);
@@ -1183,18 +1183,14 @@ test('where a mission allows it, a transport carries a friendly Priest home to s
   assert.equal(world.apply(order), 'bad target');
   world.anyCapture = true;
   assert.equal(world.apply(order), null);
-  const events: string[] = [];
-
-  for (let i = 0; i < 60 * TPS; i++) {
-    world.step();
-    events.push(...world.drainEvents().map((event) => event.what));
-  }
-
-  assert.ok(events.includes('captured') && events.includes('saved'));
+  const events = () => world.drainEvents().map((event) => event.what);
+  run(world, 5);
+  assert.ok(events().includes('captured'));
+  // It waits for the player, who sets him down on his own island.
+  assert.deepEqual([priest.state, golem.goal, golem.path.length], ['carried', 'idle', 0]);
+  assert.equal(world.apply({ t: 'dropCargo', player: 1, transport: golem.id }), null);
+  assert.ok(events().includes('saved'));
   assert.equal(priest.state, 'normal');
-  // He is set down where the transport stopped, beside the Temple.
-  assert.ok(Math.abs(priest.x - golem.x) <= 1 && Math.abs(priest.y - golem.y) <= 1);
-  assert.ok(golem.x < 20 && golem.y < 20);
   assert.equal(world.players.get(2)!.alive, true);
 });
 

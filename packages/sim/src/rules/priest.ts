@@ -2,7 +2,7 @@ import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import { TPS, Terrain, type Priest } from '../state.js';
 import { advance, arrive, dropCargo } from './movement.js';
-import { tickRitual } from './capture.js';
+import { captiveOf, tickRitual, tooEarly } from './capture.js';
 import { tickPrayer } from './spells.js';
 
 const PRIEST_SPEED = 1.8; // cells per second
@@ -94,6 +94,15 @@ export function tickPriest(world: World, p: Priest): void {
   }
 }
 
+/** Whether (x, y) is on an own Altar with a captive: the order to sacrifice him. */
+function toSacrifice(
+  world: World,
+  { player, x, y }: { player: number; x: number; y: number },
+): boolean {
+  const altar = world.building(world.occupant[world.at(x, y)] ?? 0);
+  return altar?.owner === player && captiveOf(world, altar.id) !== undefined;
+}
+
 export function movePriest(
   world: World,
   c: Extract<Command, { t: 'movePriest' }>,
@@ -114,6 +123,10 @@ export function movePriest(
 
   if (!path) {
     return 'no path';
+  }
+
+  if (tooEarly(world) && toSacrifice(world, c)) {
+    return 'too early';
   }
 
   // An order to walk ends his errand; a crystal he holds is banked if the walk ends at his Temple.

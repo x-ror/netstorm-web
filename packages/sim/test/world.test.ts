@@ -277,10 +277,18 @@ test('priest: immobilized at half HP, carried by a transport, sacrificed with fi
     w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: blue.id }),
     'bad target',
   ); // never your own priest
-  assert.equal(w.apply({ t: 'capturePriest', player: 1, transport: t.id, target: red.id }), null);
+  const take = { t: 'capturePriest', player: 1, transport: t.id, target: red.id } as const;
+  assert.equal(w.apply(take), null);
+
+  for (let i = 0; i < 100 * TPS && w.priestOf(2)?.state !== 'carried'; i++) {
+    red.hp = 40; // keep him down: he regenerates while his temple stands
+    w.step();
+  }
+
+  // The same order sends the carrier on to the Altar.
+  assert.equal(w.apply(take), null);
 
   for (let i = 0; i < 100 * TPS && w.priestOf(2)?.state !== 'chained'; i++) {
-    red.hp = 40; // keep him down: he regenerates while his temple stands
     w.step();
   }
 
@@ -1215,6 +1223,7 @@ test('a mission is built from its map: islands, bridges, and the units of every 
 function wardLast(w: World, altar: Building): Priest {
   const red = w.priestOf(2)!;
   const blue = w.priestOf(1)!;
+  w.tick = 120 * TPS; // in multiplayer none begins before
   red.state = 'chained';
   red.chainedAt = altar.id;
   red.runes = RUNES - 1;

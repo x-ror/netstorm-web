@@ -165,6 +165,11 @@ export const DIRS: ReadonlyArray<readonly [number, number]> = [
   [-1, 0],
 ];
 
+/** The middle cell of a building's footprint. */
+export function centreOf(b: Pick<Building, 'x' | 'y' | 'fx' | 'fy'>): [number, number] {
+  return [b.x + (b.fx >> 1), b.y + (b.fy >> 1)];
+}
+
 /**
  * The 46 bridge pieces of the original (netstorm.game 10.82), in its own order: the weight of the
  * piece in the "Standard" bridge set, then the rows of its shape. A letter is a bridge cell and

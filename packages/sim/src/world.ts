@@ -484,8 +484,7 @@ export class World {
    * of a building. The help has transports heading for geysers "even in enemy territory" and
    * fetching enemy priests, so ownership does not restrict movement; the player argument is kept
    * for callers. A building blocks only the cells within the rim of its footprint: walkers pass
-   * along its edge even when it stands flush against their way, as in the original (seen in the
-   * game, not in the help). Priests also avoid geysers, Obelisks and other priests (`takenBy`). */
+   * along its edge even when it stands flush against their way (`solid`). Priests also avoid geysers, Obelisks and other priests (`takenBy`). */
   walkable(_player: number, x: number, y: number): boolean {
     if (!this.inside(x, y)) {
       return false;
@@ -500,7 +499,7 @@ export class World {
 
     const occ = this.entities.get(this.occupant[i] ?? 0);
 
-    return occ?.kind !== 'building' || !withinRim(occ, x, y);
+    return occ?.kind !== 'building' || !solid(occ, x, y);
   }
 
   /** The Priest standing on (x, y), on his feet or down; not one carried or chained. */
@@ -924,7 +923,12 @@ export class World {
   }
 }
 
-/** Whether (x, y) lies inside the rim of a building's footprint: not on its outermost cells. */
-function withinRim(b: Building, x: number, y: number): boolean {
-  return x > b.x && y > b.y && x < b.x + b.fx - 1 && y < b.y + b.fy - 1;
+const ALTAR = 'altar';
+
+/** Whether a building stops walkers on (x, y): inside the rim of its footprint, not on its outermost
+ * cells. An Altar is open from the middle of its far side to its centre, where a captive is brought
+ * (FUN_004de500). */
+function solid(b: Building, x: number, y: number): boolean {
+  const inside = x > b.x && y > b.y && x < b.x + b.fx - 1 && y < b.y + b.fy - 1;
+  return inside && !(b.type === ALTAR && x === b.x + (b.fx >> 1) && y <= b.y + (b.fy >> 1));
 }

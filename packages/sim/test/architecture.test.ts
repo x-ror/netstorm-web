@@ -199,21 +199,28 @@ function chainedWorld() {
 
 function chain(setup: ReturnType<typeof chainedWorld>) {
   const { world, victim, transport } = setup;
-  assert.deepEqual(
-    world.execute({ t: 'capturePriest', player: 1, transport: transport.id, target: victim.id }),
-    { ok: true },
-  );
+  const order = {
+    t: 'capturePriest',
+    player: 1,
+    transport: transport.id,
+    target: victim.id,
+  } as const;
 
-  for (let index = 0; index < 1000 && victim.state !== 'chained'; index++) {
-    if (victim.state === 'down') {
-      victim.hp = 1;
+  // The one order sends the transport for him, and then with him to the Altar.
+  for (const state of ['carried', 'chained'] as const) {
+    assert.deepEqual(world.execute(order), { ok: true });
+
+    for (let index = 0; index < 1000 && victim.state !== state; index++) {
+      if (victim.state === 'down') {
+        victim.hp = 1;
+      }
+
+      world.step();
+      assertWorldInvariants(world);
     }
 
-    world.step();
-    assertWorldInvariants(world);
+    assert.equal(victim.state, state);
   }
-
-  assert.equal(victim.state, 'chained');
 }
 
 test('snapshots preserve a chained priest through the ritual and victory', () => {
