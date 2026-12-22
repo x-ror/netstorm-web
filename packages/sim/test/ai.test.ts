@@ -742,6 +742,36 @@ test('a side that lost its Temple saves for another, salvages for it, and has it
   assert.ok(!aiMove(world.view(), { player: 2 }, createAiMemory()).some((c) => c.t === 'build'));
 });
 
+test('with its island in enemy hands the Priest raises the Temple on another he can walk to', () => {
+  const world = mk();
+  const memory = createAiMemory();
+  const player = world.players.get(2)!;
+  const move = () => aiMove(world.view(), { player: 2 }, memory);
+  move();
+  const lost = world.templeOf(2)!;
+  // An island of nobody's a bridge away, farther than a site is looked for about the lost Temple.
+  world.addIsland(lost.x + 20, lost.y, 30, 1, 2);
+  world.addIsland(lost.x + 50, lost.y - 5, 14, 14, 0);
+  world.entities.delete(lost.id);
+  const priest = world.priestOf(2)!;
+  [priest.x, priest.y] = [lost.x + 30, lost.y];
+
+  for (let i = 0; i < world.owner.length; i++) {
+    if (world.owner[i] === 2 && i % 256 < lost.x + 20) {
+      world.owner[i] = 1;
+    }
+  }
+
+  world.invalidateTerrain();
+  player.storm = 6000;
+  const site = move().find((c) => c.t === 'build');
+  assert.ok(site?.t === 'build' && site.type === 'rainvortex' && site.x >= lost.x + 50);
+  // A Priest who is down builds nothing: the Storm Power is not kept for a Temple then.
+  priest.state = 'down';
+  priest.hp = 1;
+  assert.ok(!move().some((c) => c.t === 'build' && c.type === 'rainvortex'));
+});
+
 const idle = () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 100;
@@ -891,6 +921,29 @@ test('the transports with the shortest way go for a downed priest, nearest first
   const sent = aiMove(world.view(), { player: 2 }).filter((c) => c.t === 'capturePriest');
   assert.equal(sent.length, 2);
   assert.ok(sent[0]!.t === 'capturePriest' && sent[0]!.transport === near.id);
+});
+
+test('a transport puts its crystal down to go for an enemy Priest who is down', () => {
+  const world = mk();
+  const priest = world.priestOf(1)!;
+  priest.state = 'down';
+  priest.hp = 1;
+  world.addIsland(70, 99, 85, 1, 2);
+  world.addIsland(70, 99, 5, 45, 2);
+  world.invalidateTerrain();
+  const loaded = world.spawnTransport('rainwalker', 2, 72, 140);
+  const crystal = world.spawnCrystal(loaded, 200);
+  loaded.carrying = crystal.id;
+  const orders = aiMove(world.view(), { player: 2 }).filter(
+    (c) => 'transport' in c && c.transport === loaded.id,
+  );
+  assert.deepEqual(
+    orders.slice(-2).map((c) => c.t),
+    ['dropCargo', 'capturePriest'],
+  );
+  world.step(orders);
+  assert.equal(loaded.goal, 'capture');
+  assert.equal(loaded.carrying, null);
 });
 
 test('an enemy Priest down where nothing walks is flown off, by a transport bought for it', () => {

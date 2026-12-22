@@ -43,6 +43,7 @@ import {
   pieceEnds,
   rotatePiece,
   type Facing,
+  CRYSTAL_VALUE,
 } from './state.js';
 import { joins } from './rules/bridges.js';
 import { canMake, energyIcons, refundOf, takesSlot } from './rules/building.js';
@@ -269,7 +270,7 @@ function aiMoveOn(
   const soonest =
     captive && ways
       ? transports
-          .filter((t) => t.carrying === null)
+          .filter((t) => crystalsIn(world, t) !== null)
           .reduce((least, t) => Math.min(least, catchSeconds(world, t, captive, ways)), Infinity)
       : 0;
   // The arm to his island is hundreds of cells long, a walk of minutes: a transport is bought by
@@ -535,10 +536,14 @@ function aiMoveOn(
       if (reached && options.attack !== false && !anyFit(world, move, heads[0], marks)) {
         piece = slotPiece(world, move, memory, heads, move.usedHands, marks);
 
+        const looked = !piece && memory?.slotLook === world.tick;
+
         // Come up to the point and no piece makes room for a gun there: another point next move.
-        if (!piece && memory && memory.slotLook === world.tick && candidate.exact) {
+        if (looked && memory && candidate.exact) {
           memory.badSieges.add(world.at(candidate.x, candidate.y));
           memory.siege = null;
+        } else if (looked && bounds) {
+          piece = pieceToHisFeet(world, move, candidate, bounds, reached);
         }
       }
     } else {
@@ -994,7 +999,9 @@ function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined)
   // A game loaded meanwhile remembers no Temple, but the buildings tell there was one.
   const lost = memory?.temple ?? (mine.length > 0 ? priest : undefined);
 
-  if (!def || !lost || !priest) {
+  // A Priest who is down stays so with no Temple to heal him: he builds none, and the Storm Power
+  // is better spent on the guns about him and on the enemy's Priest.
+  if (!def || !lost || !priest || priest.state !== 'normal') {
     return;
   }
 
@@ -1006,10 +1013,44 @@ function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined)
       move.commands.push({ t: 'salvage', player: move.me, target: spare[0].id });
     }
   } else if (!move.ritual && !priestBusy(world, move)) {
-    place(world, move, def, lost, undefined, TEMPLE_RADIUS);
+    if (!place(world, move, def, lost, undefined, TEMPLE_RADIUS).placed) {
+      templeElsewhere(world, move, def, priest);
+    }
   }
 
   move.budget = 0;
+}
+
+/**
+ * The Temple on whatever own or unowned island the Priest can walk to, nearest him, where there is
+ * no room about the lost one: the enemy may hold that island by now.
+ */
+function templeElsewhere(
+  world: WorldView,
+  move: Move,
+  def: Readonly<UnitDef>,
+  priest: View<Priest>,
+): void {
+  const reached = walkableFrom(world, move.me, { ...priest, fx: 1, fy: 1 });
+  const cells: [number, number][] = [];
+
+  for (let i = 0; i < W * H; i++) {
+    const x = i % W;
+    const y = (i / W) | 0;
+
+    // He has to stand beside the site; a corner of it that he walks on is near enough to ask.
+    if (reached[i] === 1 && world.terrain[i] === Terrain.Island && move.threat[i] === 0) {
+      cells.push([x, y]);
+    }
+  }
+
+  cells.sort(
+    (a, b) =>
+      distance(...a, priest.x, priest.y) - distance(...b, priest.x, priest.y)
+      || a[1] - b[1]
+      || a[0] - b[0],
+  );
+  cells.some(([x, y]) => lay(world, move, def, x, y));
 }
 
 /**
@@ -1450,6 +1491,20 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
   }
 }
 
+/** Seconds a crystal in its hands counts for against a transport that could go for a captive. */
+const LOAD_SECONDS = 5;
+
+/** The crystals a transport has to put down before it takes a captive, 0 with empty hands; null
+ * for one that cannot: with a Priest or a Spell, or in the air with its load. */
+function crystalsIn(world: WorldView, t: View<Transport>): number | null {
+  if (t.carrying === null) {
+    return 0;
+  }
+
+  const load = world.entities.get(t.carrying);
+  return load?.kind === 'crystal' && !flies(world.def(t.type)) ? load.value / CRYSTAL_VALUE : null;
+}
+
 /** Send the transports soonest with a downed enemy Priest for him, on foot where the ground leads
  * to him, through the air anywhere, unless enough are already on their way. */
 function capture(world: WorldView, move: Move, transports: View<Transport>[]): void {
@@ -1485,14 +1540,24 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
   // in case the first is shot down on the way. An Altar can wait: he heals, but is held.
   const ways = waysTo(world, move.me, move.threat, captive);
   const runners = transports
-    .filter((t) => t.carrying === null)
-    .map((t) => ({ t, time: catchSeconds(world, t, captive, ways) }))
+    .map((t) => ({ t, load: crystalsIn(world, t) }))
+    .filter((r): r is { t: View<Transport>; load: number } => r.load !== null)
+    .map(({ t, load }) => ({
+      t,
+      load,
+      time: catchSeconds(world, t, captive, ways) + load * LOAD_SECONDS,
+    }))
     .filter((r) => r.time < Infinity)
     .sort((a, b) => a.time - b.time || a.t.id - b.t.id)
     .slice(0, CATCHERS)
     .filter(({ t }) => t.goal !== 'capture' || t.target !== captive.id);
 
-  for (const { t } of runners) {
+  for (const { t, load } of runners) {
+    // Its crystals it puts down: he is worth more, and another fetches them.
+    for (let i = 0; i < load; i++) {
+      move.commands.push({ t: 'dropCargo', player: move.me, transport: t.id });
+    }
+
     move.commands.push({
       t: 'capturePriest',
       player: move.me,
@@ -1896,7 +1961,11 @@ function within(world: WorldView, reached: Uint8Array, at: { x: number; y: numbe
 }
 
 /** Cells a transport can walk to from beside a building, marked 1 in a scratch grid. */
-function walkableFrom(world: WorldView, me: number, from: View<Building>): Uint8Array {
+function walkableFrom(
+  world: WorldView,
+  me: number,
+  from: { x: number; y: number; fx: number; fy: number },
+): Uint8Array {
   const reached = scratch.reached.fill(0);
   const queue = scratch.queue;
   let tail = 0;
@@ -3145,6 +3214,28 @@ function stubFor(
       if (found) {
         return found;
       }
+    }
+  }
+
+  return null;
+}
+
+/** A piece nearer still to a Priest away from any Temple, whom no gun would reach from where the
+ * bridge has come up to him: up to his very feet. */
+function pieceToHisFeet(
+  world: WorldView,
+  move: Move,
+  target: Target,
+  bounds: Bounds,
+  reached: Uint8Array,
+): Extract<Command, { t: 'dropPiece' }> | null {
+  const field = skyField(world, move, { ...target, exact: true });
+
+  for (const from of bridgeHeads(world, move.me, field, bounds, reached)) {
+    const piece = bestPiece(world, move, from, field, reached, move.usedHands, Infinity);
+
+    if (piece) {
+      return piece;
     }
   }
 
