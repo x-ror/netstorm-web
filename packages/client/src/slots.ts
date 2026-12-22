@@ -2,6 +2,7 @@
 /** Slots shipped of each type, from the first; the same table as in scripts/anim-frames.py. */
 export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   sunwalker: 64,
+  dude: 64, // the little people of a unit (nimbians.ts)
   priest: 167,
   geyser: 50,
   sunflyer: 8,
@@ -100,6 +101,7 @@ export const SPELL_TYPES = [
  * this. The same table as in scripts/anim-frames.py. */
 export const SHADOW_BASE: Readonly<Record<string, number>> = {
   sunwalker: 66,
+  dude: 65,
   priest: 168,
   geyser: 51,
   sunflyer: 9,

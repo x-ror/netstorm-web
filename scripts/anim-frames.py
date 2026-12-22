@@ -16,6 +16,7 @@ import sys
 # How many slots of each type the client uses, from the first. See texture-selection.ts.
 SLOTS = {
     "sunwalker": 64,  # eight frames of walking for each of eight headings
+    "dude": 64,  # the little people, as the Golem
     "priest": 167,  # walking, then floating and the chant of each stage of a sacrifice
     "geyser": 50,  # the eruption, then the dry geyser
     "sunflyer": 8,
@@ -117,7 +118,7 @@ PICKED = {
 }
 
 # The frame lines of each .type file that names shadows: the shadow of slot n is slot n plus this.
-SHADOWS = {"sunwalker": 66, "priest": 168, "geyser": 51, "sunflyer": 9, "windflyer": 23, "rainflyer": 17, "rainballoon": 21, "nugget": 10, "rainwalker": 21, "raincannon": 13, "windwalker": 37, "bulf": 81, "windvortex": 21, "rainvortex": 29, "thundervortex": 16, "suncannon": 29, "sunbattery": 9, "windbattery": 2, "rainbattery": 2, "thunderbattery": 2, "thunderarcher": 3, "sunaviary": 32, "rainblocker": 2, "growingrainblocker": 15, "windaviary": 7, "rainaviary": 14, "windarcher": 101, "sunfactory": 17, "windfactory": 5, "rainfactory": 13, "thunderfactory": 5, "sunfence": 10, "rainfence": 5, "sunblocker": 2, "thunderblocker": 2, "windblocker": 5, "outpost": 2, "buried": 3, "sunballoon": 2, "windballoon": 2}
+SHADOWS = {"sunwalker": 66, "dude": 65, "priest": 168, "geyser": 51, "sunflyer": 9, "windflyer": 23, "rainflyer": 17, "rainballoon": 21, "nugget": 10, "rainwalker": 21, "raincannon": 13, "windwalker": 37, "bulf": 81, "windvortex": 21, "rainvortex": 29, "thundervortex": 16, "suncannon": 29, "sunbattery": 9, "windbattery": 2, "rainbattery": 2, "thunderbattery": 2, "thunderarcher": 3, "sunaviary": 32, "rainblocker": 2, "growingrainblocker": 15, "windaviary": 7, "rainaviary": 14, "windarcher": 101, "sunfactory": 17, "windfactory": 5, "rainfactory": 13, "thunderfactory": 5, "sunfence": 10, "rainfence": 5, "sunblocker": 2, "thunderblocker": 2, "windblocker": 5, "outpost": 2, "buried": 3, "sunballoon": 2, "windballoon": 2}
 
 
 def main() -> None:

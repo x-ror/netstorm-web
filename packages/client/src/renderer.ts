@@ -89,6 +89,7 @@ import {
   tremble,
   type Bolt,
 } from './lightning.js';
+import { Nimbians } from './nimbians.js';
 import { PIECE, crumble, scatter, shatter, type Piece } from './shrapnel.js';
 import { MUZZLES } from './muzzles.js';
 import { drawMarks, frameBoxes, type Box } from './selection-marks.js';
@@ -477,6 +478,9 @@ export function createWorldRenderer(
       ground.addChildAt(rock, 0);
       tiles.push(rock);
     }
+
+    // Behind it all go the people who fell off.
+    ground.addChildAt(nimbians.below, 0);
   }
 
   /** The rock that hangs under a rim cell with the frame `shore`, if any does. */
@@ -1029,6 +1033,7 @@ export function createWorldRenderer(
   /** The units seen to cast a Spell, and the sparkles over them. */
   const casters = new Map<number, Point>();
   const sparkles = new Sparkles(polishG.addChild(new Container()), textures);
+  const nimbians = new Nimbians(world, entityLayer, textures);
   entityLayer.sortableChildren = true;
 
   /** Units under construction, to hear them finished, and the loops they sound meanwhile. */
@@ -2226,6 +2231,7 @@ export function createWorldRenderer(
         if (done >= 1) {
           // It lies on the ground, under every unit there (seen in the game).
           burst(blast ?? impactOf(shooter), to, blast ? FLOOR_Z : AIR_Z);
+          nimbians.scorch(to);
         }
 
         sprite.destroy();
@@ -2244,6 +2250,11 @@ export function createWorldRenderer(
       if (world.tick >= shell.land) {
         burst(shell.blocked ? FIELD_PUFF : SHELL_BURST, shell.to, AIR_Z);
         sounds.play(shell.blocked ? 'sunfenceimpact' : 'impact', shell.to);
+
+        if (!shell.blocked) {
+          nimbians.scorch(shell.to);
+        }
+
         shells.splice(i, 1);
       }
     }
@@ -2267,11 +2278,22 @@ export function createWorldRenderer(
     if (target && at) {
       blast(id, target, at);
       breakUp(target, false);
+      abandon(id);
+    }
+  }
+
+  /** The people of a unit that is destroyed or salvaged get out. */
+  function abandon(id: number): void {
+    const unit = placements.get(id)?.entity;
+
+    if (unit) {
+      nimbians.leave(unit);
     }
   }
 
   function blast(id: number, target: Sprite | Graphics, at: Point): void {
     burst(explosionFor(widths.get(id) ?? 1), at, (groups.get(id)?.zIndex ?? target.zIndex) + 1);
+    nimbians.scorch(at);
     sounds.play('explosion', at);
   }
 
@@ -2335,6 +2357,7 @@ export function createWorldRenderer(
 
     if (target) {
       breakUp(target, true);
+      abandon(id);
     }
   }
 
@@ -2400,6 +2423,7 @@ export function createWorldRenderer(
         bolts: bolts.length,
         streams: streams.size,
         beams: strikes.length,
+        nimbians: nimbians.count,
         accents: placementsAccent.length,
       };
     },
@@ -2451,6 +2475,7 @@ export function createWorldRenderer(
       }
 
       drawStrikes(dt);
+      nimbians.advance(dt / TPS, (streak, x, y) => burn(sparks, streak, x, y, dt));
 
       for (const { from, to, start, land } of shells) {
         const done = Math.min(1, Math.max(0, (presentationTick - start) / (land - start)));
