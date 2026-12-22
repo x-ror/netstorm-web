@@ -245,7 +245,7 @@ test('a hit leaves the unit as solid as it was and of its colour', () => {
   assert.equal(sprite.alpha, 1);
 });
 
-test('an invisible unit is faint to its owner and gone for the others', () => {
+test('an invisible unit is glass to its owner and gone for the others', () => {
   const { world, renderer, layer } = fixture();
   const shown = [1, 2].map((owner) => {
     const unit = world.spawnTransport('sunwalker', owner, 40 + owner * 2, 40);
@@ -254,7 +254,7 @@ test('an invisible unit is faint to its owner and gone for the others', () => {
   });
   renderer.sync(1);
   const [own, enemy] = layer.children as [Container, Container];
-  assert.deepEqual([own.visible, own.children[0]!.alpha], [true, 0.5]);
+  assert.deepEqual([own.visible, own.children[0]!.alpha], [true, 0]);
   assert.equal(enemy.visible, false);
 
   for (const unit of shown) {

@@ -6,6 +6,7 @@
     type Page,
     type SelectedAction,
   } from '../hud-model.js';
+  import type { Level } from '../counter.js';
   import type { HudProps } from './contracts.js';
   import Glyph from './Glyph.svelte';
   import Planks from './Planks.svelte';
@@ -24,7 +25,11 @@
 
   // Each is replaced whole and never changed in place: no proxies for what is only read.
   let model: HudModel | null = $state.raw(null);
-  let storm = $state(0);
+  let storm: { amount: number; level: Level; out: boolean } = $state.raw({
+    amount: 0,
+    level: 'plenty',
+    out: false,
+  });
   let log: LogLine[] = $state.raw([]);
   let page: Page | null = $state.raw(null);
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
@@ -38,8 +43,8 @@
   }
 
   /** Show an amount of Storm Power, on its way to the player's. */
-  export function count(amount: number): void {
-    storm = amount;
+  export function count(amount: number, level: Level, out: boolean): void {
+    storm = { amount, level, out };
   }
 
   /** Put lines on top of the log, the newest first. */
@@ -142,7 +147,11 @@
   <header id="topbar">
     <span class="stat storm" title={m.hud_storm()}>
       <Glyph name="storm" /><span class="label">{m.hud_storm()}</span
-      ><b data-testid="storm">{storm}</b>
+      ><b
+        data-testid="storm"
+        class={{ low: storm.level === 'low', bad: storm.level === 'very low', out: storm.out }}
+        >{storm.amount}</b
+      >
     </span>
     <span class="stat energy" title={m.hud_energy()}>
       <Glyph name="energy" /><span class="label">{m.hud_energy_label()}</span

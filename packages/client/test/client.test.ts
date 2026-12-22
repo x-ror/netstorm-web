@@ -68,6 +68,7 @@ import {
 } from '../src/effects.js';
 import { loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
 import { Counter } from '../src/counter.js';
+import { glassPixels } from '../src/glass.js';
 import { anchorFor, createUiState, entityAt, placeable } from '../src/ui-state.js';
 import { describeEvent } from '../src/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
@@ -272,6 +273,27 @@ test('the Storm Power on the panel rolls to its new amount as on the recordings'
   // Upwards alike, however long the frame; never past the amount.
   assert.ok(counter.advance(2900, 5000));
   assert.equal(counter.shown, 2900);
+});
+
+test('Storm Power is yellow from 2000 down, red from 1000, and blinks five times when it is short', () => {
+  const levels = [2001, 2000, 1001, 1000, 0].map((amount) => new Counter(amount).level);
+  assert.deepEqual(levels, ['plenty', 'low', 'low', 'very low', 'very low']);
+
+  const counter = new Counter(300);
+  assert.equal(counter.out, false);
+  counter.blink();
+  let flips = 0;
+
+  for (let ms = 0; ms < 2000; ms += 10) {
+    flips += Number(counter.advance(300, 10));
+  }
+
+  assert.deepEqual([flips, counter.out, counter.shown], [10, false, 300]);
+});
+
+test('the glass of an invisible unit is half grey in its shape and clear everywhere', () => {
+  const rgba = new Uint8ClampedArray([10, 20, 30, 255, 0, 0, 0, 0]);
+  assert.deepEqual([...glassPixels(rgba)], [128, 128, 128, 0, 0, 0, 0, 0]);
 });
 
 test('the log speaks of the local player and hides the enemy routine', () => {

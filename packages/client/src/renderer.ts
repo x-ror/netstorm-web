@@ -67,6 +67,7 @@ import { hotSpots } from './assets.js';
 import { unitSound, type Sounds } from './sound.js';
 import { easeOut, hiddenFrom, PresentationTime, progress, VisualStates } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
+import { glassOf } from './glass.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
 import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
 import { costLabel } from './placement.js';
@@ -119,7 +120,6 @@ const SKY_BOLT = 150; // pixels up from which a Thunder Strike falls
 const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave from
 const MARKER_RADIUS = 4;
 const CELL_CENTER = 0.5;
-const INVISIBLE_ALPHA = 0.5; // of an invisible unit; ours, the original lightens the ground in its shape
 const COLOR = {
   bridge: 0x8a8f99,
   crackedBridge: 0x5a5148,
@@ -578,6 +578,35 @@ export function createWorldRenderer(
   function dropSite(id: number): void {
     sites.get(id)?.destroy();
     sites.delete(id);
+  }
+
+  /** The shapes of the viewer's invisible units, in place of their pictures. */
+  const glasses = new Map<number, Sprite>();
+
+  function drawGlass(entity: DeepReadonly<Entity>, whole: Sprite): void {
+    const texture = isInvisible(entity) ? glassOf(whole.texture) : null;
+    let glass = glasses.get(entity.id);
+
+    if (!texture) {
+      dropGlass(entity.id);
+      return;
+    }
+
+    if (!glass) {
+      glass = entityRoot(entity.id).addChild(new Sprite(texture));
+      glass.blendMode = 'multiply';
+      glasses.set(entity.id, glass);
+    }
+
+    glass.texture = texture;
+    glass.anchor.copyFrom(whole.anchor);
+    glass.position.copyFrom(whole.position);
+    glass.zIndex = whole.zIndex;
+  }
+
+  function dropGlass(id: number): void {
+    glasses.get(id)?.destroy();
+    glasses.delete(id);
   }
 
   function stopGrowing(id: number): void {
@@ -1124,6 +1153,7 @@ export function createWorldRenderer(
         rising.delete(id);
         dropSign(id);
         dropSite(id);
+        dropGlass(id);
         smoked.delete(id);
         headings.delete(id);
         glides.delete(id);
@@ -2129,6 +2159,10 @@ export function createWorldRenderer(
             retexture(shadow, under);
           }
         }
+
+        if (sprite instanceof Sprite) {
+          drawGlass(entity, sprite);
+        }
       }
 
       markSelected();
@@ -2251,10 +2285,14 @@ function terrainColor(terrain: number, owner: number, me: number): number {
 }
 
 /** Damage does not show in how solid a unit is: the original draws the hurt and the whole alike
- * (FUN_004c2f30), and what is below half of its hit points burns. An invisible unit is a faint
- * picture to its owner and nothing to the others (hiddenFrom). */
+ * (FUN_004c2f30), and what is below half of its hit points burns. An invisible unit is glass to
+ * its owner (drawGlass) and nothing to the others (hiddenFrom). */
 function entityAlpha(entity: DeepReadonly<Entity>): number {
-  return 'invisible' in entity && entity.invisible > 0 ? INVISIBLE_ALPHA : 1;
+  return isInvisible(entity) ? 0 : 1;
+}
+
+function isInvisible(entity: DeepReadonly<Entity>): boolean {
+  return 'invisible' in entity && entity.invisible > 0;
 }
 
 /** The unit type of an entity, by which its hot spot is looked up; a geyser is one too. */

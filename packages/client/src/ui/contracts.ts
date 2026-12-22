@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 import type { DefTable } from '@netstorm/sim';
 import type { Atlas } from '../assets.js';
+import type { Level } from '../counter.js';
 import type { Chapter, Mission } from '../game-data.js';
 import type { HudActions, HudModel, LogLine, Page } from '../hud-model.js';
 import type { MatchOptions } from '../options.js';
@@ -19,8 +20,9 @@ export type HudProps = {
 export type HudExports = {
   /** Draw the panels anew from the world as it is now. */
   update(model: HudModel): void;
-  /** Show an amount of Storm Power, which rolls apart from the rest. */
-  count(storm: number): void;
+  /** Show an amount of Storm Power, which rolls apart from the rest, coloured by how low it is;
+   * `out` while a blink hides it. */
+  count(storm: number, level: Level, out: boolean): void;
   /** Put lines on top of the log, the newest last in `lines`. */
   addLog(lines: LogLine[]): void;
   showPage(page: Page): void;

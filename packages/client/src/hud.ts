@@ -28,7 +28,8 @@ export function createHud(
   const storm = () => Math.floor(world.players.get(ui.viewer)!.storm);
   let side = ui.viewer;
   let counter = new Counter(storm());
-  hud.count(counter.shown);
+  const count = () => hud.count(counter.shown, counter.level, counter.out);
+  count();
 
   return {
     render(): void {
@@ -39,10 +40,14 @@ export function createHud(
       if (side !== ui.viewer) {
         side = ui.viewer;
         counter = new Counter(storm());
-        hud.count(counter.shown);
+        count();
       } else if (counter.advance(storm(), ms)) {
-        hud.count(counter.shown);
+        count();
       }
+    },
+    /** The Storm Power does not cover what was asked for: its amount blinks. */
+    blink(): void {
+      counter.blink();
     },
     /** Put lines of the battle log on top, the newest last in `lines`. */
     log(lines: LogLine[]): void {
