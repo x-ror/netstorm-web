@@ -5,6 +5,7 @@ import {
   type UnitDef,
   type WorldView,
   facesWhenLaid,
+  footOf,
 } from '@netstorm/sim';
 import { overhead } from './flight.js';
 import { hiddenFrom } from './presentation.js';
@@ -107,7 +108,8 @@ export function entityAt(world: WorldView, x: number, y: number, viewer: number)
 
     // What is in the air is picked where it is seen, and it is over all that stands there.
     const up = 'type' in entity ? Math.round(overhead(entity, world.def(entity.type).speed)) : 0;
-    const distance = Math.max(Math.abs(entity.x - x), Math.abs(entity.y - up - y));
+    const foot = entity.kind === 'transport' ? footOf(world.def(entity.type), entity) : entity;
+    const distance = Math.max(foot.x - x, x - entity.x, foot.y - up - y, y - entity.y + up);
 
     if (entity.kind !== 'building' && distance <= (up > 0 ? 1 : 0)) {
       return entity;

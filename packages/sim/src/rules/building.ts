@@ -28,6 +28,7 @@ import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
 import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
+import { footOf } from './reach.js';
 
 export function energy(world: WorldView, p: number): { own: number; total: number } {
   const pl = world.players.get(p);
@@ -291,6 +292,8 @@ export function streamWay(
     (b) => def.id !== GOLEM && b.slots.includes(def.id),
   );
 
+  const foot = footOf(def, unit);
+
   for (const sources of [makers, temple ? [temple] : []]) {
     const beside = (x: number, y: number) =>
       sources.find((b) => x >= b.x - 1 && x <= b.x + b.fx && y >= b.y - 1 && y <= b.y + b.fy);
@@ -305,7 +308,7 @@ export function streamWay(
       return [
         [from.x + from.fx / 2, from.y + from.fy / 2],
         ...way.reverse().map(([cx, cy]): [number, number] => [cx + HALF, cy + HALF]),
-        [unit.x + def.footX / 2, unit.y + def.footY / 2],
+        [foot.x + def.footX / 2, foot.y + def.footY / 2],
       ];
     }
   }
@@ -748,7 +751,13 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   // "When a Workshop creates a unit ... the unit will be created on the spot": a transport walks
   // away from where it was laid.
   if (TRANSPORTS.has(def.cls)) {
-    const transport = world.spawnTransport(def.id, c.player, c.x, c.y);
+    // Its cell is the far one of its footprint (`footOf`).
+    const transport = world.spawnTransport(
+      def.id,
+      c.player,
+      c.x + def.footX - 1,
+      c.y + def.footY - 1,
+    );
     transport.rising = makingTicks(world, transport);
     world.emit({ what: 'build', who: c.player, data: { id: transport.id, type: def.id } });
     return null;

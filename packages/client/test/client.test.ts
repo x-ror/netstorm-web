@@ -58,7 +58,7 @@ import {
   signOn,
   slotOf,
 } from '../src/animations.js';
-import { altitude, bodyUp, hang, overhead, shade } from '../src/flight.js';
+import { altitude, bodyUp, hang, overhead, shade, spread } from '../src/flight.js';
 import { FAST, Growth } from '../src/growth.js';
 import { boltLines, makeBolt } from '../src/lightning.js';
 import { blow, makeSmoke, puffColour } from '../src/smoke.js';
@@ -1622,6 +1622,11 @@ test('what flies hangs over its place, and its shadow stays on the ground', () =
   near(hang(flyer, at, 0.1, 20), [2, -4]);
   // Its shadow lies half a cell north of the target's middle.
   near([2 + shade(flyer, 4)[0], -4 + shade(flyer, 4)[1]], [1.4, -0.5]);
+  // Over a building the first is a cell farther north, the next two west and east of it.
+  near(hang(flyer, at, 0.1, 20, spread(base, 0)), [2, -5]);
+  near(hang(flyer, at, 0.1, 20, spread(base, 1)), [1, -3]);
+  near(hang(flyer, at, 0.1, 20, spread(base, 2)), [3, -3]);
+  near(spread(world.spawnTransport('sunwalker', ME, 50, 40), 0), [0, 0]);
   // A Dust Devil spins on the ground itself.
   near(hang(world.spawnFlyer('windflyer', ME, base), undefined, 0, 3), [0, 0]);
 

@@ -109,7 +109,10 @@ function fixture(selected: () => number | null = () => null) {
     bars,
     textures,
     sounds,
-    undefined,
+    new Map([
+      ['sunwalker', [0.5, 0.2]],
+      ['priest', [0.5, 0.2]],
+    ]),
     undefined,
     selected,
   );
@@ -783,9 +786,13 @@ test('the medallion of a Spell flashes over its carrier and lies under him while
       (sprite): sprite is Sprite =>
         sprite instanceof Sprite && sprite.texture === medallion && sprite.visible,
     );
-  const at = () => renderer.spotOf(caster.id)!;
+  // From the middle of his cell, which is 3.3 pixels over a Golem's hot spot.
+  const away = () => {
+    const at = renderer.spotOf(caster.id)!;
+    return [shown()!.x - at.x, Math.round((shown()!.y - at.y) * 10) / 10];
+  };
   renderer.sync(0);
-  assert.deepEqual([shown()!.x - at().x, shown()!.y - at().y], [8, -11]);
+  assert.deepEqual(away(), [8, -7.7]);
   assert.ok(shown()!.zIndex > 0);
 
   for (let i = 0; i < 20; i++) {
@@ -798,6 +805,82 @@ test('the medallion of a Spell flashes over its carrier and lies under him while
   assert.equal(world.apply({ t: 'castSpell', player: 1, transport: caster.id }), null);
   world.step();
   renderer.sync(0);
-  assert.deepEqual([shown()!.x - at().x, shown()!.y - at().y], [8, 2]);
+  assert.deepEqual(away(), [8, 5.3]);
   assert.ok(shown()!.zIndex < 0);
+});
+
+test('a unit hangs on the far corner of its cell, a Golem on the middle of the near rim', () => {
+  const { world, renderer, layer, textures } = fixture();
+  const pictures = frames('golem', 'crab', 'ship');
+  const spots = new Map<string, readonly [number, number]>();
+
+  for (const [type, name] of [
+    ['sunwalker', 'golem'],
+    ['rainwalker', 'crab'],
+    ['windballoon', 'ship'],
+  ] as const) {
+    for (let slot = 0; slot < 64; slot++) {
+      textures.set(`slot:${type}:${slot}`, pictures.get(name)!);
+    }
+
+    const unit = world.spawnTransport(type, 1, 50, 50);
+    world.tick++;
+    renderer.capture();
+    renderer.sync(0);
+    const sprite = layer.children
+      .flatMap((group) => group.children)
+      .find((child) => child instanceof Sprite && child.texture === pictures.get(name))!;
+    spots.set(name, [sprite.x / 16 - 50, Math.round((sprite.y / 11 - 50) * 10) / 10]);
+    // The ground under an Air Ship is its four cells by four, its own cell the far one.
+    const middle = type === 'windballoon' ? 49 : 50.5;
+    assert.ok(Math.abs(renderer.spotOf(unit.id)!.x - middle * 16) < 1e-9);
+  }
+
+  assert.deepEqual(Object.fromEntries(spots), { golem: [0.5, 0.8], crab: [1, 1], ship: [1, 1] });
+});
+
+test('a bomb falls on the ground under its Whirligig, a cell off the middle of the target', () => {
+  const { world, renderer, layer } = fixture();
+  const target = world.spawnBuilding('sunblocker', 2, 50, 50);
+  const base = world.spawnBuilding('sunaviary', 1, 40, 40);
+  const bombers = [0, 1, 2].map(() => {
+    const flyer = world.spawnFlyer('sunflyer', 1, base);
+    flyer.target = target.id;
+    [flyer.px, flyer.py] = [5150, 5150];
+    flyer.cooldown = 0;
+    return flyer;
+  });
+  renderer.sync(0);
+  world.tick++;
+
+  for (const flyer of bombers) {
+    flyer.cooldown = 10;
+  }
+
+  renderer.capture();
+  renderer.sync(0);
+  const falls = renderer
+    .inspect()
+    .missiles.map(({ from, to }) => [
+      Math.round((to.x / 16 - 51.5) * 10) / 10,
+      Math.round((to.y / 11 - 51.5) * 10) / 10,
+      Math.round((to.y - from.y) / 11),
+      to.x - from.x,
+    ]);
+  assert.deepEqual(falls, [
+    [0, -1, 4, 0],
+    [-1, 1, 4, 0],
+    [1, 1, 4, 0],
+  ]);
+
+  while (renderer.inspect().missiles.length > 0) {
+    world.tick++;
+    renderer.capture();
+  }
+
+  renderer.sync(0);
+  assert.equal(renderer.inspect().bursts.length, 3);
+  // Each blast lies under every unit.
+  const lowest = Math.min(...layer.children.map(({ zIndex }) => zIndex));
+  assert.equal(layer.children.filter(({ zIndex }) => zIndex === lowest).length, 3);
 });

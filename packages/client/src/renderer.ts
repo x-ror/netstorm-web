@@ -15,6 +15,7 @@ import {
   oppositeDir,
   type Building,
   type Crystal,
+  type Flyer,
   type Priest,
   type UnitDef,
   stepShare,
@@ -25,6 +26,7 @@ import {
   streamWay,
   workTicks,
   flies,
+  footOf,
 } from '@netstorm/sim';
 import {
   GROUND_FRAMES,
@@ -37,7 +39,7 @@ import {
 } from './texture-selection.js';
 import { project, TW, TH } from './projection.js';
 import { FARM_SLOTS } from './farm-slots.js';
-import { altitude, bodyUp, hang, shade, type Offset } from './flight.js';
+import { altitude, bodyUp, hang, shade, spread, type Offset } from './flight.js';
 import {
   MANA_BOLTS,
   SACRIFICE,
@@ -221,6 +223,11 @@ const CAPTIVE_AT = { x: 0, y: -9 } as const;
 const MEDALLION_AT = { x: 8, y: -11 } as const;
 const MEDALLION_CAST_AT = { x: 8, y: 2 } as const;
 const CAST_Z = -0.25; // under the caster, over his shadow
+/** From the middle of its cell to the hot spot of a Golem or a Priest, on whom these are measured:
+ * `hotFootRatioX` 0.5 and `hotFootRatioY` 0.2 of their types. */
+const GOLEM_FOOT_UP = 0.2;
+const GOLEM_STANDS = { x: 0, y: (CELL_CENTER - GOLEM_FOOT_UP) * TH } as const;
+const NOWHERE = { x: 0, y: 0 } as const;
 const SHADOW_ALPHA = 0.4; // the ground under a shadow keeps 0.6 of its brightness (FUN_00444f60)
 /** At most this many tenths of a second of sparks at once, after a stall or a hidden tab. */
 const MAX_SPARK_STEP = 5;
@@ -933,13 +940,55 @@ export function createWorldRenderer(
     const target = e.target === null ? undefined : world.entities.get(e.target);
     const [here, there] = [middle(e), target ? middle(target) : flyerSpot(e.hx, e.hy)];
     const left = Math.hypot((there.x - here.x) / TW, (there.y - here.y) / TH);
-    return hang(e, hangs.get(e.id), left, world.def(e.type).speed);
+    return hang(e, hangs.get(e.id), left, world.def(e.type).speed, apart(e));
+  }
+
+  /** The flyers over each target, in the order they took it. */
+  const attackers = new Map<number, number[]>();
+
+  function rankAttackers(): void {
+    for (const [target, ids] of attackers) {
+      const left = ids.filter((id) => {
+        const flyer = world.entities.get(id);
+        return flyer?.kind === 'flyer' && flyer.target === target;
+      });
+
+      if (left.length > 0) {
+        attackers.set(target, left);
+      } else {
+        attackers.delete(target);
+      }
+    }
+
+    for (const e of world.entities.values()) {
+      if (e.kind === 'flyer' && e.target !== null && !attackers.get(e.target)?.includes(e.id)) {
+        attackers.set(e.target, [...(attackers.get(e.target) ?? []), e.id]);
+      }
+    }
+  }
+
+  /** How far a flyer keeps from the middle of its target or its base, for the others there. */
+  function apart(e: DeepReadonly<Flyer>): Offset {
+    const over = e.target ?? e.home;
+    const place = e.target === null ? 0 : (attackers.get(e.target)?.indexOf(e.id) ?? 0);
+    return spread(over === null ? undefined : world.entities.get(over), place);
   }
 
   /** The middle of a unit's picture: of its body, when it is in the air. */
   function bodyOf(e: DeepReadonly<Entity>): Point {
     const at = middle(e);
-    return { x: at.x, y: at.y - bodyUp(-(hangs.get(e.id)?.[1] ?? 0)) * TH };
+    const foot = e.kind === 'transport' ? footOf(world.def(e.type), e) : e;
+    return {
+      x: at.x - ((e.x - foot.x) * TW) / 2,
+      y: at.y - ((e.y - foot.y) * TH) / 2 - bodyUp(-(hangs.get(e.id)?.[1] ?? 0)) * TH,
+    };
+  }
+
+  /** From the middle of a unit's cell to its hot spot, in pixels: the spot lies where its type sets
+   * it from the far corner of the cell, or in the corner itself. */
+  function standing(e: DeepReadonly<Entity>): Point {
+    const [inX, inY] = hotFeet.get(kindOf(e)) ?? [0, 0];
+    return { x: (CELL_CENTER - inX) * TW, y: (CELL_CENTER - inY) * TH };
   }
 
   function displayedDepth(id: number, sprite: Sprite | Graphics, flying: boolean): void {
@@ -1156,9 +1205,19 @@ export function createWorldRenderer(
     }
   }
 
+  /** From the hot spot of a Golem in the cell of `id` to that of `id` itself: what is measured on a
+   * Golem holds for its cell, wherever the pictures of another carrier hang. */
+  function besideGolem(id: number): Point {
+    const carrier = world.entities.get(id);
+    const at = carrier ? standing(carrier) : GOLEM_STANDS;
+    return { x: at.x - GOLEM_STANDS.x, y: at.y - GOLEM_STANDS.y };
+  }
+
   function placeCargo(id: number, carrier: Sprite | Graphics): void {
     const held = heldBy(id);
-    const at = cargoSpot(id);
+    const spot = cargoSpot(id);
+    const beside = besideGolem(id);
+    const at = { x: spot.x - beside.x, y: spot.y - beside.y };
     const cargo = cargos.get(id);
 
     if (cargo && held && !castBy(world.entities.get(id))) {
@@ -1241,6 +1300,7 @@ export function createWorldRenderer(
 
   function syncEntities() {
     bars.clear();
+    rankAttackers();
 
     for (const entity of world.entities.values()) {
       let sprite = sprites.get(entity.id);
@@ -1333,7 +1393,7 @@ export function createWorldRenderer(
       hangs.set(entity.id, hangOf(entity));
       centres.set(entity.id, bodyOf(entity));
       listen(entity);
-      // Large things stand on the bottom edge of their footprint, units on the middle of their cell.
+      // Large things stand on the bottom edge of their footprint.
       const foot = footprintOf(entity);
       // A slot hangs on the hot spot its type sets in the far cell of the footprint.
       const [inX, inY] = bySpot && foot ? (hotFeet.get(kindOf(entity)) ?? [0, 0]) : [0, 0];
@@ -1341,7 +1401,8 @@ export function createWorldRenderer(
         ? project(foot.x + (bySpot ? foot.w - inX : foot.w / 2), foot.y + foot.h - inY)
         : unitSpot(entity);
       const [hangX, hangY] = hangs.get(entity.id)!;
-      sprite.position.set(sx + hangX * TW, sy + hangY * TH);
+      const stands = foot || !bySpot || entity.kind === 'flyer' ? NOWHERE : standing(entity);
+      sprite.position.set(sx + stands.x + hangX * TW, sy + stands.y + hangY * TH);
       const flying = inAir(entity);
 
       if (!foot) {
@@ -1470,10 +1531,10 @@ export function createWorldRenderer(
       return;
     }
 
-    const { fx, fy } = unit.kind === 'building' ? unit : { fx: 1, fy: 1 };
-
     if (paid) {
-      raiseCost(world.def(unit.type).cost, unit.x + fx / 2, unit.y + fy);
+      const def = world.def(unit.type);
+      const foot = footOf(def, unit);
+      raiseCost(def.cost, foot.x + def.footX / 2, foot.y + def.footY);
     }
   }
 
@@ -1500,7 +1561,9 @@ export function createWorldRenderer(
       raiseCost(world.def(spell).cost, entity.x + 1 / 2, entity.y + 1);
     }
 
-    casters.set(entity.id, sprites.get(entity.id)!.position);
+    const { x, y } = sprites.get(entity.id)!.position;
+    const beside = besideGolem(entity.id);
+    casters.set(entity.id, { x: x - beside.x, y: y - beside.y });
   }
 
   function raiseCosts(): void {
@@ -1525,7 +1588,8 @@ export function createWorldRenderer(
       const def = world.def(unit.type);
       const way = streamWay(world, unit);
       streams.set(unit.id, streamAlong(way ?? []));
-      const site = { x: unit.x + def.footX / 2, y: unit.y + def.footY / 2 };
+      const foot = footOf(def, unit);
+      const site = { x: foot.x + def.footX / 2, y: foot.y + def.footY / 2 };
       const source = energySource(unit.owner, site);
 
       // What the Priest builds takes no Energy, nor does a unit of the first Level.
@@ -1845,7 +1909,17 @@ export function createWorldRenderer(
       const previous = placements.get(entity.id);
       const aim = entity.target === null ? undefined : world.entities.get(entity.target);
 
+      // A bomb falls straight down, onto the ground under the bomber's own place over the target.
+      const [asideX, asideY] = bomber ? apart(entity) : [0, 0];
+      const under = {
+        x: middle(entity).x + asideX * TW,
+        y: middle(entity).y + asideY * TH,
+      };
       let endpoint = aim ? bodyOf(aim) : placements.get(entity.target ?? -1)?.at;
+
+      if (bomber) {
+        endpoint = under;
+      }
 
       if (!fired || (!from && !previous) || !endpoint) {
         continue;
@@ -1857,7 +1931,7 @@ export function createWorldRenderer(
       const start =
         muzzle
         ?? (bomber
-          ? { x: middle(entity).x, y: middle(entity).y - BOMB_DROP }
+          ? { x: under.x, y: under.y - BOMB_DROP }
           : {
               x: middle(entity).x,
               y: (from?.y ?? previous!.at.y) - (from?.height ?? previous!.height) * TRACER_LIFT,
@@ -2145,7 +2219,8 @@ export function createWorldRenderer(
 
         // A bomb ends in its own blast; any other missile in the explosion of its impact.
         if (done >= 1) {
-          burst(blast ?? impactOf(shooter), to, AIR_Z);
+          // It lies on the ground, under every unit there (seen in the game).
+          burst(blast ?? impactOf(shooter), to, blast ? FLOOR_Z : AIR_Z);
         }
 
         sprite.destroy();
@@ -2321,10 +2396,21 @@ export function createWorldRenderer(
         accents: placementsAccent.length,
       };
     },
-    /** Where a unit is drawn, in pixels of the map. */
+    /** The middle of the ground under a unit that moves, in pixels of the map. */
     spotOf(id: number): Point | null {
-      const sprite = sprites.get(id);
-      return sprite?.visible ? { x: sprite.x, y: sprite.y } : null;
+      const [sprite, unit] = [sprites.get(id), world.entities.get(id)];
+
+      if (!sprite?.visible || !unit) {
+        return null;
+      }
+
+      const stands = standing(unit);
+      const foot = unit.kind === 'transport' ? footOf(world.def(unit.type), unit) : unit;
+      const up = hangs.get(id)?.[1] ?? 0;
+      return {
+        x: sprite.x - stands.x - ((unit.x - foot.x) * TW) / 2,
+        y: sprite.y - stands.y - ((unit.y - foot.y) * TH) / 2 - up * TH,
+      };
     },
     /** The cell of the map a unit was on when it last stood. */
     placeOf(id: number): Point | undefined {

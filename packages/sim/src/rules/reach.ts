@@ -39,19 +39,26 @@ const TALL_BARREL = { row: -2, north: -5, east: 4, west: -1 };
 const THUNDER_CANNON = 'thundercannon';
 
 /** The cells a mark is hit in, `height` rows over its footprint among them. */
-export function boxOf(mark: Mark, height: number, half = 0): Rect {
+export function boxOf(mark: Mark, height: number): Rect {
   return {
-    x0: mark.x - half,
-    y0: mark.y - half - height,
-    x1: mark.x + half + (mark.fx ?? 1) - 1,
-    y1: mark.y + half + (mark.fy ?? 1) - 1,
+    x0: mark.x,
+    y0: mark.y - height,
+    x1: mark.x + (mark.fx ?? 1) - 1,
+    y1: mark.y + (mark.fy ?? 1) - 1,
   };
 }
 
-/** The same for a unit. An Aerial Transport is hit over its whole footprint, about its cell. */
+/** The footprint of a unit. Its cell is the far one of an Aerial Transport's, as the original
+ * keeps every unit: the Balloon that takes a crystal has that corner over it. */
+export function footOf(def: Readonly<UnitDef>, unit: Mark): Mark {
+  return unit.fx === undefined && flies(def)
+    ? { x: unit.x + 1 - def.footX, y: unit.y + 1 - def.footY, fx: def.footX, fy: def.footY }
+    : unit;
+}
+
+/** The cells a unit is hit in. */
 export function hitBox(def: Readonly<UnitDef>, unit: Mark): Rect {
-  const half = unit.fx === undefined && flies(def) ? (def.footX - 1) * HALF : 0;
-  return boxOf(unit, def.height, half);
+  return boxOf(footOf(def, unit), def.height);
 }
 
 /** Whether a gun with its first cell at (x, y) has the box within `range` of its middle. */

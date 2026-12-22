@@ -100,7 +100,7 @@ export function createControls(options: {
   changed: () => void;
   /** Called with the unit the player has clicked on. */
   picked: (id: number) => void;
-  /** Where a unit that moves is drawn, in pixels of the map. */
+  /** The middle of the ground under a unit that moves, in pixels of the map. */
   spotOf: (id: number) => { x: number; y: number } | null;
   togglePause: () => void;
   /** Open the menu of the selected unit at a point on the screen. */

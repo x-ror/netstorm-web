@@ -6,6 +6,7 @@ import { ARM_BUILT, SUN_CANNON_RAISED, discSpin, sunCannonTurn } from '../src/ru
 
 import { REGROW_TICKS, shotInterval } from '../src/rules/combat.js';
 import { refuelling } from '../src/rules/flyers.js';
+import { footOf, hitBox } from '../src/rules/reach.js';
 import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(
@@ -1064,6 +1065,28 @@ test('anti-air: the Vander Tower, the Disc Thrower and the Crossbow hit flyers, 
   const crossbow = world.spawnBuilding('windarcher', 2, 30, 49, 0);
   world.step();
   assert.equal(crossbow.target, gig.id);
+});
+
+test('the cell of an Aerial Transport is the far one of its footprint', () => {
+  const ship = defs.get('windballoon')!;
+  assert.deepEqual(footOf(ship, { x: 50, y: 50 }), { x: 47, y: 47, fx: 4, fy: 4 });
+  assert.deepEqual(footOf(defs.get('sunwalker')!, { x: 50, y: 50 }), { x: 50, y: 50 });
+  const { x0, x1, y1 } = hitBox(ship, { x: 50, y: 50 });
+  assert.deepEqual([x0, x1, y1], [47, 50, 50]);
+
+  // Laid on four cells by four, it stands on them.
+  const world = mk();
+  world.addPlayer(1, 'Blue', 'wind', 9000, ['windballoon']);
+  world.addIsland(0, 0, 60, 60, 1);
+  world.spawnBuilding('windvortex', 1, 10, 10);
+  world.spawnBuilding('windbattery', 1, 20, 10);
+  world.spawnBuilding('windbattery', 1, 24, 10);
+  const shop = world.spawnBuilding('windfactory', 1, 10, 20);
+  shop.upgrades = 3;
+  shop.slots = ['windballoon'];
+  assert.equal(world.apply({ t: 'build', player: 1, type: 'windballoon', x: 20, y: 20 }), null);
+  const laid = [...world.entities.values()].find(({ kind }) => kind === 'transport')!;
+  assert.deepEqual([laid.x, laid.y], [23, 23]);
 });
 
 test('an Aerial Transport flies over the sky to a geyser and back', () => {
