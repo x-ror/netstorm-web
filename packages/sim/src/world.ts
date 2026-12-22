@@ -816,64 +816,11 @@ export class World {
   }
 
   private tickBuilding(building: Building): void {
-    // A gun asks about hundreds of cells a tick; only the Priests standing within its reach can
-    // answer any of them, and there are at most a handful, found once here.
-    const reach = this.def(building.type).range + Math.max(building.fx, building.fy) + 1;
-    const cx = building.x + (building.fx >> 1);
-    const cy = building.y + (building.fy >> 1);
-    const near = this.priests.filter(
-      (p) => Math.abs(p.x - cx) <= reach && Math.abs(p.y - cy) <= reach,
-    );
-    tickBuilding(this, building, (owner, x, y) => this.enemyAt(owner, x, y, near));
+    tickBuilding(this, building);
 
     if (this.entities.has(building.id)) {
       tickAirBase(this, building);
     }
-  }
-
-  /** `priests`: the Priests that could stand on any cell asked about, when the caller knows. */
-  private enemyAt(me: number, x: number, y: number, priests = this.priests): Entity | null {
-    if (!this.inside(x, y)) {
-      return null;
-    }
-
-    const occ = this.entities.get(this.occupant[this.at(x, y)] ?? 0);
-
-    if (
-      occ?.kind === 'building'
-      && this.hostile(me, occ.owner)
-      && occ.invisible === 0
-      && occ.regrow === 0
-      && occ.rising === 0
-    ) {
-      return occ;
-    }
-
-    const priest = this.priestAt(x, y, priests);
-
-    if (priest && this.hostile(me, priest.owner) && priest.invisible === 0) {
-      return priest;
-    }
-
-    const transports = this.transports.at(x, y);
-
-    if (transports) {
-      for (const transport of transports) {
-        // An Aerial Transport is not found on the ground: only what shoots at the air sees it.
-        if (
-          this.hostile(me, transport.owner)
-          && transport.hp > 0
-          && transport.rising === 0
-          && transport.invisible === 0
-          && this.entities.has(transport.id)
-          && !flies(this.def(transport.type))
-        ) {
-          return transport;
-        }
-      }
-    }
-
-    return null;
   }
 
   adjacentTo(x: number, y: number, b: Building): boolean {

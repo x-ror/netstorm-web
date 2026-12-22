@@ -1,0 +1,143 @@
+/**
+ * What a gun reaches, as netstorm.game 10.82 measures it and as the game itself was seen to fire
+ * (docs/game-rules.md, "Дальність"). A target is hit in the cells of its footprint and in as many
+ * rows over it as its `height` says, for everything is drawn standing up:
+ * - an archer or an anti-air gun reaches a circle round the middle of its footprint, up to the
+ *   nearest edge of the target (FUN_0047f8f0);
+ * - a cannon fires along one row or column, at the height of its barrel, to `range` cells from the
+ *   middle cell of its footprint (FUN_0047fbf0): eastward and westward that is the top row of the
+ *   footprint, and two rows above it for the tall Thunder Cannon.
+ */
+import { flies, type UnitDef } from '../defs.js';
+import { DIRS, type Facing } from '../state.js';
+import type { Rect } from './fences.js';
+
+/** What a target is made of: its first cell, and its footprint if it is a building. */
+export interface Mark {
+  readonly x: number;
+  readonly y: number;
+  readonly fx?: number;
+  readonly fy?: number;
+}
+
+type Shape = Readonly<Pick<UnitDef, 'footX' | 'footY' | 'height'>>;
+type Gun = Shape & Readonly<Pick<UnitDef, 'id' | 'range'>>;
+
+const HALF = 0.5;
+/** A flyer is taken before anything else in reach, however far it is: the original adds this to
+ * the squared distance of all others. */
+const NOT_A_FLYER = 1000;
+
+/* biome-ignore-start lint/style/noMagicNumbers: launch points of the frames (_shapes.shp) in cells */
+/**
+ * Where a cannon's line runs, from the first cell of its footprint: the row it fires along to the
+ * east and west, the row its line starts from to the north, and the columns to the east and west.
+ */
+const BARREL = { row: 0, north: -2, east: 2, west: 0 };
+const TALL_BARREL = { row: -2, north: -5, east: 4, west: -1 };
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
+const THUNDER_CANNON = 'thundercannon';
+
+/** The cells a mark is hit in, `height` rows over its footprint among them. */
+export function boxOf(mark: Mark, height: number, half = 0): Rect {
+  return {
+    x0: mark.x - half,
+    y0: mark.y - half - height,
+    x1: mark.x + half + (mark.fx ?? 1) - 1,
+    y1: mark.y + half + (mark.fy ?? 1) - 1,
+  };
+}
+
+/** The same for a unit. An Aerial Transport is hit over its whole footprint, about its cell. */
+export function hitBox(def: Readonly<UnitDef>, unit: Mark): Rect {
+  const half = unit.fx === undefined && flies(def) ? (def.footX - 1) * HALF : 0;
+  return boxOf(unit, def.height, half);
+}
+
+/** Whether a gun with its first cell at (x, y) has the box within `range` of its middle. */
+export function inCircle(def: Shape, x: number, y: number, range: number, box: Rect): boolean {
+  const cx = x + def.footX * HALF;
+  const cy = y + def.footY * HALF;
+  const dx = Math.max(box.x0 - cx, 0, cx - box.x1 - 1);
+  const dy = Math.max(box.y0 - cy, 0, cy - box.y1 - 1);
+  return dx * dx + dy * dy < range * range;
+}
+
+/** The side a mark lies on from a gun, middle to middle: the only way a cannon can fire at it. */
+export function sideOf(def: Shape, x: number, y: number, mark: Mark): Facing {
+  const dx = mark.x + (mark.fx ?? 1) * HALF - x - def.footX * HALF;
+  const dy = mark.y + (mark.fy ?? 1) * HALF - y - def.footY * HALF;
+
+  if (Math.abs(dy) < Math.abs(dx)) {
+    // biome-ignore lint/style/noMagicNumbers: E, W
+    return dx > 0 ? 1 : 3;
+  }
+
+  return dy < 0 ? 0 : 2;
+}
+
+/** The cells a cannon with its first cell at (x, y) fires along. */
+export function fireLine(def: Gun, x: number, y: number, facing: Facing): Rect {
+  const barrel = def.id === THUNDER_CANNON ? TALL_BARREL : BARREL;
+  const cx = x + (def.footX >> 1);
+  const cy = y + (def.footY >> 1);
+  const row = y + barrel.row;
+
+  switch (facing) {
+    case 0:
+      return { x0: cx, y0: cy - def.range - def.height, x1: cx, y1: y + barrel.north };
+    case 1:
+      return { x0: x + barrel.east, y0: row, x1: cx + def.range, y1: row };
+    case 2:
+      return { x0: cx, y0: y + 1, x1: cx, y1: cy + def.range };
+    // biome-ignore lint/style/noMagicNumbers: Facing W
+    case 3:
+      return { x0: cx - def.range, y0: row, x1: x + barrel.west, y1: row };
+  }
+}
+
+/** Whether a cannon at (x, y) that faces this way hits a mark, given the box it is hit in. */
+export function inLine(
+  def: Gun,
+  x: number,
+  y: number,
+  facing: Facing,
+  mark: Mark,
+  box: Rect,
+): boolean {
+  if (sideOf(def, x, y, mark) !== facing) {
+    return false;
+  }
+
+  const line = fireLine(def, x, y, facing);
+  return line.x0 <= box.x1 && box.x0 <= line.x1 && line.y0 <= box.y1 && box.y0 <= line.y1;
+}
+
+/**
+ * How near a target is to a gun, for "all units will always choose the closest available target":
+ * the square of the way from the middle of the gun to the middle of the side the target turns to
+ * it (FUN_0047fe70). The original takes the far corner of each cell for the cell, and so do we.
+ */
+export function nearness(def: Shape, x: number, y: number, box: Rect, flyer: boolean): number {
+  const midX = (box.x0 + box.x1) * HALF + 1 - x - def.footX * HALF;
+  const midY = (box.y0 + box.y1) * HALF + 1 - y - def.footY * HALF;
+  const halfX = (box.x1 - box.x0) * HALF;
+  const halfY = (box.y1 - box.y0) * HALF;
+  const sideways = Math.abs(midY) < Math.abs(midX);
+  const dx = sideways ? midX - Math.sign(midX) * halfX : midX;
+  const dy = sideways ? midY : midY - Math.sign(midY) * halfY;
+  return dx * dx + dy * dy + (flyer ? 0 : NOT_A_FLYER);
+}
+
+/** The Crossbow's arc has the half-angle whose squared tangent is a third: 30°. */
+const ARC_RATIO = 3;
+
+/** Whether a mark lies within 30° of a facing from the middle of a gun at (x, y). */
+export function inArc(def: Shape, x: number, y: number, facing: Facing, mark: Mark): boolean {
+  const [fx, fy] = DIRS[facing]!;
+  const dx = mark.x + mark.x + (mark.fx ?? 1) - x - x - def.footX;
+  const dy = mark.y + mark.y + (mark.fy ?? 1) - y - y - def.footY;
+  const along = dx * fx + dy * fy;
+  const across = dx * fy - dy * fx;
+  return along > 0 && ARC_RATIO * across * across <= along * along;
+}

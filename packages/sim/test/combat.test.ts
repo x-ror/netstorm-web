@@ -6,7 +6,6 @@ import { ARM_BUILT, SUN_CANNON_RAISED, discSpin, sunCannonTurn } from '../src/ru
 
 import { REGROW_TICKS, shotInterval } from '../src/rules/combat.js';
 import { refuelling } from '../src/rules/flyers.js';
-import { ScanWorld } from './reference-world.js';
 import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(
@@ -142,65 +141,82 @@ test('a gun with nobody to shoot at looks again in 0.4 to 0.6 s, not at once', (
   );
 });
 
-test('indexed combat matches full scans through moving, stacked, blocked and destroyed targets', () => {
-  const indexed = mk();
-  const scanned = new ScanWorld(defs);
+/**
+ * A battle played in the original (netstorm.game 10.82, 22 December 2026): enemy Golems on every
+ * row before a Thunder Cannon and a Sun Cannon that fire east, and about a Disc Thrower. A minute
+ * and a half later these stood, and nothing else did. Places as in its map: a building by its
+ * south-east cell.
+ */
+test('guns reach what they reached in the original: a circle, and the row of the barrel', () => {
+  const world = mk();
+  world.addIsland(80, 100, 40, 45, 0);
+  world.spawnBuilding('thundercannon', 1, 97, 116, 1);
+  aimed(world.spawnBuilding('suncannon', 1, 90, 131, 1));
+  world.spawnBuilding('sunarcher', 1, 101, 124);
+  const golems: [number, number][] = [
+    [94, 125],
+    [93, 125],
+    [96, 119],
+    [95, 119],
+    [95, 118],
+  ];
 
-  for (const world of [indexed, scanned]) {
-    world.addIsland(0, 0, 256, 256, 2);
-
-    for (let row = 0; row < 8; row++) {
-      world.spawnBuilding(row % 2 ? 'sunarcher' : 'suncannon', 1, 30, 20 + row * 10, 1);
-
-      for (let i = 0; i < 10; i++) {
-        const transport = world.spawnTransport(
-          'sunwalker',
-          i % 3 === 0 ? 1 : 2,
-          35 + i,
-          21 + row * 10,
-        );
-        transport.path = [
-          [transport.x, transport.y + 1],
-          [transport.x + 1, transport.y + 1],
-          [transport.x + 1, transport.y],
-        ];
-      }
-
-      if (row % 3 === 0) {
-        world.spawnBuilding('sunblocker', 2, 38, 19 + row * 10);
-      }
-    }
+  for (let y = 112; y <= 120; y++) {
+    golems.push([106, y]);
   }
 
-  for (let tick = 0; tick < 120; tick++) {
-    indexed.step();
-    scanned.step();
-    assert.equal(indexed.hash(), scanned.hash(), `state diverged at tick ${tick}`);
-    assert.deepEqual(indexed.drainEvents(), scanned.drainEvents());
+  for (let y = 128; y <= 135; y++) {
+    golems.push([99, y]);
   }
+
+  const stood = golems.map(([x, y]) => world.spawnTransport('sunwalker', 2, x, y));
+
+  for (let i = 0; i < 240 * TPS; i++) {
+    world.step();
+  }
+
+  assert.deepEqual(
+    stood.filter((golem) => world.entities.has(golem.id)).map((golem) => [golem.x, golem.y]),
+    [
+      [93, 125],
+      [95, 119],
+      [95, 118],
+      [106, 112],
+      [106, 113],
+      [106, 116],
+      [106, 117],
+      [99, 135],
+    ],
+  );
 });
 
-test('radius targeting keeps row-major tie breaking near a map edge', () => {
+test('a gun takes the target whose near side is closest, an Aerial Transport in its turn', () => {
   const world = mk();
-  world.spawnBuilding('sunarcher', 1, 0, 0);
-  // Both targets are four cells from the building centre; the east cell's row is first.
-  const south = world.spawnTransport('sunwalker', 2, 1, 5);
-  const east = world.spawnTransport('sunwalker', 2, 5, 1);
+  world.addIsland(0, 0, 60, 60, 0);
+  const gun = world.spawnBuilding('sunarcher', 1, 20, 20);
+  // Five cells off both, a Balloon farther; the one to the south is hit a row over its cell, so it is nearer.
+  const east = world.spawnTransport('sunwalker', 2, 26, 21);
+  const south = world.spawnTransport('sunwalker', 2, 21, 26);
+  world.spawnTransport('windballoon', 2, 12, 21);
   world.step();
-  land(world);
-  assert.ok(east.hp < east.hpMax);
-  assert.equal(south.hp, south.hpMax);
-});
+  assert.equal(gun.target, south.id);
+  south.hp = 0;
 
-test('an enemy occupant has priority over stacked transports', () => {
-  const world = mk();
-  aimed(world.spawnBuilding('suncannon', 1, 48, 39, 1));
-  const blocker = world.spawnBuilding('sunblocker', 2, 60, 39);
-  const transport = world.spawnTransport('sunwalker', 2, 60, 40);
-  world.step();
-  land(world);
-  assert.ok(blocker.hp < blocker.hpMax);
-  assert.equal(transport.hp, transport.hpMax);
+  while (gun.target !== east.id) {
+    world.step();
+    assert.ok(world.tick < 200);
+  }
+
+  // Six cells off on either axis is within the range, but not within the circle.
+  const corner = world.spawnTransport('sunwalker', 2, 14, 14);
+  assert.ok(Math.max(21 - corner.x, 21 - corner.y) <= 8);
+  east.hp = 0;
+
+  for (let i = 0; i < 10 * TPS; i++) {
+    world.step();
+  }
+
+  assert.equal(corner.hp, corner.hpMax);
 });
 
 test('shooters fire separate shots, lock on the closest target and the Sun Cannon turns itself', () => {
@@ -377,7 +393,7 @@ test('shot timing follows the fire animations of the original', () => {
   const world = mk();
   world.addIsland(0, 0, 100, 100, 2);
   const tower = aimed(world.spawnBuilding('suncannon', 2, 60, 39, 1));
-  world.spawnBuilding('thundercannon', 1, 48, 39, 1);
+  world.spawnBuilding('thundercannon', 1, 48, 41, 1); // it fires two rows over its footprint
   world.step();
   land(world);
   assert.equal(tower.hpMax - tower.hp, 144);
@@ -1330,7 +1346,7 @@ test('the Thunder Cannon charges 3.5 s before its missile leaves; the Disc Throw
   const world = mk();
   world.addIsland(0, 0, 100, 100, 2);
   const target = aimed(world.spawnBuilding('suncannon', 2, 60, 39, 1));
-  world.spawnBuilding('thundercannon', 1, 48, 39, 1);
+  world.spawnBuilding('thundercannon', 1, 48, 41, 1);
   world.step();
   const shot = world.shots[0]!;
   assert.equal(shot.leave - world.tick, 35);

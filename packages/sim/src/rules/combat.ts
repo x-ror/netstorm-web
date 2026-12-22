@@ -24,6 +24,7 @@ import {
   discSpin,
   sunCannonTurn,
 } from './guns.js';
+import { hitBox, inArc, inCircle, inLine, nearness } from './reach.js';
 import {
   ACID_BARRICADE,
   ARC_SPIRE,
@@ -46,8 +47,6 @@ import {
   type Living,
   type Shot,
 } from '../state.js';
-
-export type EnemyAt = (owner: number, x: number, y: number) => Entity | null;
 
 const PER_CENT = 100;
 const HP_DECIMALS = 4; // hp is rounded to keep the simulation deterministic
@@ -92,7 +91,7 @@ function selfAiming(def: UnitDef): boolean {
   return def.group === 'cannon' && def.theme === 'sun';
 }
 
-export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void {
+export function tickBuilding(world: World, b: Building): void {
   if (b.regrow > 0) {
     regrow(b);
     return;
@@ -148,7 +147,7 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
   }
 
   // "Once locked, they will keep at it until destroyed" — or until it can no longer be hit.
-  let target = lockedTarget(world, b, def, enemyAt);
+  let target = lockedTarget(world, b, def);
 
   if (!target) {
     // A new target is a new fire animation: the time between hits, and a burst, start over.
@@ -167,7 +166,7 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
   }
 
   if (!target) {
-    target = acquire(world, b, def, enemyAt);
+    target = acquire(world, b, def);
 
     if (!target) {
       b.cooldown = SEARCH_LEAST + world.rng.int(SEARCH_SPREAD);
@@ -609,15 +608,6 @@ function alongAcross(from: Entity, to: Entity, facing: Facing): [number, number]
   return [(tx - fx) * dx + (ty - fy) * dy, (tx - fx) * dy - (ty - fy) * dx];
 }
 
-// tan²(30°) is a third: a target is within 30° of the facing when 3·across² <= along².
-const ARC_RATIO = 3;
-
-/** "The Crossbow will target the closest unit in an arc": 30° either side of the way it faces. */
-function inArc(b: Building, target: Entity): boolean {
-  const [along, across] = alongAcross(b, target, b.facing);
-  return along > 0 && ARC_RATIO * across * across <= along * along;
-}
-
 /** Whether this gun aims at such a target at all, wherever it stands. */
 /** Flyers and Aerial Transports: what only archers and anti-air guns can hit. */
 function airborne(world: World, e: Entity): boolean {
@@ -627,7 +617,7 @@ function airborne(world: World, e: Entity): boolean {
 function aimsAt(world: World, b: Building, target: Entity): boolean {
   // The Vander Tower shoots at flyers only, and nothing can shoot down a Dust Devil. The Crossbow
   // shoots into its arc at both: "Crossbows can once again target air units" (DevLog 10.81 V1).
-  if (b.type === CROSSBOW && !inArc(b, target)) {
+  if (b.type === CROSSBOW && !inArc(world.def(b.type), b.x, b.y, b.facing, target)) {
     return false;
   }
 
@@ -870,7 +860,7 @@ export function damage(
   feed(world, value - amountPaid);
 }
 
-function lockedTarget(world: World, b: Building, def: UnitDef, enemyAt: EnemyAt): Entity | null {
+function lockedTarget(world: World, b: Building, def: UnitDef): Entity | null {
   const target = b.target === null ? undefined : world.entities.get(b.target);
 
   if (!target) {
@@ -878,7 +868,7 @@ function lockedTarget(world: World, b: Building, def: UnitDef, enemyAt: EnemyAt)
   }
 
   if (def.group === 'cannon') {
-    return lineTarget(world, b, def, enemyAt, b.facing)?.entity === target ? target : null;
+    return lineTarget(world, b, def, b.facing)?.entity === target ? target : null;
   }
 
   return targetable(world, b, target) && inRadius(world, b, def, target) && aimsAt(world, b, target)
@@ -887,21 +877,21 @@ function lockedTarget(world: World, b: Building, def: UnitDef, enemyAt: EnemyAt)
 }
 
 /** "All units will always choose the closest available target." */
-function acquire(world: World, b: Building, def: UnitDef, enemyAt: EnemyAt): Entity | null {
+function acquire(world: World, b: Building, def: UnitDef): Entity | null {
   if (def.group !== 'cannon') {
-    return airTarget(world, b, def) ?? radiusTarget(world, b, def, enemyAt);
+    return radiusTarget(world, b, def);
   }
 
   if (!selfAiming(def)) {
-    return lineTarget(world, b, def, enemyAt, b.facing)?.entity ?? null;
+    return lineTarget(world, b, def, b.facing)?.entity ?? null;
   }
 
-  let best: { entity: Entity; distance: number } | null = null;
+  let best: { entity: Entity; far: number } | null = null;
 
   for (const facing of FACINGS) {
-    const hit = lineTarget(world, b, def, enemyAt, facing);
+    const hit = lineTarget(world, b, def, facing);
 
-    if (hit && (!best || hit.distance < best.distance)) {
+    if (hit && (!best || hit.far < best.far)) {
       best = hit;
       b.facing = facing; // turning is instant here; the original has a turning speed
     }
@@ -944,143 +934,66 @@ export function targetable(world: World, b: { owner: number }, target: Entity): 
 
 function inRadius(world: World, b: Building, def: UnitDef, target: Entity): boolean {
   const range = airborne(world, target) ? def.airRange || def.range : def.range;
-  const cx = b.x + (b.fx >> 1);
-  const cy = b.y + (b.fy >> 1);
-  const width = target.kind === 'building' ? target.fx : 1;
-  const height = target.kind === 'building' ? target.fy : 1;
-  // An Aerial Transport is hit over its footprint, about its cell (FUN_004dcf50): an Air Ship's
-  // 4×4 is reached a cell and a half farther than a Balloon.
-  const half = target.kind === 'transport' ? (world.def(target.type).footX - 1) / 2 : 0;
-  const dx = Math.max(target.x - cx - half, 0, cx - (target.x + width - 1) - half);
-  const dy = Math.max(target.y - cy - half, 0, cy - (target.y + height - 1) - half);
-  return Math.max(dx, dy) <= range;
+  return inCircle(def, b.x, b.y, range, hitBox(defOf(world, target), target));
 }
 
-/** First enemy along a straight line from the muzzle; an enemy building in the way stops the shot. */
-export function lineTarget(
+/** The definition of whatever a gun may fire at. */
+function defOf(world: World, e: Entity): UnitDef {
+  return world.def('type' in e ? e.type : 'priest');
+}
+
+/** The nearest enemy on a cannon's line; an enemy building in the way stops the shot. */
+function lineTarget(
   world: World,
   b: Building,
   def: UnitDef,
-  enemyAt: EnemyAt,
   facing: Facing,
-): { entity: Entity; distance: number } | null {
-  const [dx, dy] = DIRS[facing]!;
-  let x = b.x + (b.fx >> 1);
-  let y = b.y + (b.fy >> 1);
-
-  switch (facing) {
-    case 0:
-      y = b.y - 1;
-      break;
-    case 1:
-      x = b.x + b.fx;
-      break;
-    case 2:
-      y = b.y + b.fy;
-      break;
-    // biome-ignore lint/style/noMagicNumbers: Facing W
-    case 3:
-      x = b.x - 1;
-      break;
-  }
-
-  for (let r = 0; r < def.range && world.inside(x, y); r++, x += dx, y += dy) {
-    const hit = enemyAt(b.owner, x, y);
-
-    if (hit) {
-      return { entity: hit, distance: r };
-    }
-
-    // An enemy building stops the shot even when it cannot be targeted: "invisible blockers will
-    // still block". Own and allied buildings are fired over.
-    const occ = world.entities.get(world.occupant[world.at(x, y)] ?? 0);
-
-    if (occ?.kind === 'building' && world.hostile(b.owner, occ.owner)) {
-      return null;
-    }
-  }
-
-  return null;
-}
-
-/** Closest enemy by ring: rings grow outward, each scanned in row-major order. */
-/** Archers and anti-air guns take an air unit before anything on the ground: the nearest one. */
-function airTarget(world: World, b: Building, def: UnitDef): Entity | null {
-  const cx = b.x + (b.fx >> 1);
-  const cy = b.y + (b.fy >> 1);
+): { entity: Entity; far: number } | null {
   let best: Entity | null = null;
-  let nearest = Infinity;
+  let far = Infinity;
 
   for (const e of world.entities.values()) {
-    if (
-      !airborne(world, e)
-      || !targetable(world, b, e)
-      || !inRadius(world, b, def, e)
-      || !aimsAt(world, b, e)
-    ) {
+    // An enemy building stops the shot even when it cannot be targeted: "invisible blockers will
+    // still block". Own and allied buildings are fired over.
+    if (e.kind === 'building' ? !world.hostile(b.owner, e.owner) : !targetable(world, b, e)) {
       continue;
     }
 
-    const far = Math.max(Math.abs(e.x - cx), Math.abs(e.y - cy));
+    const type = defOf(world, e);
+    const box = hitBox(type, e);
 
-    if (far < nearest) {
+    if (flies(type) || !inLine(def, b.x, b.y, facing, e, box)) {
+      continue;
+    }
+
+    const near = nearness(def, b.x, b.y, box, false);
+
+    if (near < far) {
       best = e;
-      nearest = far;
+      far = near;
+    }
+  }
+
+  return best && targetable(world, b, best) ? { entity: best, far } : null;
+}
+
+/** The closest enemy within reach all around, a flyer before anything else. */
+function radiusTarget(world: World, b: Building, def: UnitDef): Entity | null {
+  let best: Entity | null = null;
+  let far = Infinity;
+
+  for (const e of world.entities.values()) {
+    if (!targetable(world, b, e) || !inRadius(world, b, def, e) || !aimsAt(world, b, e)) {
+      continue;
+    }
+
+    const near = nearness(def, b.x, b.y, hitBox(defOf(world, e), e), e.kind === 'flyer');
+
+    if (near < far) {
+      best = e;
+      far = near;
     }
   }
 
   return best;
-}
-
-export function radiusTarget(
-  world: World,
-  b: Building,
-  def: UnitDef,
-  enemyAt: EnemyAt,
-): Entity | null {
-  const cx = b.x + (b.fx >> 1);
-  const cy = b.y + (b.fy >> 1);
-  const seen: EnemyAt = (owner, x, y) => {
-    const hit = enemyAt(owner, x, y);
-    return hit && aimsAt(world, b, hit) ? hit : null;
-  };
-
-  for (let r = 1; r <= def.range; r++) {
-    const left = cx - r;
-    const right = cx + r;
-    const top = cy - r;
-    const bottom = cy + r;
-
-    for (let x = left; x <= right; x++) {
-      const hit = seen(b.owner, x, top);
-
-      if (hit) {
-        return hit;
-      }
-    }
-
-    for (let y = top + 1; y < bottom; y++) {
-      const first = seen(b.owner, left, y);
-
-      if (first) {
-        return first;
-      }
-
-      const last = seen(b.owner, right, y);
-
-      if (last) {
-        return last;
-      }
-    }
-
-    for (let x = left; x <= right; x++) {
-      const hit = seen(b.owner, x, bottom);
-
-      if (hit) {
-        return hit;
-      }
-    }
-  }
-
-  return null;
 }
