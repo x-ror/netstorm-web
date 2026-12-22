@@ -260,10 +260,11 @@ const SIGN = {
 const ALTAR_UPGRADE = { frames: 45, frame: 0.12 } as const;
 const HORNS = { empty: 0, struggle: 1, frames: 13 } as const;
 const CHANT = { first: 77, frames: 18 } as const;
-const FORCE_FIELD_FRAMES = 30;
+/** The golden ring round a floating Priest: a turn of 30 frames in 2.43 s in the recorded game. */
+const FORCE_FIELD = { frames: 30, frame: 0.08 } as const;
 /** The Priest's twelve frames of floating, after his 65 slots of walking. The original turns to them
- * when he is struck down, with his force field (Priest.cpp of netstorm.game 10.82); that he also
- * floats with no ground under him is ours (`?`). */
+ * when he is struck down or has no ground under him, with his force field round him both times
+ * (Priest.cpp of netstorm.game 10.82; seen in the game). */
 const FLOAT = { first: 65, frames: 12 } as const;
 /** Slots of the Manabolt type by the Fury of what is being built. */
 export const MANA_BOLTS: Readonly<Record<string, number>> = {
@@ -273,6 +274,12 @@ export const MANA_BOLTS: Readonly<Record<string, number>> = {
   sun: 3,
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
+
+/** Whether a Priest hangs in his force field: struck down, or with no ground under him. */
+function floating(priest: DeepReadonly<Priest>, world: WorldView): boolean {
+  const hanging = world.terrain[world.at(priest.x, priest.y)] === Terrain.Sky;
+  return priest.state === 'down' || (priest.state === 'normal' && hanging);
+}
 
 /** Move a unit one step round its ring toward where it should point; where it is now. */
 function turnTo(aims: Map<number, number>, id: number, want: number, size: number): number {
@@ -768,9 +775,7 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
   }
 
   if (entity.kind === 'priest') {
-    const hanging = world.terrain[world.at(entity.x, entity.y)] === Terrain.Sky;
-
-    if (entity.state === 'down' || (entity.state === 'normal' && hanging)) {
+    if (floating(entity, world)) {
       return ['priest', FLOAT.first + (tick % FLOAT.frames)];
     }
 
@@ -872,7 +877,8 @@ export function overlayOf(
   // "A thin force field will form around him, keeping him alive": the game sets a ForceField on
   // a Priest the moment he is struck down (Priest.cpp of netstorm.game 10.82).
   if (entity.kind === 'priest') {
-    return entity.state === 'down' ? ['forcefield', tick % FORCE_FIELD_FRAMES] : null;
+    const frame = Math.floor(tick / (FORCE_FIELD.frame * TPS)) % FORCE_FIELD.frames;
+    return floating(entity, world) ? ['forcefield', frame] : null;
   }
 
   if (entity.kind === 'geyser') {
