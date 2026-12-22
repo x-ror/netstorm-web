@@ -86,6 +86,7 @@ test('tick rebuild includes externally moved, removed and newly spawned transpor
   const target = world.spawnTransport('sunwalker', 2, 60, 41);
   world.step();
   target.y = 40;
+  cannon.cooldown = 0; // it would look again in half a second
   world.step();
   land(world);
   assert.ok(target.hp < target.hpMax);
@@ -95,6 +96,50 @@ test('tick rebuild includes externally moved, removed and newly spawned transpor
   world.step();
   land(world);
   assert.ok(replacement.hp < replacement.hpMax);
+});
+
+test('a gun with nobody to shoot at looks again in 0.4 to 0.6 s, not at once', () => {
+  const waits = new Set<number>();
+
+  for (let seed = 0; seed < 12; seed++) {
+    const world = mk();
+    const cannon = aimed(world.spawnBuilding('suncannon', 1, 48, 39, 1));
+
+    for (let i = 0; i < seed; i++) {
+      world.rng.int(2);
+    }
+
+    world.step();
+    assert.equal(cannon.target, null);
+    const target = world.spawnTransport('sunwalker', 2, 60, 40);
+    let wait = 0;
+
+    while (cannon.target === null && wait < TPS) {
+      world.step();
+      wait++;
+    }
+
+    assert.equal(cannon.target, target.id);
+    waits.add(wait);
+    // One that has just lost its target finishes its reload and then looks at once.
+    world.entities.delete(target.id);
+    const reload = cannon.cooldown;
+    const next = world.spawnTransport('sunwalker', 2, 60, 40);
+    assert.ok(reload > TPS);
+
+    for (let i = 1; i < reload; i++) {
+      world.step();
+      assert.equal(cannon.target, null);
+    }
+
+    world.step();
+    assert.equal(cannon.target, next.id);
+  }
+
+  assert.deepEqual(
+    [...waits].sort((a, b) => a - b),
+    [4, 5, 6],
+  );
 });
 
 test('indexed combat matches full scans through moving, stacked, blocked and destroyed targets', () => {

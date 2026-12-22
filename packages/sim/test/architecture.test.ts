@@ -39,8 +39,8 @@ test('authoritative hashes stay stable at reference ticks', () => {
     [1, 3910593960],
     [60, 1003595320],
     [101, 2446809388],
-    [200, 188991674],
-    [400, 1304782709],
+    [200, 1296198783],
+    [400, 189465844],
   ]);
 
   for (let index = 0; index < 400; index++) {

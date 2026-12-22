@@ -707,6 +707,7 @@ test('animated entities show a slot of their type for the tick', () => {
   // it again, 0.2 s a frame; it fires on its raised frame plus 24.
   const gun = world.spawnBuilding('suncannon', ME, 80, 80, 0);
   assert.deepEqual(slotOf(gun, 0, headings), ['suncannon', 16]);
+  gun.target = cannon.id;
   gun.barrel = 1;
   gun.cooldown = 14;
   assert.deepEqual(
@@ -718,6 +719,10 @@ test('animated entities show a slot of their type for the tick', () => {
     [15, 16].map((tick) => slotOf(gun, tick, headings)![1]),
     [25, 1],
   );
+  // With nobody to shoot at, its cooldown counts till its next look for a target: that is no shot.
+  gun.target = null;
+  gun.cooldown = 60;
+  assert.deepEqual(slotOf(gun, 17, headings), ['suncannon', 1]);
   // A Crossbow facing east turns, a bearing a tick, to the one of its uneven twenty nearest a target
   // to the north-east (52°); five frames to a bearing, +4 as it fires and back to +0 as it loads.
   const crossbow = world.spawnBuilding('windarcher', ME, 90, 80, 1);

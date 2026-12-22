@@ -397,7 +397,7 @@ export interface Building {
   hpMax: number;
   facing: Facing;
   target: number | null; // entity this shooter is locked on
-  cooldown: number; // ticks until the next shot
+  cooldown: number; // ticks until the next shot, or until a gun with no target looks again
   /** The slot of a Sun Cannon's barrel or of a Disc Thrower's arm, or the bearing of a Crossbow,
    * which its turns and spins start from; -1 as it was built. Unused by the other buildings. */
   barrel: number;

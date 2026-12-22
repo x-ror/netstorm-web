@@ -72,6 +72,10 @@ const FIRE_SECONDS: Readonly<Record<string, number>> = {
   // its shots follow (guns.ts `discSpin`). This is for what needs one figure for the gun.
   sunarcher: 6.5,
 };
+/** With nobody to shoot at, a gun looks again in 0.4 s and up to 0.2 s more (GunProcess.cpp,
+ * FUN_00481d00, state 1): in ticks, the least wait and how many lengths it can have. */
+const SEARCH_LEAST = Math.round(0.4 * TPS);
+const SEARCH_SPREAD = Math.round(0.2 * TPS) + 1;
 /** Share of its damage rate an anti-air gun deals with one hit, whatever the time between hits. */
 const FLAT_SHOT_SHARE = 0.6;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
@@ -147,9 +151,8 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
   let target = lockedTarget(world, b, def, enemyAt);
 
   if (!target) {
-    target = acquire(world, b, def, enemyAt);
-    b.target = target?.id ?? null;
     // A new target is a new fire animation: the time between hits, and a burst, start over.
+    b.target = null;
     b.lastShot = -1;
 
     if (b.burst < 0) {
@@ -159,8 +162,19 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
     b.burst = 0;
   }
 
-  if (!target || b.cooldown > 0) {
+  if (b.cooldown > 0) {
     return;
+  }
+
+  if (!target) {
+    target = acquire(world, b, def, enemyAt);
+
+    if (!target) {
+      b.cooldown = SEARCH_LEAST + world.rng.int(SEARCH_SPREAD);
+      return;
+    }
+
+    b.target = target.id;
   }
 
   // The Sun Cannon turns before it fires: its barrel goes down, round and up again, 0.2 s a frame.

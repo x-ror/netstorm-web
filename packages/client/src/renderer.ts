@@ -1709,8 +1709,9 @@ export function createWorldRenderer(
       }
 
       // A cooldown that merely stands still is not a shot: a building brought down by an explosion
-      // waits a tick with its cooldown frozen.
-      const fired = entity.cooldown > (cooldowns.get(entity.id) ?? Infinity);
+      // waits a tick with its cooldown frozen. Nor is one that counts till the next look for a target.
+      const fired =
+        entity.target !== null && entity.cooldown > (cooldowns.get(entity.id) ?? Infinity);
       cooldowns.set(entity.id, entity.cooldown);
       const bomber = entity.kind === 'flyer' && entity.type in MISSILES;
 
