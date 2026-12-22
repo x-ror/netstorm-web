@@ -610,6 +610,51 @@ test('a reserve for a defence is kept from a transport on Normal, not on Easy', 
   assert.ok(spent('normal') <= 1449 - 250);
 });
 
+test('a side that lost its Temple saves for another, salvages for it, and has its Priest raise it', () => {
+  const world = mk();
+  const memory = createAiMemory();
+  const player = world.players.get(2)!;
+  const move = () => aiMove(world.view(), { player: 2 }, memory);
+  move();
+  const lost = world.templeOf(2)!;
+  lost.hp = 0;
+  world.step();
+  assert.equal(world.templeOf(2), undefined);
+
+  // Too little even with all it could salvage: nothing is spent.
+  player.storm = 3000;
+  assert.deepEqual(
+    move().filter((c) => c.t === 'build' || c.t === 'salvage'),
+    [],
+  );
+  // A Generator nobody draws on pays the rest.
+  const spare = world.spawnBuilding('rainbattery', 2, 155, 84);
+  player.storm = 4900;
+  assert.deepEqual(
+    move().filter((c) => c.t === 'salvage'),
+    [{ t: 'salvage', player: 2, target: spare.id }],
+  );
+
+  player.storm = 6000;
+  world.step(move());
+  const site = world.buildingsOf(2).find((b) => b.type === 'rainvortex')!;
+  assert.ok(Math.abs(site.x - lost.x) + Math.abs(site.y - lost.y) < 32);
+
+  for (let i = 0; i < 60 * TPS && !world.templeOf(2); i++) {
+    world.step(i % (5 * TPS) === 0 ? move() : []);
+  }
+
+  assert.equal(world.templeOf(2), site);
+  // One with no Temple to remember and nothing built was meant to have none.
+  world.entities.delete(site.id);
+
+  for (const b of world.buildingsOf(2)) {
+    world.entities.delete(b.id);
+  }
+
+  assert.ok(!aiMove(world.view(), { player: 2 }, createAiMemory()).some((c) => c.t === 'build'));
+});
+
 const idle = () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 100;

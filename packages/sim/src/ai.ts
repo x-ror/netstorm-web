@@ -44,7 +44,7 @@ import {
   type Facing,
 } from './state.js';
 import { joins } from './rules/bridges.js';
-import { takesSlot } from './rules/building.js';
+import { refundOf, takesSlot } from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { prayable } from './rules/spells.js';
 import { facesWhenLaid } from './rules/combat.js';
@@ -59,6 +59,8 @@ const UNIT_RADIUS = 9;
 const ALTAR = 'altar';
 // How far from its Temple the AI looks for room for an Altar, which is seven cells a side.
 const ALTAR_RADIUS = 24;
+/** Cells from the lost Temple within which another is raised (invented). */
+const TEMPLE_RADIUS = 32;
 const ROTATIONS = 4;
 /** Shooters the AI keeps while it still expands toward geysers (invented). */
 const DEFENCE_SHOOTERS = 3;
@@ -217,6 +219,29 @@ function aiMoveOn(
   const defend = defendScore(pressure);
   const prices = knownShooters(world, me).map((def) => def.cost);
   const cheapest = prices.length ? Math.min(...prices) : 0;
+  let told = 0;
+  /** Tell the commands chosen since the last call, each with why it was chosen. */
+  const because = (why: string) => {
+    for (const command of explain ? move.commands.slice(told) : []) {
+      explain!(`  ${why} → ${describeCommand(command)}`);
+    }
+
+    told = move.commands.length;
+  };
+  explain?.(
+    `[${(world.tick / TPS).toFixed(1)}s] side ${me} (${params.moveSeconds}s moves): `
+      + `Storm Power ${player.storm}; `
+      + `defence wanted ${defend.toFixed(2)} (under fire: ${pressure.fired}, `
+      + `losses: ${pressure.losses}, enemy ground ${pressure.approach ?? 'none'} cells near of `
+      + `${ALARM_DISTANCE}); geysers reached: ${geysers.length}; transports: ${transports.length}`,
+  );
+  shelter(world, move);
+  because('the Priest stands under enemy guns: he walks out of their reach');
+  // With a captive chained on the own Altar, or carried toward it, the Priest is for the ritual
+  // alone: nothing is raised by him meanwhile, nor does he go collecting.
+  move.ritual = captiveComing(world, me);
+  raiseTemple(world, move, memory);
+  because('the Temple is lost: the Priest raises another, and its price is saved until then');
   // An enemy Priest down within a step of walkable ground and no Altar to take him to: its price
   // is held from everything but a defence under fire, the defence reserve too, until the Altar
   // takes it.
@@ -252,28 +277,7 @@ function aiMoveOn(
   // Storm Power for a defence is held back from everything else, until a defence is called for.
   let reserve = defend === 0 ? Math.min(move.budget, params.reserveShooters * cheapest) : 0;
   move.budget -= reserve;
-  let told = 0;
-  /** Tell the commands chosen since the last call, each with why it was chosen. */
-  const because = (why: string) => {
-    for (const command of explain ? move.commands.slice(told) : []) {
-      explain!(`  ${why} → ${describeCommand(command)}`);
-    }
-
-    told = move.commands.length;
-  };
-  explain?.(
-    `[${(world.tick / TPS).toFixed(1)}s] side ${me} (${params.moveSeconds}s moves): `
-      + `Storm Power ${player.storm}, ${reserve} held back for a defence; `
-      + `defence wanted ${defend.toFixed(2)} (under fire: ${pressure.fired}, `
-      + `losses: ${pressure.losses}, enemy ground ${pressure.approach ?? 'none'} cells near of `
-      + `${ALARM_DISTANCE}); geysers reached: ${geysers.length}; transports: ${transports.length}`,
-  );
-
-  shelter(world, move);
-  because('the Priest stands under enemy guns: he walks out of their reach');
-  // With a captive chained on the own Altar, or carried toward it, the Priest is for the ritual
-  // alone: nothing is raised by him meanwhile, nor does he go collecting.
-  move.ritual = captiveComing(world, me);
+  explain?.(`  ${reserve} held back for a defence`);
 
   if (defend > 0) {
     defendGround(world, move, pressure, bounds);
@@ -899,6 +903,49 @@ function collect(
     crews.set(geyser.id, crews.get(geyser.id)! + 1);
     move.commands.push({ t: 'collect', player: move.me, transport: t.id, geyser: geyser.id });
   }
+}
+
+/**
+ * A side whose Temple is gone has no ground to build on, no bridge pieces and nowhere to hand a
+ * crystal in: before all else its Priest raises another, near the lost one and out of fire. While
+ * the price is short everything is kept for it, and what stands out of the fight is salvaged if
+ * that covers the rest. A side that never had one is left as its mission has it. That the
+ * original's AI raises Temples is known from its DevLog; when and where are invented.
+ */
+function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined): void {
+  const mine = world.buildingsOf(move.me);
+  const temples = mine.filter((b) => world.def(b.type).cls === 'Energy');
+  const priest = world.priestOf(move.me);
+
+  if (temples[0]) {
+    if (memory) {
+      memory.temple = centre(temples[0]);
+    }
+
+    return;
+  }
+
+  const { theme } = world.players.get(move.me)!;
+  const def = [...world.defs.values()].find((d) => d.cls === 'Energy' && d.theme === theme);
+  // A game loaded meanwhile remembers no Temple, but the buildings tell there was one.
+  const lost = memory?.temple ?? (mine.length > 0 ? priest : undefined);
+
+  if (!def || !lost || !priest) {
+    return;
+  }
+
+  if (move.budget < def.cost) {
+    const spare = outOfFight(world, move);
+    const worth = spare.reduce((sum, b) => sum + refundOf(world, b), 0);
+
+    if (spare[0] && move.budget + worth >= def.cost) {
+      move.commands.push({ t: 'salvage', player: move.me, target: spare[0].id });
+    }
+  } else if (!move.ritual && !priestBusy(world, move)) {
+    place(world, move, def, lost, undefined, TEMPLE_RADIUS);
+  }
+
+  move.budget = 0;
 }
 
 /**
@@ -1557,7 +1604,6 @@ function enemyPriest(
   return undefined;
 }
 
-/** A free cell beside the altar a captive is chained on, if the AI's priest is not there yet. */
 /**
  * Salvage one own building that takes no part in the fight, the dearest first, for the Storm
  * Power it gives back: a Generator with nothing of level above the Sun's within its circle, or a
@@ -1566,6 +1612,15 @@ function enemyPriest(
  * Workshop, which the capture and what follows still need.
  */
 function fundCapture(world: WorldView, move: Move): void {
+  const spare = outOfFight(world, move)[0];
+
+  if (spare) {
+    move.commands.push({ t: 'salvage', player: move.me, target: spare.id });
+  }
+}
+
+/** The own buildings `fundCapture` may salvage, the dearest first. */
+function outOfFight(world: WorldView, move: Move): View<Building>[] {
   const mine = world.buildingsOf(move.me);
   const hostile = [...world.entities.values()].filter(
     (e) => 'owner' in e && world.hostile(e.owner, move.me),
@@ -1594,13 +1649,9 @@ function fundCapture(world: WorldView, move: Move): void {
       && !hostile.some((e) => Math.max(Math.abs(e.x - b.x), Math.abs(e.y - b.y)) <= reach)
     );
   };
-  const spare = mine
+  return mine
     .filter((b) => b.rising === 0 && landlocked(world, b) && idle(b))
     .sort((a, b) => world.def(b.type).cost - world.def(a.type).cost || a.id - b.id);
-
-  if (spare[0]) {
-    move.commands.push({ t: 'salvage', player: move.me, target: spare[0].id });
-  }
 }
 
 /** Whether an enemy Priest is chained on an own Altar, or carried toward one by an own transport. */
@@ -1627,6 +1678,7 @@ function captiveComing(world: WorldView, me: number): boolean {
   );
 }
 
+/** A free cell beside the altar a captive is chained on, if the AI's priest is not there yet. */
 function wardSpot(
   world: WorldView,
   me: number,
