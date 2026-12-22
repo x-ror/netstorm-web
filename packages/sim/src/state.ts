@@ -43,11 +43,12 @@ export const DEFAULT_UNIT_RATE = 4;
 export const DEFAULT_KILL_REWARD = 25;
 export const HAND_SIZE = 6; // the most bridge slots there can be, and the number in the campaign
 // Both as the original computes them (netstorm.game 10.82): mining a crystal subtracts the cost
-// in nugget.type from the geyser's stock, and outside a battle with options the stock starts at
-// the cost in geyser.type. A battle takes it from the "Money per Geyser" option instead: 2000,
-// 3000, 4000 or 5000. See docs/game-rules.md.
+// in nugget.type from the geyser's stock, and the stock starts at the "Money per Geyser" option:
+// 2000, 3000, 4000 or 5000. The campaign has no options screen but starts with the options' own
+// defaults (table at 0x5f8650, sent at 0x4d5abf), which write over the 2000 of geyser.type; its
+// first mission shows 3000 on every geyser. See docs/game-rules.md.
 export const CRYSTAL_VALUE = 200; // Storm Power per crystal
-export const GEYSER_STOCK = 2000; // Storm Power a geyser holds before it is depleted
+export const GEYSER_STOCK = 3000; // Storm Power a geyser holds before it is depleted
 export const PRIEST_HP = 100;
 /** The unit that takes an island over in multiplayer; see "Outpost" in docs/game-rules.md. */
 export const OUTPOST = 'outpost';

@@ -1072,6 +1072,7 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
       && free === 0
       && wanted.some((def) => !made.has(def.id) && slotRank(def) <= FIGHTS)
       && b.upgrades < MAX_UPGRADES
+      && b.upgrading === 0
       && move.budget >= upgradeCost(world.def(b.type)) + UPGRADE_SAVINGS
     ) {
       move.commands.push({ t: 'upgradeWorkshop', player: move.me, workshop: b.id });

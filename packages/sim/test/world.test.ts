@@ -411,7 +411,7 @@ test('Unit Rate, Kill Reward and Money per Geyser follow the battle options', ()
   assert.deepEqual([again.unitRate, again.killReward, again.geyserStock], [15, 150, 5000]);
   // Left alone, or given a value the option does not have, they are the campaign's.
   const plain = createSkirmish(defs, 5, players, [[80, 40]], { unitRate: 7, killReward: 33 });
-  assert.deepEqual([plain.unitRate, plain.killReward, plain.geyserStock], [4, 25, 2000]);
+  assert.deepEqual([plain.unitRate, plain.killReward, plain.geyserStock], [4, 25, 3000]);
 });
 
 test('energy comes from Temples and Generators near the site, letter by letter', () => {
