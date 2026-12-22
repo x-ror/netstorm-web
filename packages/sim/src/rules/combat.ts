@@ -518,9 +518,14 @@ function construct(world: World, b: Building): void {
   const total = BUILD_SECONDS * TPS;
   b.hp = Math.max(1, Math.floor((b.hpMax * (total - b.rising)) / total));
 
-  if (b.rising === 0 && b.type === OUTPOST) {
+  if (b.rising === 0 && holdsIsland(world, b)) {
     dominate(world, b.x, b.y);
   }
+}
+
+/** A Temple and an Outpost give their owner the island they stand on. */
+function holdsIsland(world: World, b: Building): boolean {
+  return b.type === OUTPOST || world.def(b.type).cls === 'Energy';
 }
 
 /** A site the Priest never reached is taken away and its whole price paid back. */
@@ -688,7 +693,7 @@ export function removeBuilding(world: World, b: Building): void {
 
   world.entities.delete(b.id);
 
-  if (b.type === OUTPOST && !b.islet) {
+  if (b.rising === 0 && !b.islet && holdsIsland(world, b)) {
     dominate(world, b.x, b.y);
   }
 }
@@ -696,14 +701,16 @@ export function removeBuilding(world: World, b: Building): void {
 /**
  * "The player with the most Outposts on an island dominates. If two players build simultaneously,
  * the island may still remain unowned until one player creates another Outpost there." Called when
- * an Outpost is finished or gone, with a cell of its island. An island with a Temple stays with
- * the Temple's owner.
+ * a Temple or an Outpost is finished or gone, with a cell of its island. An island with a Temple is
+ * its owner's: "the owner of this temple now controls this island" (tutorial2). With neither on it
+ * the island is nobody's, and changes colour the moment its Temple falls, as the original shows.
  */
 function dominate(world: World, x0: number, y0: number): void {
   const cells: number[] = [];
   const seen = new Set<number>([world.at(x0, y0)]);
   const queue = [world.at(x0, y0)];
   const outposts = new Map<number, Set<number>>();
+  let templeOwner = 0;
 
   for (let head = 0; head < queue.length; head++) {
     const i = queue[head]!;
@@ -716,7 +723,7 @@ function dominate(world: World, x0: number, y0: number): void {
     const b = world.building(world.occupant[i]!);
 
     if (b?.rising === 0 && world.def(b.type).cls === 'Energy') {
-      return;
+      templeOwner ||= b.owner;
     }
 
     if (b?.rising === 0 && b.type === OUTPOST) {
@@ -736,7 +743,7 @@ function dominate(world: World, x0: number, y0: number): void {
 
   const ranked = [...outposts].sort((a, b) => b[1].size - a[1].size);
   const tied = ranked.length > 1 && ranked[0]![1].size === ranked[1]![1].size;
-  const lord = ranked.length && !tied ? ranked[0]![0] : 0;
+  const lord = templeOwner || (ranked.length && !tied ? ranked[0]![0] : 0);
 
   for (const i of cells) {
     world.owner[i] = lord;

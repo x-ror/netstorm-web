@@ -529,8 +529,9 @@ function siteError(
           && !(
             allied(x, y) && (joined ??= connectedToTemple(world, player))?.[world.at(x, y)] === 1
           )
-          // An Outpost may also go up on an island nobody owns, which is how it is taken.
-          && !(def.id === OUTPOST && world.owner[world.at(x, y)] === 0))
+          // A Temple and an Outpost may also go up on an island nobody owns, which is how it is
+          // taken: a Temple may be laid "any place your Priest can walk" (tutorial2).
+          && !((def.id === OUTPOST || def.cls === 'Energy') && world.owner[world.at(x, y)] === 0))
       ) {
         return 'blocked';
       }
