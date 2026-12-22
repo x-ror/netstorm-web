@@ -762,6 +762,15 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   return null;
 }
 
+/** The Storm Power a unit gives back when it is Salvaged now. */
+export function refundOf(
+  world: WorldView,
+  unit: { readonly type: string; readonly hp: number; readonly hpMax: number },
+): number {
+  const { cost } = world.def(unit.type);
+  return unit.hp * 2 < unit.hpMax ? 0 : Math.floor((cost * REFUND_SHARE * unit.hp) / unit.hpMax);
+}
+
 /** "You may Salvage any unit and recoup 25% of the Storm Power you spent to build it. If the unit has
  * been damaged, you will recoup less... If the damage goes beyond half of the unit's hit points you
  * will recoup no Storm Power at all." Salvaging does not cause an explosion. */
@@ -777,9 +786,7 @@ export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): Co
     return 'not ready';
   }
 
-  const def = world.def(unit.type);
-  const refund =
-    unit.hp * 2 < unit.hpMax ? 0 : Math.floor((def.cost * REFUND_SHARE * unit.hp) / unit.hpMax);
+  const refund = refundOf(world, unit);
 
   if (unit.kind === 'building') {
     removeBuilding(world, unit);

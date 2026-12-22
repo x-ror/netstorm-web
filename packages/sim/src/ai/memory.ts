@@ -18,6 +18,8 @@ export interface AiMemory {
   losses: { x: number; y: number; tick: number }[];
   /** Own guns with nothing in reach, by id, and the tick that began. */
   idle: Map<number, number>;
+  /** The middle of the own Temple when it last stood. */
+  temple: { x: number; y: number } | null;
   /** Whether the last move was pushing for the enemy. */
   pushing: boolean;
   /** Where the bridge to the enemy was last headed: his Priest's cell then, kept while he stays
@@ -49,6 +51,7 @@ export function createAiMemory(seed = 1): AiMemory {
     buildings: new Map(),
     losses: [],
     idle: new Map(),
+    temple: null,
     pushing: false,
     mark: null,
     siege: null,
