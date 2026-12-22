@@ -43,6 +43,7 @@ import {
   shoreFrame,
 } from '../src/texture-selection.js';
 import {
+  SHADOW_BASE,
   SLOT_COUNTS,
   cargoSlot,
   flyerSlot,
@@ -573,6 +574,15 @@ test('animated entities show a slot of their type for the tick', () => {
     }
   }
 
+  // And so is every shadow, but for two frames that have none: a blank one of the Priest and the
+  // 14th of the Wind Flyer.
+  for (const [type, base] of Object.entries(SHADOW_BASE)) {
+    for (let slot = 0; slot < SLOT_COUNTS[type]!; slot++) {
+      const none = (type === 'priest' && slot === 64) || (type === 'windflyer' && slot === 13);
+      assert.ok(none || manifest[type]!['@']![slot + base], `the shadow of ${type} ${slot}`);
+    }
+  }
+
   assert.deepEqual(parsePath('sprites/a/b.png#-5,-24'), {
     file: 'sprites/a/b.png',
     offset: [-5, -24],
@@ -652,7 +662,23 @@ test('animated entities show a slot of their type for the tick', () => {
     [10, 11, 16, 17, 9],
   );
   assert.equal(overlayOf(cannon, 37, world.view()), null);
-  assert.equal(slotOf(world.spawnBuilding('sunblocker', ME, 70, 60), 1, headings), null);
+  // A Sun Tower is one picture, a Wind Tower one for each way it faces; both throw their shadows.
+  const tower = slotOf(world.spawnBuilding('sunblocker', ME, 70, 60), 1, headings);
+  assert.deepEqual(
+    [tower, shadowOf(tower)],
+    [
+      ['sunblocker', 0],
+      ['sunblocker', 2],
+    ],
+  );
+  const facing = slotOf(world.spawnBuilding('windblocker', ME, 70, 70, 3), 1, headings);
+  assert.deepEqual(
+    [facing, shadowOf(facing)],
+    [
+      ['windblocker', 3],
+      ['windblocker', 8],
+    ],
+  );
   // A Sun Cannon is built with its barrel flat. To turn, it lowers it, swings it round and raises
   // it again, 0.2 s a frame; it fires on its raised frame plus 24.
   const gun = world.spawnBuilding('suncannon', ME, 80, 80, 0);

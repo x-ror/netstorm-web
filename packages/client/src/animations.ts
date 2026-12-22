@@ -42,7 +42,7 @@ type Slot = readonly [type: string, slot: number];
 import { SHADOW_BASE } from './slots.js';
 import type { VisualState, VisualStates } from './presentation.js';
 
-export { SLOT_COUNTS } from './slots.js';
+export { SHADOW_BASE, SLOT_COUNTS } from './slots.js';
 
 /** What the choice of a frame may look at besides the entity itself. */
 export interface Scene {
@@ -87,6 +87,13 @@ const LOOPS: Readonly<Record<string, number>> = {
   rainbattery: 1,
   thunderbattery: 1,
   thundervortex: 8,
+  sunblocker: 1,
+  thunderblocker: 1,
+  thunderfence: 1,
+  outpost: 1,
+  // The Air Ship and the Balloon are a single picture too.
+  sunballoon: 1,
+  windballoon: 1,
 };
 /**
  * A geyser is its rock (slot 49, the "baseframe" of geyser.type) and its steam. The first 17 slots
@@ -676,6 +683,8 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
       return [b.type, working ? devilMakerFrame(b.cooldown) : 0];
     case 'altar':
       return daisSlot(b, world);
+    case 'windblocker':
+      return [b.type, b.facing];
     default:
       break;
   }
@@ -749,7 +758,7 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
   }
 
   if (entity.kind === 'obelisk') {
-    return null;
+    return ['buried', 0];
   }
 
   if (entity.kind === 'priest') {
