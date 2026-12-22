@@ -4,6 +4,7 @@ import {
   generateMap,
   H,
   AI_ALIGNMENTS,
+  HANDOUTS,
   MULTIPLAYER_TECH,
   aiAlignment,
   type Difficulty,
@@ -30,7 +31,8 @@ const FALLBACK_Y = 120;
 const HOME_REACH_X = 13;
 const HOME_REACH_Y = 11;
 const MAP_EDGE = 2;
-const EASY_DRAWS = 25;
+/** Alignments the lowest ranks draw from: those past the sixteen there are all fall to the Sun. */
+const DRAWS: Partial<Record<Difficulty, number>> = { knight: 150, baron: 25 };
 // biome-ignore lint/style/noMagicNumbers: Knuth's multiplicative hash and a salt
 const [HASH, SIDE_SALT] = [2654435761, 0x9e37];
 
@@ -39,12 +41,11 @@ function inside([x, y]: [number, number]): boolean {
 }
 
 /**
- * The draw of a computer side's alignment, from the seed: one of 25 for an easy computer, of 16
- * for the others (FUN_00405d00 by AI Difficulty; which of the original's nine our three are is
- * ours), so an easier one is likelier to know the Sun alone.
+ * The draw of a computer side's alignment, from the seed: one of 150 for a Knight, of 25 for a
+ * Baron, of 16 for the others (FUN_00405d00), so the lowest are likely to know the Sun alone.
  */
 function alignmentDraw(seed: number, side: number, difficulty: Difficulty): number {
-  const draws = difficulty === 'easy' ? EASY_DRAWS : AI_ALIGNMENTS.length;
+  const draws = DRAWS[difficulty] ?? AI_ALIGNMENTS.length;
   return 1 + ((Math.imul(seed ^ (side * SIDE_SALT), HASH) >>> 0) % draws);
 }
 
@@ -133,9 +134,11 @@ export function createMatchWorld(
           known = aiAlignment(alignmentDraw(options.seed, id, options.difficulty)).tech;
         }
 
+        const handout = computer(id) ? HANDOUTS[options.difficulty] : undefined;
         return {
           ...side,
-          storm: options.storm,
+          storm: options.storm + (handout?.storm ?? 0),
+          ...(handout ? { income: handout.income, advantage: handout.advantage } : {}),
           tech: [...MULTIPLAYER_TECH, ...known],
           altarLevel: id === ME && !computer(id) ? profile.altarLevel : 1,
           ai: computer(id),

@@ -2,9 +2,9 @@
  * Headless matches of the computer against itself or an idle side, on maps made from seeds, with a
  * line a minute on how each side fares: the yardstick for any change to the AI.
  *
- *   npm run ai:arena                               # hard vs hard, seeds 1 2 3, 20 minutes
- *   SEEDS=7 IDLE=1 MINUTES=30 npm run ai:arena     # hard against a side that does nothing
- *   LEVELS=easy,hard npm run ai:arena              # side 1 easy, side 2 hard
+ *   npm run ai:arena                               # emperor vs emperor, seeds 1 2 3, 20 minutes
+ *   SEEDS=7 IDLE=1 MINUTES=30 npm run ai:arena     # an emperor against a side that does nothing
+ *   LEVELS=knight,prince npm run ai:arena              # side 1 a knight, side 2 a prince
  */
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -17,6 +17,7 @@ import {
   createAiMemory,
   createMission,
   DIFFICULTY,
+  HANDOUTS,
   generateMap,
   loadDefs,
   TPS,
@@ -33,7 +34,7 @@ const defs = loadDefs(
 );
 const seeds = (process.env.SEEDS ?? '1,2,3').split(',').map(Number);
 const minutes = Number(process.env.MINUTES ?? 20);
-const levels = (process.env.LEVELS ?? 'hard,hard').split(',') as Difficulty[];
+const levels = (process.env.LEVELS ?? 'emperor,emperor').split(',') as Difficulty[];
 const idle = process.env.IDLE === '1';
 
 // Several seeds run as one process each, on their own cores; each prints its match whole.
@@ -60,6 +61,9 @@ if (seeds.length > 1) {
   process.exit(0);
 }
 
+/** What the rank of a side gives it. */
+const handout = (side: number) => HANDOUTS[levels[side - 1] ?? levels[0]!];
+
 for (const seed of seeds) {
   const map = generateMap(seed, {
     islands: ISLANDS,
@@ -77,7 +81,9 @@ for (const seed of seeds) {
     (id) => ({
       name: `S${id}`,
       theme: id === 1 ? 'wind' : 'rain',
-      storm: STORM,
+      storm: STORM + handout(id).storm,
+      income: handout(id).income,
+      advantage: handout(id).advantage,
       tech: [
         ...MULTIPLAYER_TECH,
         ...aiAlignment(1 + ((seed * 7 + id * 3) % AI_ALIGNMENTS.length)).tech,

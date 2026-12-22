@@ -17,6 +17,7 @@
   import type { Mission } from '../game-data.js';
   import {
     BRIDGE_LABELS,
+    CAMPAIGN_LEVEL_LABELS,
     CAMPAIGN_LEVELS,
     DIFFICULTY_LABELS,
     GEYSER_PLACEMENT_LABELS,
@@ -29,6 +30,7 @@
     PLAYABLE_THEMES,
     UNIT_RATE_NAMES,
     normalizeOptions,
+    rankNote,
     type MatchOptions,
     type PlayableTheme,
   } from '../options.js';
@@ -216,7 +218,7 @@
                     bind:group={options.campaignLevel}
                     onchange={chooseLevel}
                   />
-                  <span>{DIFFICULTY_LABELS[level === 'normal' ? 'normal' : level]()}</span>
+                  <span>{CAMPAIGN_LEVEL_LABELS[level]()}</span>
                 </label>
               {/each}
             </div>
@@ -331,18 +333,16 @@
                 </label>
               </div>
               {#if options.opponent !== 'idle'}
-                <div class="segmented">
-                  {#each DIFFICULTIES as id (id)}
-                    <label>
-                      <input
-                        type="radio"
-                        name="difficulty"
-                        value={id}
-                        bind:group={options.difficulty}
-                      />
-                      <span>{DIFFICULTY_LABELS[id]()}</span>
-                    </label>
-                  {/each}
+                <div class="menu-form">
+                  <label>
+                    {m.menu_ai_difficulty()}
+                    <select name="difficulty" bind:value={options.difficulty}>
+                      {#each DIFFICULTIES as id (id)}
+                        <option value={id}>{DIFFICULTY_LABELS[id]()}</option>
+                      {/each}
+                    </select>
+                    <small>{rankNote(options.difficulty)}</small>
+                  </label>
                 </div>
               {/if}
             </div>

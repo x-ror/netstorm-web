@@ -2,6 +2,7 @@ import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import { flies } from '../defs.js';
 import { arriveAtObelisk, cast, loseSpell } from './spells.js';
+import { earn } from './economy.js';
 import { arriveAtAltar, arriveAtPriest, hail, releasePriest } from './capture.js';
 import { TPS, CRYSTAL_VALUE, Terrain, type Transport, type Priest, type Geyser } from '../state.js';
 
@@ -404,7 +405,7 @@ function deliver(world: World, t: Carrier): void {
     throw new Error(`Missing cargo for transport ${t.id}`);
   }
 
-  world.players.get(t.owner)!.storm += crystal.value;
+  earn(world.players.get(t.owner)!, crystal.value);
   world.entities.delete(crystal.id);
   t.carrying = null;
   world.emit({ what: 'delivered', who: t.owner, data: { transport: t.id } });

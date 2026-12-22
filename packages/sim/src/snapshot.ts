@@ -1,5 +1,5 @@
 import { UNIT_CLASSES, UNIT_GROUPS, type UnitDef } from './defs.js';
-import type { Entity, GeyserState, Player, Shot, SpellOption } from './state.js';
+import type { Advantage, Entity, GeyserState, Player, Shot, SpellOption } from './state.js';
 import {
   BRIDGE_SETS,
   BRIDGE_SLOTS,
@@ -19,6 +19,7 @@ import {
   PIECES,
   PIECE_HARDEN,
   FACINGS,
+  MAX_HAND,
   MAX_ID,
   MAX_PLAYERS,
   MAX_ALTAR_UPGRADES,
@@ -38,8 +39,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 43;
-export const RULES_VERSION = 88;
+export const SNAPSHOT_VERSION = 44;
+export const RULES_VERSION = 89;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -433,6 +434,17 @@ function parseResidence(raw: unknown): [number, number] {
   return [integer(x, 'residence.x', 0, W - 1), integer(y, 'residence.y', 0, H - 1)];
 }
 
+function parseAdvantage(raw: unknown): Advantage {
+  const value = record(raw, 'player.advantage');
+  keys(value, ['gain', 'unitSeconds', 'pieceSeconds', 'hand'], 'player.advantage');
+  return {
+    gain: finite(value.gain, 'advantage.gain'),
+    unitSeconds: finite(value.unitSeconds, 'advantage.unitSeconds'),
+    pieceSeconds: finite(value.pieceSeconds, 'advantage.pieceSeconds'),
+    hand: integer(value.hand, 'advantage.hand', 1, MAX_HAND),
+  };
+}
+
 function parsePlayer(raw: unknown): SnapshotPlayer {
   const value = record(raw, 'player');
   keys(
@@ -451,6 +463,8 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       'alive',
       'allies',
       'income',
+      'start',
+      'advantage',
       'altarLevel',
       'ai',
     ],
@@ -495,6 +509,8 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       integer(ally, 'player.ally', 1, MAX_PLAYERS),
     ),
     income: finite(value.income, 'player.income'),
+    start: finite(value.start, 'player.start'),
+    advantage: value.advantage === null ? null : parseAdvantage(value.advantage),
     altarLevel: integer(value.altarLevel, 'player.altarLevel', 1, MAX_ALTAR_UPGRADES + 1),
     ai: boolean(value.ai, 'player.ai'),
   };

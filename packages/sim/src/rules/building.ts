@@ -25,6 +25,7 @@ import {
 import { connectedToTemple, friendlyGround, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
 import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
+import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
 
@@ -692,9 +693,14 @@ function siteError(
 /**
  * Ticks until a type just laid can be laid again. The clock of a type never stops: once every Unit
  * Rate it fills the type's stock of one, whenever the last was taken (0x448a7c), so the wait is
- * anything up to the whole of it.
+ * anything up to the whole of it. A computer side with a rate of its own has no such clock: its
+ * wait runs from the laying (FUN_004c1870).
  */
 function untilReady(world: World, player: Player, type: string): number {
+  if (player.advantage) {
+    return Math.max(1, Math.round(player.advantage.unitSeconds * TPS));
+  }
+
   const rate = world.unitRate * TPS;
   const since = player.clocks.find((clock) => clock.type === type)?.since ?? 0;
   return rate - ((world.tick - since) % rate);
@@ -795,7 +801,7 @@ export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): Co
     removeTransport(world, unit);
   }
 
-  world.players.get(c.player)!.storm += refund;
+  earn(world.players.get(c.player)!, refund);
   world.emit({ what: 'salvaged', who: c.player, data: { id: unit.id, type: unit.type, refund } });
   feed(world, unitValue(world, unit) - refund);
   return null;

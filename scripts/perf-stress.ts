@@ -131,7 +131,7 @@ const view = world.view();
 const memories = new Map(
   [...world.players.keys()].map((player) => [player, createAiMemory(SEED + player)]),
 );
-const interval = Math.max(1, Math.round(DIFFICULTY.hard.moveSeconds * TPS));
+const interval = Math.max(1, Math.round(DIFFICULTY.prince.moveSeconds * TPS));
 const aiCalls: { tick: number; player: number; ms: number; commands: number }[] = [];
 
 /** The sides take their turns on successive ticks, as the client schedules them (match.ts). */
@@ -142,7 +142,7 @@ function aiCommands(monitor?: PerformanceMonitor): Command[] {
     }
 
     const start = performance.now();
-    const move = () => aiMove(view, { player, difficulty: 'hard' }, memories.get(player)!);
+    const move = () => aiMove(view, { player, difficulty: 'prince' }, memories.get(player)!);
     const commands = monitor ? monitor.measure('ai', move) : move();
     aiCalls.push({
       tick: world.tick,
@@ -183,7 +183,7 @@ console.log(
       scenario: {
         seed: SEED,
         players: PLAYERS,
-        difficulty: 'hard',
+        difficulty: 'prince',
         aiEveryTicks: interval,
         warmupTicks: WARMUP_TICKS,
         measuredTicks: SAMPLE_TICKS,

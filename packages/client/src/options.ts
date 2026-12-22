@@ -4,12 +4,14 @@ import {
   DEFAULT_KILL_REWARD,
   DEFAULT_UNIT_RATE,
   DIFFICULTIES,
+  DIFFICULTY,
   GENERATOR_RANGES,
   GEYSER_INTERVALS,
   GEYSER_PLACEMENTS,
   GEYSER_RESPAWNS,
   GEYSER_STOCK,
   GEYSER_STOCKS,
+  HANDOUTS,
   HAND_SIZE,
   SPELL_OPTIONS,
   STARTING_GEYSERS,
@@ -45,7 +47,7 @@ export interface MatchOptions {
   seed: number;
   /** Whether the opponent is played by the computer or stands idle. */
   opponent: Opponent;
-  /** How well the computer plays a skirmish; the campaign's missions set their own pace. */
+  /** "AI Difficulty" of a skirmish; the campaign's missions set their own computers up. */
   difficulty: Difficulty;
   /** Islands of a skirmish's made-up map, the two homes included. */
   islands: number;
@@ -93,9 +95,37 @@ export const BRIDGE_LABELS: Record<BridgeSet, () => string> = {
   crazy: m.bridges_crazy,
 };
 export const DIFFICULTY_LABELS: Record<Difficulty, () => string> = {
+  knight: m.rank_knight,
+  baron: m.rank_baron,
+  countess: m.rank_countess,
+  duke: m.rank_duke,
+  prince: m.rank_prince,
+  queen: m.rank_queen,
+  king: m.rank_king,
+  emperor: m.rank_emperor,
+  immortal: m.rank_immortal,
+};
+export const CAMPAIGN_LEVEL_LABELS: Record<CampaignLevel, () => string> = {
   easy: m.menu_easy,
   normal: m.menu_normal,
   hard: m.menu_hard,
+};
+/** What a player should know of a rank before the battle. */
+export function rankNote(rank: Difficulty): string {
+  const { captures, sacrifices } = DIFFICULTY[rank];
+  let priest = m.rank_leaves_priest();
+
+  if (captures) {
+    priest = sacrifices ? m.rank_sacrifices_priest() : m.rank_holds_priest();
+  }
+
+  return HANDOUTS[rank].advantage.gain > 1 ? `${priest} ${m.rank_richer()}` : priest;
+}
+/** The ranks that stand for the three levels there were before: what a browser remembers. */
+const FORMER_LEVELS: Record<string, Difficulty> = {
+  easy: 'knight',
+  normal: 'countess',
+  hard: 'prince',
 };
 export const UNIT_RATE_NAMES = ['Slow', 'Medium', 'Fast', 'Very Fast'];
 export const STARTING_GEYSER_LABELS: (() => string)[] = [
@@ -138,7 +168,7 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   storm: DEFAULT_STORM,
   seed: DEFAULT_SEED,
   opponent: 'ai',
-  difficulty: 'normal',
+  difficulty: 'knight',
   islands: 4,
   startGeysers: 1,
   geyserPlacement: 'balanced',
@@ -184,7 +214,10 @@ export function normalizeOptions(
     spells: SPELL_OPTIONS.find((id) => id === raw.spells) ?? d.spells,
     campaignLevel: CAMPAIGN_LEVELS.find((id) => id === raw.campaignLevel) ?? d.campaignLevel,
     generatorRange: oneOf(GENERATOR_RANGES, Number(raw.generatorRange), d.generatorRange),
-    difficulty: DIFFICULTIES.find((id) => id === raw.difficulty) ?? d.difficulty,
+    difficulty:
+      DIFFICULTIES.find((id) => id === raw.difficulty)
+      ?? FORMER_LEVELS[String(raw.difficulty)]
+      ?? d.difficulty,
     lang: raw.lang === 'en' ? 'en' : 'uk',
     bridges: BRIDGE_SETS.find((id) => id === raw.bridges) ?? d.bridges,
     slots: oneOf(BRIDGE_SLOTS, Number(raw.slots), d.slots),

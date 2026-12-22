@@ -21,7 +21,7 @@ import type { Command, CommandError } from './commands.js';
 import { ALARM_DISTANCE, defendScore, pushing, type Pressure } from './ai/goals.js';
 import { LOSS_MOVES, random, remember, type AiMemory } from './ai/memory.js';
 import { hoarding, useful, wantedTransports, worth } from './ai/economy.js';
-import { DIFFICULTY, type AiParams, type Difficulty } from './ai/params.js';
+import { CAMPAIGN, DIFFICULTY, type AiParams, type Difficulty } from './ai/params.js';
 import { skyCosts, threatMap, type ThreatMap } from './ai/threat.js';
 import { flies, upgradeCost, type UnitDef, type UnitGroup } from './defs.js';
 import {
@@ -46,6 +46,7 @@ import {
 import { joins } from './rules/bridges.js';
 import { refundOf, takesSlot } from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
+import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
 import { facesWhenLaid } from './rules/combat.js';
 import type { DeepReadonly, WorldView } from './view.js';
@@ -114,10 +115,11 @@ export interface AiOptions {
   geysers?: number;
   /** `aiNEnemy`: the side it goes for while that side stands. */
   enemy?: number;
-  /** The level chosen for a skirmish; a campaign side plays at `normal`. */
+  /** The rank chosen for a skirmish; a side of a mission has none and plays as `CAMPAIGN`. */
   difficulty?: Difficulty;
-  /** `aiSalvageChance`, 0 to 1: how readily it salvages a gun that has nothing to shoot at. */
-  salvageChance?: number;
+  /** `aiSalvageChance`: of 10,000, the chance that a unit about to fall is salvaged each time it
+   * is looked at. */
+  wreckChance?: number;
   /** `!CONCENTRATE_FIRE`: false has it content with one gun on the enemy's Priest. */
   concentrate?: boolean;
   /** `!ENCIRCLE_ENEMY_ISLAND`: false has it grow one bridge a move. */
@@ -186,10 +188,15 @@ function aiMoveOn(
 
   // The level's knobs, turned down where the mission denies an ability.
   const params: Readonly<AiParams> = {
-    ...DIFFICULTY[options.difficulty ?? 'normal'],
+    ...(options.difficulty ? DIFFICULTY[options.difficulty] : CAMPAIGN),
     ...(options.concentrate === false ? { concentrate: 1 } : {}),
     ...(options.encircle === false ? { bridgeHeads: 1 } : {}),
   };
+  const captures = params.captures && options.capture !== false;
+  // Against a player only the highest ranks raise an Altar: the others hold his Priest and no more.
+  const sacrifices =
+    params.sacrifices
+    || ![...world.players.values()].some((p) => p.alive && !p.ai && world.hostile(p.id, me));
   const seen = noticed(world, memory, params.reactionMoves * params.moveSeconds);
   // The commands of one move are checked against the same world, so this move's own spending and
   // cells are tracked here: later commands must not count on Storm Power or ground already used.
@@ -245,7 +252,7 @@ function aiMoveOn(
   // An enemy Priest down within a step of walkable ground and no Altar to take him to: its price
   // is held from everything but a defence under fire, the defence reserve too, until the Altar
   // takes it.
-  const captive = options.capture === false ? undefined : enemyPriest(world, me, 'down');
+  const captive = captures ? enemyPriest(world, me, 'down') : undefined;
   const within =
     captive !== undefined
     && reached !== null
@@ -260,7 +267,7 @@ function aiMoveOn(
   );
   const altar = world.defs.get(ALTAR);
   const altarCost =
-    (within || held) && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR)
+    sacrifices && (within || held) && altar && !world.buildingsOf(me).some((b) => b.type === ALTAR)
       ? altar.cost
       : 0;
   let altarHeld = 0;
@@ -312,7 +319,9 @@ function aiMoveOn(
   }
 
   if (memory) {
-    salvageIdle(world, move, memory, options.salvageChance ?? params.salvageChance, defend);
+    salvageWrecks(world, move, memory, options.wreckChance ?? params.wreckChance);
+    because('a unit about to fall: salvaged before the enemy has it');
+    salvageIdle(world, move, memory, params.salvageChance, defend);
     because('a gun has had nothing to shoot at for long: salvaged');
   }
 
@@ -382,7 +391,7 @@ function aiMoveOn(
   // Raised at once, it would take the Storm Power the first transports and guns are wanted for.
   move.budget += altarHeld;
 
-  if (options.capture !== false && (attack || held || enemyPriest(world, me, 'down'))) {
+  if (captures && sacrifices && (attack || held || enemyPriest(world, me, 'down'))) {
     const before = move.commands.length;
     buildAltar(world, move);
     because('no Altar yet and a captive in sight: the Priest builds one near the Temple');
@@ -396,7 +405,7 @@ function aiMoveOn(
   buildOutpost(world, move, reached);
   because('unowned ground in reach: the Priest raises an Outpost');
 
-  if (options.capture !== false) {
+  if (captures) {
     capture(world, move, transports);
     because('an enemy Priest is down: the nearest transports carry him off');
   }
@@ -548,7 +557,7 @@ function aiMoveOn(
     && grows
     && bounds
     && reached
-    && player.hand.length - move.usedHands.size >= world.bridgeSlots - 1
+    && player.hand.length - move.usedHands.size >= handSize(world, player) - 1
   ) {
     const dump = dumpPiece(world, move, skyField(world, move, grows), grows, bounds, reached);
 
@@ -1102,6 +1111,19 @@ function equip(world: WorldView, move: Move, stranded: boolean): void {
 
   for (const b of workshops) {
     if (b.rising > 0) {
+      continue;
+    }
+
+    // An Upgrade makes a damaged Workshop whole again, whatever else waits (FUN_0040eb90).
+    if (
+      b.hp * 2 < b.hpMax
+      && b.upgrades < MAX_UPGRADES
+      && b.upgrading === 0
+      && move.budget >= upgradeCost(world.def(b.type))
+    ) {
+      move.commands.push({ t: 'upgradeWorkshop', player: move.me, workshop: b.id });
+      move.budget -= upgradeCost(world.def(b.type));
+      upgraded = true;
       continue;
     }
 
@@ -3348,6 +3370,37 @@ function landlocked(world: WorldView, b: View<Building>): boolean {
 /** Seconds a gun stands with nothing within twice its range before it is salvaged (invented). */
 const SALVAGE_IDLE_SECONDS = 90;
 const IDLE_REACH = 2;
+
+/** Hit points, as a share of all, below which a unit is about to fall (FUN_0040eb90). */
+const WRECK_SHARE = 0.2;
+/** Times a second the original's AI looks at each of its units: one a frame (`?`). */
+const WRECK_LOOKS = 20;
+const WRECK_ODDS = 10_000;
+
+/**
+ * Salvage a unit about to fall, sooner or later: it gives nothing back, but neither does it blow
+ * up nor pay the enemy for the kill (FUN_0040eb90). A Workshop is not one: it is Upgraded, which
+ * makes it whole (`equip`). Which units the original leaves out beside the Workshops is not read;
+ * ours are those that take no Production Slot.
+ */
+function salvageWrecks(world: WorldView, move: Move, memory: AiMemory, chance: number): void {
+  const looks = WRECK_LOOKS * move.params.moveSeconds;
+  const share = 1 - (1 - chance / WRECK_ODDS) ** looks;
+
+  for (const b of world.buildingsOf(move.me)) {
+    // One still being made has few hit points too.
+    if (
+      b.rising === 0
+      && b.hp > 0
+      && b.hp < b.hpMax * WRECK_SHARE
+      && takesSlot(world.def(b.type))
+      && random(memory) < share
+    ) {
+      move.commands.push({ t: 'salvage', player: move.me, target: b.id });
+      memory.idle.delete(b.id);
+    }
+  }
+}
 
 /** Salvage one gun that has had nothing to shoot at for long, when nothing presses and the level
  * or mission is given to it: a quarter of its price back for a gun that only stands there. */

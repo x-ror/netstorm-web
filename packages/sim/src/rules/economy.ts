@@ -1,11 +1,13 @@
 import type { World } from '../world.js';
 import {
   DOMINO_PIECE,
+  INCOME_ROOM,
   PIECE_HARDEN,
   PIECE_INTERVAL,
   BRIDGE_SET_WEIGHTS,
   SINGLE_PIECE,
   TPS,
+  type Advantage,
   type Player,
 } from '../state.js';
 
@@ -14,6 +16,25 @@ const SET_TOTALS = BRIDGE_SET_WEIGHTS.map((weights) => weights.reduce((sum, w) =
 // every fifth draw into any other slot is a single block, each only if the window has none.
 const LAST_SLOT_CYCLE = 3;
 const OTHER_SLOT_CYCLE = 5;
+
+/** Ticks between two pieces the Temple of a side draws. */
+export function pieceInterval(advantage: Readonly<Advantage> | null): number {
+  return advantage ? Math.max(1, Math.round(advantage.pieceSeconds * TPS)) : PIECE_INTERVAL;
+}
+
+/** Bridge pieces a side holds at most. */
+export function handSize(
+  world: { readonly bridgeSlots: number },
+  player: { readonly advantage: Readonly<Advantage> | null },
+): number {
+  return player.advantage?.hand ?? world.bridgeSlots;
+}
+
+/** Give a side Storm Power it has earned: a computer of a high rank gets more of it
+ * (FUN_00407fd0). */
+export function earn(player: Player, amount: number): void {
+  player.storm += Math.trunc(amount * (player.advantage?.gain ?? 1));
+}
 
 /** One piece by weight. The running total is compared with `>=`, as the original does. */
 function drawPiece(world: World): number {
@@ -46,7 +67,7 @@ function nextPiece(world: World, player: Player): number {
   const lacks = (wanted: number): boolean => !player.hand.some((entry) => entry.piece === wanted);
   const turn = player.piecesDrawn++;
 
-  if (player.hand.length === world.bridgeSlots - 1) {
+  if (player.hand.length === handSize(world, player) - 1) {
     if (turn % LAST_SLOT_CYCLE === 0) {
       return lacks(SINGLE_PIECE) ? SINGLE_PIECE : piece;
     }
@@ -62,9 +83,10 @@ export function tickPlayer(world: World, player: Player): void {
     return;
   }
 
-  // "aiMoneyRechargeRate = 8 // One sun cannon per minute": Storm Power a second.
-  if (player.income > 0 && world.tick % TPS === 0) {
-    player.storm += player.income;
+  // "aiMoneyRechargeRate = 8 // One sun cannon per minute": Storm Power a second, until the side
+  // has INCOME_ROOM more than it began with (FUN_0040b6f0).
+  if (player.income > 0 && world.tick % TPS === 0 && player.storm < player.start + INCOME_ROOM) {
+    earn(player, player.income);
   }
 
   for (const entry of player.refresh) {
@@ -78,9 +100,9 @@ export function tickPlayer(world: World, player: Player): void {
   }
 
   if (world.templeOf(player.id) && --player.pieceTimer <= 0) {
-    player.pieceTimer = PIECE_INTERVAL;
+    player.pieceTimer = pieceInterval(player.advantage);
 
-    if (player.hand.length < world.bridgeSlots) {
+    if (player.hand.length < handSize(world, player)) {
       player.hand.push({ piece: nextPiece(world, player), age: 0 });
     }
   }

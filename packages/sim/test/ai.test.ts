@@ -6,6 +6,7 @@ import {
   createAiMemory,
   createSkirmish,
   H,
+  HANDOUTS,
   loadDefs,
   MEMORY_MOVES,
   parseCommand,
@@ -20,6 +21,7 @@ import {
   W,
   WORKSHOP_SLOTS,
   World,
+  type Difficulty,
 } from '../src/index.js';
 import { skyCosts } from '../src/ai/threat.js';
 import { wantedTransports } from '../src/ai/economy.js';
@@ -392,6 +394,87 @@ test('a side with an income is given its Storm Power every second', () => {
   }
 
   assert.equal(copy.players.get(3)!.storm, 100 + 3 * 8);
+  // No more is given once it has 1800 above what it began with.
+  copy.players.get(3)!.storm = 100 + 1800 - 1;
+
+  for (let i = 0; i < 3 * TPS; i++) {
+    copy.step();
+  }
+
+  assert.equal(copy.players.get(3)!.storm, 100 + 1800 - 1 + 8);
+});
+
+test('a high rank earns more, draws and lays faster and holds more pieces, and a snapshot keeps it', () => {
+  const start = mk();
+  const { advantage, income } = HANDOUTS.immortal;
+  Object.assign(start.players.get(2)!, { advantage, income });
+  const world = World.fromSnapshot(JSON.parse(JSON.stringify(start.snapshot())));
+  const [player, high] = [world.players.get(1)!, world.players.get(2)!];
+  assert.deepEqual(high.advantage, advantage);
+  const { storm } = high;
+
+  for (let i = 0; i < 3 * TPS; i++) {
+    world.step();
+  }
+
+  assert.equal(high.hand.length, 12);
+  assert.ok(player.hand.length <= 3);
+  assert.equal(high.storm - storm, 3 * 20 * 2.5);
+  // A type it lays can be laid again after its own second, not the battle's Unit Rate.
+  equipWorkshops(world);
+  high.storm = 5000;
+  const built = world.apply({ t: 'build', player: 2, type: 'suncannon', x: 142, y: 84 });
+  assert.equal(built, null);
+  assert.deepEqual(high.refresh, [{ type: 'suncannon', ticks: TPS }]);
+});
+
+test('the lowest ranks leave a fallen Priest; only the highest raise an Altar against a player', () => {
+  const orders = (difficulty: Difficulty, against: 'player' | 'computer' = 'player') => {
+    const world = equipWorkshops(mk());
+    const own = world.buildingsOf(2).find((b) => b.type === 'altar')!;
+    world.apply({ t: 'salvage', player: 2, target: own.id });
+    world.players.get(1)!.ai = against === 'computer';
+    world.players.get(2)!.storm = 2000;
+    world.spawnTransport('sunwalker', 2, 142, 84);
+    const priest = world.priestOf(1)!;
+    priest.state = 'down';
+    world.occupant[world.at(priest.x, priest.y)] = 0;
+    [priest.x, priest.y] = [152, 98]; // on the AI's own island
+    world.occupant[world.at(priest.x, priest.y)] = priest.id;
+    const commands = aiMove(world.view(), { player: 2, difficulty });
+    return {
+      captures: commands.some((c) => c.t === 'capturePriest'),
+      altar: commands.some((c) => c.t === 'build' && c.type === 'altar'),
+    };
+  };
+
+  assert.deepEqual(orders('knight'), { captures: false, altar: false });
+  assert.deepEqual(orders('baron'), { captures: false, altar: false });
+  assert.deepEqual(orders('countess'), { captures: true, altar: false });
+  assert.deepEqual(orders('king'), { captures: true, altar: false });
+  assert.deepEqual(orders('king', 'computer'), { captures: true, altar: true });
+  assert.deepEqual(orders('emperor'), { captures: true, altar: true });
+});
+
+test('a unit about to fall is salvaged, and a Workshop below half is Upgraded to be whole again', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 5000;
+  const wreck = world.spawnBuilding('sunarcher', 2, 144, 84);
+  const sound = world.spawnBuilding('sunarcher', 2, 144, 88);
+  const workshop = world.buildingsOf(2).find((b) => world.def(b.type).cls === 'Production')!;
+  wreck.hp = Math.floor(wreck.hpMax * 0.19);
+  sound.hp = Math.ceil(sound.hpMax * 0.21);
+  // Still being made: it has few hit points yet, and is no wreck.
+  const made = world.spawnBuilding('sunarcher', 2, 150, 84);
+  Object.assign(made, { hp: 1, rising: 5 });
+  workshop.hp = Math.floor(workshop.hpMax * 0.49);
+  const move = (wreckChance: number) =>
+    aiMove(world.view(), { player: 2, wreckChance }, createAiMemory());
+  const salvaged = (wreckChance: number) =>
+    move(wreckChance).flatMap((c) => (c.t === 'salvage' ? [c.target] : []));
+  assert.deepEqual(salvaged(10_000), [wreck.id]);
+  assert.deepEqual(salvaged(0), []);
+  assert.ok(move(0).some((c) => c.t === 'upgradeWorkshop' && c.workshop === workshop.id));
 });
 
 test('with the geysers it is asked for, the AI bridges to the enemy, unless told to keep off him', () => {
@@ -430,11 +513,11 @@ test("under the enemy's guns the Priest walks out of their reach and builds noth
   assert.ok(!orders.some((c) => c.t === 'build' && c.type === 'altar'));
   // Easy takes three moves to notice a gun; with a memory, the first move still sees nothing.
   const memory = createAiMemory();
-  const easy = aiMove(world.view(), { player: 2, difficulty: 'easy' }, memory);
+  const easy = aiMove(world.view(), { player: 2, difficulty: 'knight' }, memory);
   assert.ok(!easy.some((c) => c.t === 'movePriest'));
   world.step([]);
   assert.ok(
-    aiMove(world.view(), { player: 2, difficulty: 'hard' }, memory).some(
+    aiMove(world.view(), { player: 2, difficulty: 'prince' }, memory).some(
       (c) => c.t === 'movePriest',
     ),
   );
@@ -498,17 +581,17 @@ test('hoarded Storm Power buys several shooters a move, each of another type', (
   world.addIsland(126, 84, 14, 20, 2);
   world.spawnBuilding('rainbattery', 2, 127, 86);
   world.spawnBuilding('rainbattery', 2, 127, 98);
-  const guns = (difficulty: 'easy' | 'hard') =>
+  const guns = (difficulty: 'knight' | 'prince') =>
     aiMove(world.view(), { player: 2, difficulty }).flatMap((c) =>
       c.t === 'build' && defs.get(c.type)!.dps > 0 ? [c.type] : [],
     );
-  const hard = guns('hard');
+  const hard = guns('prince');
   assert.ok(
     hard.length >= 2,
-    `hard laid ${JSON.stringify(aiMove(world.view(), { player: 2, difficulty: 'hard' }))}`,
+    `hard laid ${JSON.stringify(aiMove(world.view(), { player: 2, difficulty: 'prince' }))}`,
   );
   assert.equal(new Set(hard).size, hard.length);
-  assert.ok(guns('easy').length <= 2);
+  assert.ok(guns('knight').length <= 2);
 });
 
 test("transports follow the geysers in reach: one each and a spare, within the level's most", () => {
@@ -597,7 +680,7 @@ const buyer = () => {
 };
 
 /** Storm Power a move spends on transports. */
-const spent = (difficulty: 'easy' | 'normal') =>
+const spent = (difficulty: 'knight' | 'countess') =>
   aiMove(buyer().view(), { player: 2, difficulty, transports: 2 }).reduce(
     (sum, c) => sum + (c.t === 'build' ? defs.get(c.type)!.cost : 0),
     0,
@@ -605,9 +688,9 @@ const spent = (difficulty: 'easy' | 'normal') =>
 
 test('a reserve for a defence is kept from a transport on Normal, not on Easy', () => {
   // Both buy a transport; Normal keeps 250 for a Disc Thrower out of what it spends.
-  assert.ok(spent('easy') >= 400);
-  assert.ok(spent('normal') >= 400);
-  assert.ok(spent('normal') <= 1449 - 250);
+  assert.ok(spent('knight') >= 400);
+  assert.ok(spent('countess') >= 400);
+  assert.ok(spent('countess') <= 1449 - 250);
 });
 
 test('a side that lost its Temple saves for another, salvages for it, and has its Priest raise it', () => {
@@ -667,7 +750,7 @@ const idle = () => {
   return world;
 };
 
-const salvaged = (difficulty: 'easy' | 'hard') => {
+const salvaged = (difficulty: 'knight' | 'prince') => {
   const world = idle();
   const memory = createAiMemory(7);
   aiMove(world.view(), { player: 2, difficulty }, memory);
@@ -680,8 +763,8 @@ const salvaged = (difficulty: 'easy' | 'hard') => {
 };
 
 test('Hard salvages a gun that has stood idle for long, Easy keeps it', () => {
-  assert.equal(salvaged('hard').length, 1);
-  assert.equal(salvaged('easy').length, 0);
+  assert.equal(salvaged('prince').length, 1);
+  assert.equal(salvaged('knight').length, 0);
 });
 
 test("a push waits for the guns to outweigh the enemy's, and holds on once begun", () => {
@@ -713,7 +796,7 @@ test('the bridge goes for the geyser nearest by the sky, not by the map', () => 
     world.step();
   }
 
-  const pieces = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+  const pieces = aiMove(world.view(), { player: 2, difficulty: 'prince' }).filter(
     (c) => c.t === 'dropPiece',
   );
   assert.ok(pieces.length >= 1);
@@ -739,11 +822,11 @@ test('Hard grows two bridges a move, from two pieces of its hand, and the drops 
     world.step();
   }
 
-  const drops = (difficulty: 'easy' | 'hard') =>
+  const drops = (difficulty: 'knight' | 'prince') =>
     aiMove(world.view(), { player: 2, difficulty }).filter((c) => c.t === 'dropPiece');
-  assert.equal(drops('easy').length, 1);
+  assert.equal(drops('knight').length, 1);
   // Two geysers and the enemy: Hard grows toward up to three targets at once.
-  const several = drops('hard');
+  const several = drops('prince');
   assert.ok(several.length >= 2, JSON.stringify(several));
   world.step(several);
   assert.ok(
@@ -838,7 +921,7 @@ test('guns stand about the Altar while a captive is chained on it, on Hard', () 
   priest.chainedAt = altar.id;
   priest.x = altar.x + 3;
   priest.y = altar.y + 3;
-  const guards = (difficulty: 'easy' | 'hard') =>
+  const guards = (difficulty: 'knight' | 'prince') =>
     aiMove(world.view(), { player: 2, difficulty }).filter(
       (c) =>
         c.t === 'build'
@@ -846,8 +929,8 @@ test('guns stand about the Altar while a captive is chained on it, on Hard', () 
         && Math.abs(c.x - 153) <= 12
         && Math.abs(c.y - 97) <= 12,
     );
-  assert.ok(guards('hard').length >= 1);
-  assert.equal(guards('easy').length, 0);
+  assert.ok(guards('prince').length >= 1);
+  assert.equal(guards('knight').length, 0);
 });
 
 test("Easy lays one gun on the enemy's Priest and waits; Hard keeps laying until three reach him", () => {
@@ -867,12 +950,12 @@ test("Easy lays one gun on the enemy's Priest and waits; Hard keeps laying until
   world.spawnBuilding('sunbattery', 2, 78, 162);
   // One Disc Thrower already in reach of him.
   world.spawnBuilding('sunarcher', 2, priest.x - 1, 161);
-  const laid = (difficulty: 'easy' | 'hard') =>
+  const laid = (difficulty: 'knight' | 'prince') =>
     aiMove(world.view(), { player: 2, difficulty, geysers: 0 }).filter(
       (c) => c.t === 'build' && defs.get(c.type)!.dps > 0 && c.y >= 159,
     );
-  assert.equal(laid('easy').length, 0);
-  assert.ok(laid('hard').length >= 1);
+  assert.equal(laid('knight').length, 0);
+  assert.ok(laid('prince').length >= 1);
 });
 
 test('with nothing to build the Priest carries crystals from a safe geyser, unless denied', () => {
@@ -973,7 +1056,7 @@ test('a side with no transport buys its first before its guns, without savings, 
 
   // Too poor for one: nothing that would eat its price is bought.
   world.players.get(2)!.storm = fare - 50;
-  const poor = aiMove(world.view(), { player: 2, difficulty: 'easy' });
+  const poor = aiMove(world.view(), { player: 2, difficulty: 'knight' });
   assert.ok(!poor.some((c) => c.t === 'build' && defs.get(c.type)!.cost > 50));
 });
 
@@ -1004,7 +1087,7 @@ test('a full hand that comes nearer to nothing is rid of its worst piece, at the
     piece: i + 2,
     age: PIECE_HARDEN,
   }));
-  const drops = aiMove(world.view(), { player: 2, difficulty: 'hard', geysers: 0 }).filter(
+  const drops = aiMove(world.view(), { player: 2, difficulty: 'prince', geysers: 0 }).filter(
     (c) => c.t === 'dropPiece',
   );
   // The dump, far from the enemy; a stub for a Generator along the arm may come with it.
@@ -1019,7 +1102,7 @@ test('a full hand that comes nearer to nothing is rid of its worst piece, at the
   );
   // Told to keep off the enemy, with him the only target, the hand is left alone.
   assert.equal(
-    aiMove(world.view(), { player: 2, difficulty: 'hard', geysers: 0, attack: false }).filter(
+    aiMove(world.view(), { player: 2, difficulty: 'prince', geysers: 0, attack: false }).filter(
       (c) => c.t === 'dropPiece',
     ).length,
     0,
@@ -1051,7 +1134,7 @@ test('an enemy bridge within the alarm is broken: a cheap unit beside it, salvag
   // A piece toward the bridge, the unit at its end, the salvage once it stands: within a minute.
   for (let i = 0; i < 90 * TPS && !blasted; i++) {
     const commands =
-      i % (3 * TPS) === 0 ? aiMove(world.view(), { player: 2, difficulty: 'hard' }, memory) : [];
+      i % (3 * TPS) === 0 ? aiMove(world.view(), { player: 2, difficulty: 'prince' }, memory) : [];
     built ||= commands.some(
       (c) => c.t === 'build' && Math.abs(c.x + 1 - 162) <= 2 && Math.abs(c.y + 1 - 88) <= 2,
     );
@@ -1064,7 +1147,7 @@ test('an enemy bridge within the alarm is broken: a cheap unit beside it, salvag
   assert.ok(blasted, 'salvaged once it stood');
   assert.equal(memory.breach, null);
   assert.ok(
-    !aiMove(world.view(), { player: 2, difficulty: 'easy' }, createAiMemory()).some(
+    !aiMove(world.view(), { player: 2, difficulty: 'knight' }, createAiMemory()).some(
       (c) => c.t === 'salvage',
     ),
   );
@@ -1091,7 +1174,7 @@ test('with an enemy Priest down and no transport, an idle Generator on the islan
     world.entities.delete(t.id);
   }
 
-  const salvage = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+  const salvage = aiMove(world.view(), { player: 2, difficulty: 'prince' }).filter(
     (c) => c.t === 'salvage',
   );
   assert.deepEqual(
@@ -1113,7 +1196,7 @@ test("with an enemy Priest down in reach and no Altar, the Altar's price goes to
   world.addIsland(60, 160, 26, 8, 2);
   world.invalidateTerrain();
   // Not even the reserve for a defence nobody calls for keeps it.
-  const builds = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+  const builds = aiMove(world.view(), { player: 2, difficulty: 'emperor' }).filter(
     (c) => c.t === 'build',
   );
   assert.deepEqual(
@@ -1138,7 +1221,7 @@ test('a transport on its way to a geyser turns for another when guns on the way 
     world.spawnBuilding('sunarcher', 1, 156, 84 + i * 2);
   }
 
-  const orders = aiMove(world.view(), { player: 2, difficulty: 'hard' }).filter(
+  const orders = aiMove(world.view(), { player: 2, difficulty: 'prince' }).filter(
     (c) => c.t === 'collect' && c.transport === t.id,
   );
   assert.equal(orders.length, 1, JSON.stringify(orders));
