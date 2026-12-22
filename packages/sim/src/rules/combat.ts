@@ -105,6 +105,7 @@ export function tickBuilding(world: World, b: Building, enemyAt: EnemyAt): void 
       b.regrow = REGROW_TICKS;
       b.target = null;
       shakeBridges(world, { ...b, islet: false });
+      world.emit({ what: 'shattered', who: b.owner, data: { id: b.id } });
       return;
     }
 
@@ -490,14 +491,15 @@ const CLOUD_FLOATER = 'rainballoon';
 const WIND_TOWER = 'windblocker';
 const CROSSBOW = 'windarcher';
 const VANDER_TOWER = 'thunderarcher';
-/** An Ice Tower grows back through the fourteen pictures of growingrainblocker.type, each shown
- * for a fifteenth of 40 s: the help picture of the type counts too, and is not shown (FUN_004b7120). */
-export const REGROW_FRAMES = 14;
+/** An Ice Tower grows back through thirteen of the fourteen pictures of growingrainblocker.type,
+ * each shown for a fifteenth of 40 s: the first is skipped, since the step comes before the picture,
+ * and the help picture of the type is only counted (FUN_004b7120). Measured in the game: 34.7 s. */
+export const REGROW_FRAMES = 13;
+/** The lines of the type that the 40 s are shared among. */
+const REGROW_LINES = 15;
 const REGROW_SECONDS = 40;
 /** Ticks an Ice Tower takes to grow back. */
-export const REGROW_TICKS = Math.round(
-  (REGROW_FRAMES * REGROW_SECONDS * TPS) / (REGROW_FRAMES + 1),
-);
+export const REGROW_TICKS = Math.round((REGROW_FRAMES * REGROW_SECONDS * TPS) / REGROW_LINES);
 
 /**
  * A unit takes ten seconds to build, and its hit points rise evenly over that time whatever hits

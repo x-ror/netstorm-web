@@ -49,6 +49,7 @@ import {
   overlayOf,
   shadowOf,
   shotFrame,
+  signOn,
   slotOf,
 } from '../src/animations.js';
 import { FAST, Growth } from '../src/growth.js';
@@ -653,9 +654,23 @@ test('animated entities show a slot of their type for the tick', () => {
       ['altar', 6],
     ],
   );
-  captive.runeTimer = 75; // half way through the third rune
-  assert.deepEqual(slotOf(altar, 5, headings), ['dais', 2 * 11 + 4 + 5]);
-  assert.deepEqual(slotOf(world.priestOf(ME)!, 5, headings), ['priest', 77 + 2 * 18 + 5]);
+  // The third rune: its sign grows for 10 s while the Priest chants, then its stairs fall in 1 s.
+  const chanting = ['priest', 77 + 2 * 18 + 5];
+  const warding = (ticks: number) => {
+    captive.runeTimer = ticks;
+    return [
+      signOn(altar, world.view()),
+      slotOf(altar, 5, headings)![1],
+      slotOf(world.priestOf(ME)!, 5, headings)![1] === chanting[1],
+    ];
+  };
+  const sign = { slot: ['rune', 2], at: [-11, -1] };
+  assert.deepEqual(warding(39), [null, 25, false]);
+  assert.deepEqual(warding(40), [{ ...sign, share: 0 }, 25, true]);
+  assert.deepEqual(warding(90), [{ ...sign, share: 0.5 }, 25, true]);
+  assert.deepEqual(slotOf(world.priestOf(ME)!, 5, headings), chanting);
+  assert.deepEqual(warding(140), [null, 26, false]);
+  assert.deepEqual(warding(149), [null, 35, false]);
   // With the last rune warded the horns burn away, 0.12 s a frame, over a ring alight without them,
   // and the Priest chants no more.
   const burning = (ticks: number) => {
@@ -1172,7 +1187,7 @@ test('a Crab steps only as it goes, side on along a row and tall along a column'
   assert.deepEqual(slotOf(crab, 25, scene), ['rainwalker', 10 + 2]);
 });
 
-test('an Ice Tower grows back through its fourteen pictures', () => {
+test('an Ice Tower grows back through its pictures, all but the first', () => {
   const world = skirmish();
   const scene = {
     world: world.view(),
@@ -1185,11 +1200,11 @@ test('an Ice Tower grows back through its fourteen pictures', () => {
   const tower = world.spawnBuilding('rainblocker', ME, 60, 60);
   assert.deepEqual(slotOf(tower, 0, scene), ['rainblocker', 0]);
   tower.regrow = REGROW_TICKS;
-  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', 0]);
-  tower.regrow = REGROW_TICKS / 2;
-  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', REGROW_FRAMES / 2]);
+  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', 1]);
+  tower.regrow = Math.round(REGROW_TICKS / 2);
+  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', 7]);
   tower.regrow = 1;
-  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', REGROW_FRAMES - 1]);
+  assert.deepEqual(slotOf(tower, 0, scene), ['growingrainblocker', REGROW_FRAMES]);
 });
 
 test('an Altar shows the ring of its Level, and its Upgrade with the horns hidden', () => {

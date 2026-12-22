@@ -484,7 +484,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         curtain = world.tick + AFTERMATH_SECONDS * TPS;
       }
 
-      if (event.what === 'destroyed') {
+      if (event.what === 'destroyed' || event.what === 'shattered') {
         renderer.explode(event.data.id);
       } else if (event.what === 'salvaged') {
         renderer.collapse(event.data.id);

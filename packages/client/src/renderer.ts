@@ -41,6 +41,7 @@ import {
   launchSound,
   overlayOf,
   shadowOf,
+  signOn,
   flyerSlot,
   slotOf,
   type Gun,
@@ -70,7 +71,7 @@ import {
 } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
-import { FAST, Growth, type GrowthStyle } from './growth.js';
+import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
 import { costLabel } from './placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
 import {
@@ -313,9 +314,12 @@ export function createWorldRenderer(
   >();
   // --- terrain: a tile per cell, a cliff face under each southern rim, colours where tiles are missing
   const tiles: Sprite[] = [];
+  /** The picture of each cell of bridge as it was last drawn, for when it falls. */
+  const planks = new Map<number, Texture>();
 
   function drawTerrain() {
     terrainG.clear();
+    planks.clear();
 
     for (const tile of tiles.splice(0)) {
       tile.destroy();
@@ -348,6 +352,7 @@ export function createWorldRenderer(
           const hang = plank && hotSpots.get(plank);
 
           if (plank && hang) {
+            planks.set(y * W + x, plank);
             const tile = new Sprite(plank);
             tile.anchor.set(hang.x, hang.y);
             tile.position.set(sx + TW - 1, sy + BRIDGE_DROP);
@@ -1061,7 +1066,7 @@ export function createWorldRenderer(
         widths.delete(id);
         centres.delete(id);
         rising.delete(id);
-        stopGrowing(id);
+        dropSign(id);
         arrivals.delete(id);
         smoked.delete(id);
         headings.delete(id);
@@ -1679,6 +1684,41 @@ export function createWorldRenderer(
   }
 
   /** The Disc Thrower's disc, drawn where it sits on the arm until it is thrown (FUN_004827d0). */
+  /** The sign of the rune being warded, over the ring and under the horns. */
+  const signs = new Map<number, Sprite>();
+
+  function drawSign(entity: DeepReadonly<Building>, ring: Sprite, dt: number): void {
+    const sign = signOn(entity, world);
+    const texture = sign ? textures.get(`slot:${sign.slot[0]}:${sign.slot[1]}`) : undefined;
+    const spot = texture && hotSpots.get(texture);
+    let sprite = signs.get(entity.id);
+
+    if (!sign || !texture || !spot) {
+      if (sprite) {
+        dropSign(entity.id);
+      }
+
+      return;
+    }
+
+    if (!sprite) {
+      sprite = new Sprite(texture);
+      entityRoot(entity.id).addChild(sprite);
+      signs.set(entity.id, sprite);
+    }
+
+    sprite.anchor.set(spot.x, spot.y);
+    sprite.position.set(ring.x + sign.at[0], ring.y + sign.at[1]);
+    sprite.zIndex = ring.zIndex + OVERLAY_Z / 2;
+    grow(entity.id, sprite, dt, sign.share, ON_PLATE);
+  }
+
+  function dropSign(id: number): void {
+    signs.get(id)?.destroy();
+    signs.delete(id);
+    stopGrowing(id);
+  }
+
   function attachDisc(entity: DeepReadonly<Entity>, under: Sprite | Graphics): void {
     const slot = entity.kind === 'building' ? discOnArm(entity, scene.guns, world.tick) : null;
     const point = slot === null ? undefined : MUZZLES.sunarcher?.[slot];
@@ -1852,9 +1892,10 @@ export function createWorldRenderer(
     }
   }
 
-  /** A cell of bridge that falls rains down in its pixels (Fall); `bridgeFall.wav` is the event's. */
+  /** A cell of bridge that falls rains down in the pixels of the piece that was drawn there (Fall);
+   * `bridgeFall.wav` is the event's. Call before the ground is drawn anew. */
   function fell(cell: { x: number; y: number }): void {
-    const plank = textures.get('slot:bridge:0');
+    const plank = planks.get(cell.y * W + cell.x);
     const hang = plank && hotSpots.get(plank);
 
     if (plank && hang) {
@@ -2039,6 +2080,10 @@ export function createWorldRenderer(
 
         if (entity.kind === 'building' && entity.rising > 0 && sprite instanceof Sprite) {
           grow(entity.id, sprite, dt, 1 - entity.rising / (BUILD_SECONDS * TPS));
+        }
+
+        if (entity.kind === 'building' && entity.type === 'altar' && sprite instanceof Sprite) {
+          drawSign(entity, sprite, dt);
         }
 
         const arrival = arrivals.get(entity.id);

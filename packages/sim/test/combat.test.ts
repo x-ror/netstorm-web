@@ -465,6 +465,12 @@ test('a destroyed Ice Tower grows back in 37 seconds, and nothing is paid for it
   assert.ok(world.entities.has(tower.id));
   assert.equal(tower.hp, 0);
   assert.equal(tower.regrow > 0, true);
+  assert.deepEqual(
+    world.drainEvents().filter((e) => e.what === 'shattered' || e.what === 'destroyed'),
+    [{ tick: world.tick, what: 'shattered', who: 2, data: { id: tower.id } }],
+  );
+  // Thirteen pictures of 40 / 15 s.
+  assert.equal(REGROW_TICKS, 347);
   assert.equal(world.players.get(1)!.storm, 0);
   assert.equal(cannon.target, null);
 

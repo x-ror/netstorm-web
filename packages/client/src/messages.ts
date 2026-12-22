@@ -118,6 +118,7 @@ export function describeEvent(
       return mine ? { text: m.event_too_early(), tone: 'bad' } : null;
     case 'bridge':
     case 'islet fell':
+    case 'shattered':
     // The original says nothing of a new geyser.
     case 'geyser':
       return null;
