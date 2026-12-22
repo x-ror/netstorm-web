@@ -2,7 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Container, Graphics, type Sprite, Texture, TextureSource } from 'pixi.js';
-import { FixedStepClock, ReplayRecorder, World, loadDefs, playReplay, TPS } from '@netstorm/sim';
+import {
+  FixedStepClock,
+  ReplayRecorder,
+  World,
+  loadDefs,
+  playReplay,
+  TPS,
+  type Transport,
+} from '@netstorm/sim';
 import { createWorldRenderer } from '../src/renderer.js';
 import { hotSpots } from '../src/assets.js';
 import { firstEmission, PresentationTime, progress, VisualStates } from '../src/presentation.js';
@@ -10,6 +18,8 @@ import { slotOf } from '../src/animations.js';
 import { physicalPixel } from '../src/camera.js';
 import { StreamBatch } from '../src/stream-batch.js';
 import type { Sounds } from '../src/sound.js';
+import { drawMarks, frameBoxes, healthBar } from '../src/selection-marks.js';
+import { EnergyRings } from '../src/energy-ring.js';
 
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
@@ -54,7 +64,7 @@ test('stream geometry grows, reuses storage, caps segments and cancels without s
   batch.mesh.destroy();
 });
 
-function fixture() {
+function fixture(selected: () => number | null = () => null) {
   const world = new World(defs, 42);
   world.addPlayer(1, 'Blue', 'sun', 1000, [...defs.keys()]);
   world.addPlayer(2, 'Red', 'rain', 1000, [...defs.keys()]);
@@ -96,6 +106,9 @@ function fixture() {
     bars,
     textures,
     sounds,
+    undefined,
+    undefined,
+    selected,
   );
   return { world, renderer, layer, bars, heard, texture, textures };
 }
@@ -162,9 +175,8 @@ test('tick capture keeps adjacent movement samples through catch-up and pause re
 });
 
 test('depth follows displayed feet and attachments stay in an atomic entity group', () => {
-  const { world, renderer, layer, bars } = fixture();
+  const { world, renderer, layer } = fixture(() => unit.id);
   const unit = world.spawnTransport('sunwalker', 1, 40, 40);
-  unit.hp /= 2;
   renderer.sync(1);
   const group = layer.children[0]!;
   const sprite = group.children[0]!;
@@ -175,8 +187,9 @@ test('depth follows displayed feet and attachments stay in an atomic entity grou
   renderer.sync(0.25);
   assert.equal(sprite.y, y + 0.5 * 11);
   assert.equal(group.zIndex, sprite.y);
-  const health = bars.children[1]!.getLocalBounds();
-  assert.equal(health.minY, sprite.y - 4);
+  const marks = group.children.at(-1)!;
+  assert.notEqual(marks, sprite);
+  assert.deepEqual([marks.x, marks.y], [sprite.x, sprite.y]);
 });
 
 test('a transport laid is a dark shape until its Energy has flown to it from the Temple', () => {
@@ -230,12 +243,10 @@ test('a hit leaves the unit as solid as it was and of its colour', () => {
   assert.equal(sprite.alpha, 1);
 });
 
-test('an invisible unit is faint to its owner and gone for the others, its health bar with it', () => {
-  const { world, renderer, layer, bars } = fixture();
-  const lit = () => bars.children[1]!.children.filter((bar) => bar.visible).length;
+test('an invisible unit is faint to its owner and gone for the others', () => {
+  const { world, renderer, layer } = fixture();
   const shown = [1, 2].map((owner) => {
     const unit = world.spawnTransport('sunwalker', owner, 40 + owner * 2, 40);
-    unit.hp /= 2;
     unit.invisible = 10;
     return unit;
   });
@@ -243,7 +254,6 @@ test('an invisible unit is faint to its owner and gone for the others, its healt
   const [own, enemy] = layer.children as [Container, Container];
   assert.deepEqual([own.visible, own.children[0]!.alpha], [true, 0.5]);
   assert.equal(enemy.visible, false);
-  assert.equal(lit(), 1);
 
   for (const unit of shown) {
     unit.invisible = 0;
@@ -252,7 +262,33 @@ test('an invisible unit is faint to its owner and gone for the others, its healt
   world.tick++;
   renderer.sync(1);
   assert.deepEqual([own.children[0]!.alpha, enemy.visible, enemy.children[0]!.alpha], [1, true, 1]);
-  assert.equal(lit(), 2);
+});
+
+test('only the selected unit is marked, and an invisible enemy never is', () => {
+  let selected: number | null = null;
+  const { world, renderer, layer } = fixture(() => selected);
+  const [own, enemy] = [1, 2].map((owner) =>
+    world.spawnTransport('sunwalker', owner, 40 + owner * 2, 40),
+  ) as [Transport, Transport];
+  own.hp /= 2;
+  const marked = () => layer.children.map((group) => group.children.length - 1);
+  renderer.sync(1);
+  assert.deepEqual(marked(), [0, 0]); // hurt, but not selected
+  selected = own.id;
+  renderer.sync(1);
+  assert.deepEqual(marked(), [1, 0]);
+  selected = enemy.id;
+  renderer.sync(1);
+  assert.deepEqual(marked(), [0, 1]);
+  enemy.invisible = 10;
+  world.tick++;
+  renderer.sync(1);
+  assert.deepEqual(marked(), [0, 0]);
+  enemy.invisible = 0;
+  world.entities.delete(enemy.id);
+  world.tick++;
+  renderer.sync(1);
+  assert.deepEqual(marked(), [0]);
 });
 
 test('missiles sample fractional positions, land once, initialize frame zero and keep expiry', () => {
@@ -389,17 +425,28 @@ test('an Altar taken by its Sacrifice blows up where it stood; an Upgraded one s
   assert.equal(renderer.inspect().bursts[0]?.initialized, true);
 });
 
-test('construction feedback completes on the authoritative tick and placement accents are bounded', () => {
-  const { world, renderer, bars } = fixture();
+test('a selected site shows its work alone, an Upgrade its work over its hit points', () => {
+  let selected: number | null = null;
+  const { world, renderer, layer } = fixture(() => selected);
   const site = world.spawnBuilding('sunfactory', 1, 40, 40);
   site.rising = 10;
   renderer.sync(1);
-  assert.equal(bars.children[3]!.children.length, 1);
+  const group = layer.children[0]!;
+  assert.equal(group.children.length, 1); // no line over a site nobody has selected
+  selected = site.id;
+  renderer.sync(1);
+  const top = () => group.children.at(-1)!.getLocalBounds().minY;
+  const one = top();
   site.rising = 0;
-  world.tick++;
-  renderer.capture();
-  renderer.sync(0);
-  assert.equal(bars.children[3]!.children.length, 0);
+  renderer.sync(1);
+  assert.equal(top(), one);
+  site.upgrading = 10;
+  renderer.sync(1);
+  assert.equal(top(), one - 3);
+});
+
+test('placement accents are bounded and short', () => {
+  const { world, renderer } = fixture();
   renderer.placed(Array.from({ length: 100 }, (_, x) => [x, 40] as const));
   assert.equal(renderer.inspect().accents, 64);
   world.tick += 3;
@@ -459,9 +506,9 @@ test('Energy bolts and bounded stream streaks advance between ticks without reca
   assert.equal(renderer.inspect().streams, 1);
   assert.equal(renderer.inspect().bolts, 1);
   renderer.sync(0.25);
-  const before = { ...bars.children[2]!.getLocalBounds() };
+  const before = { ...bars.children[1]!.getLocalBounds() };
   renderer.sync(0.75);
-  const after = { ...bars.children[2]!.getLocalBounds() };
+  const after = { ...bars.children[1]!.getLocalBounds() };
   assert.notDeepEqual(after, before);
   site.rising = 0;
   world.tick++;
@@ -545,4 +592,47 @@ test('synthetic 30/60/144 Hz, irregular, catch-up and clock-cap schedules preser
       reference = hashes;
     }
   }
+});
+
+test('a health bar is green, yellow from half the hit points and red from a quarter', () => {
+  const colors = [1, 0.51, 0.5, 0.26, 0.25, 0].map((share) => healthBar(share).color);
+  const [green, , yellow, , red] = colors;
+  assert.deepEqual(colors, [green, green, yellow, yellow, red, red]);
+  assert.equal(new Set(colors).size, 3);
+});
+
+test('the marks lie on the box of the frame, as on the screen of the original', () => {
+  const texture = new Texture({ source: new TextureSource({ width: 124, height: 103 }) });
+  const box = frameBoxes(new Map([['slot:rainvortex:3', texture]])).get(texture)!;
+  // A Rain Temple whose hot spot is at (536, 321): its bar fills 417 to 545, from 205 down.
+  assert.deepEqual(box, { left: -119, top: -111, width: 129, height: 129 });
+  const marks = new Graphics();
+  drawMarks(marks, box, false, [healthBar(1)]);
+  const { minX, minY, maxX, maxY } = marks.getLocalBounds();
+  assert.deepEqual([minX, minY, maxX, maxY], [-120, -117, 11, 19]);
+  drawMarks(marks, box, false, []);
+  assert.equal(marks.getLocalBounds().minX, -119); // the corners alone
+});
+
+test('the ring of a source spreads to its reach, turns, and runs back when let go', () => {
+  const texture = new Texture({ source: new TextureSource({ width: 16, height: 16 }) });
+  hotSpots.set(texture, { x: 0, y: 0 });
+  const layer = new Container();
+  const rings = new EnergyRings(layer, new Map([['slot:manabolt:1', texture]]));
+  const source = { key: 'unit:1', x: 100, y: 200, fury: 'rain', temple: false };
+  const radius = () =>
+    Math.hypot((layer.children[0]!.x - 100) / 16, (layer.children[0]!.y - 200) / 11);
+  rings.advance([source], 30, 1000);
+  assert.equal(layer.children.length, 8);
+  assert.ok(Math.abs(radius() - 15) < 1e-9);
+  const { x } = layer.children[0]!;
+  rings.advance([source], 30, 1500);
+  assert.ok(Math.abs(radius() - 30) < 1e-9);
+  assert.notEqual(layer.children[0]!.x, x);
+  rings.advance([], 30, 500);
+  assert.ok(Math.abs(radius() - 15) < 1e-9);
+  rings.advance([], 30, 500);
+  assert.equal(layer.children.length, 0);
+  rings.advance([{ ...source, temple: true }], 30, 100);
+  assert.equal(layer.children.length, 12);
 });
