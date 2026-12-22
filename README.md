@@ -23,7 +23,7 @@ scripts/          — smoke-browser.mjs: автоматичний browser smoke;
 
 ## Розробка
 
-Потрібні Node.js 24+ і npm. Встановлення залежностей: `npm ci`.
+Потрібні Node.js 26+ і npm. Встановлення залежностей: `npm ci`.
 
 - `npm run dev` запускає клієнт.
 - `npm run check` перевіряє типи, тести, збірку та її розмір.
