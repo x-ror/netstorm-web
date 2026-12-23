@@ -23,9 +23,15 @@ export {
 export {
   alliesOf,
   battleSides,
+  contenders,
+  GAME_TYPES,
+  opposite,
+  seatApart,
   SIDE_COUNTS,
   TEAM_MODES,
   teamOf,
+  type Contender,
+  type GameType,
   type Side,
   type TeamMode,
 } from './sides.js';

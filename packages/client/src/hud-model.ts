@@ -35,6 +35,7 @@ import {
 import type { Atlas } from './assets.js';
 import { knowledgeTable } from './hotkeys.js';
 import { className, unitName } from './messages.js';
+import { sideName } from './owner-colours.js';
 import { m } from './paraglide/messages.js';
 import { TH, TW } from './projection.js';
 import { bridgeSlot } from './texture-selection.js';
@@ -859,7 +860,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
     owner:
       owner && ownerId !== null
         ? {
-            name: owner.name,
+            name: sideName(owner),
             side: ownerId === me || !world.hostile(me, ownerId) ? 'own' : 'enemy',
           }
         : null,

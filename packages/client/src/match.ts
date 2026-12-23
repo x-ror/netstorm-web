@@ -25,7 +25,7 @@ import {
   type MissionButton,
   type MissionPage,
 } from './game-data.js';
-import { opponentOf, type MatchOptions } from './options.js';
+import { normalizeOptions, opponentOf, type MatchOptions } from './options.js';
 import { createMatchWorld, createNetWorld, ME } from './setup.js';
 import type { Heard, NetBattle } from './net.js';
 import { saveProfile } from './profile.js';
@@ -38,7 +38,7 @@ import { createHotkeys, grantedBy, hotkeyOf, keyList, knowledgeTable } from './h
 import { knowledgeCard, priestBuilds } from './hud-model.js';
 import { createHud } from './hud.js';
 import { paintSides, type Atlas } from './assets.js';
-import { colourOf } from './owner-colours.js';
+import { colourOf, sideName } from './owner-colours.js';
 import { loudness, sideOf, type Sounds, unitSound } from './sound.js';
 import { Tutorial } from './tutorial.js';
 import { createMinimap } from './minimap.js';
@@ -137,8 +137,8 @@ export async function runMatch(
   ui.denied = tutorial?.denied ?? withheld;
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
-  const opponent = net ? 'person' : opponentOf(options);
-  ui.watching = opponent === 'watch';
+  const opponent = opponentOf(options);
+  ui.watching = !net && opponent === 'watch';
   ui.muted = data.sounds.muted; // the choice outlives a match
   // A sound is as loud as its place is near the middle of the screen, measured on the map.
   data.sounds.heard = (at) => {
@@ -239,9 +239,14 @@ export async function runMatch(
   // Watching, the computer plays the player's side too.
   // A tutorial has nobody to play its other side.
   const computer = (player: number) =>
-    !mission?.tutorial
-    && !mission?.sides[player]?.off
-    && (ui.watching || (opponent === 'ai' && player !== me));
+    net
+      ? world.players.get(player)?.ai === true
+      : !mission?.tutorial
+        && !mission?.sides[player]?.off
+        && (ui.watching || (opponent === 'ai' && player !== me));
+  // Every player of a shared battle works the computers' moves out for himself, all from the same
+  // world, options and seed, so they come out the same and nobody has to send them.
+  const { difficulty, seed } = net ? normalizeOptions(net.settings, []) : options;
   // The move is worked out in a worker from the world as it stands and applied AI_LEAD ticks
   // later, so the frame never waits for it; a tick whose moves are late waits instead.
   const schedule = new AiSchedule(AI_LEAD);
@@ -265,7 +270,7 @@ export async function runMatch(
       return world.tick >= (wakes.get(player) ?? player);
     }
 
-    const every = Math.max(1, Math.round(DIFFICULTY[options.difficulty].moveSeconds * TPS));
+    const every = Math.max(1, Math.round(DIFFICULTY[difficulty].moveSeconds * TPS));
     return (world.tick - player) % every === 0;
   };
   /** Ask for the moves of the sides whose turn it is on this tick. */
@@ -283,8 +288,8 @@ export async function runMatch(
           // the original's do.
           options: mission
             ? { ...side?.ai, player, original: true, between }
-            : { player, difficulty: options.difficulty },
-          seed: options.seed,
+            : { player, difficulty },
+          seed,
         };
         wakes.set(player, Infinity);
         aiWorker.postMessage(request);
@@ -332,7 +337,10 @@ export async function runMatch(
   /** Put the reasons on the clipboard with how the match was set up, or into a file when the
    * browser keeps the clipboard closed. */
   const copyAiLog = async () => {
-    const text = [`NetStorm Web, AI log. Match: ${JSON.stringify(options)}`, ...aiLog].join('\n');
+    const text = [
+      `NetStorm Web, AI log. Match: ${JSON.stringify(net?.settings ?? options)}`,
+      ...aiLog,
+    ].join('\n');
     let said: string;
 
     try {
@@ -341,7 +349,7 @@ export async function runMatch(
     } catch {
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-      link.download = `netstorm-ai-${options.seed}-${world.tick}.txt`;
+      link.download = `netstorm-ai-${seed}-${world.tick}.txt`;
       link.click();
       URL.revokeObjectURL(link.href);
       said = m.ai_log_saved();
@@ -999,7 +1007,10 @@ export async function runMatch(
   }
 
   /** The name of a side of the battle. */
-  const nameOf = (player: number | undefined) => world.players.get(player ?? 0)?.name ?? '';
+  const nameOf = (player: number) => {
+    const side = world.players.get(player);
+    return side ? sideName(side) : '';
+  };
 
   const playOn = { label: m.page_net_play_on(), action: 'DoNothing', arg: '0' };
   const toMenu = { label: m.page_to_menu(), action: 'MissionAbort', arg: '1' };
@@ -1081,26 +1092,20 @@ export async function runMatch(
   /** One tick, or false while the computer's moves owed on it, or the turn of a shared battle, are
    * still to come. */
   const stepWorld = (): boolean => {
-    if (link) {
-      const turn = lockstep.take();
-
-      if (!turn) {
-        return false;
-      }
-
-      match.step(turn);
-      report();
-      return true;
-    }
-
-    const owed = schedule.take(world.tick);
+    // The turn is taken only together with the moves owed: either may have to be waited for.
+    const owed = !link || lockstep.backlog ? schedule.take(world.tick) : null;
 
     if (!owed) {
       return false;
     }
 
     requestAi();
-    match.step([...commands.splice(0), ...owed]);
+    match.step([...((link ? lockstep.take() : null) ?? commands.splice(0)), ...owed]);
+
+    if (link) {
+      report();
+    }
+
     return true;
   };
 

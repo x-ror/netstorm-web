@@ -55,19 +55,20 @@ test('authoritative hashes stay stable at reference ticks', () => {
   }
 });
 
-test('the rules leave nothing to the engine they run in', () => {
-  // The language does not say how exact these are, so browsers differ in their last digits; the
-  // computer may use them, for its moves come to the battle as commands.
+test('neither the rules nor the computer leave anything to the browser they run in', () => {
+  // The language does not say how exact these are, so browsers differ in their last digits, and the
+  // order of words goes by the reader's language. In a battle over the network every player works
+  // the computers' moves out for himself, so they have to come out the same too.
   const loose =
-    /Math\.(a?(sin|cos|tan)h?|atan2|hypot|pow|cbrt|exp|expm1|log|log2|log10|log1p|random)\b/;
+    /Math\.(a?(sin|cos|tan)h?|atan2|hypot|pow|cbrt|exp|expm1|log|log2|log10|log1p|random)\b|localeCompare|Intl\./;
   const source = new URL('../src/', import.meta.url);
-  const files = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter(
-    (file) => file.endsWith('.ts') && !/^ai\b/.test(file),
+  const files = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter((file) =>
+    file.endsWith('.ts'),
   );
   const found = files.flatMap((file) =>
     readFileSync(new URL(file.replaceAll('\\', '/'), source), 'utf8')
       .split('\n')
-      .filter((line) => loose.test(line))
+      .filter((line) => loose.test(line) && !/^\s*(\*|\/\/|\/\*)/.test(line))
       .map((line) => `${file}: ${line.trim()}`),
   );
   assert.deepEqual(found, [

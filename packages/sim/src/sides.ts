@@ -62,6 +62,53 @@ export function battleSides(count: number, mode: TeamMode): Side[] {
   return seated([...own.slice(0, friends), ...foes]);
 }
 
+/** The game types of a battle between people: the same, and "Humans vs AI" ("vsai"). */
+export const GAME_TYPES = [...TEAM_MODES, 'vsai'] as const;
+export type GameType = (typeof GAME_TYPES)[number];
+
+/** The side whose home is directly opposite (FUN_00404360). */
+export function opposite(id: number): number {
+  return id % 2 ? id + 1 : id - 1;
+}
+
+export interface Contender extends Side {
+  /** Played by the computer, not by a person. */
+  computer: boolean;
+}
+
+/**
+ * Who fights in a battle of the people who have taken these sides, in the order of their numbers.
+ * Against the computer all of them are allies, and "each player will have an AI enemy appear
+ * directly opposite them" (help); one who has another player there has none (0x4e8905).
+ */
+export function contenders(people: readonly number[], type: GameType): Contender[] {
+  const seated =
+    type === 'vsai'
+      ? [
+          ...people.map((id) => ({ id, team: 0, computer: false })),
+          ...people
+            .map(opposite)
+            .filter((id) => !people.includes(id))
+            .map((id) => ({ id, team: 1, computer: true })),
+        ]
+      : people.map((id) => ({ id, team: teamOf(id, type), computer: false }));
+  return seated.sort((a, b) => a.id - b.id);
+}
+
+/**
+ * Where one who sits opposite another player moves, so that each of them has a computer of his own:
+ * the first place with nobody at it or opposite. Of two it is the one with the higher number who
+ * moves; null when he stays where he is, for lack of such a place too (invented).
+ */
+export function seatApart(people: readonly number[], id: number): number | null {
+  if (opposite(id) > id || !people.includes(opposite(id))) {
+    return null;
+  }
+
+  const free = (seat: number) => !people.includes(seat) && !people.includes(opposite(seat));
+  return Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1).find(free) ?? null;
+}
+
 /** The other sides of a side's team. */
 export function alliesOf(sides: readonly Side[], id: number): number[] {
   const team = sides.find((side) => side.id === id)?.team;

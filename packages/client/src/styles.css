@@ -864,6 +864,8 @@ pre {
 }
 .menu-form label {
   display: grid;
+  /* A note under one of two fields side by side does not stretch the other. */
+  align-content: start;
   min-width: 0;
   gap: 4px;
   color: var(--ink-soft);

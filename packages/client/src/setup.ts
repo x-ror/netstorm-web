@@ -9,8 +9,10 @@ import {
   aiAlignment,
   alliesOf,
   battleSides,
-  teamOf,
+  contenders,
+  type Contender,
   type Difficulty,
+  type GameType,
   W,
   type DefTable,
   type MissionPlayer,
@@ -27,7 +29,7 @@ import {
   type MatchOptions,
   type PlayableTheme,
 } from './options.js';
-import { colourOf, type SideColour } from './owner-colours.js';
+import { COLOUR_NAMES, colourOf } from './owner-colours.js';
 import { loadProfile, type Profile } from './profile.js';
 import { lessonsOf, PLENTY_OF_BRIDGE } from './tutorial.js';
 import { m } from './paraglide/messages.js';
@@ -70,17 +72,6 @@ interface Fighter extends MissionPlayer {
   theme: PlayableTheme;
 }
 
-export const COLOUR_NAMES: Record<SideColour, () => string> = {
-  blue: m.colour_blue,
-  red: m.colour_red,
-  white: m.colour_white,
-  green: m.colour_green,
-  purple: m.colour_purple,
-  yellow: m.colour_yellow,
-  lightblue: m.colour_lightblue,
-  orange: m.colour_orange,
-};
-
 /** A side as the menu shows it before the battle. */
 export interface Entrant extends Side {
   name: string;
@@ -109,6 +100,38 @@ export function lineUp(options: Pick<MatchOptions, 'sides' | 'teams' | 'theme' |
       theme: PLAYABLE_THEMES[(first + turn) % PLAYABLE_THEMES.length]!,
     };
   });
+}
+
+/**
+ * Who fights in a battle over the network: the people in their seats, and the computers opposite
+ * them. The computers follow the three Furies in turn (invented) and have no names (`sideName`).
+ */
+export function netLineUp(
+  seats: readonly Pick<Seat, 'id' | 'name' | 'theme'>[],
+  type: GameType,
+): (Entrant & Contender)[] {
+  const people = new Map(seats.map((seat) => [seat.id, seat]));
+  let turn = 0;
+  return contenders([...people.keys()], type).map((side) => {
+    const { name = '', theme = PLAYABLE_THEMES[turn++ % PLAYABLE_THEMES.length]! } =
+      people.get(side.id) ?? {};
+    return { ...side, name, theme };
+  });
+}
+
+/** What the rank chosen gives a computer of a battle on a made-up map. It knows what a multiplayer
+ * battle starts with and one of the original's alignments. */
+function computerSide(options: MatchOptions, id: number) {
+  const { storm, income, advantage } = HANDOUTS[options.difficulty];
+  const { tech } = aiAlignment(alignmentDraw(options.seed, id, options.difficulty));
+  return {
+    storm: options.storm + storm,
+    income,
+    advantage,
+    tech: [...MULTIPLAYER_TECH, ...tech],
+    altarLevel: 1,
+    ai: true,
+  };
 }
 
 const battleOf = (options: MatchOptions) => ({
@@ -142,17 +165,25 @@ function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[])
  */
 export function createNetWorld(defs: DefTable, seats: readonly Seat[], settings: Settings): World {
   const options = normalizeOptions(settings, []);
-  const teams = seats.map(({ id }) => ({ id, team: teamOf(id, options.teams) }));
-  const sides = seats.map(({ id, name, theme, known, altarLevel }) => ({
-    id,
-    name,
-    theme,
-    storm: options.storm,
-    tech: [...new Set([...MULTIPLAYER_TECH, ...known.filter((unit) => defs.has(unit))])],
-    altarLevel,
-    ai: false,
-    allies: alliesOf(teams, id),
-  }));
+  const entrants = netLineUp(seats, options.gameType);
+  const sides = entrants.map(({ id, name, theme, computer }): Fighter => {
+    const seat = seats.find((taken) => taken.id === id);
+    const known = (seat?.known ?? []).filter((unit) => defs.has(unit));
+    return {
+      id,
+      name,
+      theme,
+      ...(computer
+        ? computerSide(options, id)
+        : {
+            storm: options.storm,
+            tech: [...new Set([...MULTIPLAYER_TECH, ...known])],
+            altarLevel: seat!.altarLevel,
+            ai: false,
+          }),
+      allies: alliesOf(entrants, id),
+    };
+  });
   return fight(defs, options, sides);
 }
 
@@ -233,24 +264,19 @@ export function createMatchWorld(
   // A skirmish is fought on a map made up from its seed, as a multiplayer battle.
   if (options.mode === 'skirmish') {
     // The player knows what a multiplayer battle starts with and what the Furies have granted him
-    // in the battles before; the computer, the same start and one of the original's alignments.
+    // in the battles before; an opponent who stands idle, the start alone.
     const entrants = lineUp(options);
+    const { known, altarLevel } = profile;
     const sides = entrants.map(({ id, name, theme }): Fighter => {
-      const mine = id === ME && !computer(id);
-      const draw = alignmentDraw(options.seed, id, options.difficulty);
-      const known = computer(id) ? aiAlignment(draw).tech : profile.known;
-      const handout = computer(id) ? HANDOUTS[options.difficulty] : undefined;
-      return {
-        id,
-        name,
-        theme,
-        storm: options.storm + (handout?.storm ?? 0),
-        ...(handout ? { income: handout.income, advantage: handout.advantage } : {}),
-        tech: [...MULTIPLAYER_TECH, ...(mine || computer(id) ? known : [])],
-        altarLevel: mine ? profile.altarLevel : 1,
-        ai: computer(id),
-        allies: alliesOf(entrants, id),
-      };
+      const side = computer(id)
+        ? computerSide(options, id)
+        : {
+            storm: options.storm,
+            tech: [...MULTIPLAYER_TECH, ...(id === ME ? known : [])],
+            altarLevel: id === ME ? altarLevel : 1,
+            ai: false,
+          };
+      return { id, name, theme, ...side, allies: alliesOf(entrants, id) };
     });
     return fight(defs, options, sides);
   }

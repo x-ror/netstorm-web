@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alliesOf, battleSides, SIDE_COUNTS, TEAM_MODES } from '../src/index.js';
+import {
+  alliesOf,
+  battleSides,
+  contenders,
+  seatApart,
+  SIDE_COUNTS,
+  TEAM_MODES,
+} from '../src/index.js';
 
 const teamsOf = (count: number, mode: (typeof TEAM_MODES)[number]) => {
   const sides = battleSides(count, mode);
@@ -43,4 +50,34 @@ test('every battle has as many sides as asked for, each of them once and the fir
   assert.deepEqual(alliesOf(battleSides(4, 'hunted'), 2), [5, 8]);
   assert.deepEqual(alliesOf(battleSides(6, 'teams'), 6), [1, 7]);
   assert.deepEqual(alliesOf(battleSides(8, 'free'), 3), []);
+});
+
+test('against the computer the people are allies, each with a computer directly opposite', () => {
+  const told = (people: number[]) =>
+    contenders(people, 'vsai').map(({ id, team, computer }) => [id, team, computer]);
+  assert.deepEqual(told([4, 1]), [
+    [1, 0, false],
+    [2, 1, true],
+    [3, 1, true],
+    [4, 0, false],
+  ]);
+  // Two who sit opposite each other have none.
+  assert.deepEqual(told([1, 2]), [
+    [1, 0, false],
+    [2, 0, false],
+  ]);
+  // In the other game types there are people alone.
+  assert.ok(contenders([1, 6, 8], 'teams').every(({ computer }) => !computer));
+  assert.deepEqual(
+    contenders([1, 6, 8], 'teams').map(({ team }) => team),
+    [0, 0, 1],
+  );
+});
+
+test('those who sit opposite each other are seated apart while there is room', () => {
+  assert.equal(seatApart([1, 3], 3), null);
+  assert.equal(seatApart([1, 2], 1), null, 'the first of the two stays');
+  assert.equal(seatApart([1, 2], 2), 3);
+  assert.equal(seatApart([1, 2, 4], 2), 5);
+  assert.equal(seatApart([1, 2, 4, 5, 7], 2), null, 'nowhere to go');
 });

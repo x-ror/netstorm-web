@@ -1,14 +1,16 @@
 /**
  * Whether a battle comes out alike in the browsers people play in: ten minutes of it, played in Node
  * (golden-replay.ts), are played back in the engines of Chrome, Firefox and Safari, and every hash of
- * the record has to agree. A battle between people parts where they do not: the language leaves the
- * last digits of an arctangent, for one, to the engine.
+ * the record has to agree. Then each engine plays the battle anew, its computers choosing for
+ * themselves, in a browser of another language, and has to come to the same record. A battle between
+ * people parts where they do not: the language leaves the last digits of an arctangent, for one, to
+ * the engine, and the order of words to the reader's own.
  *
  * `npm run test:engines`, once `npx playwright install firefox webkit` has fetched the browsers.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { build } from 'vite';
@@ -29,12 +31,15 @@ const [{ stdout }, [bundle]] = await Promise.all([
     build: {
       write: false,
       minify: false,
-      lib: { entry: path('../packages/sim/src/index.ts'), name: 'sim', formats: ['iife'] },
+      lib: { entry: path('golden-battle.ts'), name: 'golden', formats: ['iife'] },
     },
   }),
 ]);
 const { code } = bundle.output[0];
 const last = JSON.parse(stdout).frames.at(-1);
+const units = JSON.parse(readFileSync(path('../data/units.json'), 'utf8'));
+/** The languages of the browsers: Czech sorts "ch" after "h", and Estonian "z" before "t". */
+const LOCALES = { chromium: 'cs-CZ', firefox: 'et-EE', webkit: 'uk-UA' };
 
 /** Play the record back in a browser. A hash that differs stops it, with the tick in the error. */
 async function play(name) {
@@ -43,13 +48,22 @@ async function play(name) {
   const browser = await BROWSERS[name].launch({ executablePath });
 
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: LOCALES[name] });
     await page.addScriptTag({ content: code });
     const played = await page.evaluate((record) => {
-      const world = window.sim.playReplay(JSON.parse(record));
+      const world = window.golden.playReplay(JSON.parse(record));
       return { tick: world.tick, hash: world.hash() };
     }, stdout);
     assert.deepEqual(played, { tick: last.tick, hash: last.hash });
+    const anew = await page.evaluate(
+      (raw) => JSON.stringify(window.golden.goldenBattle(raw)),
+      units,
+    );
+    const [ours, theirs] = [stdout, anew].map((record) => JSON.parse(record).frames);
+    const parted = ours.findIndex(
+      (frame, i) => JSON.stringify(frame) !== JSON.stringify(theirs[i]),
+    );
+    assert.equal(parted, -1, `the computers part at frame ${parted}`);
     return browser.version();
   } finally {
     await browser.close();
