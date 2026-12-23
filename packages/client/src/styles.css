@@ -1636,6 +1636,23 @@ button.unit .cooling + .stamp {
   background: transparent;
   border-color: rgba(233, 237, 228, 0.4);
 }
+#context .send {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--paper-hi);
+  border-block: 1px solid var(--rule-soft);
+}
+#context .send [role="menuitem"] {
+  justify-content: center;
+  padding: 0 4px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#context .send [role="menuitem"]:disabled {
+  color: var(--ink-soft);
+  background: transparent;
+  opacity: 0.55;
+}
 #context .about {
   display: grid;
   gap: 4px;

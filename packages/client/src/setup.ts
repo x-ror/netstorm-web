@@ -158,6 +158,7 @@ function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[])
       start: options.startGeysers,
       injections: options.injections,
       injection: options.injection,
+      sending: options.sending === 'yes',
     },
   });
 }

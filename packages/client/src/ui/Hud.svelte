@@ -45,6 +45,8 @@
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
   let menu: { x: number; y: number } | null = $state.raw(null);
   let about = $state(false);
+  /** Whether the sums of Storm Power to send are shown. */
+  let sending = $state(false);
   let menuBox: HTMLElement | undefined = $state();
 
   /** Bring the side watched into view where the names of all do not fit. */
@@ -112,6 +114,7 @@
   export function openContext(x: number, y: number): void {
     menu = { x, y };
     about = false;
+    sending = false;
   }
 
   function closeMenu(): void {
@@ -131,6 +134,7 @@
     }
 
     void about;
+    void sending;
     const box = menuBox;
     box.style.left = `${Math.max(EDGE, Math.min(menu.x, innerWidth - box.offsetWidth - EDGE))}px`;
     box.style.top = `${Math.max(EDGE, Math.min(menu.y, innerHeight - box.offsetHeight - EDGE))}px`;
@@ -171,6 +175,11 @@
   function choose(action: SelectedAction): void {
     closeMenu();
     act(action);
+  }
+
+  function give(to: number, amount: number): void {
+    closeMenu();
+    actions.sendStorm(to, amount);
   }
 
   function act(action: SelectedAction): void {
@@ -476,6 +485,28 @@
         {/if}
       </button>
     {/each}
+    {#if chosen.send}
+      {const send = $derived(chosen.send)}
+      <button role="menuitem" aria-expanded={sending} onclick={() => (sending = !sending)}>
+        <span>{m.ctx_send()}</span>
+      </button>
+      {#if sending}
+        <div
+          class="send"
+          role="group"
+          aria-label={m.ctx_send_to({ name: chosen.owner?.name ?? '' })}
+        >
+          {#each send.amounts as { amount, short } (amount)}
+            <button role="menuitem" disabled={short} onclick={() => give(send.to, amount)}>
+              {amount}
+            </button>
+          {/each}
+          <button role="menuitem" disabled={send.all < 1} onclick={() => give(send.to, send.all)}>
+            {m.ctx_send_all()}
+          </button>
+        </div>
+      {/if}
+    {/if}
     <button role="menuitem" aria-expanded={about} onclick={() => (about = !about)}>
       <span>{m.ctx_about()}</span>
     </button>

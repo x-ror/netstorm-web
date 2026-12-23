@@ -84,6 +84,8 @@ export interface MatchOptions {
   /** "Resource Injections" (seconds, 0 for none) and "Injection Value" of a skirmish. */
   injections: number;
   injection: number;
+  /** "Allow Sending Money" of a skirmish: Storm Power from one side to another. */
+  sending: Sending;
   /** "Generator Range" of a skirmish: cells a Temple's or Generator's Energy reaches. */
   generatorRange: number;
   /** The difficulty of the campaign: which of each chapter's three files is played. */
@@ -103,6 +105,9 @@ export interface MatchOptions {
   /** The language of the interface and the missions' texts: Ukrainian, or the original's English. */
   lang: 'uk' | 'en';
 }
+
+export const SENDING = ['yes', 'no'] as const;
+export type Sending = (typeof SENDING)[number];
 
 export const PLAYABLE_THEMES: readonly PlayableTheme[] = ['wind', 'rain', 'thunder'];
 export const FURY_LABELS: Record<PlayableTheme, () => string> = {
@@ -250,6 +255,7 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   geyserRespawn: 1,
   injections: 0,
   injection: INJECTION_VALUES[0],
+  sending: 'yes',
   spells: 'none',
   campaignLevel: 'normal',
   generatorRange: 30,
@@ -294,6 +300,7 @@ export function normalizeOptions(
     geyserRespawn: oneOf(GEYSER_RESPAWNS, Number(raw.geyserRespawn), d.geyserRespawn),
     injections: oneOf(INJECTION_INTERVALS, Number(raw.injections), d.injections),
     injection: oneOf(INJECTION_VALUES, Number(raw.injection), d.injection),
+    sending: SENDING.find((id) => id === raw.sending) ?? d.sending,
     spells: SPELL_OPTIONS.find((id) => id === raw.spells) ?? d.spells,
     campaignLevel: CAMPAIGN_LEVELS.find((id) => id === raw.campaignLevel) ?? d.campaignLevel,
     generatorRange: oneOf(GENERATOR_RANGES, Number(raw.generatorRange), d.generatorRange),
@@ -325,6 +332,7 @@ const BATTLE_OPTIONS = [
   'geyserRespawn',
   'injections',
   'injection',
+  'sending',
   'spells',
   'generatorRange',
   'bridges',

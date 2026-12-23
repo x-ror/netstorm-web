@@ -38,6 +38,7 @@ export interface WorldView {
   readonly obelisks: { readonly left: number; readonly next: number };
   readonly geysers: DeepReadonly<GeyserState>;
   readonly injections: Readonly<Injections>;
+  readonly sending: boolean;
   readonly terrain: ArrayLike<number>;
   readonly owner: ArrayLike<number>;
   readonly links: ArrayLike<number>;

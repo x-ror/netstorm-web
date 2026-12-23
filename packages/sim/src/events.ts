@@ -39,6 +39,7 @@ type Payloads = {
   'altar upgrade': { altar: number; level: number };
   /** The Furies have sent the side Storm Power ("Resource Injections"). */
   injection: { amount: number };
+  'storm sent': { to: number; amount: number };
   /** A new geyser came up during the battle. */
   geyser: { id: number };
   /** An Ice Cannon shot hit `hit` and threw a ricochet into `to`. */

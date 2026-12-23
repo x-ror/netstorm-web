@@ -217,6 +217,8 @@ export interface HudActions {
   produceSelected(type: string): void;
   upgradeSelected(): void;
   meltdownSelected(): void;
+  /** Send Storm Power to another side. */
+  sendStorm(to: number, amount: number): void;
   castSelected(): void;
   /** Choose the gift of the selected Altar's next Sacrifice: a unit, Storm Power or its Upgrade. */
   giftSelected(gift: string): void;
@@ -314,8 +316,15 @@ export interface Selected {
   owner: { name: string; side: 'own' | 'enemy' } | null;
   hp: { value: number; max: number; share: number; band: 'high' | 'mid' | 'low' } | null;
   facts: { text: string; muted?: boolean }[];
+  /** Storm Power the player may send to the owner of the unit, null where that is not to be. */
+  send: { to: number; amounts: { amount: number; short: boolean }[]; all: number } | null;
   actions: SelectedAction[];
 }
+
+// What the original offers to send: sendMoney1 and sendMoney2 of its setup.cfg, and 1000
+// (FUN_00502140).
+// biome-ignore lint/style/noMagicNumbers: see above
+const SENT_AMOUNTS = [200, 600, 1000] as const;
 
 export type SelectedAction =
   | { kind: 'cast'; label: string; cost: number }
@@ -896,7 +905,24 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
         ? { value: Math.ceil(entity.hp), max: entity.hpMax, share, band: healthBand(share) }
         : null,
     facts,
+    send: ui.watching ? null : sendable(world, me, ownerId),
     actions: ui.watching ? [] : actions,
+  };
+}
+
+/** "When your ally is low on cash, you can right-click on a unit owned by them … and choose how
+ * much you want to send" (tell, tip38). */
+function sendable(world: WorldView, me: number, to: number | null): Selected['send'] {
+  const storm = world.players.get(me)?.storm ?? 0;
+
+  if (!world.sending || to === null || to === me || !world.players.has(to)) {
+    return null;
+  }
+
+  return {
+    to,
+    amounts: SENT_AMOUNTS.map((amount) => ({ amount, short: amount > storm })),
+    all: Math.floor(storm),
   };
 }
 

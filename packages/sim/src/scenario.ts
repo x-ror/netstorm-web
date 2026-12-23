@@ -66,6 +66,8 @@ export interface MultiplayerOptions {
   /** Seconds, one of INJECTION_INTERVALS, and Storm Power, one of INJECTION_VALUES. */
   injections?: number;
   injection?: number;
+  /** Whether the sides may send Storm Power to each other: they may, unless told otherwise. */
+  sending?: boolean;
 }
 
 /** The start of a multiplayer battle: its geysers, and its machinery for new ones. */
@@ -75,6 +77,7 @@ export function startBattle(w: World, options: SkirmishOptions): void {
   if (g) {
     w.multiplayer = true;
     w.spells = SPELL_OPTIONS.find((s) => s === g.spells) ?? 'none';
+    w.sending = g.sending ?? true;
     w.injections = {
       interval: pick(INJECTION_INTERVALS, g.injections, 0),
       value: pick(INJECTION_VALUES, g.injection, INJECTION_VALUES[0]),
