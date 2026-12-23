@@ -217,10 +217,12 @@ const CRAB_SIDEWAYS: ReadonlySet<number> = new Set([1, 2, 3, 5, 6, 7]);
 const DEVIL_SPIN = { until: 2, step: 0.05 } as const;
 const DEVIL_FORMS = { from: 4, first: 13, last: 21, perSecond: 4.5 } as const;
 /**
- * A Workshop's frame groups A to D are its Levels I to IV, the building growing with each, and each
- * frame the whole building (Factory.cpp of netstorm.game 10.82). The Rain Workshop goes round the
- * three of its group, half a second each; the Sun Workshop shows one of its four for eight seconds,
- * then one at random again (FUN_004615b0, FUN_00462b20).
+ * A Workshop's frame groups A to D are its Levels I to IV, the building growing with each
+ * (Factory.cpp of netstorm.game 10.82). Only the first picture of a group is the whole building; the
+ * others are no more than what changes on it, the light in the windows of the Sun Workshop and the
+ * water of the Rain one, and go over it. The Rain Workshop goes round the three of its group, half
+ * a second each; the Sun Workshop shows one of its four for eight seconds, then one at random again
+ * (FUN_004615b0, FUN_00462b20).
  */
 const WORKSHOP_GROUP: Readonly<Record<string, number>> = {
   sunfactory: 4,
@@ -345,12 +347,8 @@ export function clockSlots(
   return over && { body: null, over };
 }
 
-/** The frame of a Workshop within the group of its Level. */
+/** The frame of a finished Workshop within the group of its Level; 0 is the building by itself. */
 function workshopFrame(b: DeepReadonly<Building>, tick: number, frames: number): number {
-  if (b.rising > 0) {
-    return 0;
-  }
-
   switch (b.type) {
     case 'rainfactory':
       return Math.floor(tick / (RAIN_WORKSHOP_FRAME * TPS)) % frames;
@@ -712,7 +710,7 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
   const group = WORKSHOP_GROUP[b.type];
 
   if (group) {
-    return [b.type, b.upgrades * group + workshopFrame(b, tick, group)];
+    return [b.type, b.upgrades * group];
   }
 
   switch (b.type) {
@@ -960,7 +958,14 @@ export function overlayOf(
   const group = WORKSHOP_GROUP[entity.type];
 
   if (group) {
-    return entity.upgrading > 0 ? [entity.type, (entity.upgrades + 1) * group] : null;
+    const first = entity.upgrades * group;
+    const frame = workshopFrame(entity, tick, group);
+
+    if (entity.upgrading > 0) {
+      return [entity.type, first + group];
+    }
+
+    return frame > 0 ? [entity.type, first + frame] : null;
   }
 
   if (entity.type === 'altar') {

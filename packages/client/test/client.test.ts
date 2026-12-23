@@ -596,6 +596,53 @@ test('rock hangs under the southern rim, with windows where somebody lives', () 
   assert.deepEqual([0, 8, 39, 40, 63, 81, 82].map(windowSwitched), Array(7).fill(undefined));
 });
 
+test('the picture of a standing building is the whole of it, never a piece to lay over', () => {
+  const manifest = read('../packages/client/public/data/sprites') as Record<
+    string,
+    Record<string, Record<string, string>>
+  >;
+  // The area of a frame's picture: a PNG holds its width and height at bytes 16 and 20.
+  const area = ([type, slot]: readonly [string, number]): number => {
+    const path = manifest[type]?.['@']?.[slot];
+    assert.ok(path, `${type}:${slot}`);
+    const file = readFileSync(new URL(`../public/${path.split('#')[0]}`, import.meta.url));
+    return file.readUInt32BE(16) * file.readUInt32BE(20);
+  };
+  const world = skirmish();
+  const scene = {
+    world: world.view(),
+    headings: new Map<number, number>(),
+    aims: new Map<number, number>(),
+    states: new VisualStates(),
+    guns: new Map(),
+    launches: new Map<number, number>(),
+  };
+
+  for (const [type, levels] of [
+    ['sunfactory', 4],
+    ['windfactory', 4],
+    ['rainfactory', 4],
+    ['thunderfactory', 4],
+    ['windvortex', 1],
+    ['rainvortex', 1],
+    ['thundervortex', 1],
+  ] as const) {
+    const building = world.spawnBuilding(type, ME, 40, 40);
+
+    for (let level = 0; level < levels; level++) {
+      building.upgrades = level;
+      const shown = new Set(
+        Array.from({ length: 1600 }, (_, tick) => slotOf(building, tick, scene)!.join(':')),
+      );
+      const areas = [...shown].map((slot) => {
+        const [kind, frame] = slot.split(':');
+        return area([kind!, Number(frame)]);
+      });
+      assert.ok(Math.min(...areas) > 9000, `${type} ${level}: ${[...shown]} ${areas}`);
+    }
+  }
+});
+
 test('every unit that faces a way has a frame for each of the four, in the shipped sprites', () => {
   const manifest = read('../packages/client/public/data/sprites') as Record<
     string,
@@ -749,17 +796,24 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.deepEqual(slotOf(temple, 14, headings), ['windvortex', 13]);
   assert.deepEqual(overlayOf(temple, 14, world.view()), ['windvortex', 17 % 13]);
   assert.equal(overlayOf(golem, 14, world.view()), null);
-  // A Rain Workshop goes round the frames of its Level, half a second each; a Sun Workshop keeps
-  // one of its four for eight seconds.
+  // A Workshop stands whole, the first picture of its Level, and what changes on it goes over it:
+  // in the Rain Workshop round and round, half a second each; in the Sun Workshop one of three, or
+  // nothing, for eight seconds.
   const shops = (type: string, upgrades: number) => {
     const shop = world.spawnBuilding(type, ME, 30, 30);
     shop.upgrades = upgrades;
-    return (tick: number) => slotOf(shop, tick, headings)![1];
+    return (tick: number) => {
+      assert.deepEqual(slotOf(shop, tick, headings), [
+        type,
+        upgrades * (type === 'sunfactory' ? 4 : 3),
+      ]);
+      return overlayOf(shop, tick, world.view())?.[1] ?? null;
+    };
   };
   const rain = shops('rainfactory', 1);
-  assert.deepEqual([0, 4, 5, 10, 15].map(rain), [3, 3, 4, 5, 3]);
+  assert.deepEqual([0, 4, 5, 10, 15].map(rain), [null, null, 4, 5, null]);
   const sun = Array.from({ length: 1600 }, (_, tick) => tick).map(shops('sunfactory', 2));
-  assert.deepEqual([...new Set(sun)].sort(), [10, 11, 8, 9]);
+  assert.deepEqual(new Set(sun), new Set([null, 9, 10, 11]));
   assert.ok(sun.every((slot, tick) => tick % 80 === 0 || slot === sun[tick - 1]));
   // A Bulf has four headings: a step to the north-east shows the frames of east.
   const bulf = world.spawnTransport('bulf', ME, 41, 41);
