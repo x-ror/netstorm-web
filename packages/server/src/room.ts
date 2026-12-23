@@ -9,9 +9,12 @@ export const PATIENCE_MS = 60_000;
 /** Turns sent at once after the server itself was held up; time lost beyond them is lost. */
 const CATCH_UP = 5;
 
+/** Players it takes to begin. */
+const FEWEST = 2;
+
 export interface RoomOptions {
-  /** Players the battle has room for. */
-  size: number;
+  /** Seats the battle has; eight when left out. */
+  size?: number;
   /** Milliseconds of a turn; a test may be in more of a hurry. */
   turnMs?: number;
 }
@@ -26,13 +29,16 @@ interface Member {
 
 /**
  * One battle: who is in it, and its turns. It knows nothing of sockets or timers: it is told what
- * the players said and what time it is, and says what each is to be sent.
+ * the players said and what time it is, and says what each is to be sent. It gives everyone who
+ * enters a number of his own, for he may change his seat; the players know each other by the seats.
  */
 export class Room {
   private readonly members = new Map<number, Member>();
   private readonly turnMs: number;
   private readonly size: number;
+  /** The number of the host, and the last one given. */
   private host = 0;
+  private entered = 0;
   /** Commands that have come since the last turn, in the order they came. */
   private orders: { player: number; command: Command }[] = [];
   /** The first hash reported of a tick, until every player still in the battle has given his. */
@@ -51,7 +57,7 @@ export class Room {
     options: RoomOptions,
     private readonly say: (player: number, message: ServerMessage) => void,
   ) {
-    this.size = Math.min(MAX_PLAYERS, options.size);
+    this.size = Math.min(MAX_PLAYERS, options.size ?? MAX_PLAYERS);
     this.turnMs = options.turnMs ?? MS_PER_SECOND / TPS;
   }
 
@@ -67,27 +73,42 @@ export class Room {
     return this.members.size >= this.size;
   }
 
-  /** Take the first free seat, told to `seated` before the room is told of it. The one who opened
-   * the room is its host. */
-  enter(kit: Kit, seated?: (id: number) => void): number {
+  /** Take the first free seat. Returns the number the room knows him by, told to `known` before
+   * the room is told of him. The one who opened the room is its host. */
+  enter(kit: Kit, known?: (player: number) => void): number {
+    const player = ++this.entered;
     let id = 1;
 
-    while (this.members.has(id)) {
+    while (this.taken(id)) {
       id++;
     }
 
-    this.members.set(id, { seat: { ...kit, id }, tick: 0, late: null });
-    this.host ||= id;
-    seated?.(id);
+    this.members.set(player, { seat: { ...kit, id }, tick: 0, late: null });
+    this.host ||= player;
+    known?.(player);
     this.tell();
-    return id;
+    return player;
+  }
+
+  private taken(id: number): boolean {
+    return [...this.members.values()].some(({ seat }) => seat.id === id);
+  }
+
+  /** Move to another seat, if it is free. */
+  sit(player: number, id: number): void {
+    const member = this.members.get(player);
+
+    if (member && !this.begun && id <= this.size && !this.taken(id)) {
+      member.seat = { ...member.seat, id };
+      this.tell();
+    }
   }
 
   change(player: number, kit: Kit): void {
     const member = this.members.get(player);
 
     if (member && !this.begun) {
-      member.seat = { ...kit, id: player };
+      member.seat = { ...kit, id: member.seat.id };
       this.tell();
     }
   }
@@ -99,9 +120,9 @@ export class Room {
     }
   }
 
-  /** The host starts the battle, once every seat is taken. */
+  /** The host starts the battle, once there is somebody to fight. */
   begin(player: number, now: number): void {
-    if (player !== this.host || this.begun || !this.full) {
+    if (player !== this.host || this.begun || this.members.size < FEWEST) {
       return;
     }
 
@@ -109,14 +130,16 @@ export class Room {
     this.due = now + this.turnMs;
     const seats = this.seats();
 
-    for (const you of this.members.keys()) {
-      this.say(you, { t: 'start', you, seats, settings: this.settings });
+    for (const [member, { seat }] of this.members) {
+      this.say(member, { t: 'start', you: seat.id, seats, settings: this.settings });
     }
   }
 
   /** Commands for the next turn. Whoever they say they are from, they are the sender's. */
   order(player: number, commands: readonly Command[]): void {
-    if (this.state !== 'fighting' || !this.members.has(player)) {
+    const side = this.members.get(player)?.seat.id;
+
+    if (this.state !== 'fighting' || side === undefined) {
       return;
     }
 
@@ -124,7 +147,7 @@ export class Room {
 
     for (const command of commands) {
       if (given++ < MAX_ORDERS) {
-        this.orders.push({ player, command: { ...command, player } });
+        this.orders.push({ player, command: { ...command, player: side } });
       }
     }
   }
@@ -159,16 +182,21 @@ export class Room {
   }
 
   leave(player: number): void {
-    if (!this.members.delete(player)) {
+    const member = this.members.get(player);
+
+    if (!member) {
       return;
     }
 
+    this.members.delete(player);
+
     if (player === this.host) {
-      this.host = Math.min(...this.members.keys(), MAX_PLAYERS);
+      // Whoever of the others came first.
+      this.host = [...this.members.keys()][0] ?? 0;
     }
 
     if (this.begun) {
-      this.tellAll({ t: 'left', player });
+      this.tellAll({ t: 'left', player: member.seat.id });
       this.forget();
     } else {
       this.tell();
@@ -215,7 +243,7 @@ export class Room {
         this.say(id, { t: 'refused', why: 'late' });
         this.leave(id);
       } else {
-        late.push(id);
+        late.push(member.seat.id);
       }
     }
 
@@ -241,12 +269,14 @@ export class Room {
   }
 
   private tell(): void {
-    for (const you of this.members.keys()) {
-      this.say(you, {
+    const host = this.members.get(this.host)?.seat.id ?? 0;
+
+    for (const [player, { seat }] of this.members) {
+      this.say(player, {
         t: 'room',
         room: this.code,
-        you,
-        host: this.host,
+        you: seat.id,
+        host,
         seats: this.seats(),
         settings: this.settings,
       });

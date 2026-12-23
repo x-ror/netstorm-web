@@ -35,8 +35,7 @@ export const kitOf = (name: string, theme: Kit['theme']): Kit => ({
 /** The battle every player builds for himself from what the server told him. */
 function worldOf(seats: readonly Seat[], settings: Settings): World {
   const seed = Number(settings.seed);
-  const [one, two] = seats;
-  const map = generateMap(seed, { sides: [one!, two!] });
+  const map = generateMap(seed, { sides: seats });
   return createMission(
     defs,
     seed,

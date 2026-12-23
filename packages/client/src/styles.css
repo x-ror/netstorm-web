@@ -560,6 +560,7 @@ pre {
 }
 .lobby .players {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -567,14 +568,45 @@ pre {
 }
 .players li {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 34px;
+  padding: 4px 10px;
   border: 1px solid var(--rule);
 }
-.players .empty,
+.players i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+}
+.players b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.players small,
+.lobby .versus,
 .lobby .awaiting {
   color: var(--ink-soft);
+}
+.players .empty {
+  padding: 0 0 0 10px;
+}
+.players .empty button {
+  flex: 1;
+  align-self: stretch;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.players .empty button:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 .line-up {
   display: flex;

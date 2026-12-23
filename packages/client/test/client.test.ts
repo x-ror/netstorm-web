@@ -2071,6 +2071,26 @@ test('two people build the same world, whatever language each plays in', () => {
   assert.equal(one.storm, options.storm);
 });
 
+test('people of one team are allies, whichever seats they take', () => {
+  const seats = [1, 4, 6].map((id) => ({
+    id,
+    name: `Player ${id}`,
+    theme: 'wind' as const,
+    known: [],
+    altarLevel: 1,
+  }));
+  const allies = (teams: 'free' | 'teams' | 'hunted') => {
+    const options = normalizeOptions({ seed: 77, mapSize: 8, teams }, []);
+    const world = createNetWorld(defs, seats, JSON.parse(JSON.stringify(settingsOf(options))));
+
+    return seats.map(({ id }) => [...world.players.get(id)!.allies].filter((ally) => ally !== id));
+  };
+
+  assert.deepEqual(allies('free'), [[], [], []]);
+  assert.deepEqual(allies('teams'), [[6], [], [1]]);
+  assert.deepEqual(allies('hunted'), [[], [6], [4]]);
+});
+
 test("the server is the one the build names, another's only on a developer's own machine", () => {
   const site = { hostname: 'netstorm.x-ror.win', search: '?server=wss://elsewhere.example/net' };
   assert.equal(serverOf(site, undefined), undefined);

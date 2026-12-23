@@ -25,6 +25,7 @@ export {
   battleSides,
   SIDE_COUNTS,
   TEAM_MODES,
+  teamOf,
   type Side,
   type TeamMode,
 } from './sides.js';
