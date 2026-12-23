@@ -20,6 +20,14 @@ export {
   type GenerateOptions,
   type GeneratedSide,
 } from './generate.js';
+export {
+  alliesOf,
+  battleSides,
+  SIDE_COUNTS,
+  TEAM_MODES,
+  type Side,
+  type TeamMode,
+} from './sides.js';
 export * from './clock.js';
 export * from './view.js';
 export * from './snapshot.js';

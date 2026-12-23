@@ -6,6 +6,7 @@ import type { Chapter, Encyclopedia, Mission } from '../game-data.js';
 import type { Card, HudActions, HudModel, LogLine, Page } from '../hud-model.js';
 import type { NetBattle } from '../net.js';
 import type { MatchOptions, PlayableTheme } from '../options.js';
+import type { Entrant } from '../setup.js';
 
 /**
  * What each component takes and what it lets its caller do. Nothing reads the types of a .svelte
@@ -40,6 +41,11 @@ export type IntroProps = {
   muted: boolean;
   /** It is over, or skipped. */
   onclose(): void;
+};
+
+export type LineUpProps = {
+  /** Everybody in the battle; each says which team is his. */
+  entrants: readonly Entrant[];
 };
 
 export type FuriesProps = {

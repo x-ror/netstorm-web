@@ -35,7 +35,7 @@ import { scatter, type Piece } from '../src/shrapnel.js';
 import { createAlarm } from '../src/alarm.js';
 import { MUZZLES } from '../src/muzzles.js';
 import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS } from '../src/owner-colours.js';
-import { createMatchWorld, createNetWorld, ENEMY, ME } from '../src/setup.js';
+import { createMatchWorld, createNetWorld, ENEMY, lineUp, ME } from '../src/setup.js';
 import { codeOf, invitedTo, inviteTo, serverOf } from '../src/net.js';
 import {
   DEFAULT_OPTIONS,
@@ -297,6 +297,39 @@ test('a skirmish is fought on a map made from its seed, with the Furies and the 
   assert.deepEqual(at(make(5)), at(world));
   assert.notDeepEqual(at(make(6)), at(world));
   assert.equal(make(5).hash(), world.hash());
+});
+
+test('a skirmish may have up to eight sides, for themselves or in teams', () => {
+  const four = {
+    ...DEFAULT_OPTIONS,
+    sides: 4,
+    teams: 'teams' as const,
+    enemyTheme: 'wind' as const,
+  };
+  assert.deepEqual(
+    lineUp(four).map(({ id, team, theme }) => [id, team, theme]),
+    [
+      [1, 0, DEFAULT_OPTIONS.theme],
+      [2, 1, 'wind'],
+      [5, 1, 'rain'],
+      [6, 0, 'thunder'],
+    ],
+  );
+  const names = lineUp({ ...four, sides: 8, teams: 'free' }).map(({ name }) => name);
+  assert.equal(new Set(names).size, 8);
+
+  const world = make(5, { sides: 4, teams: 'teams' });
+  assert.ok(!world.hostile(ME, 6) && !world.hostile(2, 5));
+  assert.ok(world.hostile(ME, 2) && world.hostile(ME, 5) && world.hostile(6, 2));
+  assert.ok([2, 5, 6].every((id) => world.players.get(id)!.ai && world.templeOf(id)));
+  assert.ok(!world.players.get(ME)!.ai);
+
+  const free = make(5, { sides: 8, mapSize: 6 });
+  assert.equal(free.players.size, 8);
+  assert.ok([...free.players.keys()].every((id) => id === ME || free.hostile(ME, id)));
+  // Options from before there were sides, or broken ones, make a battle of two.
+  assert.equal(normalizeOptions({ sides: 9, teams: 'x' }, missions).sides, 2);
+  assert.equal(normalizeOptions({}, missions).teams, 'free');
 });
 
 test('a skirmish starts with the Sun basics and what the Furies granted in the battles before', () => {
@@ -564,7 +597,6 @@ test('a mission’s events bring up the pages that name them; a skirmish ends on
   // A skirmish ends with its winner; allies win together.
   const plain = {
     winner: 2 as number | null,
-    players: world.players,
     hostile: world.hostile.bind(world),
   };
   world.players.get(2)!.alive = true;

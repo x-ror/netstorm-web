@@ -576,6 +576,36 @@ pre {
 .lobby .awaiting {
   color: var(--ink-soft);
 }
+.line-up {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.line-up ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line-up li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.line-up i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+}
+.line-up :is(small, .versus) {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
 .room-code {
   font: 800 34px / 1.1 var(--font);
   letter-spacing: 0.12em;

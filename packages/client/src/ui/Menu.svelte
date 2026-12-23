@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { DIFFICULTIES } from '@netstorm/sim';
+  import { DIFFICULTIES, SIDE_COUNTS, TEAM_MODES } from '@netstorm/sim';
   import type { Mission } from '../game-data.js';
   import {
     CAMPAIGN_LEVEL_LABELS,
@@ -9,12 +9,15 @@
     MAX_SEED,
     normalizeOptions,
     rankNote,
+    TEAM_LABELS,
     type MatchOptions,
   } from '../options.js';
+  import { lineUp } from '../setup.js';
   import type { MenuProps } from './contracts.js';
   import BattleOptions from './BattleOptions.svelte';
   import Furies from './Furies.svelte';
   import Intro from './Intro.svelte';
+  import LineUp from './LineUp.svelte';
   import Lobby from './Lobby.svelte';
   import UnitIcon from './UnitIcon.svelte';
   import { knowledgeOf } from '../knowledge.js';
@@ -312,8 +315,24 @@
                   <span>{m.menu_watch()}</span>
                 </label>
               </div>
-              {#if options.opponent !== 'idle'}
-                <div class="menu-form">
+              <div class="menu-form">
+                <label>
+                  {m.menu_sides()}
+                  <select name="sides" bind:value={options.sides}>
+                    {#each SIDE_COUNTS as count (count)}
+                      <option value={count}>{count}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label>
+                  {m.menu_teams()}
+                  <select name="teams" disabled={options.sides === 2} bind:value={options.teams}>
+                    {#each TEAM_MODES as id (id)}
+                      <option value={id}>{TEAM_LABELS[id]()}</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if options.opponent !== 'idle'}
                   <label>
                     {m.menu_ai_difficulty()}
                     <select name="difficulty" bind:value={options.difficulty}>
@@ -323,7 +342,10 @@
                     </select>
                     <small>{rankNote(options.difficulty)}</small>
                   </label>
-                </div>
+                {/if}
+              </div>
+              {#if options.sides > 2}
+                <LineUp entrants={lineUp(options)} />
               {/if}
             </div>
             <div class="column">
