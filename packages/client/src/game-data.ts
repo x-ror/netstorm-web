@@ -1,4 +1,4 @@
-import type { AiOptions, MissionMap } from '@netstorm/sim';
+import type { Advantage, AiOptions, MissionMap } from '@netstorm/sim';
 
 /** Shapes of the game data the client ships, and the build step that trims the extracted originals
  * down to them. Shared by the dev server, the production build and the client. */
@@ -17,6 +17,8 @@ export interface MissionSide {
   income?: number;
   /** Seconds between the side's moves (`aiTimeBetweenMoves`). */
   delay?: number;
+  /** The rates a computer side plays by: `aiBridgeDrawRate`, `aiStuffRefreshRate`. */
+  advantage?: Advantage;
   /** What its header tells the computer that plays it. */
   ai?: Omit<AiOptions, 'player'>;
 }
@@ -97,6 +99,10 @@ export function outcome(
   // Allies win together.
   return world.hostile(world.winner, me) ? 'lost' : 'won';
 }
+
+/** What a computer side of a mission plays by where its header is silent (FUN_00404c70): a type it
+ * has laid is there again in a second, not at the player's Unit Rate. */
+const AI_RATES: Advantage = { gain: 1, unitSeconds: 1, pieceSeconds: 1, hand: 6 };
 
 /** aiTimeBetweenMoves of a mission that leaves it out (FUN_00404c70). */
 export const DEFAULT_AI_DELAY = 3;
@@ -228,16 +234,17 @@ function items(value: unknown): string[] | undefined {
  */
 function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
   const lower = Object.fromEntries(Object.entries(header).map(([k, v]) => [k.toLowerCase(), v]));
+  // A value may carry a comment: "8    // One sun cannon per minute".
+  const number = (key: string): number | undefined => {
+    const value = Number.parseFloat(String(lower[key] ?? ''));
+    return Number.isFinite(value) ? value : undefined;
+  };
   const read = (prefix: string): MissionSide => {
     const tech = items(lower[`${prefix}tech`])?.map((type) => type.toLowerCase());
     const allies = items(lower[`${prefix}allylist`])?.map(Number).filter(Number.isInteger);
     const name = lower[`${prefix}name`];
     const storm = lower[`${prefix}startmoney`];
-    // A value may carry a comment: "8    // One sun cannon per minute".
-    const count = (key: string): number | undefined => {
-      const value = Number.parseFloat(String(lower[`${prefix}${key}`] ?? ''));
-      return Number.isFinite(value) ? value : undefined;
-    };
+    const count = (key: string): number | undefined => number(`${prefix}${key}`);
     const denied = new Set(items(lower[`${prefix}ability`]) ?? []);
     const ai = {
       ...(denied.has('!COLLECT_STORM_POWER') ? { collect: false } : {}),
@@ -276,12 +283,19 @@ function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
   delete sides[1]!.ai;
   delete sides[1]!.income;
 
+  const rate = (id: number, key: string) => number(`ai${id}${key}`) ?? number(`ai${key}`);
+
   for (let id = 2; id <= SIDES; id++) {
     const own = read(`ai${id}`);
     sides[id] = {
       ...shared,
       ...own,
       ...(shared.ai || own.ai ? { ai: { ...shared.ai, ...own.ai } } : {}),
+      advantage: {
+        ...AI_RATES,
+        unitSeconds: rate(id, 'stuffrefreshrate') ?? AI_RATES.unitSeconds,
+        pieceSeconds: rate(id, 'bridgedrawrate') ?? AI_RATES.pieceSeconds,
+      },
     };
   }
 
