@@ -54,6 +54,7 @@ description: Translate NetStorm game texts between English and Ukrainian (missio
 | Golem / Whirligig | Голем / Вихорець (Повелитель Вихорців) |
 | Sun Barrier | Сонячний Заслін |
 | Upgrade (Майстерні) | Покращення / покращити (не «апгрейд») |
+| Meltdown (генератора) | Розплавити! (кнопка), розплавити (дія) / Розплавлення (у журналі) |
 | Pathfinder / Isle of Storms / Marquis De Man o' War | "Слідопит" / Острів Бур / Маркіз Де Фрегат |
 
 Власні назви й терміни, яких немає в українській, перекладай художньо, а не дослівно й не транслітом:
