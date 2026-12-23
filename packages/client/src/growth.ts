@@ -33,7 +33,7 @@ const SEED_REACH = 3;
 /** ColorLine from blue to white in 8 steps, then on to grey in 3 (FUN_00424380): it takes the colours
  * of the palette that lie along the line, so its blue is a steel one. Read off the recordings of an
  * Altar and a Workshop going up. A new pixel takes the last, a dying one the first. */
-const RAMP: readonly (readonly [number, number, number])[] = [
+export const RAMP: readonly (readonly [number, number, number])[] = [
   [54, 100, 130],
   [77, 128, 153],
   [102, 148, 163],

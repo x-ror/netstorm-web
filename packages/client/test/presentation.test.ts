@@ -21,6 +21,7 @@ import { bridgeHiddenFrom, PresentationTime, progress, VisualStates } from '../s
 import { slotOf } from '../src/animations.js';
 import { physicalPixel } from '../src/camera.js';
 import { StreamBatch } from '../src/stream-batch.js';
+import { Comet } from '../src/comet.js';
 import type { Sounds } from '../src/sound.js';
 import { drawMarks, frameBoxes, healthBar } from '../src/selection-marks.js';
 import { barsOf } from '../src/unit-bars.js';
@@ -70,6 +71,20 @@ test('stream geometry grows, reuses storage, caps segments and cancels without s
   batch.finish();
   assert.equal(batch.mesh.visible, false);
   batch.mesh.destroy();
+});
+
+test('a Storm Power Stream is a comet: lines to its head from where it was in the last 0.2 s', () => {
+  const comet = new Comet(() => 0.5);
+  const headAt = (seconds: number) => ({ x: seconds * 100, y: 0 });
+  // Ten sparks as it sets off, then two with each of thirty frames a second.
+  assert.equal(comet.tails(0, headAt).length, 10);
+  assert.equal(comet.tails(0.1, headAt).length, 16);
+  const tails = comet.tails(0.99, headAt);
+  assert.equal(tails.length, 12);
+  assert.ok(tails.every(({ x, left }) => x > 79 && x <= 99 && left > 0 && left <= 1));
+  assert.ok(tails[0]!.left < tails.at(-1)!.left);
+  // A picture that stood still leaves no more behind than one that did not.
+  assert.ok(comet.tails(60, headAt).length <= 14);
 });
 
 function fixture(selected: () => number | null = () => null) {
