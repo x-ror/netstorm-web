@@ -1,4 +1,5 @@
 import { RUNES, type Event as SimEvent, type WorldView } from '@netstorm/sim';
+import { sideName } from './owner-colours.js';
 import { m } from './paraglide/messages.js';
 
 /** The text for a command the simulation refused, by its error. */
@@ -111,7 +112,10 @@ export function describeEvent(
 ): { text: string; tone: Tone } | null {
   const mine = event.who === me;
   const name = (type: string) => unitName(type, world.defs.get(type)?.name ?? type);
-  const player = (id: number) => world.players.get(id)?.name ?? m.player_number({ id });
+  const player = (id: number) => {
+    const side = world.players.get(id);
+    return side ? sideName(side) : m.player_number({ id });
+  };
 
   switch (event.what) {
     case 'rejected':

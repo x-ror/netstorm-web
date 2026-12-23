@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { RULES_VERSION, TEAM_MODES, teamOf } from '@netstorm/sim';
+  import { DIFFICULTIES, GAME_TYPES, RULES_VERSION, seatApart, teamOf } from '@netstorm/sim';
   import {
     MAX_NAME,
     MAX_PLAYERS,
@@ -10,10 +10,17 @@
     type ServerMessage,
   } from '@netstorm/net';
   import { codeOf, inviteTo, Link, loadName, saveName, type Heard } from '../net.js';
-  import { FURY_LABELS, normalizeOptions, settingsOf, TEAM_LABELS } from '../options.js';
-  import { colourOf, cssColour } from '../owner-colours.js';
+  import {
+    DIFFICULTY_LABELS,
+    FURY_LABELS,
+    normalizeOptions,
+    rankNote,
+    settingsOf,
+    TEAM_LABELS,
+  } from '../options.js';
+  import { COLOUR_NAMES, colourOf, cssColour, sideName } from '../owner-colours.js';
   import { loadProfile } from '../profile.js';
-  import { COLOUR_NAMES } from '../setup.js';
+  import { netLineUp } from '../setup.js';
   import { m } from '../paraglide/messages.js';
   import BattleOptions from './BattleOptions.svelte';
   import type { LobbyProps } from './contracts.js';
@@ -54,16 +61,27 @@
   const theirs = $derived(room ? normalizeOptions({ ...options, ...room.settings }, []) : options);
   const mine = $derived(settingsOf(normalizeOptions(options, [])));
   const SEATS = Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1);
-  const teams = $derived(host ? options.teams : theirs.teams);
-  /** The seats, each team's together; with everybody for himself, all in one. */
-  const tables = $derived(
-    (teams === 'free'
-      ? [SEATS]
-      : [0, 1].map((team) => SEATS.filter((id) => teamOf(id, teams) === team))
-    ).map((ids) => ids.map((id) => ({ id, seat: room?.seats.find((taken) => taken.id === id) }))),
+  /** The options of the battle, whoever chooses them. */
+  const battle = $derived(host ? options : theirs);
+  const entrants = $derived(room ? netLineUp(room.seats, battle.gameType) : []);
+  /** The seats, each team's together; with everybody for himself, all in one. The computers sit
+   * opposite the people and leave when somebody takes their place. */
+  const tables = $derived.by(() => {
+    const all = SEATS.map((id) => ({ id, entrant: entrants.find((side) => side.id === id) }));
+    const { gameType } = battle;
+
+    if (gameType === 'free') {
+      return [all];
+    }
+
+    const team = ({ id, entrant }: (typeof all)[number]) =>
+      gameType === 'vsai' ? (entrant?.team ?? 0) : teamOf(id, gameType);
+    return [0, 1].map((side) => all.filter((seat) => team(seat) === side));
+  });
+  /** Whether there are two people, and somebody to fight. */
+  const ready = $derived(
+    room !== null && room.seats.length > 1 && new Set(entrants.map(({ team }) => team)).size > 1,
   );
-  /** Whether those who sit are of two teams at least: somebody to fight. */
-  const ready = $derived(new Set(room?.seats.map(({ id }) => teamOf(id, teams))).size > 1);
 
   const kit = (): Kit => ({
     name: name.trim() || m.net_name_default(),
@@ -72,8 +90,13 @@
   });
 
   /** What a player is in the room, beside his name. */
-  function rolesOf(id: number): string {
-    const roles = [id === room?.you && m.net_you(), id === room?.host && m.net_host()];
+  function rolesOf({ id, theme, computer }: (typeof entrants)[number]): string {
+    const roles = [
+      FURY_LABELS[theme](),
+      computer && m.net_computer(),
+      id === room?.you && m.net_you(),
+      id === room?.host && m.net_host(),
+    ];
     return roles.filter(Boolean).join(', ');
   }
 
@@ -132,6 +155,20 @@
     }
   });
 
+  // Against the computer nobody sits opposite another player while there is another place for him.
+  $effect(() => {
+    if (room && battle.gameType === 'vsai') {
+      const seat = seatApart(
+        room.seats.map(({ id }) => id),
+        room.you,
+      );
+
+      if (seat !== null) {
+        link?.say({ t: 'sit', seat });
+      }
+    }
+  });
+
   async function copy(): Promise<void> {
     try {
       await navigator.clipboard.writeText(invitation);
@@ -170,28 +207,47 @@
           <select
             name="netTeams"
             disabled={!host}
-            value={teams}
+            value={battle.gameType}
             onchange={({ currentTarget }) => {
-              options.teams = TEAM_MODES.find((id) => id === currentTarget.value) ?? 'free';
+              options.gameType = GAME_TYPES.find((id) => id === currentTarget.value) ?? 'free';
             }}
           >
-            {#each TEAM_MODES as id (id)}
+            {#each GAME_TYPES as id (id)}
               <option value={id}>{TEAM_LABELS[id]()}</option>
             {/each}
           </select>
         </label>
+        {#if battle.gameType === 'vsai'}
+          <label>
+            {m.menu_ai_difficulty()}
+            <select
+              name="netDifficulty"
+              disabled={!host}
+              value={battle.difficulty}
+              onchange={({ currentTarget }) => {
+                options.difficulty =
+                  DIFFICULTIES.find((id) => id === currentTarget.value) ?? 'knight';
+              }}
+            >
+              {#each DIFFICULTIES as id (id)}
+                <option value={id}>{DIFFICULTY_LABELS[id]()}</option>
+              {/each}
+            </select>
+            <small>{rankNote(battle.difficulty)}</small>
+          </label>
+        {/if}
       </div>
       {#each tables as table, i (i)}
         {#if i > 0}
           <span class="versus">{m.menu_versus()}</span>
         {/if}
         <ul class="players">
-          {#each table as { id, seat } (id)}
-            <li class={{ empty: !seat }}>
+          {#each table as { id, entrant } (id)}
+            <li class={{ empty: !entrant }}>
               <i style:background={cssColour(id)}></i>
-              {#if seat}
-                <b>{seat.name}</b>
-                <small>{[FURY_LABELS[seat.theme](), rolesOf(id)].filter(Boolean).join(', ')}</small>
+              {#if entrant}
+                <b>{sideName(entrant)}</b>
+                <small>{rolesOf(entrant)}</small>
               {:else}
                 <button
                   type="button"

@@ -7,6 +7,7 @@ import {
   ARM_BUILT,
   createAiMemory,
   discSpin,
+  HANDOUTS,
   homeIsland,
   loadDefs,
   REGROW_FRAMES,
@@ -34,7 +35,7 @@ import { burn, burners, rise, streaksOf, type Spark } from '../src/burning.js';
 import { scatter, type Piece } from '../src/shrapnel.js';
 import { createAlarm } from '../src/alarm.js';
 import { MUZZLES } from '../src/muzzles.js';
-import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS } from '../src/owner-colours.js';
+import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS, sideName } from '../src/owner-colours.js';
 import { createMatchWorld, createNetWorld, ENEMY, lineUp, ME } from '../src/setup.js';
 import { codeOf, invitedTo, inviteTo, serverOf } from '../src/net.js';
 import {
@@ -2079,8 +2080,8 @@ test('people of one team are allies, whichever seats they take', () => {
     known: [],
     altarLevel: 1,
   }));
-  const allies = (teams: 'free' | 'teams' | 'hunted') => {
-    const options = normalizeOptions({ seed: 77, mapSize: 8, teams }, []);
+  const allies = (gameType: 'free' | 'teams' | 'hunted') => {
+    const options = normalizeOptions({ seed: 77, mapSize: 8, gameType }, []);
     const world = createNetWorld(defs, seats, JSON.parse(JSON.stringify(settingsOf(options))));
 
     return seats.map(({ id }) => [...world.players.get(id)!.allies].filter((ally) => ally !== id));
@@ -2089,6 +2090,44 @@ test('people of one team are allies, whichever seats they take', () => {
   assert.deepEqual(allies('free'), [[], [], []]);
   assert.deepEqual(allies('teams'), [[6], [], [1]]);
   assert.deepEqual(allies('hunted'), [[], [6], [4]]);
+});
+
+test('people against the computer: each faces one of the rank chosen, named by its colour', () => {
+  const seats = [1, 3].map((id) => ({
+    id,
+    name: `Player ${id}`,
+    theme: 'wind' as const,
+    known: [],
+    altarLevel: 1,
+  }));
+  const options = normalizeOptions({ seed: 77, gameType: 'vsai', difficulty: 'immortal' }, []);
+  const world = createNetWorld(defs, seats, JSON.parse(JSON.stringify(settingsOf(options))));
+  const sides = [...world.players.values()];
+  assert.deepEqual(
+    sides.map(({ id, ai }) => [id, ai]),
+    [
+      [1, false],
+      [2, true],
+      [3, false],
+      [4, true],
+    ],
+  );
+  assert.deepEqual(
+    sides.map(({ id }) => sides.filter((other) => world.hostile(id, other.id)).map((o) => o.id)),
+    [
+      [2, 4],
+      [1, 3],
+      [2, 4],
+      [1, 3],
+    ],
+  );
+  const [one, two] = sides;
+  assert.equal(two!.storm, one!.storm + HANDOUTS.immortal.storm);
+  assert.deepEqual(two!.advantage, HANDOUTS.immortal.advantage);
+  // The world is the same for every player, so the name is not in it.
+  assert.equal(two!.name, '');
+  assert.equal(sideName(two!), 'Червоний');
+  assert.equal(sideName(one!), 'Player 1');
 });
 
 test("the server is the one the build names, another's only on a developer's own machine", () => {

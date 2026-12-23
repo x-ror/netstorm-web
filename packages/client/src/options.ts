@@ -7,6 +7,7 @@ import {
   DEFAULT_UNIT_RATE,
   DIFFICULTIES,
   DIFFICULTY,
+  GAME_TYPES,
   GENERATOR_RANGES,
   GEYSER_INTERVALS,
   GEYSER_PLACEMENTS,
@@ -25,6 +26,7 @@ import {
   UNIT_RATES,
   type BridgeSet,
   type Difficulty,
+  type GameType,
   type GeyserPlacement,
   type MapDensity,
   type SpellOption,
@@ -59,6 +61,8 @@ export interface MatchOptions {
   /** The sides of a skirmish, the player's among them, and how they stand to each other. */
   sides: number;
   teams: TeamMode;
+  /** How the people of a battle over the network stand to each other, or all to the computers. */
+  gameType: GameType;
   /** "AI Difficulty" of a skirmish; the campaign's missions set their own computers up. */
   difficulty: Difficulty;
   /** "Map Size" and "Map Density" of a skirmish: how far apart the homes are, and how much of the
@@ -104,10 +108,11 @@ export const OPPONENTS: readonly Opponent[] = ['ai', 'idle', 'watch'];
 export function opponentOf(options: Pick<MatchOptions, 'mode' | 'opponent'>): Opponent {
   return options.mode === 'mission' ? 'ai' : options.opponent;
 }
-export const TEAM_LABELS: Record<TeamMode, () => string> = {
+export const TEAM_LABELS: Record<GameType, () => string> = {
   free: m.menu_teams_free,
   teams: m.menu_teams_two,
   hunted: m.menu_teams_hunted,
+  vsai: m.menu_teams_vsai,
 };
 /** Small, Medium, Large, Extra Large. */
 export const MAP_SIZE_LABELS: (() => string)[] = [
@@ -210,6 +215,7 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   opponent: 'ai',
   sides: 2,
   teams: 'free',
+  gameType: 'free',
   difficulty: 'knight',
   mapSize: DEFAULT_MAP_SIZE,
   mapDensity: DEFAULT_MAP_DENSITY,
@@ -250,6 +256,7 @@ export function normalizeOptions(
     opponent: OPPONENTS.find((id) => id === raw.opponent) ?? d.opponent,
     sides: oneOf(SIDE_COUNTS, Number(raw.sides), d.sides),
     teams: TEAM_MODES.find((id) => id === raw.teams) ?? d.teams,
+    gameType: GAME_TYPES.find((id) => id === raw.gameType) ?? d.gameType,
     mapSize: oneOf(MAP_SIZES, Number(raw.mapSize), d.mapSize),
     mapDensity: MAP_DENSITIES.find((id) => id === raw.mapDensity) ?? d.mapDensity,
     startGeysers: oneOf(STARTING_GEYSERS, Number(raw.startGeysers), d.startGeysers),
@@ -276,7 +283,8 @@ export function normalizeOptions(
 /** The options that make a battle what it is, for everybody in it. */
 const BATTLE_OPTIONS = [
   'seed',
-  'teams',
+  'gameType',
+  'difficulty',
   'mapSize',
   'mapDensity',
   'storm',

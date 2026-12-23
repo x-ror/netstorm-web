@@ -94,6 +94,12 @@ const UPGRADE_SAVINGS = 1000;
 /** Classes the Priest builds: one at a time, or the second order calls him off the first. */
 const PRIEST_BUILT: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
 
+/** The order of the units' names letter by letter: `localeCompare` would go by the language of the
+ * browser, and the players of a shared battle have to see the computer do the same. */
+function byId(a: { id: string }, b: { id: string }): number {
+  return Number(a.id > b.id) - Number(a.id < b.id);
+}
+
 /** How a computer side is set up: in a mission by the keys of its header, in a skirmish by the rank
  * chosen for it. */
 export interface AiOptions extends OriginalOptions {
@@ -1171,9 +1177,7 @@ function priestBusy(world: WorldView, move: Move): boolean {
 /** Units the AI puts into Production Slots first: shooters that hit the ground, then air bases,
  * then the rest; lower levels and cheaper ones first. */
 function slotOrder(a: Readonly<UnitDef>, b: Readonly<UnitDef>): number {
-  return (
-    slotRank(a) - slotRank(b) || a.level - b.level || a.cost - b.cost || a.id.localeCompare(b.id)
-  );
+  return slotRank(a) - slotRank(b) || a.level - b.level || a.cost - b.cost || byId(a, b);
 }
 
 const FIGHTS = 1; // slot ranks up to this one are worth an Upgrade
@@ -1772,7 +1776,7 @@ function newTransport(
       (a, b) =>
         Number(flies(b) === stranded) - Number(flies(a) === stranded)
         || b.speed - a.speed
-        || a.id.localeCompare(b.id),
+        || byId(a, b),
     );
   const around = { x: home.x + home.fx, y: home.y + home.fy };
 
@@ -1903,7 +1907,7 @@ function knowsWings(world: WorldView, me: number): boolean {
 function makeWings(world: WorldView, move: Move): { shop: number | null; fare: number } {
   const kinds = transportKinds(world, move.me)
     .filter(flies)
-    .sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+    .sort((a, b) => a.cost - b.cost || byId(a, b));
   const shops = world
     .buildingsOf(move.me)
     .filter((b) => b.rising === 0 && world.def(b.type).cls === 'Production');
@@ -2227,10 +2231,9 @@ function outOfFight(world: WorldView, move: Move): View<Building>[] {
           other.id !== b.id
           && kind.group !== 'battery'
           && kind.level > 0
-          && Math.hypot(
-            other.x + other.fx / 2 - b.x - b.fx / 2,
-            other.y + other.fy / 2 - b.y - b.fy / 2,
-          ) <= world.energyRange
+          && (other.x + other.fx / 2 - b.x - b.fx / 2) ** 2
+            + (other.y + other.fy / 2 - b.y - b.fy / 2) ** 2
+            <= world.energyRange ** 2
         );
       });
     }
@@ -3065,7 +3068,7 @@ function bestUnit(
   // An air base where its flyers reach the enemy from: they hunt around the place they start.
   const bases = known
     .filter((def) => def.group === 'aviary')
-    .sort((a, b) => b.range - a.range || a.id.localeCompare(b.id));
+    .sort((a, b) => b.range - a.range || byId(a, b));
   const near = Math.max(Math.abs(head.x - target.x), Math.abs(head.y - target.y));
   // An air base comes after the guns: its flyers harass, a gun that reaches the Priest wins.
   const airBase = () =>
@@ -3119,7 +3122,7 @@ function bestUnit(
           - Number((a.group === 'cannon') === preferLine)
         // The most damage for the Storm Power, not the dearest.
         || worth(b) - worth(a)
-        || a.id.localeCompare(b.id),
+        || byId(a, b),
     );
   const facing = toward(head, target);
   let short = false;
@@ -3930,7 +3933,7 @@ function breach(
       (def): def is Readonly<UnitDef> =>
         def !== undefined && def.createsIsland && def.level > 0 && def.group !== 'aviary',
     )
-    .sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+    .sort((a, b) => a.cost - b.cost || byId(a, b));
   // Within reach of the blast: the unit's centre no farther than the blast reaches from the bridge.
   const near = (x: number, y: number, def: Readonly<UnitDef>) =>
     Math.max(Math.abs(x + (def.footX >> 1) - bridge.x), Math.abs(y + (def.footY >> 1) - bridge.y))
@@ -4202,9 +4205,7 @@ function barrier(world: WorldView, move: Move, head: { x: number; y: number }): 
     .map((id) => world.defs.get(id))
     .filter((def): def is Readonly<UnitDef> => def?.group === 'fence')
     .sort(
-      (a, b) =>
-        Number(b.theme === player.theme) - Number(a.theme === player.theme)
-        || a.id.localeCompare(b.id),
+      (a, b) => Number(b.theme === player.theme) - Number(a.theme === player.theme) || byId(a, b),
     );
 
   // Two posts of one kind on one row or column, in range of each other, make a barrier.
@@ -4280,9 +4281,7 @@ function batteries(world: WorldView, me: number): Readonly<UnitDef>[] {
     .map((id) => world.defs.get(id))
     .filter((def): def is Readonly<UnitDef> => def?.group === 'battery')
     .sort(
-      (a, b) =>
-        Number(b.theme === player.theme) - Number(a.theme === player.theme)
-        || a.id.localeCompare(b.id),
+      (a, b) => Number(b.theme === player.theme) - Number(a.theme === player.theme) || byId(a, b),
     );
 }
 

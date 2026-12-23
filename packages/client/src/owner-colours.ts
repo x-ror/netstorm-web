@@ -6,6 +6,7 @@
  * red. The missions name other colours (`ai2Color = purple`), but the game does not heed them (seen
  * in To The Rescue!). The tables are the game's own (side-palettes.ts).
  */
+import { m } from './paraglide/messages.js';
 import { PALETTES } from './side-palettes.js';
 
 /** The names the original gives the colours, in the order of the sides. */
@@ -24,6 +25,23 @@ export type SideColour = (typeof SIDE_COLOURS)[number];
 /** The colour of a side by its number, from 1 on. */
 export function colourOf(side: number): SideColour {
   return SIDE_COLOURS[(side - 1) % SIDE_COLOURS.length]!;
+}
+
+export const COLOUR_NAMES: Record<SideColour, () => string> = {
+  blue: m.colour_blue,
+  red: m.colour_red,
+  white: m.colour_white,
+  green: m.colour_green,
+  purple: m.colour_purple,
+  yellow: m.colour_yellow,
+  lightblue: m.colour_lightblue,
+  orange: m.colour_orange,
+};
+
+/** What a side goes by. The computers of a battle shared with others have no name in the world,
+ * which is the same for every player, so each reads the colour in his own language. */
+export function sideName({ id, name }: { id: number; name: string }): string {
+  return name || COLOUR_NAMES[colourOf(id)]();
 }
 
 export type Paint = keyof typeof PALETTES;

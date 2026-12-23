@@ -19,7 +19,7 @@ import {
 } from '@netstorm/sim';
 
 /** Raised whenever a message changes its shape or meaning. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 /** Ticks between the hashes of the battle that the players' reports carry: 5 s. */
 export const HASH_EVERY = 50;
 /** Ticks between two reports of how far a player is. */
