@@ -45,6 +45,8 @@ export interface SkirmishOptions {
   anyCapture?: boolean;
   /** `moreGeysers` of a mission: new geysers come up every 30 s. */
   moreGeysers?: boolean;
+  /** The first tutorial: the geysers of the homes come up once this many cells of bridge are laid. */
+  geysersAfter?: number;
   /** A battle of multiplayer, with its geyser options, which also make the geysers of the start.
    * Left out, a battle of the campaign: the map's geysers and the campaign's rules. */
   multiplayer?: MultiplayerOptions;
@@ -206,7 +208,7 @@ export function applyOptions(w: World, options: SkirmishOptions): void {
   w.geyserStock = pick(GEYSER_STOCKS, options.geyserStock, GEYSER_STOCK);
   w.energyRange = pick(GENERATOR_RANGES, options.generatorRange, ENERGY_RANGE);
   w.anyCapture = options.anyCapture ?? false;
-  w.geysers = campaignGeysers(options.moreGeysers);
+  w.geysers = campaignGeysers(options.moreGeysers, options.geysersAfter);
 }
 
 /** What a player of a Fury knows at the start: the Sun units and those of his own Fury. */

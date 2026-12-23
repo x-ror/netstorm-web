@@ -22,8 +22,9 @@ function readData(name: string): unknown {
 /** The trimmed data files the client loads, by published name. */
 function gameData(): Record<string, unknown> {
   const maps = slimMaps(readData('maps'));
-  const missions = slimMissions(readData('missions'), maps);
-  const english = readData('missions');
+  // The original's texts, those of the tutorials told for our controls (data/missions.en.json).
+  const english = translateMissions(readData('missions'), readData('missions.en'));
+  const missions = slimMissions(english, maps);
   const ukrainian = translateMissions(english, readData('missions.uk'));
   return {
     units: slimUnits(readData('units')),

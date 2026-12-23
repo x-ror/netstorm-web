@@ -40,7 +40,7 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 49;
+export const SNAPSHOT_VERSION = 50;
 export const RULES_VERSION = 107;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
@@ -557,7 +557,7 @@ function parseGeysers(raw: unknown): GeyserState {
   const value = record(raw, 'geysers');
   keys(
     value,
-    ['placement', 'interval', 'respawn', 'floor', 'pool', 'loose', 'next', 'made', 'seed'],
+    ['placement', 'interval', 'respawn', 'floor', 'pool', 'loose', 'next', 'made', 'seed', 'due'],
     'geysers',
   );
   const pool = list(value.pool, 'geysers.pool').map((p) => integer(p, 'geysers.pool', -MAX_UINT32));
@@ -577,6 +577,7 @@ function parseGeysers(raw: unknown): GeyserState {
     next: integer(value.next, 'geysers.next'),
     made: integer(value.made, 'geysers.made'),
     seed: integer(value.seed, 'geysers.seed', 0, MAX_UINT32),
+    due: integer(value.due, 'geysers.due'),
   };
 }
 

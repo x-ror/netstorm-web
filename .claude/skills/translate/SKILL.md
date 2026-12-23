@@ -5,7 +5,7 @@ description: Translate NetStorm game texts between English and Ukrainian (missio
 
 # Переклад en ↔ uk
 
-Оригінал гри англійський: `data/missions.json`. Український переклад місій лежить у `data/missions.uk.json`.
+Оригінал гри англійський: `data/missions.json`; тексти уроків про керування, написані під наш клієнт, лежать поверх нього в `data/missions.en.json`, і переклад має відповідати їм. Український переклад місій лежить у `data/missions.uk.json`.
 Це словник `{ file: { title, names, sections, buttons } }`; `names` перекриває імена сторін із заголовка місії (`aiName`, `ai2Name`…). Клієнт накладає його на англійський через
 `translateMissions` у `packages/client/src/game-data.ts`.
 

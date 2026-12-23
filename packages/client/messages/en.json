@@ -358,6 +358,7 @@
   "page_try_again": "Would you like to attempt the mission {title} again?",
   "page_replay": "Replay mission",
   "page_leave_missions": "Leave missions",
+  "page_deny_salvage": "Salvage Denied\n\nIt is unwise to salvage important buildings at this time. Salvaging only provides 25% of the Storm Power worth of the building you destroy - the rest dissipates into the environment.\n\nIt is usually a last-resort option used during battles.",
   "page_abort": "Leave Mission?\n\nDo you wish to quit this mission and return to the main menu now?",
   "page_main_menu": "Main menu",
   "page_continue_mission": "Continue mission",

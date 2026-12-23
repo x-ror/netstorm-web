@@ -549,6 +549,9 @@ export interface GeyserState {
   made: number;
   /** State of the generator that picks the spots of Traditional geysers; 0 before the first. */
   seed: number;
+  /** Cells of bridge still to be laid before the geysers of the homes come up, as the first
+   * tutorial has them wait; 0 when none do. */
+  due: number;
 }
 export interface Geyser {
   id: number;

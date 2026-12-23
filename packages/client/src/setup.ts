@@ -15,6 +15,7 @@ import {
 import type { Maps, Mission } from './game-data.js';
 import { opponentOf, type MatchOptions } from './options.js';
 import { loadProfile, type Profile } from './profile.js';
+import { lessonsOf, PLENTY_OF_BRIDGE } from './tutorial.js';
 import { m } from './paraglide/messages.js';
 
 export const ME = 1;
@@ -60,15 +61,22 @@ export function createMatchWorld(
     options.mode === 'mission' ? missions.find((entry) => entry.id === options.mission) : undefined;
   // The Easy and Hard files play on the map of the Normal one (`loadFort`).
   const map = options.mode === 'mission' ? maps[mission?.map ?? options.mission] : undefined;
+  const tutorial = mission?.tutorial;
   const enemy = mission?.enemy || m.player_opponent();
   // Who the computer plays: every side but the player's, and his too when the computer plays both.
   const opponent = opponentOf(options);
-  const computer = (id: number) => opponent === 'watch' || (opponent === 'ai' && id !== ME);
+  const computer = (id: number) =>
+    !tutorial && (opponent === 'watch' || (opponent === 'ai' && id !== ME));
   // The options of the skirmish screen are a skirmish's alone: the campaign is always played with
   // what the original's options are by default, and with the Storm Power of the mission's file.
   const battle =
     options.mode === 'mission'
-      ? { anyCapture: mission?.anyCapture ?? false, moreGeysers: mission?.moreGeysers ?? false }
+      ? {
+          anyCapture: mission?.anyCapture ?? false,
+          moreGeysers: mission?.moreGeysers ?? false,
+          // The first tutorial has no geyser until the player has practised laying bridge.
+          ...(tutorial?.number === 1 ? { geysersAfter: PLENTY_OF_BRIDGE } : {}),
+        }
       : {
           bridges: options.bridges,
           slots: options.slots,
@@ -81,15 +89,23 @@ export function createMatchWorld(
   // A mission is played on its map as the original stores it: the islands, bridges and units of
   // every side. A side with a Temple on the map follows that Temple's Fury.
   if (options.mode === 'mission' && map?.islands.length) {
+    // `aiNoTemple`: the enemy has lost his Temple before the tutorial begins.
+    const units = tutorial?.noTemple
+      ? map.units.filter(([type, owner]) => owner === ME || defs.get(type)?.cls !== 'Energy')
+      : map.units;
     return createMission(
       defs,
       options.seed,
-      map,
+      { ...map, units },
       (id) => {
         const side = mission?.sides[id] ?? {};
         return id === ME
           ? {
               ...side,
+              // What a tutorial is to teach he has from the start, out of sight until its step.
+              ...(tutorial && side.tech
+                ? { tech: [...side.tech, ...lessonsOf(tutorial.number)] }
+                : {}),
               name: m.player_you(),
               theme: options.theme,
               storm,

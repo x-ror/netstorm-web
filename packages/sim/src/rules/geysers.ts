@@ -72,7 +72,7 @@ export const BATTLE: Rect = { x0: EDGE, y0: EDGE, x1: W - EDGE, y1: H - EDGE };
 /** The machinery as the campaign runs it: the Traditional placement from the Storm Power of the
  * fallen as it is, never below the 2000 of a campaign geyser. It runs, every 30 s, only in a
  * mission whose header sets `moreGeysers` (FUN_004f8cd0: `DAT_0068ea38 = moreGeysers == 0`). */
-export function campaignGeysers(more = false): GeyserState {
+export function campaignGeysers(more = false, due = 0): GeyserState {
   return {
     placement: 'traditional',
     interval: more ? CAMPAIGN_INTERVAL : 0,
@@ -83,6 +83,7 @@ export function campaignGeysers(more = false): GeyserState {
     next: 0,
     made: 0,
     seed: 0,
+    due,
   };
 }
 
@@ -310,6 +311,31 @@ function homes(world: World, margin: number): Rect[] {
   return rects;
 }
 
+/** The geysers of the homes: three in the sky round each, all from the one seed (FUN_004a9d90). */
+function homeGeysers(world: World, seed: { s: number }): void {
+  for (const [i, home] of homes(world, HOME_MARGIN).entries()) {
+    const count = i < LOW_PLAYERS ? HOME_GEYSERS : HOME_GEYSERS_HIGH;
+
+    for (let k = 0; k < count; k++) {
+      spawn(world, home, seed, { allow: { island: false, sky: true }, avoid: [] }, SPOT_TRIES);
+    }
+  }
+}
+
+/** Bridge was laid. The first tutorial brings the geysers up once its pupil has laid enough of it
+ * (FUN_004f94d0, step C: `more than 18 made`). */
+export function bridgeLaid(world: World, cells: number): void {
+  const g = world.geysers;
+
+  if (g.due > 0) {
+    g.due = Math.max(0, g.due - cells);
+
+    if (g.due === 0) {
+      homeGeysers(world, { s: ZONE_SEED });
+    }
+  }
+}
+
 /**
  * The geysers of a battle's start (FUN_004a9e70): three by each home, in the sky round it; then,
  * Balanced, a quarter of `N` on islands and half of it in the sky, all clear of the homes, and the
@@ -327,15 +353,7 @@ export function startGeysers(
   g.respawn = options.respawn;
 
   const seed = { s: ZONE_SEED };
-
-  for (const [i, home] of homes(world, HOME_MARGIN).entries()) {
-    const count = i < LOW_PLAYERS ? HOME_GEYSERS : HOME_GEYSERS_HIGH;
-
-    for (let k = 0; k < count; k++) {
-      spawn(world, home, seed, { allow: { island: false, sky: true }, avoid: [] }, SPOT_TRIES);
-    }
-  }
-
+  homeGeysers(world, seed);
   const avoid = homes(world, HOME_MARGIN + HOME_CLEARANCE);
   const money = world.geyserStock;
 

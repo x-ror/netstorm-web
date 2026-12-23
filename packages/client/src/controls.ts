@@ -100,6 +100,9 @@ export function createControls(options: {
   /** The middle of the ground under a unit that moves, in pixels of the map. */
   spotOf: (id: number) => { x: number; y: number } | null;
   togglePause: () => void;
+  /** Whether a tutorial lets the player take bridge in hand or salvage a unit; it tells him why
+   * not. */
+  allows: (what: 'bridge' | 'salvage') => boolean;
   /** Open the menu of the selected unit at a point on the screen. */
   context: (x: number, y: number) => void;
 }) {
@@ -129,6 +132,10 @@ export function createControls(options: {
   let signed = '';
 
   function setTool(tool: Tool): void {
+    if (tool.kind === 'piece' && !options.allows('bridge')) {
+      return;
+    }
+
     ui.tool = ui.watching ? { kind: 'select' } : tool;
     changed();
     drawOverlay();
@@ -142,6 +149,7 @@ export function createControls(options: {
     if (
       (entity?.kind === 'building' || entity?.kind === 'transport')
       && entity.owner === ui.viewer
+      && options.allows('salvage')
     ) {
       submit({ t: 'salvage', player: ui.viewer, target: entity.id });
     }
@@ -540,7 +548,8 @@ export function createControls(options: {
       } else if (ui.watching) {
         return;
       } else if (Number.isInteger(slot) && slot >= 1 && slot <= world.bridgeSlots) {
-        ui.tool = { kind: 'piece', hand: slot - 1 };
+        setTool({ kind: 'piece', hand: slot - 1 });
+        return;
       } else {
         return;
       }
