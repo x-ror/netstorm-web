@@ -17,6 +17,7 @@ import {
   type Encyclopedia,
 } from './src/game-data.js';
 import { buildAtlas } from './atlas.js';
+import { pageOf, ROBOTS, sitemap, type Lang, type PageTexts } from './seo.js';
 
 function readData(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`../../data/${name}.json`, import.meta.url), 'utf8'));
@@ -164,6 +165,42 @@ function gameAssets(): Plugin {
   };
 }
 
+/** The pages of the game, `/` and `/en/`, and what is for those who only read them (seo.ts). */
+function pages(): Plugin {
+  const page = (html: string, lang: Lang) => {
+    const texts = readFileSync(new URL(`./messages/${lang}.json`, import.meta.url), 'utf8');
+    return pageOf(html, lang, JSON.parse(texts) as PageTexts);
+  };
+  /** index.html as built, its files named, before it is made the page of a language. */
+  let built = '';
+
+  return {
+    name: 'netstorm-pages',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        built = html;
+        return page(html, 'uk');
+      },
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'en/index.html', source: page(built, 'en') });
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: ROBOTS });
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap() });
+
+      const drawn = ['icons', 'social'].flatMap((folder) =>
+        readdirSync(new URL(`./public/${folder}`, import.meta.url)).map((f) => `${folder}/${f}`),
+      );
+
+      for (const fileName of ['favicon.ico', 'manifest.json', ...drawn]) {
+        const source = readFileSync(new URL(`./public/${fileName}`, import.meta.url));
+        this.emitFile({ type: 'asset', fileName, source });
+      }
+    },
+  };
+}
+
 const SKY = 'sprites/sky.png';
 const TITLE = 'sprites/title.webp';
 
@@ -195,6 +232,7 @@ export default defineConfig(({ command }) => ({
       },
     }),
     gameAssets(),
+    pages(),
   ],
   server: { fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] } },
   build: { target: 'es2022' },

@@ -17,7 +17,7 @@ export function showMenu(
   atlas: Atlas,
 ): Promise<MatchOptions> {
   root.hidden = false;
-  const initial = loadOptions(texts.en);
+  const initial = loadOptions(texts.en, document.documentElement.lang);
   // The interface speaks the language last chosen, as the missions' texts do.
   setLocale(initial.lang, { reload: false });
   return new Promise((resolve) => {

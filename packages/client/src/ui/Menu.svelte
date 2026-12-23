@@ -119,6 +119,7 @@
   // The interface follows the language of the missions' texts, set before the menu is drawn anew.
   $effect.pre(() => {
     setLocale(options.lang, { reload: false });
+    document.documentElement.lang = options.lang;
   });
 
   // The chosen mission is kept in view, when the menu opens and whenever it changes. Only the

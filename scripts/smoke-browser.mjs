@@ -307,6 +307,21 @@ try {
   assert.ok(menu.y >= 0 && menu.y + menu.height <= 800, 'the menu of a unit stays in the window');
   assert.deepEqual(errors, []);
 
+  // The page for those who read English opens in it, and finds the files of the folder above.
+  const english = await browser.newPage();
+  english.on('pageerror', (error) => errors.push(error.message));
+  english.on('response', (response) => {
+    if (response.status() >= 400) {
+      errors.push(`${response.status()} ${response.url()}`);
+    }
+  });
+  await english.goto(`${url}en/`, { waitUntil: 'networkidle' });
+  await english.getByRole('button', { name: /Skirmish/ }).click();
+  await english.getByRole('button', { name: 'Start' }).click();
+  await english.waitForFunction(() => window.ns?.world.tick > 0);
+  await english.close();
+  assert.deepEqual(errors, []);
+
   // Actual emulated DPRs and each discrete physical-pixel zoom level, with reduced motion.
   for (const deviceScaleFactor of [1, 1.5, 2]) {
     const pixelPage = await browser.newPage({

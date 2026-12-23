@@ -227,8 +227,9 @@ export function normalizeOptions(
   };
 }
 
-/** The last options, remembered per browser; storage may be unavailable. */
-export function loadOptions(missions: readonly Mission[]): MatchOptions {
+/** The last options, remembered per browser; storage may be unavailable. A first visit is in the
+ * language of the page opened. */
+export function loadOptions(missions: readonly Mission[], lang?: string): MatchOptions {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
 
@@ -239,7 +240,7 @@ export function loadOptions(missions: readonly Mission[]): MatchOptions {
     // Private windows and blocked storage fall back to the defaults.
   }
 
-  return normalizeOptions({}, missions);
+  return normalizeOptions({ lang }, missions);
 }
 
 export function saveOptions(options: MatchOptions): void {
