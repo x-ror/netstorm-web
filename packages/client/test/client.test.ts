@@ -29,7 +29,7 @@ import { burn, burners, rise, streaksOf, type Spark } from '../src/burning.js';
 import { scatter, type Piece } from '../src/shrapnel.js';
 import { createAlarm } from '../src/alarm.js';
 import { MUZZLES } from '../src/muzzles.js';
-import { paint, paintOf } from '../src/owner-colours.js';
+import { colourOf, paint, paintOf, SIDE_COLOURS } from '../src/owner-colours.js';
 import { createMatchWorld, ENEMY, ME } from '../src/setup.js';
 import { DEFAULT_OPTIONS, MAX_STORM, normalizeOptions, opponentOf } from '../src/options.js';
 import { contract } from '../src/ui/contracts.js';
@@ -1091,6 +1091,17 @@ test('rims and bridge rails take the colour of their side; other pictures keep t
   paint(rail, 'rail', 'blue');
   // On a bridge the plank keeps its orange, the rail turns blue.
   assert.deepEqual([...rail], [185, 123, 71, 255, 178, 103, 54, 255, 68, 105, 134, 255]);
+});
+
+test('every side has a colour of its own, by its number and not by who it is with', () => {
+  assert.deepEqual([1, 2, 3, 4].map(colourOf), ['blue', 'red', 'white', 'green']);
+  assert.equal(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(colourOf)).size, 8);
+  const rims = SIDE_COLOURS.map((colour) => {
+    const rim = pixels();
+    paint(rim, 'rim', colour);
+    return rim.slice(0, 3).join();
+  });
+  assert.equal(new Set(rims).size, SIDE_COLOURS.length);
 });
 
 test('the HUD is built as plain data from the world and the tool in hand', () => {

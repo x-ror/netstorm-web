@@ -1475,6 +1475,8 @@ button.unit .cooling + .stamp {
 }
 #minimap {
   position: fixed;
+  /* Dark as the original's: a white side has to be seen on it. */
+  background: var(--ink);
   right: 10px;
   bottom: 10px;
   z-index: 2;

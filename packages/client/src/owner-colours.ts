@@ -1,14 +1,29 @@
 /**
- * The colours of a side. The original paints the rim of an island and the rails of a bridge in the
- * colour of their owner: blue for the player and his allies, red for the enemy; land of nobody
- * keeps the colours its pictures are saved with (orange rims, grey rails). Read off the running
- * game (10.82) by laying our frames over its screen: each of these colours of a rim or a rail
- * became the same colour wherever it was, while the same colours in a plank or in grass did not
- * change, so only rim and bridge frames are repainted.
+ * The colours of the sides. The original paints the rim of an island and the rails of a bridge in
+ * the colour of their owner; land of nobody keeps the colours its pictures are saved with (orange
+ * rims, grey rails). The colour goes by the number of the side, whoever it is allied with: the
+ * player is the first, so blue, and even an ally who is the second is red. The missions name other
+ * colours (`ai2Color = purple`), but the game does not heed them (seen in To The Rescue!). The
+ * tables are the game's own, read from the memory of 10.82.
  */
 
-/** Which of the two colours a side shows to the player; null for nobody. */
-export type Side = 'blue' | 'red';
+/** The names the original gives the colours, in the order of the sides. */
+export const SIDE_COLOURS = [
+  'blue',
+  'red',
+  'white',
+  'green',
+  'purple',
+  'yellow',
+  'lightblue',
+  'orange',
+] as const;
+export type SideColour = (typeof SIDE_COLOURS)[number];
+
+/** The colour of a side by its number, from 1 on. */
+export function colourOf(side: number): SideColour {
+  return SIDE_COLOURS[(side - 1) % SIDE_COLOURS.length]!;
+}
 
 /** The textures that carry an owner's colour, and which table repaints each. */
 export function paintOf(key: string): 'rim' | 'rail' | null {
@@ -19,70 +34,93 @@ export function paintOf(key: string): 'rim' | 'rail' | null {
   return key.startsWith('slot:bridge:') || key.startsWith('slot:bridgeconnector:') ? 'rail' : null;
 }
 
-/* biome-ignore-start lint/style/noMagicNumbers: colours measured on the original's screen */
-const rgb = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
-const BLUE = [
-  rgb(39, 48, 81),
-  rgb(47, 59, 97),
-  rgb(48, 72, 104),
-  rgb(49, 87, 115),
-  rgb(68, 105, 134),
-  rgb(96, 135, 159),
-] as const;
-const RED_DARK = rgb(99, 36, 7);
-const RED = rgb(119, 9, 9);
-const RED_LIGHT = rgb(167, 66, 56);
-const RED_RAIL = rgb(191, 75, 71);
+/* biome-ignore-start lint/style/noMagicNumbers: colours of the original */
+/** What a side is on the minimap. The last four are not seen there: a light tone of the rim (`?`). */
+export const MAP_COLOURS: Readonly<Record<SideColour, number>> = {
+  blue: 0x9bd2ce,
+  red: 0xff0000,
+  white: 0xffffff,
+  green: 0x76ad69,
+  purple: 0x998ec5,
+  yellow: 0xe8db5a,
+  lightblue: 0x479087,
+  orange: 0xefa22b,
+};
 
-/** Rim colours as saved, and what each becomes for the player's side and for the enemy's. */
-const RIM: readonly [number, number, number][] = [
-  [rgb(125, 47, 40), BLUE[0], RED_DARK],
-  [rgb(128, 57, 30), BLUE[0], RED_DARK],
-  [rgb(134, 81, 49), BLUE[0], RED_DARK],
-  [rgb(136, 77, 32), BLUE[0], RED_DARK], // red measured; blue by its neighbours (`?`)
-  [rgb(142, 94, 34), BLUE[0], RED_DARK],
-  [rgb(142, 98, 53), BLUE[1], RED_DARK],
-  [rgb(153, 86, 52), BLUE[2], RED],
-  [rgb(160, 119, 48), BLUE[2], RED],
-  [rgb(156, 107, 60), BLUE[3], RED],
-  [rgb(162, 123, 70), BLUE[3], RED],
-  [rgb(176, 116, 54), BLUE[3], RED],
-  [rgb(178, 103, 54), BLUE[3], RED],
-  [rgb(187, 86, 34), BLUE[3], RED],
-  [rgb(185, 123, 71), BLUE[4], RED],
-  [rgb(197, 149, 60), BLUE[4], RED],
-  [rgb(211, 100, 27), BLUE[4], RED],
-  [rgb(193, 135, 80), BLUE[4], RED_LIGHT],
-  [rgb(238, 126, 40), BLUE[4], RED_LIGHT],
-  [rgb(238, 144, 41), BLUE[4], RED_LIGHT],
-  [rgb(201, 151, 80), BLUE[5], RED_LIGHT],
-  [rgb(226, 185, 82), BLUE[5], RED_LIGHT],
-  [rgb(239, 162, 43), BLUE[5], RED_LIGHT],
+/** Rim colours as saved, and what each becomes for the sides in the order of SIDE_COLOURS. */
+const RIM: readonly (readonly number[])[] = [
+  [0xc5953c, 0x446986, 0x770909, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefb02c, 0x3a5b58, 0xd3641b],
+  [0xd9b888, 0x6694a3, 0xbf4b47, 0xe5dce3, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
+  [0xdbb77b, 0x6694a3, 0xbf4b47, 0xe5dce3, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
+  [0xdeaa7f, 0x6694a3, 0xbf4b47, 0xe5dce3, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
+  [0xd59d68, 0x6694a3, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
+  [0xcf8c55, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
+  [0xc18750, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefbc2d, 0x357a70, 0xee7e28],
+  [0xb97b47, 0x446986, 0x770909, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefb02c, 0x3a5b58, 0xd3641b],
+  [0xb07436, 0x315773, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
+  [0xb28139, 0x446986, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
+  [0xa07730, 0x304868, 0x770909, 0x958f8a, 0x7e9945, 0x63627b, 0xb28139, 0x186355, 0xbb5622],
+  [0xa27b46, 0x315773, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
+  [0x9c6b3c, 0x315773, 0x770909, 0x958f8a, 0x7e9945, 0x63627b, 0xb28139, 0x186355, 0xbb5622],
+  [0x99632b, 0x2f3b61, 0x632407, 0x958f8a, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0xbb5622],
+  [0x945326, 0x2f3b61, 0x632407, 0x808080, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0x80391e],
+  [0x995634, 0x304868, 0x770909, 0x958f8a, 0x6d8b36, 0x63627b, 0xb28139, 0x186355, 0xbb5622],
+  [0x8e5e22, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x143e39, 0x80391e],
+  [0x8e6235, 0x2f3b61, 0x632407, 0x958f8a, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0xbb5622],
+  [0x865131, 0x273051, 0x632407, 0x808080, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0x80391e],
+  [0x884d20, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x1b2515, 0x80391e],
+  [0x80391e, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x1b2515, 0x80391e],
+  [0x88382f, 0x273051, 0x632407, 0x808080, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0x80391e],
+  [0xe2b952, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x479087, 0xefa22b],
+  [0xc99750, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
+  [0xcc813c, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefbc2d, 0x357a70, 0xee7e28],
+  [0xd1954a, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
+  [0xb26736, 0x315773, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
+  [0xefa22b, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
+  [0xee9029, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xee9029],
+  [0xee7e28, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xee7e28],
+  [0xd3641b, 0x446986, 0x770909, 0x958f8a, 0x94aa3f, 0x6e6696, 0xc5953c, 0x186355, 0xd3641b],
+  [0xbb5622, 0x315773, 0x770909, 0x958f8a, 0x7e9945, 0x63627b, 0xc5953c, 0x186355, 0xbb5622],
+  [0x7d2f28, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x1b2515, 0x80391e],
 ];
 /** Rail colours of the Bridge frames, likewise. */
-const RAIL: readonly [number, number, number][] = [
-  [rgb(90, 90, 107), BLUE[3], RED_RAIL],
-  [rgb(82, 90, 99), BLUE[4], RED_RAIL],
-  [rgb(82, 82, 107), BLUE[5], RED_RAIL],
+const RAIL: readonly (readonly number[])[] = [
+  [0x5a636b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x5a6373, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x636373, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x63636b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x6b636b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x6b6373, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x666775, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x6b6b7b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x6b6b84, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x737384, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
+  [0x6f6f7c, 0x291c1f, 0xbf4b47, 0x363335, 0x1b2515, 0x291c1f, 0x492214, 0x357a70, 0x492214],
+  [0x736b73, 0x273051, 0xbf4b47, 0x453d4d, 0x2d3c22, 0x302333, 0x673517, 0x357a70, 0x632407],
+  [0x635a73, 0x2f3b61, 0xbf4b47, 0x605e6a, 0x374222, 0x453d4d, 0x8e5e22, 0x357a70, 0x80391e],
+  [0x635a6b, 0x304868, 0xbf4b47, 0x808080, 0x505e2e, 0x494864, 0xb28139, 0x357a70, 0xbb5622],
+  [0x5a5a6b, 0x315773, 0xbf4b47, 0x958f8a, 0x607038, 0x63627b, 0xc5953c, 0x357a70, 0xd3641b],
+  [0x525a63, 0x446986, 0xbf4b47, 0xb2a9ad, 0x6d8b36, 0x6e6696, 0xefb02c, 0x357a70, 0xee7e28],
+  [0x52526b, 0x60879f, 0xbf4b47, 0xe5dce3, 0x7e9945, 0x7f71b6, 0xefbc2d, 0x357a70, 0xee9029],
+  [0x5a5263, 0x6694a3, 0xbf4b47, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x357a70, 0xefa22b],
 ];
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
-const TABLES = {
-  rim: { blue: table(RIM, 1), red: table(RIM, 2) },
-  rail: { blue: table(RAIL, 1), red: table(RAIL, 2) },
-} as const;
+const TABLES = { rim: tables(RIM), rail: tables(RAIL) } as const;
 
-function table(rows: readonly [number, number, number][], column: 1 | 2): Map<number, number> {
-  return new Map(rows.map((row) => [row[0], row[column]]));
+function tables(rows: readonly (readonly number[])[]): Record<SideColour, Map<number, number>> {
+  return Object.fromEntries(
+    SIDE_COLOURS.map((colour, i) => [colour, new Map(rows.map((row) => [row[0]!, row[i + 1]!]))]),
+  ) as Record<SideColour, Map<number, number>>;
 }
 
 const CHANNEL = 8;
 const BYTE = 0xff;
 const PIXEL = 4;
 
-/** Repaint RGBA pixels in place with a side's colours. */
-export function paint(pixels: Uint8ClampedArray, kind: 'rim' | 'rail', side: Side): void {
-  const swap = TABLES[kind][side];
+/** Repaint RGBA pixels in place with a side's colour. */
+export function paint(pixels: Uint8ClampedArray, kind: 'rim' | 'rail', colour: SideColour): void {
+  const swap = TABLES[kind][colour];
 
   for (let i = 0; i < pixels.length; i += PIXEL) {
     const to = swap.get(

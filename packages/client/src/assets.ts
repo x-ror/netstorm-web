@@ -1,5 +1,5 @@
-import { Assets, Rectangle, Texture, type TextureSource } from 'pixi.js';
-import { paint, paintOf, type Side } from './owner-colours.js';
+import { Assets, Rectangle, Texture } from 'pixi.js';
+import { paint, paintOf, type SideColour } from './owner-colours.js';
 
 /** What the build packs the frames into (atlas.ts): the atlas files, and for each texture key its
  * atlas, its rectangle there and, for a frame drawn about its hot spot, where the picture lies
@@ -33,59 +33,60 @@ export async function loadTextures(atlas: Atlas): Promise<Map<string, Texture>> 
     }
   }
 
-  addSides(atlas, sheets, textures);
   return textures;
 }
 
-const SIDES: readonly Side[] = ['blue', 'red'];
+/** How wide the sheet of repainted frames is, and the gap between them on it. */
+const SHEET = 1024;
+const GAP = 1;
 
 /**
- * Rims and bridges in the colours of the two sides, as `key:blue` and `key:red`: a copy of each
- * atlas that has such frames, with only those frames repainted, since the same colours are found in
- * the pictures of units too.
+ * Rims and bridges in the colours of the sides of a battle, as `key:blue` and so on: for each colour
+ * not painted yet a sheet of those frames alone, since the same colours are found in the pictures of
+ * units too.
  */
-function addSides(atlas: Atlas, sheets: Texture[], textures: Map<string, Texture>): void {
-  const painted = Object.entries(atlas.frames).filter(([key]) => paintOf(key) !== null);
+export function paintSides(
+  atlas: Atlas,
+  textures: Map<string, Texture>,
+  colours: Iterable<SideColour>,
+): void {
+  const keys = Object.keys(atlas.frames).filter((key) => paintOf(key) !== null);
+  const { places, height } = shelve(keys.map((key) => textures.get(key)!.frame));
 
-  for (const side of SIDES) {
-    const copies = new Map<number, TextureSource>();
-
-    for (const [index, sheet] of sheets.entries()) {
-      const mine = painted.filter(([, [at]]) => at === index);
-
-      if (mine.length === 0) {
-        continue;
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = sheet.source.width;
-      canvas.height = sheet.source.height;
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-
-      if (!context) {
-        return; // no 2D canvas: every side keeps the saved colours
-      }
-
-      context.drawImage(sheet.source.resource as CanvasImageSource, 0, 0);
-
-      for (const [key, [, x, y, width, height]] of mine) {
-        const frame = context.getImageData(x!, y!, width!, height!);
-        paint(frame.data, paintOf(key)!, side);
-        context.putImageData(frame, x!, y!);
-      }
-
-      const source = Texture.from(canvas).source;
-      source.scaleMode = 'nearest';
-      copies.set(index, source);
+  for (const colour of colours) {
+    if (keys.length === 0 || textures.has(`${keys[0]}:${colour}`)) {
+      continue;
     }
 
-    for (const [key, [at, x, y, width, height]] of painted) {
+    const canvas = document.createElement('canvas');
+    canvas.width = SHEET;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+
+    if (!context) {
+      return; // no 2D canvas: every side keeps the saved colours
+    }
+
+    for (const [i, key] of keys.entries()) {
       const plain = textures.get(key)!;
-      const texture = new Texture({
-        source: copies.get(at!)!,
-        frame: new Rectangle(x, y, width, height),
-      });
-      textures.set(`${key}:${side}`, texture);
+      const { x: fromX, y: fromY, width: w, height: h } = plain.frame;
+      const [x, y] = places[i]!;
+      const picture = plain.source.resource as CanvasImageSource;
+      context.drawImage(picture, fromX, fromY, w, h, x, y, w, h);
+      const pixels = context.getImageData(x, y, w, h);
+      paint(pixels.data, paintOf(key)!, colour);
+      context.putImageData(pixels, x, y);
+    }
+
+    const { source } = Texture.from(canvas);
+    source.scaleMode = 'nearest';
+
+    for (const [i, key] of keys.entries()) {
+      const plain = textures.get(key)!;
+      const [x, y] = places[i]!;
+      const frame = new Rectangle(x, y, plain.frame.width, plain.frame.height);
+      const texture = new Texture({ source, frame });
+      textures.set(`${key}:${colour}`, texture);
       const spot = hotSpots.get(plain);
 
       if (spot) {
@@ -93,4 +94,29 @@ function addSides(atlas: Atlas, sheets: Texture[], textures: Map<string, Texture
       }
     }
   }
+}
+
+/** Lay pictures in rows across a sheet: where each goes, and how high the sheet gets. */
+function shelve(frames: readonly { width: number; height: number }[]): {
+  places: [number, number][];
+  height: number;
+} {
+  const places: [number, number][] = [];
+  let x = 0;
+  let y = 0;
+  let row = 0;
+
+  for (const { width, height } of frames) {
+    if (x + width > SHEET) {
+      x = 0;
+      y += row + GAP;
+      row = 0;
+    }
+
+    places.push([x, y]);
+    x += width + GAP;
+    row = Math.max(row, height);
+  }
+
+  return { places, height: y + row };
 }
