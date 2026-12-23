@@ -35,6 +35,7 @@ import {
 } from '@netstorm/sim';
 import {
   GROUND_FRAMES,
+  groundFrame,
   SKY,
   bridgeSlot,
   fringeSlot,
@@ -917,10 +918,7 @@ export function createWorldRenderer(
       return 'bridge:cracked';
     }
 
-    const set = groundSet(owner);
-    // A fixed scatter of the grass variants, so a redraw does not reshuffle the ground.
-    const frame = GROUND_FRAMES[((x * SCATTER_X) ^ (y * SCATTER_Y)) % GROUND_FRAMES.length]!;
-    return `ground:${set}:${frame}`;
+    return `ground:${groundSet(owner)}:${groundFrame(x, y)}`;
   }
 
   // --- entities
