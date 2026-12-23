@@ -123,6 +123,7 @@
   "net_one_team": "Everybody is in one team. Somebody has to change seats.",
   "net_left_battle": "{name} leaves the battle",
   "net_refused_version": "Your version of the game is not the server's. Reload the page.",
+  "net_refused_rules": "You and the host of the room have different versions of the game. Both of you should reload the page.",
   "net_refused_no_room": "There is no such room. Check the code.",
   "net_refused_full": "This room is full.",
   "net_refused_begun": "This battle has already begun.",

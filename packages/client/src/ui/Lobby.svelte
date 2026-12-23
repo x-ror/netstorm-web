@@ -37,6 +37,7 @@
 
   const REFUSALS: Record<Refusal, () => string> = {
     version: m.net_refused_version,
+    rules: m.net_refused_rules,
     'no room': m.net_refused_no_room,
     full: m.net_refused_full,
     begun: m.net_refused_begun,

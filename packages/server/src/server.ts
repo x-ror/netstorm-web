@@ -1,8 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
-import { RULES_VERSION } from '@netstorm/sim';
 import {
   parseClientMessage,
   PROTOCOL_VERSION,
@@ -19,6 +17,8 @@ const CODE_SIGNS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const MAX_ROOMS = 200;
 const MAX_SOCKETS = 500;
+/** Connections from one address: a household and its spare tabs, not a flood. */
+const MAX_PER_ADDRESS = 16;
 const MAX_MESSAGE = 16_384;
 /** Unsent bytes at which a player who no longer reads is let go. */
 const MAX_UNSENT = 1_048_576;
@@ -37,14 +37,19 @@ const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 
 export interface ServerOptions {
-  port: number;
+  /** Where to listen: a port of a machine, or the path of a socket that a proxy beside it reads. */
+  port?: number;
   host?: string;
+  path?: string;
+  /** What this build of the server goes by, told to whoever asks for `PATH` without a socket. */
+  build?: string;
   /** Milliseconds of a turn, for tests that are in a hurry. */
   turnMs?: number;
   pulseMs?: number;
 }
 
 export interface RunningServer {
+  /** 0 on a socket. */
   port: number;
   close(): Promise<void>;
 }
@@ -52,6 +57,7 @@ export interface RunningServer {
 /** One connection: the room it is in and the number it has there, and how much it has been saying. */
 interface Player {
   socket: WebSocket;
+  address: string;
   room: Room | null;
   id: number;
   alive: boolean;
@@ -62,14 +68,22 @@ interface Player {
 
 /** Serve battles until closed. */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const rooms = new Map<string, { room: Room; opened: number; sockets: Map<number, WebSocket> }>();
+  const rooms = new Map<
+    string,
+    { room: Room; rules: number; opened: number; sockets: Map<number, WebSocket> }
+  >();
   const players = new Set<Player>();
 
   const http = createServer((request, response) => {
-    // For whoever watches over the server; there are no pages here.
-    const healthy = request.url === '/health';
-    response.writeHead(healthy ? HTTP_OK : HTTP_NOT_FOUND, { 'Content-Type': 'text/plain' });
-    response.end(healthy ? `ok, ${rooms.size} rooms, ${players.size} players\n` : 'not found\n');
+    // For whoever watches over the server, and for the deploy, which compares the versions; there
+    // are no pages here.
+    const answers: Record<string, string> = {
+      '/health': `ok, ${rooms.size} rooms, ${players.size} players\n`,
+      [PATH]: `protocol ${PROTOCOL_VERSION}, build ${options.build ?? 'none'}\n`,
+    };
+    const answer = Object.hasOwn(answers, request.url ?? '') ? answers[request.url!] : undefined;
+    response.writeHead(answer ? HTTP_OK : HTTP_NOT_FOUND, { 'Content-Type': 'text/plain' });
+    response.end(answer ?? 'not found\n');
   });
   const sockets = new WebSocketServer({ server: http, path: PATH, maxPayload: MAX_MESSAGE });
 
@@ -101,7 +115,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   /** Give a player his seat in a room he has opened or found. */
   const seat = (player: Player, message: Extract<ClientMessage, { t: 'open' | 'join' }>): void => {
-    if (message.protocol !== PROTOCOL_VERSION || message.rules !== RULES_VERSION) {
+    if (message.protocol !== PROTOCOL_VERSION) {
       return refuse(player.socket, 'version');
     }
 
@@ -123,13 +137,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           send(socket, said);
         }
       });
-      rooms.set(code, { room, opened: performance.now(), sockets: seats });
+      rooms.set(code, { room, rules: message.rules, opened: performance.now(), sockets: seats });
     }
 
     const found = rooms.get(code);
 
     if (!found) {
       return refuse(player.socket, 'no room');
+    }
+
+    // The server plays nothing, so it need not know the rules: only the players have to agree.
+    if (found.rules !== message.rules) {
+      return refuse(player.socket, 'rules');
     }
 
     if (found.room.begun || found.room.full) {
@@ -193,9 +212,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
   };
 
-  sockets.on('connection', (socket) => {
+  sockets.on('connection', (socket, request) => {
+    // On a socket there is only the proxy, which tells whom it speaks for; from anyone else the
+    // header is a stranger's word.
+    const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',');
+    const address = request.socket.remoteAddress ?? forwarded.at(-1)!.trim();
     const player: Player = {
       socket,
+      address,
       room: null,
       id: 0,
       alive: true,
@@ -203,7 +227,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       at: performance.now(),
     };
 
-    if (players.size >= MAX_SOCKETS) {
+    const neighbours = [...players].filter((other) => other.address === address).length;
+
+    if (players.size >= MAX_SOCKETS || neighbours >= MAX_PER_ADDRESS) {
       return refuse(socket, 'busy');
     }
 
@@ -258,11 +284,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
-    http.listen(options.port, options.host, resolve);
+    const { port, host, path } = options;
+    // The proxy may run as another user.
+    http.listen(path ? { path, readableAll: true, writableAll: true } : { port, host }, resolve);
   });
 
+  const at = http.address();
   return {
-    port: (http.address() as AddressInfo).port,
+    port: at && typeof at === 'object' ? at.port : 0,
     close: async () => {
       clearInterval(pulse);
       clearInterval(ping);
