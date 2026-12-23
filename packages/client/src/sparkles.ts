@@ -4,8 +4,9 @@ import { TH, TW } from './projection.js';
 import type { Box } from './selection-marks.js';
 
 /**
- * The white sparkles over a unit that casts a Spell and over a Workshop that takes a Knowledge or
- * ends its Upgrade (type `flare` of netstorm.game 10.82, FUN_00469e20, 0x469c40). Six at a time,
+ * The white sparkles over a unit that casts a Spell and over a Workshop that takes a Knowledge,
+ * ends its Upgrade or is of Level IV (type `flare` of netstorm.game 10.82, FUN_00469e20, 0x469c40,
+ * FUN_00462b20). Six at a time,
  * each at a place of its own and at a pace of its own, run through the frames of the type, of which
  * the first and the last are blank. As one goes out the next is lit beside it. When a Spell has gone
  * off those still alight burn out. Time is in tenths of a second.
@@ -18,8 +19,9 @@ const PACE = { least: 0.5, most: 1.3 } as const;
 const WAIT = { least: 0.5, most: 1.2 } as const;
 /** How far from the corner of a cell nearest to the last the next one is, in cells. */
 const STRAY = 0.4;
-/** Over a Workshop each is lit twice. */
+/** Over a Workshop each is lit twice; over one of Level IV two are lit but once, again and again. */
 const TWICE = 2;
+const SHIMMER = 2;
 /** The box they keep to by one who casts, as measured on a recording of a Golem. */
 const BY_CASTER: Box = { left: 1, top: -24, width: 14, height: 21 };
 
@@ -54,6 +56,11 @@ export class Sparkles {
     this.light(at, box, delay, null);
   }
 
+  /** The two that a Workshop of the last Level lights each half a second. */
+  shimmer(at: Spot, box: Box): void {
+    this.light(at, box, 0, null, SHIMMER, 1);
+  }
+
   /** `tenths` later, with these units casting, each at its hot spot. */
   advance(casters: ReadonlyMap<number, Spot>, tenths: number): void {
     for (const id of this.casting) {
@@ -77,8 +84,15 @@ export class Sparkles {
     }
   }
 
-  private light(at: Spot, box: Box, delay: number, caster: number | null): void {
-    for (let i = 0; i < AT_ONCE; i++) {
+  private light(
+    at: Spot,
+    box: Box,
+    delay: number,
+    caster: number | null,
+    count = AT_ONCE,
+    times = TWICE,
+  ): void {
+    for (let i = 0; i < count; i++) {
       const sprite = this.layer.addChild(new Sprite());
       sprite.visible = false;
       sprite.position.set(
@@ -87,7 +101,7 @@ export class Sparkles {
       );
       const pace = this.between(PACE);
       const frame = -(delay + this.between(WAIT)) / pace;
-      this.lit.add({ sprite, caster, left: TWICE, frame, pace });
+      this.lit.add({ sprite, caster, left: times, frame, pace });
     }
   }
 

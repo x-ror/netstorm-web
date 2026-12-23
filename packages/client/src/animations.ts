@@ -80,9 +80,9 @@ const LOOPS: Readonly<Record<string, number>> = {
   windflyer: 13,
   rainflyer: 16,
   rainballoon: 20,
-  // Buildings: the Sun Generator and the Thunder Temple are whole frames; the other Generators
-  // have one.
-  sunbattery: 8,
+  // Buildings: the Thunder Temple's frames are whole. So are the Sun Generator's eight, but nothing
+  // in the original turns it: it stands on the first, as a recording of the game shows.
+  sunbattery: 1,
   windbattery: 1,
   rainbattery: 1,
   thunderbattery: 1,
@@ -98,10 +98,15 @@ const LOOPS: Readonly<Record<string, number>> = {
 /**
  * A geyser is its rock (slot 49, the "baseframe" of geyser.type) and its steam. The first 17 slots
  * are whole pictures, rock and a tall plume; the next two runs of 16 are the plume alone, lower
- * each time, and go over the rock. That the plume sinks as the geyser is spent, by thirds of its
- * stock, is our reading of the three heights (`?`).
+ * each time, and go over the rock. `over` is the part of its stock it has more than, and `frame`
+ * the seconds of a frame: the lower the plume the slower (FUN_004aa8a0 of netstorm.game 10.82).
  */
-const GEYSER = { rock: 49, full: 17, plumes: [17, 33], plume: 16 } as const;
+const GEYSER_ROCK = 49;
+const PLUMES: readonly { over: number; first: number; frames: number; frame: number }[] = [
+  { over: 0.75, first: 0, frames: 17, frame: 0.03 },
+  { over: 0.5, first: 17, frames: 16, frame: 0.06 },
+  { over: 0, first: 33, frames: 16, frame: 0.09 },
+];
 const NUGGET_CYCLE = 9;
 /** A carried crystal or captive shows over its carrier in flashes and then no more. Measured in the
  * original on a Golem and on a Priest: four flashes of 0.2 s, 0.4 s apart, in ticks. */
@@ -165,11 +170,12 @@ const SUN_POST = 9;
 const ACID_POST = 3;
 const ACID_STEP = 3;
 /** Temples that are a still picture with a moving one laid over it: the slot of the building and
- * the first slot and length of what moves. */
+ * the first slot and length of what moves, 0.08 s a frame (FUN_005212e0, FUN_00521500). */
 const TEMPLES: Readonly<Record<string, { base: number; first: number; cycle: number }>> = {
   windvortex: { base: 13, first: 0, cycle: 13 },
   rainvortex: { base: 0, first: 1, cycle: 14 },
 };
+const TEMPLE_FRAME = 0.08;
 /**
  * The Disc Thrower is a base (slot 32) with an arm laid over it, which a spring spins round about
  * four times before each throw (guns.ts `armSlot`).
@@ -211,9 +217,10 @@ const CRAB_SIDEWAYS: ReadonlySet<number> = new Set([1, 2, 3, 5, 6, 7]);
 const DEVIL_SPIN = { until: 2, step: 0.05 } as const;
 const DEVIL_FORMS = { from: 4, first: 13, last: 21, perSecond: 4.5 } as const;
 /**
- * A Workshop's frame groups A to D are its Levels I to IV, the building growing with each
- * (Factory.cpp of netstorm.game 10.82 shows the group of its level). The first frame of a group is
- * the whole building; how the rest of a group plays is not read (`?`), so it stands still.
+ * A Workshop's frame groups A to D are its Levels I to IV, the building growing with each, and each
+ * frame the whole building (Factory.cpp of netstorm.game 10.82). The Rain Workshop goes round the
+ * three of its group, half a second each; the Sun Workshop shows one of its four for eight seconds,
+ * then one at random again (FUN_004615b0, FUN_00462b20).
  */
 const WORKSHOP_GROUP: Readonly<Record<string, number>> = {
   sunfactory: 4,
@@ -221,6 +228,11 @@ const WORKSHOP_GROUP: Readonly<Record<string, number>> = {
   rainfactory: 3,
   thunderfactory: 1,
 };
+/** Seconds a frame of a Rain Workshop, and of a Sun one. */
+const RAIN_WORKSHOP_FRAME = 0.5;
+const SUN_WORKSHOP_FRAME = 8;
+const HASH = [0x9e3779b1, 0x85ebca77, 0xc2b2ae3d] as const;
+const HASH_SHIFT = 15;
 /**
  * An Altar is two pictures: the ring (type Dais) and the horns over it (type Altar). The ring
  * shows how many of the five runes are warded: a still for each count (slots 3, 14, 25, ... for
@@ -290,11 +302,69 @@ function turnTo(aims: Map<number, number>, id: number, want: number, size: numbe
   return next;
 }
 
-/** How far a geyser is spent: 0 while it has over two thirds of its stock, 1 over a third, 2 with
- * anything left, 3 run dry. */
-function geyserLevel(stock: number, whole: number): number {
-  const THIRDS = 3;
-  return stock <= 0 ? THIRDS : Math.min(THIRDS - 1, Math.floor(((whole - stock) * THIRDS) / whole));
+/** The picture of a geyser and the plume laid over it, `ticks` into the battle, fractions of a tick
+ * included. While it is nearly full the two are one picture; run dry it is a rock. */
+function geyserSlots(stock: number, whole: number, ticks: number): [Slot, Slot | null] {
+  const plume = PLUMES.find(({ over }) => stock / whole > over);
+
+  if (!plume) {
+    return [['geyser', GEYSER_ROCK], null];
+  }
+
+  const at = plume.first + (Math.floor(ticks / TPS / plume.frame) % plume.frames);
+  return plume.first === 0
+    ? [['geyser', at], null]
+    : [
+        ['geyser', GEYSER_ROCK],
+        ['geyser', at],
+      ];
+}
+
+/** What moves over a Temple, `ticks` into the battle; null over one that is a single picture. */
+function templeOver(type: string, ticks: number): Slot | null {
+  const temple = TEMPLES[type];
+  return temple
+    ? [type, temple.first + (Math.floor(ticks / TPS / TEMPLE_FRAME) % temple.cycle)]
+    : null;
+}
+
+/** What of a unit runs by the clock, not by the step: its picture, and what lies over it; null for
+ * one that does not. */
+export function clockSlots(
+  entity: DeepReadonly<Entity>,
+  ticks: number,
+  world: WorldView,
+): { body: Slot | null; over: Slot | null } | null {
+  if (entity.kind === 'geyser') {
+    const [body, over] = geyserSlots(entity.stock, world.geyserStock, ticks);
+    return { body, over };
+  }
+
+  const over =
+    entity.kind === 'building' && entity.rising === 0 ? templeOver(entity.type, ticks) : null;
+  return over && { body: null, over };
+}
+
+/** The frame of a Workshop within the group of its Level. */
+function workshopFrame(b: DeepReadonly<Building>, tick: number, frames: number): number {
+  if (b.rising > 0) {
+    return 0;
+  }
+
+  switch (b.type) {
+    case 'rainfactory':
+      return Math.floor(tick / (RAIN_WORKSHOP_FRAME * TPS)) % frames;
+    case 'sunfactory':
+      return chance(b.id, Math.floor(tick / (SUN_WORKSHOP_FRAME * TPS)), frames);
+    default:
+      return 0;
+  }
+}
+
+/** One of so many at random, the same each time for one thing's turn. */
+function chance(id: number, turn: number, among: number): number {
+  const mixed = Math.imul(Math.imul(id + 1, HASH[0]) ^ Math.imul(turn + 1, HASH[1]), HASH[2]);
+  return ((mixed ^ (mixed >>> HASH_SHIFT)) >>> 0) % among;
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: the frame clocks of BaseFlyerProcess */
@@ -642,7 +712,7 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
   const group = WORKSHOP_GROUP[b.type];
 
   if (group) {
-    return [b.type, b.upgrades * group];
+    return [b.type, b.upgrades * group + workshopFrame(b, tick, group)];
   }
 
   switch (b.type) {
@@ -756,10 +826,7 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
   const elapsed = scene.states.enter(entity.id, state, tick);
 
   if (entity.kind === 'geyser') {
-    return [
-      'geyser',
-      geyserLevel(entity.stock, world.geyserStock) === 0 ? tick % GEYSER.full : GEYSER.rock,
-    ];
+    return geyserSlots(entity.stock, world.geyserStock, tick)[0];
   }
 
   if (entity.kind === 'crystal') {
@@ -882,8 +949,7 @@ export function overlayOf(
   }
 
   if (entity.kind === 'geyser') {
-    const plume = GEYSER.plumes[geyserLevel(entity.stock, world.geyserStock) - 1];
-    return plume === undefined ? null : ['geyser', plume + (tick % GEYSER.plume)];
+    return geyserSlots(entity.stock, world.geyserStock, tick)[1];
   }
 
   if (entity.kind !== 'building' || entity.rising > 0) {
@@ -943,13 +1009,7 @@ export function overlayOf(
     return rise === null ? null : [entity.type, rise];
   }
 
-  const temple = TEMPLES[entity.type];
-
-  if (temple) {
-    return [entity.type, temple.first + (tick % temple.cycle)];
-  }
-
-  return null;
+  return templeOver(entity.type, tick);
 }
 
 /** The crystal over its carrier, `since` ticks after it was picked up or its carrier selected; or

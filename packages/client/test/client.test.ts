@@ -52,6 +52,7 @@ import {
   flyerSlot,
   heading,
   launchSound,
+  clockSlots,
   overlayOf,
   shadowOf,
   shotFrame,
@@ -665,25 +666,31 @@ test('animated entities show a slot of their type for the tick', () => {
   golem.path = [];
 
   assert.deepEqual(slotOf(golem, 4, headings), ['sunwalker', 2 * 8]); // stands as it stopped
-  // A full geyser is whole pictures; a spent one is its rock with a lower plume laid over it.
+  // A full geyser is whole pictures, 0.03 s each; a spent one is its rock with a plume laid over
+  // it, lower and slower with less than three quarters of its stock, and again from a half.
   const geyser = [...world.entities.values()].find((e) => e.kind === 'geyser')!;
   const view = world.view();
   assert.deepEqual(
     [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
-    [['geyser', 1], null],
+    [['geyser', 60 % 17], null],
   );
 
   if (geyser.kind === 'geyser') {
-    geyser.stock = world.geyserStock / 2;
+    geyser.stock = world.geyserStock * 0.75;
     assert.deepEqual(
       [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
       [
         ['geyser', 49],
-        ['geyser', 17 + 2],
+        ['geyser', 17 + (30 % 16)],
       ],
     );
-    geyser.stock = 200;
-    assert.deepEqual(overlayOf(geyser, 18, view), ['geyser', 33 + 2]);
+    geyser.stock = world.geyserStock / 2;
+    assert.deepEqual(overlayOf(geyser, 18, view), ['geyser', 33 + (20 % 16)]);
+    // Between the steps too.
+    assert.deepEqual(clockSlots(geyser, 18.95, view), {
+      body: ['geyser', 49],
+      over: ['geyser', 33 + (21 % 16)],
+    });
     geyser.stock = 0;
     assert.deepEqual(
       [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
@@ -694,8 +701,20 @@ test('animated entities show a slot of their type for the tick', () => {
   // A Wind Temple is a still picture with its whirl laid over it.
   const temple = world.templeOf(ME)!;
   assert.deepEqual(slotOf(temple, 14, headings), ['windvortex', 13]);
-  assert.deepEqual(overlayOf(temple, 14, world.view()), ['windvortex', 1]);
+  assert.deepEqual(overlayOf(temple, 14, world.view()), ['windvortex', 17 % 13]);
   assert.equal(overlayOf(golem, 14, world.view()), null);
+  // A Rain Workshop goes round the frames of its Level, half a second each; a Sun Workshop keeps
+  // one of its four for eight seconds.
+  const shops = (type: string, upgrades: number) => {
+    const shop = world.spawnBuilding(type, ME, 30, 30);
+    shop.upgrades = upgrades;
+    return (tick: number) => slotOf(shop, tick, headings)![1];
+  };
+  const rain = shops('rainfactory', 1);
+  assert.deepEqual([0, 4, 5, 10, 15].map(rain), [3, 3, 4, 5, 3]);
+  const sun = Array.from({ length: 1600 }, (_, tick) => tick).map(shops('sunfactory', 2));
+  assert.deepEqual([...new Set(sun)].sort(), [10, 11, 8, 9]);
+  assert.ok(sun.every((slot, tick) => tick % 80 === 0 || slot === sun[tick - 1]));
   // A Bulf has four headings: a step to the north-east shows the frames of east.
   const bulf = world.spawnTransport('bulf', ME, 41, 41);
   bulf.path = [[42, 40]];

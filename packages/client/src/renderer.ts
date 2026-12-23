@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
+  MAX_UPGRADES,
   type WorldView,
   type DeepReadonly,
   type Entity,
@@ -48,6 +49,7 @@ import {
   iceCannonSlot,
   shotFrame,
   launchSound,
+  clockSlots,
   overlayOf,
   shadowOf,
   signOn,
@@ -242,6 +244,8 @@ const PLACED_COLOR = 0xbfe9ff;
 const DEVIL_FORMS_WEST = -1.4;
 /** Tenths of a second between the two lots of sparkles over a Workshop that takes a Knowledge. */
 const TWINKLE_GAP = 3.5;
+/** Ticks between the sparkles of a Workshop of the last Level: event 5 of FUN_004615b0, 0.5 s. */
+const SHIMMER_EVERY = 5;
 /** Ticks between two bursts of an Ice Cannon, the four shots of one being within a second. */
 const SMOKE_GAP = 10;
 /* biome-ignore-start lint/style/noMagicNumbers: slots of fenceshield.type and range.type */
@@ -1406,6 +1410,16 @@ export function createWorldRenderer(
       sprite.alpha = isGlass(entity) ? 0 : 1;
       const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
       attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1, ownerOf(entity));
+
+      if (
+        entity.kind === 'building'
+        && entity.upgrades === MAX_UPGRADES
+        && world.tick % SHIMMER_EVERY === 0
+        && !hiddenFrom(entity, viewer())
+      ) {
+        sparkles.shimmer(sprite.position, boxOf(sprite));
+      }
+
       const cargo = cargoOf(entity);
       const cargoZ = castBy(entity) ? CAST_Z : CARGO_Z;
       attach(cargos, entity.id, cargo, sprite, cargoZ, 1, ownerOf(heldBy(entity.id)));
@@ -2593,6 +2607,19 @@ export function createWorldRenderer(
 
         if (isAltar(entity) && sprite instanceof Sprite) {
           drawSign(entity, sprite, dt);
+        }
+
+        // So do the plumes of geysers and what whirls over a Temple.
+        const run = clockSlots(entity, presentationTick, world);
+
+        if (run?.body && sprite instanceof Sprite) {
+          retexture(sprite, run.body);
+        }
+
+        const whirl = run?.over && overlays.get(entity.id);
+
+        if (whirl instanceof Sprite) {
+          retexture(whirl, run!.over!, ownerOf(entity));
         }
 
         // A flyer's frames run by the clock, faster than the steps for a Whirligig.

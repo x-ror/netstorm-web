@@ -861,6 +861,18 @@ test('six sparkles twinkle by a unit that casts and burn out when it has done', 
   assert.equal(layer.children.length, 0);
 });
 
+test('a Workshop of the last Level lights two sparkles, once each', () => {
+  const layer = new Container();
+  const names = [1, 2, 3, 4, 5].map((slot) => `slot:flare:${slot}`);
+  const sparkles = new Sparkles(layer, frames(...names), () => 0.5);
+  sparkles.shimmer({ x: 100, y: 200 }, { left: 0, top: 0, width: 10, height: 10 });
+  assert.equal(layer.children.length, 2);
+  sparkles.advance(new Map(), 5);
+  assert.ok(layer.children.every(({ visible }) => visible));
+  sparkles.advance(new Map(), 2);
+  assert.equal(layer.children.length, 0);
+});
+
 test('the people of a lost unit walk home, fall with no ground, burn by an explosion', () => {
   const { world, texture } = fixture();
   const layer = new Container();
