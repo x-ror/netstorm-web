@@ -92,7 +92,14 @@ import {
   missileSlot,
   missileSpeed,
 } from '../src/effects.js';
-import { evened, loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
+import {
+  createSounds,
+  evened,
+  loudness,
+  sideOf,
+  unitSound,
+  type SoundIndex,
+} from '../src/sound.js';
 import { Counter } from '../src/counter.js';
 import { glassPixels } from '../src/glass.js';
 import { createHotkeys, hotkeyOf, knowledgeTable } from '../src/hotkeys.js';
@@ -1325,6 +1332,35 @@ test('units sound as their .type files say, and every sound named is shipped', (
     const file = index.files[name!];
     assert.ok(file && existsSync(new URL(`../public/${file[0]}`, import.meta.url)), name);
   }
+});
+
+test('a far-off sound comes ten seconds into the battle and every two minutes, the thunder with a flash', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sounds = createSounds(read('../packages/client/public/data/sounds') as SoundIndex);
+  const heard: [string | undefined, number | undefined][] = [];
+  let flashes = 0;
+  sounds.play = (name, _at, from) => void heard.push([name, from]);
+  sounds.thundered = () => void flashes++;
+  const chance = t.mock.method(Math, 'random', () => 0);
+  sounds.ambience(true);
+  t.mock.timers.tick(9999);
+  assert.equal(heard.length, 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(heard, [['thunderquietdistant', undefined]]);
+  assert.equal(flashes, 1);
+
+  // The sound turned off and on again does not start its clock anew.
+  t.mock.timers.tick(60_000);
+  sounds.ambience(true);
+  chance.mock.mockImplementation(() => 0.99);
+  t.mock.timers.tick(60_000);
+  assert.equal(heard.at(-1)![0], 'whale');
+  assert.ok(heard.at(-1)![1]! > 0.9, 'from the right');
+  assert.equal(flashes, 1);
+
+  sounds.ambience(false);
+  t.mock.timers.tick(600_000);
+  assert.equal(heard.length, 2);
 });
 
 test('the units shipped to the browser are the units of the simulation, field for field', () => {

@@ -27,21 +27,24 @@ const DECIBELS = 20;
  * circle. */
 const PANNER_TURN = Math.atan(1);
 /**
- * The air of the Pyrosphere. The game's code names a distant thunder and an eagle's scream among
- * its sounds, and the sound files have a quiet wind and a whale beside them; how the original
- * mixes them is not read. Here the wind loops and one of the others sounds every 20 to 60 s.
+ * The air of the Pyrosphere: a wind that never stops (`windNoise` of setup.cfg) and, ten seconds
+ * into the battle and every two minutes from then on, one of three far-off sounds. The thunder
+ * comes from everywhere, with a flash of the sky; the others from any side (FUN_00411000,
+ * FUN_00411030).
  */
 const WIND = 'distantwindquiet';
-const FAR_OFF = ['thunderquietdistant', 'eaglescream', 'whale'] as const;
-const FAR_OFF_MIN_MS = 20_000;
-const FAR_OFF_SPREAD_MS = 40_000;
+const THUNDER = 'thunderquietdistant';
+const FAR_OFF = [THUNDER, 'eaglescream', 'whale'] as const;
+const FAR_OFF_FIRST_MS = 10_000;
+const FAR_OFF_EVERY_MS = 120_000;
 
 /** Where something sounds, in the pixels the map is drawn in. */
 export type Place = { x: number; y: number };
 
 export interface Sounds {
-  /** Play a sound by its name; an unknown name is silence. With a place, it is heard from there. */
-  play(name: string | undefined, at?: Place): void;
+  /** Play a sound by its name; an unknown name is silence. With a place, it is heard from there;
+   * `from` is the side it comes from without one, as `side` gives it. */
+  play(name: string | undefined, at?: Place, from?: number): void;
   /** Play a sound over and over until the function it gives is called. */
   loop(name: string, at?: Place): () => void;
   /** The camera may have moved: hear the sounds that loop from where they now are. */
@@ -50,6 +53,8 @@ export interface Sounds {
   unit(type: string, what: UnitSound, at?: Place): void;
   /** Start or stop the air of the place: a wind that loops, and far-off sounds now and then. */
   ambience(on: boolean): void;
+  /** Told when a far-off thunder is heard, for the sky to flash with it; set by a match. */
+  thundered: () => void;
   /** Play a track of the original's music (music/<name>.mp3), in place of the one playing; null
    * stops it. `ended` is told when the track has played to its end; a looping one never ends. */
   music(name: string | null, loop?: boolean, ended?: () => void): void;
@@ -156,14 +161,21 @@ export function createSounds(index: SoundIndex): Sounds {
     return found;
   };
   // Which far-off sound comes and when is chance: it is only heard, never part of the battle.
-  const later = () => {
-    farOff = setTimeout(
-      () => {
-        sounds.play(FAR_OFF[Math.floor(Math.random() * FAR_OFF.length)]);
-        later();
-      },
-      FAR_OFF_MIN_MS + Math.random() * FAR_OFF_SPREAD_MS,
-    );
+  const later = (ms: number) => {
+    farOff = setTimeout(() => {
+      const name = FAR_OFF[Math.floor(Math.random() * FAR_OFF.length)]!;
+
+      if (name === THUNDER) {
+        sounds.play(name);
+        sounds.thundered();
+      } else {
+        // What the far ear loses is as likely nothing as all of it.
+        const loss = 2 * Math.random() - 1;
+        sounds.play(name, undefined, sideOf(Math.sign(loss) * Math.sqrt(Math.abs(loss)), 1));
+      }
+
+      later(FAR_OFF_EVERY_MS);
+    }, ms);
   };
   const sounds: Sounds = {
     get muted() {
@@ -179,7 +191,8 @@ export function createSounds(index: SoundIndex): Sounds {
     index,
     heard: () => 1,
     side: () => 0,
-    play(name, at) {
+    thundered: () => {},
+    play(name, at, from = 0) {
       const file = name === undefined ? undefined : index.files[name];
       const now = performance.now();
 
@@ -188,7 +201,7 @@ export function createSounds(index: SoundIndex): Sounds {
       }
 
       // Where it sounds is taken now: the camera may have moved by the time the file is ready.
-      const pan = at ? sounds.side(at) : 0;
+      const pan = at ? sounds.side(at) : from;
       const volume = file[1] * (at ? sounds.heard(at) : 1) * evened(pan);
 
       if (at && (volume === 0 || voices >= MAX_VOICES)) {
@@ -252,7 +265,14 @@ export function createSounds(index: SoundIndex): Sounds {
       };
     },
     ambience(on) {
-      clearTimeout(farOff);
+      // The wind starts anew when the sound is turned back on; the clock of the others goes on.
+      if (!on) {
+        clearTimeout(farOff);
+        farOff = undefined;
+      } else if (farOff === undefined) {
+        later(FAR_OFF_FIRST_MS);
+      }
+
       wind?.stop();
       wind = undefined;
       const air = ++airs;
@@ -280,7 +300,6 @@ export function createSounds(index: SoundIndex): Sounds {
         wind.connect(gain).connect(master);
         wind.start();
       });
-      later();
     },
     follow() {
       for (const place of looping) {

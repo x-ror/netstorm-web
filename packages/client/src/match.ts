@@ -1,4 +1,4 @@
-import { Application, Assets, Container, Graphics, TilingSprite, type Texture } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import {
   FixedStepClock,
   aiMove,
@@ -66,6 +66,10 @@ const ALTAR = 'altar';
 const HALF_CELL = 0.5;
 /** What the Priest calls at each rune (the table at 0x5fc89c). */
 const RUNE_CALLS = ['forwind2', 'forsun2', 'forrain2', 'forthunder2', 'forstorm2'] as const;
+/** How much lighter a far-off thunder makes the sky, of the whole range of a colour, and the time it
+ * takes to fade back: 64 of 255 in 64 steps, as with 256 colours (FUN_0048c980). */
+const SKY_FLASH = 0.25;
+const SKY_FLASH_MS = 500;
 /** The four Fury tracks of the battle music, in the order they follow each other. */
 const FURY_TRACKS = ['wind22', 'rain22', 'thu22', 'sun22'] as const;
 /** Seconds after the last rune that the Furies are heard (dais.cpp, FUN_004558e0). */
@@ -188,6 +192,10 @@ export async function runMatch(
   } catch {
     sky.visible = false;
   }
+
+  // With a far-off thunder the colours of the sky alone grow lighter and fade back.
+  const flash = new Sprite({ texture: Texture.WHITE, blendMode: 'add', alpha: 0 });
+  app.stage.addChild(flash);
 
   const camera = new Container();
   camera.scale.set(snapZoom(ZOOM));
@@ -1301,6 +1309,9 @@ export async function runMatch(
   app.ticker.add((t) => {
     sky.setSize(app.screen.width, app.screen.height);
     sky.tileScale.set(camera.scale.x);
+    flash.setSize(app.screen.width, app.screen.height);
+    flash.alpha = Math.max(0, flash.alpha - (SKY_FLASH * t.deltaMS) / SKY_FLASH_MS);
+    flash.visible = flash.alpha > 0;
 
     // What has been missed is not shown: see catchUp.
     if (document.hidden || rushing()) {
@@ -1360,6 +1371,9 @@ export async function runMatch(
     }
   });
 
+  data.sounds.thundered = () => {
+    flash.alpha = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SKY_FLASH;
+  };
   data.sounds.ambience(true);
   playFury(Math.floor(Math.random() * FURY_TRACKS.length));
   const next = await left;
@@ -1369,6 +1383,7 @@ export async function runMatch(
   }
 
   data.sounds.ambience(false);
+  data.sounds.thundered = () => {};
   data.sounds.music(null);
   controls.dispose();
   minimap.dispose();
