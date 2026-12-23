@@ -1,6 +1,7 @@
 import type { World } from '../world.js';
 import { flies } from '../defs.js';
 import type { WorldView } from '../view.js';
+import type { Rect } from './fences.js';
 import type { Command, CommandError } from '../commands.js';
 import {
   W,
@@ -252,6 +253,9 @@ export function dropPiece(
   return null;
 }
 
+/** How far from the middle cell of a lost building bridge is shaken (FUN_004578b0). */
+const SHAKEN = 2;
+
 /**
  * "When a unit explodes cracked bridge nearby will also crumble. Normal bridge that was adjacent to
  * the unit will crack, or become a jagged end." Salvaging affects bridge "in the same way". As the
@@ -259,8 +263,9 @@ export function dropPiece(
  *  - the islet of a unit laid off a bridge falls with the unit;
  *  - a straight bridge cell that was joined to the islet becomes an end that points away from it,
  *    with four steps of wear left, or falls at once if nothing holds it on the far side;
- *  - other bridge in the ring of cells around the unit cracks if it is normal and falls if it is
- *    cracked. Hard bridge keeps its look.
+ *  - other bridge within two cells of the unit's middle cell cracks if it is normal and falls if it
+ *    is cracked. Hard bridge keeps its look. That is the ring of cells around a 3×3 unit, the row
+ *    behind an Outpost, and nothing at all beside a Temple, a Workshop or an Altar, which are wider.
  * Call after the building is off the map.
  */
 export function shakeBridges(world: World, b: Building): void {
@@ -277,8 +282,10 @@ export function shakeBridges(world: World, b: Building): void {
     world.emit({ what: 'islet fell', who: b.owner, data: { x: b.x, y: b.y, w: b.fx, h: b.fy } });
   }
 
-  for (let y = b.y - 1; y <= b.y + b.fy; y++) {
-    for (let x = b.x - 1; x <= b.x + b.fx; x++) {
+  const shaken = squareAbout(b, SHAKEN);
+
+  for (let y = shaken.y0; y <= shaken.y1; y++) {
+    for (let x = shaken.x0; x <= shaken.x1; x++) {
       const i = world.inside(x, y) ? world.at(x, y) : -1;
 
       if (i < 0 || !isBridge(world.terrain[i])) {
@@ -299,6 +306,15 @@ export function shakeBridges(world: World, b: Building): void {
   }
 
   world.invalidateTerrain();
+}
+
+/** The square of cells that goes `reach` cells every way from a building's middle cell. Of an even
+ * number of cells the original takes the one before the middle (FUN_0041d8e0 rounds up the far
+ * corner less half the footprint). */
+export function squareAbout(b: Readonly<Building>, reach: number): Rect {
+  const x = b.x + Math.ceil(b.fx / 2) - 1;
+  const y = b.y + Math.ceil(b.fy / 2) - 1;
+  return { x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach };
 }
 
 /** Bridge cells joined to the building's islet, each with the side on which it joins it. */

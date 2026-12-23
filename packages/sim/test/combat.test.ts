@@ -453,19 +453,30 @@ test('a destroyed shooter hurts everything next to it and can set off a chain', 
   assert.equal(third.hpMax - third.hp, 301);
 });
 
-test('a destroyed Temple deals 400 in a square from its foot_x; a generator does not explode', () => {
+test('a destroyed Temple deals 400 around it, farther to the west and north, and in the air', () => {
   const world = mk();
   world.addIsland(0, 0, 100, 100, 1);
   const temple = world.spawnBuilding('windvortex', 1, 40, 40, 1);
   const near = aimed(world.spawnBuilding('suncannon', 1, 40 + temple.fx, 40, 1));
-  // Half its foot_x (8) plus one on both axes: two rows below the 8×6 Temple, one column aside.
-  const below = world.spawnTransport('sunwalker', 1, 44, 40 + temple.fy + 1);
-  const aside = world.spawnTransport('sunwalker', 1, 40 + temple.fx + 1, 42);
+  // It stands on 8×8 cells, and five go either way from the fourth: 38 to 48 on both axes.
+  assert.deepEqual([temple.fx, temple.fy], [8, 8]);
+  const reached = [
+    world.spawnTransport('sunwalker', 1, 38, 44),
+    world.spawnTransport('sunwalker', 1, 44, 38),
+    world.spawnTransport('sunwalker', 1, 44, 48),
+    world.spawnTransport('rainballoon', 1, 38, 38), // "every other unit nearby", flying ones too
+  ];
+  const spared = [
+    world.spawnTransport('sunwalker', 1, 37, 44),
+    world.spawnTransport('sunwalker', 1, 44, 49),
+    world.spawnTransport('sunwalker', 1, 49, 44),
+  ];
   temple.hp = 0;
   world.step();
   assert.equal(near.hpMax - near.hp, 400);
-  assert.ok(below.hp < below.hpMax);
-  assert.equal(aside.hp, aside.hpMax);
+  assert.ok(reached.every((unit) => unit.hp < unit.hpMax));
+  assert.ok(spared.every((unit) => unit.hp === unit.hpMax));
+  // A generator does not explode.
   const battery = world.spawnBuilding('windbattery', 1, 60, 60, 1);
   const beside = aimed(world.spawnBuilding('suncannon', 1, 60 + battery.fx, 60, 1));
   battery.hp = 0;

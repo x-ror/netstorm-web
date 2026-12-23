@@ -1,5 +1,6 @@
 import type { DeepReadonly, WorldView } from '../view.js';
 import type * as State from '../state.js';
+import type { Mark } from './reach.js';
 
 type World = WorldView;
 type Building = DeepReadonly<State.Building>;
@@ -111,10 +112,8 @@ export function line({ from, to }: Barrier): Rect {
   };
 }
 
-export function overlaps(e: Entity, r: Rect): boolean {
-  const width = e.kind === 'building' ? e.fx : 1;
-  const height = e.kind === 'building' ? e.fy : 1;
-  return e.x <= r.x1 && e.x + width > r.x0 && e.y <= r.y1 && e.y + height > r.y0;
+export function overlaps({ x, y, fx = 1, fy = 1 }: Mark, r: Rect): boolean {
+  return x <= r.x1 && x + fx > r.x0 && y <= r.y1 && y + fy > r.y0;
 }
 
 type Point = readonly [number, number];

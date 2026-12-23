@@ -1079,14 +1079,14 @@ test('the Priest collects by ways out of fire, and near home while there are tra
   }
 
   // The one geyser stands on a strip of own ground west of the island.
-  world.addIsland(80, 92, 60, 3, 2);
-  const geyser = world.addGeyser(112, 93, 2000, false);
+  world.addIsland(80, 96, 60, 3, 2);
+  const geyser = world.addGeyser(120, 97, 2000, false);
   world.invalidateTerrain();
   const collects = () =>
     aiMove(world.view(), { player: 2 }).some((c) => c.t === 'collect' && c.transport === priest.id);
   assert.ok(collects());
   // Too far for him, unless he is all the side has.
-  [geyser.x, geyser.y] = [84, 93];
+  [geyser.x, geyser.y] = [84, 97];
   assert.ok(!collects());
 
   for (const e of [...world.entities.values()]) {
@@ -1097,8 +1097,8 @@ test('the Priest collects by ways out of fire, and near home while there are tra
 
   assert.ok(collects());
   // An archer of the enemy's by the way, out of reach of the geyser and of him.
-  world.addIsland(116, 95, 4, 4, 1);
-  world.spawnBuilding('sunarcher', 1, 117, 96);
+  world.addIsland(130, 100, 4, 4, 1);
+  world.spawnBuilding('sunarcher', 1, 131, 100);
   world.invalidateTerrain();
   assert.equal(threatMap(world.view(), 2)[world.at(geyser.x, geyser.y)], 0);
   assert.ok(!collects());
@@ -1108,11 +1108,11 @@ test('a transport leaves a geyser under fire alone while another remains, unless
   const world = mk();
   world.players.get(2)!.storm = 100;
   const temple = world.templeOf(2)!;
-  // Two geysers on the AI's island; a Disc Thrower of the idle side covers the first.
-  const hot = world.addGeyser(temple.x - 4, temple.y + 8, 2000, false);
-  const calm = world.addGeyser(temple.x + 12, temple.y + 2, 2000, false);
-  world.spawnBuilding('sunarcher', 1, hot.x + 2, hot.y + 2);
-  const t = world.spawnTransport('rainwalker', 2, temple.x - 2, temple.y - 2);
+  // Two geysers on the AI's island; a Disc Thrower of the idle side covers the nearer.
+  const hot = world.addGeyser(temple.x - 4, temple.y + 12, 2000, false);
+  const calm = world.addGeyser(temple.x + 13, temple.y - 1, 2000, false);
+  world.spawnBuilding('sunarcher', 1, hot.x - 4, hot.y);
+  const t = world.spawnTransport('rainwalker', 2, temple.x + 6, temple.y + 12);
   const to = (options: object) =>
     aiMove(world.view(), { player: 2, ...options }).find(
       (c) => c.t === 'collect' && c.transport === t.id,

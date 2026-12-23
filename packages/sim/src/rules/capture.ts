@@ -1,6 +1,5 @@
 import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
-import { shakeBridges } from './bridges.js';
 import { removeBuilding } from './combat.js';
 import { earn } from './economy.js';
 import type { DeepReadonly, WorldView } from '../view.js';
@@ -544,7 +543,6 @@ export function completeSacrifice(world: World, altar: Building): void {
   } else {
     sacrificer.altarLevel = 1;
     removeBuilding(world, altar);
-    shakeBridges(world, altar);
   }
 
   // The battle is over when nobody left standing has an enemy. Of allies who win together, the

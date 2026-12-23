@@ -9,7 +9,8 @@
  *   footprint, and two rows above it for the tall Thunder Cannon.
  */
 import { flies, type UnitDef } from '../defs.js';
-import { DIRS, type Facing } from '../state.js';
+import { DIRS, type Entity, type Facing } from '../state.js';
+import type { DeepReadonly as View, WorldView } from '../view.js';
 import type { Rect } from './fences.js';
 
 /** What a target is made of: its first cell, and its footprint if it is a building. */
@@ -54,6 +55,16 @@ export function footOf(def: Readonly<UnitDef>, unit: Mark): Mark {
   return unit.fx === undefined && flies(def)
     ? { x: unit.x + 1 - def.footX, y: unit.y + 1 - def.footY, fx: def.footX, fy: def.footY }
     : unit;
+}
+
+/** The footprint of whatever stands or flies over the map. */
+export function markOf(world: WorldView, e: View<Entity>): Mark {
+  return e.kind === 'transport' ? footOf(world.def(e.type), e) : e;
+}
+
+/** A Priest carried or chained is off the board: nothing round about reaches him. */
+export function isHeld(e: View<Entity>): boolean {
+  return e.kind === 'priest' && (e.state === 'carried' || e.state === 'chained');
 }
 
 /** The cells a unit is hit in. */

@@ -48,6 +48,9 @@ function parseType(text: string): { name: string; fields: Fields; repeated: stri
 const num = (v: string | undefined, fallback = 0) => (v === undefined ? fallback : Number(v));
 const int = (v: string | undefined, fallback = 0) => Math.trunc(num(v, fallback));
 
+/** The loader makes a depth of six eight: the Temples and the Workshops (FUN_004c6250). */
+const deep = (rows: number) => (rows === 6 ? 8 : rows);
+
 /** What the original keeps of each field the simulation uses, from the .type text. */
 function expected(f: Fields): Partial<Record<keyof UnitDef, number | string | null>> {
   return {
@@ -56,7 +59,7 @@ function expected(f: Fields): Partial<Record<keyof UnitDef, number | string | nu
     dps: num(f.get('hppersec')),
     cost: num(f.get('cost')),
     footX: int(f.get('foot_x') ?? f.get('footx'), 1),
-    footY: int(f.get('foot_y') ?? f.get('footy'), 1),
+    footY: deep(int(f.get('foot_y') ?? f.get('footy'), 1)),
     speed: num(f.get('speed')),
     delay: num(f.get('delaybetweenshots')),
     lifeSpan: int(f.get('lifespan')),

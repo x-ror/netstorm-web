@@ -116,7 +116,7 @@ NetStorm — це RTS без рухомих бойових юнітів: усі 
 
 ### Баланс з оригіналу (з `.type`-файлів)
 
-Ціна — у Storm Power; «Шкода/с» = `hpPerSec`; дальність — у клітинках сітки; розмір — `foot_x × foot_y`. Пусте поле = параметр у файлі відсутній (успадковується від базового типу або не застосовний).
+Ціна — у Storm Power; «Шкода/с» = `hpPerSec`; дальність — у клітинках сітки; розмір — `foot_x × foot_y` (Храмам і Майстерням файли дають `foot_y = 6`, а гра, читаючи їх, ставить 8: `FUN_004c6250`). Пусте поле = параметр у файлі відсутній (успадковується від базового типу або не застосовний).
 
 | Юніт (id) | Назва | Клас | Стихія | Рів. | Ціна | HP | Дальн. | Шкода/с | Пауза між постр. | Швидк. | Розмір |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ NetStorm — це RTS без рухомих бойових юнітів: усі 
 | `sunwalker` | Golem | Ground Transport | sun | 1 |  | 50 |  |  |  | 1.8 | 1×1 |
 | `sunBalloon` | Balloon | Aerial Transport | sun | 2 | 600 | 150 |  |  |  | 2 | 1×1 |
 | `sunBattery` | Sun Generator | Source of Energy | sun | 1 | 300 | 600 |  |  |  |  | 3×3 |
-| `sunFactory` | Sun Workshop | Production | sun |  | 600 | 2400 |  |  |  |  | 7×6 |
+| `sunFactory` | Sun Workshop | Production | sun |  | 600 | 2400 |  |  |  |  | 7×8 |
 | `windArcher` | Crossbow | Shooter | wind | 2 | 600 | 480 | 16 | 25 |  |  | 3×3 |
 | `windBlocker` | Wind Tower | Defense | wind | 2 | 800 | 1200 |  |  |  |  | 3×3 |
 | `windaviary` | Devil Maker | Air Attack Base | wind | 3 | 800 | 400 | 45 |  | 29 |  | 3×3 |
@@ -137,8 +137,8 @@ NetStorm — це RTS без рухомих бойових юнітів: усі 
 | `windwalker` | Sail Skater | Ground Transport | wind | 2 | 600 | 180 |  |  |  | 4.2 | 1×1 |
 | `windBalloon` | Air Ship | Aerial Transport | wind | 3 | 1200 | 600 |  |  |  | 3.8 | 4×4 |
 | `windBattery` | Wind Generator | Source of Energy | wind | 1 | 400 | 700 |  |  |  |  | 3×3 |
-| `windFactory` | Wind Workshop | Production | wind |  | 800 | 3200 |  |  |  |  | 8×6 |
-| `windVortex` | Wind Temple | Energy | wind |  | 5000 | 5000 |  |  |  |  | 8×6 |
+| `windFactory` | Wind Workshop | Production | wind |  | 800 | 3200 |  |  |  |  | 8×8 |
+| `windVortex` | Wind Temple | Energy | wind |  | 5000 | 5000 |  |  |  |  | 8×8 |
 | `raincannon` | Ice Cannon | Shooter | rain | 2 | 600 | 600 | 32 | 20 |  |  | 3×3 |
 | `rainBlocker` | Ice Tower | Defense | rain | 2 | 800 | 1200 |  |  |  |  | 3×3 |
 | `rainFence` | Acid Barricade | Defense | rain | 1 | 400 | 850 | 40 |  |  |  | 3×3 |
@@ -147,20 +147,20 @@ NetStorm — це RTS без рухомих бойових юнітів: усі 
 | `rainwalker` | Crystal Crab | Ground Transport | rain | 2 | 600 | 240 |  |  |  | 3.6 | 1×1 |
 | `rainBalloon` | Cloud Floater | Aerial Transport | rain | 3 | 1000 | 300 |  |  |  | 3.2 | 2×2 |
 | `rainBattery` | Rain Generator | Source of Energy | rain | 1 | 400 | 700 |  |  |  |  | 3×3 |
-| `rainFactory` | Rain Workshop | Production | rain |  | 800 | 3200 |  |  |  |  | 8×6 |
-| `rainVortex` | Rain Temple | Energy | rain |  | 5000 | 5000 |  |  |  |  | 8×6 |
+| `rainFactory` | Rain Workshop | Production | rain |  | 800 | 3200 |  |  |  |  | 8×8 |
+| `rainVortex` | Rain Temple | Energy | rain |  | 5000 | 5000 |  |  |  |  | 8×8 |
 | `thundercannon` | Thunder Cannon | Shooter | thunder | 2 | 1200 | 1000 | 44 | 40 |  |  | 3×3 |
 | `thunderArcher` | Vander Tower | Anti-Air | thunder | 3 | 600 | 1000 | 18 | 35 | 1 |  | 3×3 |
 | `thunderBlocker` | Bulwark | Defense | thunder | 2 | 800 | 3600 |  |  |  |  | 3×3 |
 | `thunderFence` | Arc Spire | Defense | thunder | 1 | 400 | 1600 | 50 | 50 |  |  | 3×3 |
 | `bulf` | Bulf | Ground Transport | thunder | 1 | 400 | 800 |  |  |  | 1.8 | 1×1 |
 | `thunderBattery` | Thunder Generator | Source of Energy | thunder | 1 | 400 | 700 |  |  |  |  | 3×3 |
-| `thunderFactory` | Thunder Workshop | Production | thunder |  | 800 | 3200 |  |  |  |  | 8×6 |
-| `thunderVortex` | Thunder Temple | Energy | thunder |  | 5000 | 5000 |  |  |  |  | 8×6 |
+| `thunderFactory` | Thunder Workshop | Production | thunder |  | 800 | 3200 |  |  |  |  | 8×8 |
+| `thunderVortex` | Thunder Temple | Energy | thunder |  | 5000 | 5000 |  |  |  |  | 8×8 |
 | `Priest` | High Priest | High Priest |  |  |  | 100 |  |  |  | 1.8 | 1×1 |
 | `Altar` | Altar | Altar |  |  | 500 | 1500 |  |  |  |  | 7×7 |
 | `outpost` | Outpost | Production | sun |  | 600 | 2000 |  |  |  |  | 5×4 |
-| `guildFactory` | Guild Workshop | Production | sun |  | 800 | 3000 |  |  |  |  | 6×6 |
+| `guildFactory` | Guild Workshop | Production | sun |  | 800 | 3000 |  |  |  |  | 6×8 |
 | `geyser` | Storm Geyser | Source of Storm Power | sun |  | 2000 |  |  |  |  |  | 3×3 |
 | `nugget` | Storm Crystal | Source of Storm Power |  |  | 200 |  |  |  |  |  | 1×1 |
 

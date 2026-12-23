@@ -250,10 +250,11 @@ export function createSkirmish(
     );
 
     // biome-ignore-start lint/style/noMagicNumbers: starting base layout, offsets from the player origin
+    // The footprints overlap at their edges: the island is as small as the tests like it.
     w.addIsland(p.x - 10, p.y - 8, 21, 17, p.id);
-    w.spawnBuilding(`${p.theme}vortex`, p.id, p.x - 4, p.y - 3); // temple
+    w.spawnBuilding(`${p.theme}vortex`, p.id, p.x - 4, p.y - 5); // temple
     w.spawnBuilding('altar', p.id, p.x + 2, p.y - 7);
-    w.spawnBuilding(`${p.theme}factory`, p.id, p.x - 10, p.y + 1); // workshop
+    w.spawnBuilding(`${p.theme}factory`, p.id, p.x - 10, p.y - 1); // workshop
     w.addPriest(p.id, p.x, p.y + 6);
     const transportType = startingTransport(p.theme);
     w.spawnTransport(transportType, p.id, p.x + 1, p.y + 6);
