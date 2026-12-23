@@ -96,8 +96,56 @@ test('two players meet by the code of a room and fight one battle', async (t) =>
   assert.deepEqual(one!.played.slice(0, common), two!.played.slice(0, common));
   assert.ok(![...host.heard, ...guest.heard].some((m) => m.t === 'split' || m.t === 'waiting'));
 
-  guest.socket.close();
+  guest.say({ t: 'leave' });
   assert.deepEqual(await host.until((m) => m.t === 'left'), { t: 'left', player: 2 });
+});
+
+test('a lost line is taken up again where it broke, and a battle from its start', async (t) => {
+  const address = await serve(t);
+  const { host, room } = await opened(address);
+  const guest = await connect(address);
+  guest.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  await host.until((m) => m.t === 'room' && m.seats.length === 2);
+  let line = guest;
+  const one = new Hand(host.say);
+  const two = new Hand((message) => line.say(message));
+  host.listeners.add((message) => one.hear(message));
+  guest.listeners.add((message) => two.hear(message));
+  host.say({ t: 'begin' });
+  const at = (tick: number) => (m: ServerMessage) => m.t === 'turn' && m.tick >= tick;
+  await guest.until(at(100));
+  guest.listeners.clear();
+  guest.socket.terminate();
+  await guest.closed;
+  const rejoin = { t: 'rejoin', ...hello, room, key: two.key } as const;
+
+  // As after a moment without the network: his battle stands where it did.
+  line = await connect(address);
+  line.listeners.add((message) => two.hear(message));
+  line.say({ ...rejoin, tick: two.world!.tick });
+  await Promise.all([line.until(at(250)), host.until(at(250))]);
+
+  // As after the page was loaded anew, while the old line still seems alive.
+  const before = line;
+  line = await connect(address);
+  const anew = new Hand(line.say);
+  line.listeners.add((message) => anew.hear(message));
+  before.listeners.clear();
+  line.say({ ...rejoin, tick: 0 });
+  assert.deepEqual(await before.until((m) => m.t === 'refused'), { t: 'refused', why: 'moved' });
+  await Promise.all([line.until(at(450)), host.until(at(450))]);
+  assert.ok(anew.world!.tick >= 450);
+  assert.ok(one.played.length > 0);
+  const common = Math.min(one.played.length, anew.played.length);
+  assert.deepEqual(one.played.slice(0, common), anew.played.slice(0, common));
+  assert.ok(![...host.heard, ...line.heard].some((m) => m.t === 'split' || m.t === 'left'));
+
+  const stranger = await connect(address);
+  stranger.say({ ...rejoin, key: 'guess', tick: 0 });
+  assert.deepEqual(await stranger.until((m) => m.t === 'refused'), {
+    t: 'refused',
+    why: 'no room',
+  });
 });
 
 test('a room that is not there, taken or fought in is refused, and so is another version', async (t) => {

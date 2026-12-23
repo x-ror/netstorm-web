@@ -22,6 +22,8 @@ test('every message a player may send survives the wire', () => {
     { t: 'sit', seat: 8 },
     { t: 'settings', settings: { seed: 7 } },
     { t: 'begin' },
+    { t: 'rejoin', protocol: 1, rules: 112, room: 'ABC234', key: 'a-b-c', tick: 0 },
+    { t: 'leave' },
     { t: 'orders', commands: [move] },
     { t: 'at', tick: 50, hash: 0xffffffff },
     { t: 'at', tick: 55, hash: null },
@@ -39,6 +41,7 @@ test('what is not a message is refused', () => {
     'begin',
     { t: 'turn', tick: 1, commands: [] },
     { t: 'begin', extra: 1 },
+    { t: 'rejoin', protocol: 1, rules: 112, room: 'ABC234', key: 'x'.repeat(65), tick: 0 },
     { t: 'sit', seat: 0 },
     { t: 'sit', seat: 9 },
     { t: 'at', tick: -1, hash: null },
@@ -80,6 +83,14 @@ test('turns are played in order, each once, and none before it has come', () => 
   assert.equal(lockstep.take(), null);
   lockstep.receive(3, []);
   assert.deepEqual(lockstep.take(), []);
+});
+
+test('the turns missed come at once, the empty ones left out', () => {
+  const lockstep = new Lockstep(4);
+  lockstep.receiveAll(4, 7, [[6, [move]]]);
+  assert.deepEqual([lockstep.latest, lockstep.backlog], [7, 3]);
+  assert.deepEqual([lockstep.take(), lockstep.take(), lockstep.take()], [[], [move], []]);
+  assert.throws(() => lockstep.receiveAll(6, 8, []), /Turn 7 came instead of 8/);
 });
 
 test('a lost or repeated turn is an error, not a different battle', () => {

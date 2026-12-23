@@ -461,6 +461,9 @@ pre {
 .category:active {
   transform: none;
 }
+.category.gone {
+  margin-block: 0;
+}
 .page {
   display: grid;
   grid-template-columns: minmax(240px, 330px) minmax(0, 1fr);

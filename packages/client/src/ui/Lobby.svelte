@@ -9,7 +9,7 @@
     type Refusal,
     type ServerMessage,
   } from '@netstorm/net';
-  import { codeOf, inviteTo, Link, loadName, saveName, type Heard } from '../net.js';
+  import { codeOf, inviteTo, Link, loadName, saveName, saveTicket, type Heard } from '../net.js';
   import {
     DIFFICULTY_LABELS,
     FURY_LABELS,
@@ -44,6 +44,7 @@
     busy: m.net_refused_busy,
     expired: m.net_refused_expired,
     late: m.net_lost,
+    moved: m.net_lost,
     'bad message': m.net_lost,
   };
 
@@ -110,8 +111,11 @@
   function hear(heard: Heard): void {
     if (heard.t === 'room') {
       room = heard;
-    } else if (heard.t === 'start' && link) {
+    } else if (heard.t === 'start' && link && room) {
       const line = link;
+      const ticket = { room: room.room, key: heard.key };
+      line.hold(ticket);
+      saveTicket(ticket);
       // The battle listens from here on; the lobby must not hang up on it.
       line.listen(null);
       link = null;

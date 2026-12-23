@@ -18,7 +18,8 @@ import {
   type Theme,
 } from '@netstorm/sim';
 
-/** Raised whenever a message changes its shape or meaning. */
+/** Raised whenever a message changes its shape or meaning, so that those of before are refused. What is
+ * only added is not worth it: a page opened before knows nothing of it and does without. */
 export const PROTOCOL_VERSION = 3;
 /** Ticks between the hashes of the battle that the players' reports carry: 5 s. */
 export const HASH_EVERY = 50;
@@ -30,6 +31,8 @@ export const MAX_NAME = 24;
 const MAX_KNOWN = 64;
 const MAX_WORD = 32;
 const MAX_SETTINGS = 32;
+/** Longer than any key the server gives. */
+const MAX_KEY = 64;
 
 /** The Furies a player may follow: all but the Sun, whom everyone knows. */
 export const KIT_THEMES = ['wind', 'rain', 'thunder'] as const satisfies readonly Theme[];
@@ -63,6 +66,11 @@ export type ClientMessage =
   /** The host's: other options, and the start of the battle. */
   | { t: 'settings'; settings: Settings }
   | { t: 'begin' }
+  /** Back into a battle after his line was lost, by the key he got at its start. What he has missed
+   * after `tick` comes next. */
+  | { t: 'rejoin'; protocol: number; rules: number; room: string; key: string; tick: number }
+  /** Out of it for good: nobody is to wait for him. */
+  | { t: 'leave' }
   | { t: 'orders'; commands: Command[] }
   /** The tick the sender's battle is on, now and then with its hash. */
   | { t: 'at'; tick: number; hash: number | null };
@@ -79,18 +87,27 @@ export type Refusal =
   | 'expired'
   /** He kept the others waiting too long, and they fight on without him. */
   | 'late'
+  /** He has come back to the battle in another window. */
+  | 'moved'
   | 'bad message';
 
 export type ServerMessage =
   /** The room before the battle, told anew at every change in it. */
   | { t: 'room'; room: string; you: number; host: number; seats: Seat[]; settings: Settings }
-  | { t: 'start'; you: number; seats: Seat[]; settings: Settings }
+  | { t: 'start'; you: number; seats: Seat[]; settings: Settings; key: string }
+  /** The answer to `rejoin`: the battle as it started. */
+  | { t: 'resumed'; you: number; seats: Seat[]; settings: Settings }
+  /** The turns after `from` up to `to` at once: the ticks that had commands, the rest being empty. */
+  | { t: 'turns'; from: number; to: number; commands: [number, Command[]][] }
   /** The commands of the step to `tick`. One comes for every tick, most of them empty. */
   | { t: 'turn'; tick: number; commands: Command[] }
   /** The battle stands still until these players catch up; nobody: it goes on. */
   | { t: 'waiting'; players: number[] }
   /** A player has left; his side stands where he left it. */
-  | { t: 'left'; player: number }
+  /** He is out of the battle; `away`: his line is lost, and he may yet be back. */
+  | { t: 'left'; player: number; away?: true }
+  /** One who had left is in the battle again. */
+  | { t: 'back'; player: number }
   /** The players' battles are no longer the same at this tick, so it cannot go on. */
   | { t: 'split'; tick: number }
   | { t: 'refused'; why: Refusal };
@@ -152,7 +169,7 @@ export function parseClientMessage(raw: unknown): ClientMessage {
   const value = record(raw, 'message');
   const t = choice(
     value.t,
-    ['open', 'join', 'kit', 'sit', 'settings', 'begin', 'orders', 'at'],
+    ['open', 'join', 'kit', 'sit', 'settings', 'begin', 'rejoin', 'leave', 'orders', 'at'],
     'message type',
   );
 
@@ -185,8 +202,19 @@ export function parseClientMessage(raw: unknown): ClientMessage {
       keys(value, ['t', 'settings'], 'message');
       return { t, settings: parseSettings(value.settings) };
     case 'begin':
+    case 'leave':
       keys(value, ['t'], 'message');
       return { t };
+    case 'rejoin':
+      keys(value, ['t', 'protocol', 'rules', 'room', 'key', 'tick'], 'message');
+      return {
+        t,
+        protocol: integer(value.protocol, 'protocol'),
+        rules: integer(value.rules, 'rules'),
+        room: word(value.room, 'room'),
+        key: word(value.key, 'key', MAX_KEY),
+        tick: integer(value.tick, 'tick', 0),
+      };
     case 'orders':
       keys(value, ['t', 'commands'], 'message');
       return { t, commands: short(value.commands, 'commands', MAX_ORDERS).map(parseCommand) };
@@ -206,9 +234,12 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
   const types: readonly ServerMessage['t'][] = [
     'room',
     'start',
+    'resumed',
     'turn',
+    'turns',
     'waiting',
     'left',
+    'back',
     'split',
     'refused',
   ];

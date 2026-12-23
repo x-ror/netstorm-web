@@ -70,7 +70,7 @@ interface Player {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const rooms = new Map<
     string,
-    { room: Room; rules: number; opened: number; sockets: Map<number, WebSocket> }
+    { room: Room; rules: number; opened: number; seated: Map<number, Player> }
   >();
   const players = new Set<Player>();
 
@@ -127,9 +127,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
 
       code = newCode();
-      const seats = new Map<number, WebSocket>();
+      const seated = new Map<number, Player>();
       const room = new Room(code, message.settings, { turnMs: options.turnMs }, (id, said) => {
-        const socket = seats.get(id);
+        const socket = seated.get(id)?.socket;
 
         if (socket && said.t === 'refused') {
           refuse(socket, said.why);
@@ -137,7 +137,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           send(socket, said);
         }
       });
-      rooms.set(code, { room, rules: message.rules, opened: performance.now(), sockets: seats });
+      rooms.set(code, { room, rules: message.rules, opened: performance.now(), seated });
     }
 
     const found = rooms.get(code);
@@ -156,7 +156,39 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     player.room = found.room;
-    player.id = found.room.enter(message.kit, (id) => found.sockets.set(id, player.socket));
+    player.id = found.room.enter(message.kit, (id) => found.seated.set(id, player));
+  };
+
+  /** Bring a player back into the battle his line was lost from. */
+  const bringBack = (player: Player, message: Extract<ClientMessage, { t: 'rejoin' }>): void => {
+    if (message.protocol !== PROTOCOL_VERSION) {
+      return refuse(player.socket, 'version');
+    }
+
+    const found = rooms.get(message.room);
+
+    if (found && found.rules !== message.rules) {
+      return refuse(player.socket, 'rules');
+    }
+
+    const id = found?.room.resume(message.key, message.tick, (known) => {
+      const before = found.seated.get(known);
+
+      // The old line may not know yet that it is dead; or the battle goes on in another window now.
+      if (before) {
+        before.room = null;
+        refuse(before.socket, 'moved');
+      }
+
+      found.seated.set(known, player);
+    });
+
+    if (!found || id === null || id === undefined) {
+      return refuse(player.socket, 'no room');
+    }
+
+    player.room = found.room;
+    player.id = id;
   };
 
   const hear = (player: Player, message: ClientMessage): void => {
@@ -170,7 +202,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return seat(player, message);
     }
 
+    if (message.t === 'rejoin') {
+      return room ? refuse(player.socket, 'bad message') : bringBack(player, message);
+    }
+
     switch (message.t) {
+      case 'leave':
+        return leave(player, true);
       case 'kit':
         return room?.change(id, message.kit);
       case 'sit':
@@ -195,8 +233,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     return player.allowance >= 0;
   };
 
-  const leave = (player: Player): void => {
-    players.delete(player);
+  /** He is out of his room: at his own wish for good, otherwise his line is lost. */
+  const leave = (player: Player, wished = false): void => {
     const { room } = player;
 
     if (!room) {
@@ -204,8 +242,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     player.room = null;
-    rooms.get(room.code)?.sockets.delete(player.id);
-    room.leave(player.id);
+    rooms.get(room.code)?.seated.delete(player.id);
+
+    if (wished) {
+      room.leave(player.id);
+    } else {
+      room.lose(player.id);
+    }
 
     if (room.empty) {
       rooms.delete(room.code);
@@ -254,17 +297,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
     });
     socket.on('error', () => socket.terminate());
-    socket.on('close', () => leave(player));
+    socket.on('close', () => {
+      players.delete(player);
+      leave(player);
+    });
   });
 
   const pulse = setInterval(() => {
     const now = performance.now();
 
-    for (const { room, opened, sockets: seats } of rooms.values()) {
+    for (const [code, { room, opened, seated }] of rooms) {
       room.advance(now);
 
-      if (!room.begun && now - opened > LOBBY_MS) {
-        for (const socket of [...seats.values()]) {
+      if (room.empty) {
+        rooms.delete(code);
+      } else if (!room.begun && now - opened > LOBBY_MS) {
+        for (const { socket } of [...seated.values()]) {
           refuse(socket, 'expired');
         }
       }

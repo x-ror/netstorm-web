@@ -33,6 +33,8 @@ const battles = spawn(process.execPath, ['--import', 'tsx', 'packages/server/src
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const serving = once(battles.stdout, 'data');
+/** Milliseconds a step of the battle over the network may take. */
+const PATIENCE = 90_000;
 // Ten minutes of battle, played in Node beside the rest of the test.
 const golden = promisify(execFile)(
   process.execPath,
@@ -481,8 +483,12 @@ try {
   await serving;
   const people = [];
 
+  // Three battles are drawn without a graphics card on the two cores of the CI: small windows make
+  // that lighter, and a page that loads beside the other two may take most of a minute.
   const arrive = async (address, prepare) => {
-    const person = await (await browser.newContext()).newPage();
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    context.setDefaultTimeout(PATIENCE);
+    const person = await context.newPage();
 
     if (prepare) {
       await person.addInitScript(prepare);
@@ -500,13 +506,18 @@ try {
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
   await host.locator('select[name=netTeams]').selectOption('vsai');
   await host.locator('select[name=netDifficulty]').selectOption('immortal');
-  // The guest's computer thinks slowly once: one answer comes later than the others will wait.
+  // The answers of the guest's computers can be held back for longer than the others will wait.
   const guest = await arrive(invitation.replace(url, `${url}en/`), () => {
     const listen = Worker.prototype.addEventListener;
     Worker.prototype.addEventListener = function (type, heed, ...rest) {
       const late = (event) => {
-        setTimeout(() => heed.call(this, event), window.slowFor ?? 0);
-        window.slowFor = 0;
+        const answer = () => heed.call(this, event);
+
+        if (window.held) {
+          window.held.push(answer);
+        } else {
+          answer();
+        }
       };
       return listen.call(this, type, type === 'message' ? late : heed, ...rest);
     };
@@ -514,7 +525,16 @@ try {
   await guest.getByLabel('Your name').fill('Marquis');
   await guest.getByRole('button', { name: 'Join' }).click();
   await host.getByText('Marquis').waitFor();
-  const third = await arrive(invitation);
+  // The third can have his line cut.
+  const third = await arrive(invitation, () => {
+    window.lines = [];
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        window.lines.push(this);
+      }
+    };
+  });
   await third.getByRole('button', { name: 'Увійти' }).click();
   await third.getByRole('button', { name: 'Пересісти: Блакитний' }).click();
   await host.getByRole('button', { name: 'Пересісти: Пурпуровий' }).waitFor();
@@ -576,9 +596,14 @@ try {
   // had to wait for that player.
   await guest.evaluate(() => {
     Object.defineProperty(document, 'hidden', { get: () => true });
-    window.slowFor = 5000;
+    window.held = [];
   });
   await host.getByText('Чекаємо, доки наздожене').waitFor();
+  await guest.evaluate(() => {
+    const { held } = window;
+    window.held = undefined;
+    held.forEach((answer) => answer());
+  });
   await Promise.all(people.map((p) => p.waitForFunction(() => window.ns.world.tick > 110)));
   const hashes = await Promise.all(
     people.map((p) =>
@@ -599,10 +624,27 @@ try {
     [1, 2, 3, 4, 7, 8],
   );
 
+  // One's line breaks and is whole again; another loads the page anew and comes back to the battle.
+  await third.evaluate(() => window.lines.at(-1).close());
+  await third.getByText("Зв'язок відновлено").waitFor();
+  await guest.reload({ waitUntil: 'networkidle' });
+  await guest.getByRole('button', { name: 'Back to the battle' }).click();
+  await guest.waitForFunction(() => window.ns?.world.tick > 150);
+  await Promise.all(people.map((p) => p.waitForFunction(() => window.ns.world.tick > 200)));
+  const later = await Promise.all(
+    people.map((p) =>
+      p.evaluate(() => ns.match.export().frames.find(({ tick }) => tick === 200)?.hash),
+    ),
+  );
+  assert.ok(later[0]);
+  assert.deepEqual(later, [later[0], later[0], later[0]]);
+
   // One leaves, and the others fight on; when the last of them has left, the host plays by himself.
-  await third.close();
+  await third.getByRole('button', { name: 'Меню' }).click();
   await host.getByText('виходить із бою').waitFor();
-  await guest.close();
+  await third.getByRole('button', { name: /Сутичка/ }).waitFor();
+  assert.equal(await third.getByRole('button', { name: 'Повернутися в бій' }).count(), 0);
+  await guest.getByRole('button', { name: 'Menu' }).click();
   await host.getByText('Ви лишилися самі').waitFor();
   await host.getByRole('button', { name: 'Воювати далі' }).click();
   const alone = await host.evaluate(() => ns.world.tick);

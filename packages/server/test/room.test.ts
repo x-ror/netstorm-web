@@ -7,7 +7,7 @@ import {
   type ServerMessage,
 } from '@netstorm/net';
 import { TPS, type Command } from '@netstorm/sim';
-import { MAX_LAG, PATIENCE_MS, Room } from '../src/room.js';
+import { AWAY_MS, DESERTED_MS, MAX_LAG, PATIENCE_MS, REMIND_MS, Room } from '../src/room.js';
 import { Hand, kitOf } from './battle.js';
 
 const TURN_MS = 1000 / TPS;
@@ -236,7 +236,10 @@ test('the battle waits for the one who is behind and goes on when he is not', ()
   };
   run(100);
   assert.equal(room.tick, MAX_LAG);
-  assert.deepEqual(told(1, 'waiting'), [{ t: 'waiting', players: [2] }]);
+  // Said again and again, so that those who wait know their line is alive.
+  const waits = told(1, 'waiting');
+  assert.equal(waits.length, Math.ceil(((100 - MAX_LAG) * TURN_MS) / REMIND_MS));
+  assert.deepEqual(waits.at(-1), { t: 'waiting', players: [2] });
   room.report(2, MAX_LAG, null);
   run(1);
   assert.deepEqual(told(1, 'waiting').at(-1), { t: 'waiting', players: [] });
@@ -254,7 +257,7 @@ test('after a minute the battle goes on without him', () => {
     room.report(1, room.tick, null);
   }
 
-  assert.deepEqual(told(1, 'left'), [{ t: 'left', player: 2 }]);
+  assert.deepEqual(told(1, 'left'), [{ t: 'left', player: 2, away: true }]);
   assert.deepEqual(told(2, 'refused'), [{ t: 'refused', why: 'late' }]);
   assert.equal(told(1, 'refused').length, 0);
   assert.ok(room.tick > MAX_LAG + 50);
@@ -284,4 +287,157 @@ test('a player cannot be ahead of the turns he was sent', () => {
 
   assert.equal(room.tick, MAX_LAG);
   assert.equal(told(1, 'split').length, 0);
+});
+
+/** The key a player was given at the start. */
+const keyOf = (said: ServerMessage | undefined) =>
+  (said as Extract<ServerMessage, { t: 'start' }>).key;
+
+test('one whose line is lost comes back to what he has missed', () => {
+  const { room, told, last } = begun();
+  const key = keyOf(told(2, 'start')[0]);
+  assert.notEqual(key, keyOf(told(1, 'start')[0]));
+  let now = 0;
+  const run = (turns: number) => {
+    for (let i = 0; i < turns; i++) {
+      room.advance((now += TURN_MS));
+      room.report(1, room.tick, null);
+    }
+  };
+  run(3);
+  room.report(2, 3, null);
+  room.lose(2);
+  room.order(1, [move(1)]);
+  run(4);
+  assert.equal(told(2, 'turn').length, 3, 'nothing is said into a lost line');
+  assert.equal(told(1, 'left').length, 0, 'nobody is told while he may be back in a moment');
+
+  assert.equal(room.resume('another', 3), null);
+  assert.equal(room.resume(key, 8), null, 'ahead of the battle');
+  assert.equal(room.resume(key, 3), 2);
+  assert.deepEqual(told(2, 'resumed')[0], {
+    t: 'resumed',
+    you: 2,
+    seats: (told(2, 'start')[0] as Extract<ServerMessage, { t: 'start' }>).seats,
+    settings: { seed: 7 },
+  });
+  assert.deepEqual(last(2), { t: 'turns', from: 3, to: 7, commands: [[4, [move(1)]]] });
+  run(1);
+  assert.deepEqual(last(2), { t: 'turn', tick: 8, commands: [] });
+  assert.equal(told(1, 'back').length, 0);
+});
+
+test('the battle goes on without a lost player, and he may still come back', () => {
+  const { room, told } = begun();
+  const key = keyOf(told(2, 'start')[0]);
+  room.lose(2);
+  let now = 0;
+
+  while (now < AWAY_MS + 10_000) {
+    room.advance((now += TURN_MS));
+    room.report(1, room.tick, null);
+  }
+
+  assert.deepEqual(told(1, 'left'), [{ t: 'left', player: 2, away: true }]);
+  const waited = room.tick;
+  assert.ok(waited > MAX_LAG);
+  assert.equal(room.resume(key, 0), 2);
+  assert.deepEqual(told(1, 'back'), [{ t: 'back', player: 2 }]);
+
+  // Nobody waits while he plays all that anew.
+  for (let i = 0; i < 100; i++) {
+    room.advance((now += TURN_MS));
+    room.report(1, room.tick, null);
+  }
+
+  assert.equal(room.tick, waited + 100);
+  // Lost again before he has caught up, he is given up at once.
+  room.lose(2);
+  assert.equal(told(1, 'left').length, 2);
+  assert.equal(room.resume(key, 0), 2);
+  // Once he has caught up, he is waited for as anybody.
+  room.report(2, room.tick, null);
+
+  for (let i = 0; i < 100; i++) {
+    room.advance((now += TURN_MS));
+    room.report(1, room.tick, null);
+  }
+
+  assert.equal(room.tick, waited + 100 + MAX_LAG);
+});
+
+test('one who comes back with another battle is sent away, and the rest fight on', () => {
+  const { room, told } = begun();
+  const key = keyOf(told(2, 'start')[0]);
+  room.lose(2);
+  let now = 0;
+
+  while (room.tick < 100) {
+    room.advance((now += TURN_MS));
+    room.report(1, room.tick, room.tick % 50 ? null : 5);
+  }
+
+  assert.equal(room.resume(key, 0), 2);
+  room.report(2, 50, 6);
+  assert.deepEqual(told(2, 'split'), [{ t: 'split', tick: 50 }]);
+  assert.equal(told(1, 'split').length, 0);
+  assert.deepEqual(told(1, 'left').at(-1), { t: 'left', player: 2 });
+  room.advance(now + TURN_MS);
+  assert.equal(room.tick, 101);
+  assert.equal(room.resume(key, 0), null);
+});
+
+test('a battle everybody has lost his line to stands for a minute', () => {
+  const { room, told } = begun();
+  const [one, two] = [1, 2].map((player) => keyOf(told(player, 'start')[0]));
+  let now = 0;
+  const pass = (ms: number) => {
+    for (const end = now + ms; now < end; ) {
+      room.advance((now += TURN_MS));
+    }
+  };
+  pass(500);
+  room.lose(1);
+  room.lose(2);
+  pass(DESERTED_MS - 1000);
+  assert.equal(room.tick, 5);
+  assert.equal(room.resume(one!, 5), 1);
+  pass(1000);
+  assert.equal(room.tick, 15);
+  // The other's line is lost for as long again before he is given up.
+  assert.equal(told(1, 'left').length, 0);
+  assert.equal(room.resume(two!, 5), 2);
+
+  room.lose(1);
+  room.lose(2);
+  pass(DESERTED_MS + 1000);
+  assert.ok(room.empty);
+  assert.equal(room.resume(one!, 5), null);
+});
+
+test('there is nobody to come back to once the last of them has gone', () => {
+  const { room, told } = begun();
+  room.lose(2);
+
+  for (let now = TURN_MS; now < AWAY_MS + 10_000; now += TURN_MS) {
+    room.advance(now);
+    room.report(1, room.tick, null);
+  }
+
+  assert.ok(!room.empty);
+  room.leave(1);
+  assert.ok(room.empty);
+  assert.equal(told(1, 'back').length, 0);
+});
+
+test('one who comes back is told who has gone meanwhile', () => {
+  const { room, told } = quiet();
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  room.enter(kitOf('Three', 'thunder'));
+  room.begin(1, 0);
+  room.lose(2);
+  room.leave(3);
+  assert.equal(room.resume(keyOf(told(2, 'start')[0]), 0), 2);
+  assert.deepEqual(told(2, 'left'), [{ t: 'left', player: 3 }]);
 });

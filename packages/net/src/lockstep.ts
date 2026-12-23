@@ -32,6 +32,16 @@ export class Lockstep {
     this.turns.push(commands);
   }
 
+  /** Every turn after `from` up to `to`, as they come to one who is back: those not told of had no
+   * commands. */
+  receiveAll(from: number, to: number, commands: readonly [number, Command[]][]): void {
+    const given = new Map(commands);
+
+    for (let tick = from + 1; tick <= to; tick++) {
+      this.receive(tick, given.get(tick) ?? []);
+    }
+  }
+
   /** The commands of the next step, or null while its turn is still to come. */
   take(): Command[] | null {
     const turn = this.turns[this.first];
