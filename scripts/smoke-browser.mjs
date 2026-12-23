@@ -443,8 +443,27 @@ try {
   }, record);
   assert.deepEqual(played, { hash: record.frames.at(-1).hash, tick: record.frames.at(-1).tick });
 
+  // Without a network: a browser that has opened the game once starts it with the server gone, in
+  // either language, and plays. The last of the test, for it takes the server away.
+  const traveller = await browser.newContext();
+  const offline = await traveller.newPage();
+  await offline.goto(url, { waitUntil: 'networkidle' });
+  await offline.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  server.kill();
+  await assert.rejects(fetch(url));
+  offline.on('pageerror', (error) => errors.push(error.message));
+
+  await offline.goto(`${url}en/`);
+  await offline.getByRole('button', { name: /Skirmish/ }).waitFor();
+  await offline.goto(url);
+  // The interface keeps the language last played in: none yet.
+  await offline.getByRole('button', { name: /Сутичка/ }).click();
+  await offline.getByRole('button', { name: 'Почати' }).click();
+  await offline.waitForFunction(() => window.ns?.world.tick > 10);
+  assert.deepEqual(errors, []);
+
   console.log(
-    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay and ten minutes of battle as in Node.',
+    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay, ten minutes of battle as in Node and a start without a network.',
   );
 } finally {
   await browser?.close();
