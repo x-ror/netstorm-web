@@ -12,6 +12,7 @@
 | `state.ts`, `defs.ts` | Discriminated unions сутностей, параметри правил і визначення юнітів |
 | `commands.ts`, `events.ts` | Команди, типізовані результати та payload подій |
 | `rules/building.ts`, `rules/bridges.ts` | Перевірка й виконання будівництва |
+| `rules/shunt.ts` | Хто стоїть під новою будівлею, відступає вбік |
 | `rules/movement.ts`, `rules/priest.ts` | Рух, збір і доставка кристалів, переходи стану жерця |
 | `rules/capture.ts` | Захоплення жерця транспортом, вівтар і ритуал жертвоприношення |
 | `rules/combat.ts`, `rules/economy.ts` | Вибір цілей, шкода, видача сегментів мостів |

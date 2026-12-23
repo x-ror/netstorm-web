@@ -65,6 +65,22 @@ test('an Outpost takes a neutral island, takes crystals, and the most Outposts d
   assert.equal(world.owner[world.at(60, 15)], 1);
 });
 
+test('a Temple counts as one Outpost when an island is shared out', () => {
+  const world = new World(defs, 1);
+  world.addPlayer(1, 'Blue', 'wind', 0, []);
+  world.addPlayer(2, 'Red', 'rain', 0, []);
+  world.addIsland(10, 10, 40, 20, 0);
+  const lordAfter = (type: string, owner: number, x: number) => {
+    world.spawnBuilding(type, owner, x, 14).rising = 1;
+    world.step();
+    return world.owner[world.at(48, 28)];
+  };
+  assert.equal(lordAfter('windvortex', 1, 12), 1);
+  assert.equal(lordAfter('outpost', 2, 22), 0);
+  assert.equal(lordAfter('outpost', 2, 30), 2);
+  assert.equal(lordAfter('outpost', 1, 38), 0);
+});
+
 test('an island is nobody’s without its Temple, until a Temple is built on it again', () => {
   const world = new World(defs, 1);
   world.addPlayer(1, 'Blue', 'wind', 5000, ['suncannon']);

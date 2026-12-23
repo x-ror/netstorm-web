@@ -66,6 +66,9 @@ export interface UnitDef {
   /** May be laid in open sky off the end of a bridge, on an islet of its own (`createsisland`).
    * Temples, Workshops and Altars may not: they need the ground of an island. */
   createsIsland: boolean;
+  /** May be laid on the rim of an island (`createsisland` or `mayDropOnRim`). Transports and
+   * Workshops may not. */
+  onRim: boolean;
   castTime: number; // s a transport stands still casting this Spell
   prayTime: number; // s a Priest prays before he is given this Spell (`praytime`)
   effectTime: number; // s the Spell's effect lasts (Invisibility, Paralysis)
@@ -96,6 +99,10 @@ const SHOWN_IN_GAME: Readonly<Record<string, { cost: number }>> = {
 /** The depth a Temple and a Workshop are given in their files, and the one they have in the game. */
 const SHALLOW = 6;
 const DEEP = 8;
+
+function hasFlag(flags: unknown, name: string): boolean {
+  return Array.isArray(flags) && flags.some((flag) => String(flag).toLowerCase() === name);
+}
 
 export function loadDefs(raw: unknown): DefTable {
   if (!Array.isArray(raw)) {
@@ -140,9 +147,10 @@ export function loadDefs(raw: unknown): DefTable {
       lifeSpan: num(r.lifeSpan),
       airRange: num(r.airrange),
       airDamage: num(r.useairdamage) ? num(r.airdamage) : 0,
-      createsIsland:
-        Array.isArray(r.flags)
-        && r.flags.some((flag) => String(flag).toLowerCase() === 'createsisland'),
+      createsIsland: hasFlag(r.flags, 'createsisland'),
+      // What the Priest builds is the Dais, and dais.type lets it on the rim.
+      onRim:
+        r.class === 'Altar' || ['createsisland', 'maydroponrim'].some((f) => hasFlag(r.flags, f)),
       castTime: num(r.casttime),
       prayTime: num(r.praytime),
       effectTime: num(r.effecttime),

@@ -124,8 +124,8 @@ const UNIT_FIELDS = [
   'effecttime',
   'spawns',
 ] as const;
-/** The one type flag the simulation reads. */
-const UNIT_FLAG = 'createsisland';
+/** The type flags the simulation reads. */
+const UNIT_FLAGS: readonly string[] = ['createsisland', 'maydroponrim'];
 
 /** Keep only what the simulation reads of each unit. */
 export function slimUnits(raw: unknown): Record<string, unknown>[] {
@@ -139,11 +139,12 @@ export function slimUnits(raw: unknown): Record<string, unknown>[] {
       }
     }
 
-    if (
-      Array.isArray(from.flags)
-      && from.flags.some((flag) => String(flag).toLowerCase() === UNIT_FLAG)
-    ) {
-      slim.flags = [UNIT_FLAG];
+    const flags = (Array.isArray(from.flags) ? from.flags : [])
+      .map((flag) => String(flag).toLowerCase())
+      .filter((flag) => UNIT_FLAGS.includes(flag));
+
+    if (flags.length) {
+      slim.flags = flags;
     }
 
     // For the client: the .type files spell these in more than one way.

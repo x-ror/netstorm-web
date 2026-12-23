@@ -780,16 +780,17 @@ export function removeBuilding(world: World, b: Building): void {
 /**
  * "The player with the most Outposts on an island dominates. If two players build simultaneously,
  * the island may still remain unowned until one player creates another Outpost there." Called when
- * a Temple or an Outpost is finished or gone, with a cell of its island. An island with a Temple is
- * its owner's: "the owner of this temple now controls this island" (tutorial2). With neither on it
- * the island is nobody's, and changes colour the moment its Temple falls, as the original shows.
+ * a Temple or an Outpost is finished or gone, with a cell of its island. A Temple counts as one
+ * Outpost (FUN_00462e40): it makes its owner the lord of an empty island ("the owner of this temple
+ * now controls this island", tutorial2), but not of one with as many Outposts of another's. With
+ * neither on it the island is nobody's, and changes colour the moment its Temple falls, as the
+ * original shows.
  */
 function dominate(world: World, x0: number, y0: number): void {
   const cells: number[] = [];
   const seen = new Set<number>([world.at(x0, y0)]);
   const queue = [world.at(x0, y0)];
-  const outposts = new Map<number, Set<number>>();
-  let templeOwner = 0;
+  const holds = new Map<number, Set<number>>();
 
   for (let head = 0; head < queue.length; head++) {
     const i = queue[head]!;
@@ -801,12 +802,8 @@ function dominate(world: World, x0: number, y0: number): void {
     cells.push(i);
     const b = world.building(world.occupant[i]!);
 
-    if (b?.rising === 0 && world.def(b.type).cls === 'Energy') {
-      templeOwner ||= b.owner;
-    }
-
-    if (b?.rising === 0 && b.type === OUTPOST) {
-      outposts.set(b.owner, (outposts.get(b.owner) ?? new Set()).add(b.id));
+    if (b?.rising === 0 && holdsIsland(world, b)) {
+      holds.set(b.owner, (holds.get(b.owner) ?? new Set()).add(b.id));
     }
 
     for (const [dx, dy] of DIRS) {
@@ -820,9 +817,9 @@ function dominate(world: World, x0: number, y0: number): void {
     }
   }
 
-  const ranked = [...outposts].sort((a, b) => b[1].size - a[1].size);
+  const ranked = [...holds].sort((a, b) => b[1].size - a[1].size);
   const tied = ranked.length > 1 && ranked[0]![1].size === ranked[1]![1].size;
-  const lord = templeOwner || (ranked.length && !tied ? ranked[0]![0] : 0);
+  const lord = ranked.length && !tied ? ranked[0]![0] : 0;
 
   for (const i of cells) {
     world.owner[i] = lord;

@@ -42,6 +42,7 @@ import {
   upgradeCost,
   WORKSHOP_SLOTS,
 } from '../src/index.js';
+import { HEADINGS } from '../src/state.js';
 import { damage } from '../src/rules/combat.js';
 import { SUN_CANNON_RAISED } from '../src/rules/guns.js';
 import { growFarms } from '../src/farms.js';
@@ -523,12 +524,16 @@ test('the picture under the cursor is told which Energy is lacking and which cel
     foreign: false,
   });
   const enemy = w.templeOf(2)!;
-  const shore = [...Array(400).keys()]
+  const theirs = (x: number, y: number) =>
+    w.owner[w.at(x, y)] === 2 && !w.occupant[w.at(x, y)] && !w.priestAt(x, y);
+  const inland = ([x, y]: readonly [number, number]) =>
+    HEADINGS.every(([dx, dy]) => theirs(x + dx, y + dy)) && theirs(x, y);
+  const ground = [...Array(400).keys()]
     .map((i) => [enemy.x - 10 + (i % 20), enemy.y - 10 + Math.floor(i / 20)] as const)
-    .find(([x, y]) => w.owner[w.at(x, y)] === 2 && !w.occupant[w.at(x, y)] && !w.priestAt(x, y))!;
-  assert.deepEqual(faults('sunwalker', ...shore), { cells: [[...shore]], foreign: true });
+    .find(inland)!;
+  assert.deepEqual(faults('sunwalker', ...ground), { cells: [[...ground]], foreign: true });
   // In the open sky a Golem has nowhere to stand; what makes an islet of its own is only too far.
-  assert.equal(faults('sunwalker', 5, 5).cells.length, 1);
+  assert.deepEqual(faults('sunwalker', 5, 5), { cells: [[5, 5]], foreign: true });
   assert.deepEqual(faults('windblocker', 5, 5), { cells: [], foreign: false });
 });
 
@@ -1487,4 +1492,58 @@ test('a Sacrifice grants a unit of the Altar’s Level of any Fury, or 5000 Stor
   const storm = campaign.players.get(1)!.storm;
   assert.equal(sacrifice(campaign, own), GIFT_STORM);
   assert.equal(campaign.players.get(1)!.storm, storm + 5000);
+});
+
+test('a transport and a Workshop go on the inside of an island, a gun and an Altar on its rim too', () => {
+  const w = new World(defs, 1);
+  w.addPlayer(1, 'Blue', 'sun', 9000, ['sunwalker', 'sunarcher']);
+  w.addIsland(20, 20, 30, 30, 1);
+  w.spawnBuilding('windvortex', 1, 30, 30);
+  w.addPriest(1, 24, 42);
+  const at = (type: string, x: number, y: number) => w.canBuild({ player: 1, type, x, y });
+  assert.equal(at('sunwalker', 20, 25), 'blocked');
+  assert.equal(at('sunwalker', 21, 25), null);
+  // The Sun Workshop is seven cells by eight.
+  assert.deepEqual([at('sunfactory', 42, 41), at('sunfactory', 43, 41)], [null, 'blocked']);
+  assert.deepEqual([at('sunfactory', 42, 42), at('altar', 43, 43)], ['blocked', null]);
+  // An Edge Farm takes the place of a rim cell; the ground behind it is inside all the same.
+  w.terrain[w.at(20, 25)] = Terrain.EdgeFarm;
+  assert.equal(at('sunwalker', 21, 25), null);
+  // Every cell of a large Aerial Transport has to be on such ground.
+  const ship = defs.get('windballoon')!;
+  assert.equal(siteFaults(w.view(), 1, ship, 46, 40).cells.length, 4);
+});
+
+test('whoever stands where a building goes up steps aside; the Priest of another bars it', () => {
+  const w = new World(defs, 1);
+  w.addPlayer(1, 'Blue', 'sun', 9000, ['sunwalker', 'sunarcher']);
+  w.addPlayer(2, 'Red', 'rain', 0, []);
+  w.addIsland(20, 20, 40, 40, 1);
+  w.spawnBuilding('windvortex', 1, 22, 22);
+  const priest = w.addPriest(1, 45, 45);
+  const golem = w.spawnTransport('sunwalker', 1, 46, 44);
+  const rim = w.spawnTransport('sunwalker', 1, 42, 42);
+  const holder = w.spawnTransport('sunwalker', 1, 43, 46);
+  const crystal = w.spawnCrystal(holder, 200);
+  holder.carrying = crystal.id;
+  assert.equal(w.apply({ t: 'dropCargo', player: 1, transport: holder.id }), null);
+  w.apply({ t: 'moveTransport', player: 1, transport: golem.id, x: 46, y: 30 });
+  assert.equal(w.apply({ t: 'build', player: 1, type: 'altar', x: 42, y: 42 }), null);
+  // Its inner cells run from 43 to 47: they go south of the building, the one on its rim stays.
+  assert.deepEqual([priest.x, priest.y], [45, 49]);
+  assert.deepEqual([golem.x, golem.y], [46, 49]);
+  assert.deepEqual([rim.x, rim.y], [42, 42]);
+  assert.deepEqual([crystal.x, crystal.y], [43, 49]);
+
+  for (let i = 0; i < 30 * TPS; i++) {
+    w.step();
+  }
+
+  // The Golem went on to where it was sent, and the Priest raised the Altar.
+  assert.deepEqual([golem.x, golem.y], [46, 30]);
+  assert.equal(w.buildingsOf(1).find((b) => b.type === 'altar')!.rising, 0);
+  // An enemy's Priest is not pushed aside.
+  w.addPriest(2, 54, 45);
+  assert.equal(w.canBuild({ player: 1, type: 'sunfactory', x: 51, y: 42 }), 'blocked');
+  assert.equal(w.canBuild({ player: 1, type: 'sunfactory', x: 51, y: 45 }), null);
 });

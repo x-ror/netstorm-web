@@ -40,8 +40,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 47;
-export const RULES_VERSION = 105;
+export const SNAPSHOT_VERSION = 48;
+export const RULES_VERSION = 106;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -102,6 +102,7 @@ function parseDef(raw: unknown): UnitDef {
       'airRange',
       'airDamage',
       'createsIsland',
+      'onRim',
       'castTime',
       'prayTime',
       'effectTime',
@@ -139,6 +140,7 @@ function parseDef(raw: unknown): UnitDef {
     airRange: finite(value.airRange, 'definition.airRange'),
     airDamage: finite(value.airDamage, 'definition.airDamage'),
     createsIsland: boolean(value.createsIsland, 'definition.createsIsland'),
+    onRim: boolean(value.onRim, 'definition.onRim'),
     castTime: finite(value.castTime, 'definition.castTime'),
     prayTime: finite(value.prayTime, 'definition.prayTime'),
     effectTime: finite(value.effectTime, 'definition.effectTime'),

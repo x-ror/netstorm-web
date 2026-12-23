@@ -4,6 +4,7 @@ import type { DeepReadonly, WorldView } from '../view.js';
 import { upgradeCost, type Theme, type UnitDef } from '../defs.js';
 import {
   DIRS,
+  HEADINGS,
   BUILD_SECONDS,
   FORM_TICKS,
   MAX_FACING,
@@ -22,13 +23,14 @@ import {
   type Player,
   type Transport,
 } from '../state.js';
-import { burnBridges, friendlyGround, joins, shakeBridges } from './bridges.js';
+import { burnBridges, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
 import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
 import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
 import { footOf, isHeld, markOf } from './reach.js';
+import { shunt, shuntsFor, walkOn } from './shunt.js';
 
 export function energy(world: WorldView, p: number): { own: number; total: number } {
   const pl = world.players.get(p);
@@ -126,9 +128,7 @@ export function canBuild(
     return 'not ready';
   }
 
-  const site = TRANSPORTS.has(def.cls)
-    ? transportSiteError(world, command.player, command.x, command.y)
-    : siteError(world, command.player, def, command.x, command.y);
+  const site = siteError(world, command.player, def, command.x, command.y);
 
   if (site) {
     return site;
@@ -478,29 +478,6 @@ export function tickUpgrade(world: World, b: Building): void {
 
 const GOLEM = 'sunwalker';
 
-/** A transport is laid on a cell of the player's own island that no building or priest takes up.
- * Whether the original also lets one be laid on a bridge or off its end is unknown (`?`). */
-function transportSiteError(
-  world: WorldView,
-  player: number,
-  x: number,
-  y: number,
-): CommandError | null {
-  if (
-    !world.inside(x, y)
-    || world.occupant[world.at(x, y)]
-    || world.priestAt(x, y)
-    || world.residenceAt(x, y)
-  ) {
-    return 'blocked';
-  }
-
-  // On ground of his own or of an ally ("Only on Controlled Island").
-  return world.terrain[world.at(x, y)] === Terrain.Island && friendlyGround(world, player, x, y)
-    ? null
-    : 'blocked';
-}
-
 /** The letter of a Fury's Energy; Sun's stands for any. */
 const LETTERS: Record<Theme, string> = { wind: 'w', rain: 'r', thunder: 't', sun: 's' };
 const ANY = 's';
@@ -599,12 +576,44 @@ export function energyAt(
   return sources;
 }
 
-/** What keeps a unit off one cell whatever its neighbours are: something there already, or an
- * island that is not the player's to build on. Open sky is no fault here. */
+/** Whether an island cell is on the rim: one of the eight round it is no island. An Edge Farm grows
+ * on the rim, so it is one. */
+function isRim(world: WorldView, x: number, y: number): boolean {
+  return HEADINGS.some(([dx, dy]) => {
+    const terrain = world.inside(x + dx, y + dy) ? world.terrain[world.at(x + dx, y + dy)] : null;
+    return terrain !== Terrain.Island && terrain !== Terrain.EdgeFarm;
+  });
+}
+
+/** Whether a building laid at (x0, y0) closes a cell to walkers: all but its outermost ones. */
+function closes(def: UnitDef, x0: number, y0: number, x: number, y: number): boolean {
+  return x > x0 && y > y0 && x < x0 + def.footX - 1 && y < y0 + def.footY - 1;
+}
+
+/** Whether a Priest keeps a unit off a cell. A building goes up over the player's own, who steps
+ * aside, and round anybody's; over another's it does not (FUN_0044e5b0). */
+function priestBars(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  [x0, y0]: readonly [number, number],
+  [x, y]: readonly [number, number],
+): boolean {
+  const priest = world.priestAt(x, y);
+  return (
+    priest !== undefined
+    && (TRANSPORTS.has(def.cls) || (priest.owner !== player && closes(def, x0, y0, x, y)))
+  );
+}
+
+/** What keeps a unit with its first cell at `corner` off one cell whatever its neighbours are:
+ * something there already, or an island that is not the player's to build on. Open sky is no fault
+ * here. */
 function cellFaults(
   world: WorldView,
   player: number,
   def: UnitDef,
+  corner: readonly [number, number],
 ): (x: number, y: number) => 'taken' | 'foreign' | null {
   let joined: Uint8Array | null | undefined;
   const open = (x: number, y: number) => {
@@ -617,7 +626,7 @@ function cellFaults(
     if (
       !world.inside(x, y)
       || world.occupant[world.at(x, y)]
-      || world.priestAt(x, y)
+      || priestBars(world, player, def, corner, [x, y])
       || world.residenceAt(x, y)
     ) {
       return 'taken';
@@ -626,6 +635,11 @@ function cellFaults(
     const terrain = world.terrain[world.at(x, y)];
 
     if (isBridge(terrain) || terrain === Terrain.EdgeFarm) {
+      return 'taken';
+    }
+
+    // Transports and Workshops go on the inside of an island alone (FUN_004c6680; seen in the game).
+    if (terrain === Terrain.Island && !def.onRim && isRim(world, x, y)) {
       return 'taken';
     }
 
@@ -643,9 +657,10 @@ function cellFaults(
 
 /**
  * The cells that keep a unit from being laid with its top-left cell at (x0, y0), for the picture
- * under the cursor, and whether one of them is an island the player does not control. Where the
- * site is partly over the edge of an island its cells of sky are at fault; a site all in the sky
- * has none, even if no bridge ends beside it.
+ * under the cursor, and whether one of them is an island the player does not control, or for a
+ * transport no island at all ("Only on Controlled Island"). Where the site is partly over the edge
+ * of an island its cells of sky are at fault; a site all in the sky has none, even if no bridge
+ * ends beside it.
  */
 export function siteFaults(
   world: WorldView,
@@ -654,7 +669,7 @@ export function siteFaults(
   x0: number,
   y0: number,
 ): { cells: [number, number][]; foreign: boolean } {
-  const fault = cellFaults(world, player, def);
+  const fault = cellFaults(world, player, def, [x0, y0]);
   const cells: [number, number][] = [];
   const sky: [number, number][] = [];
   let foreign = false;
@@ -672,11 +687,9 @@ export function siteFaults(
     }
   }
 
-  // A transport walks, so it never stands in the sky; nor does what makes no islet of its own.
-  const floats = def.createsIsland && !TRANSPORTS.has(def.cls);
   return {
-    cells: floats && sky.length === def.footX * def.footY ? cells : [...cells, ...sky],
-    foreign,
+    cells: def.createsIsland && sky.length === def.footX * def.footY ? cells : [...cells, ...sky],
+    foreign: foreign || (TRANSPORTS.has(def.cls) && sky.length > 0),
   };
 }
 
@@ -692,7 +705,7 @@ function siteError(
 ): CommandError | null {
   let sky = 0;
   let offBridge = false;
-  const fault = cellFaults(world, player, def);
+  const fault = cellFaults(world, player, def, [x0, y0]);
 
   for (let y = y0; y < y0 + def.footY; y++) {
     for (let x = x0; x < x0 + def.footX; x++) {
@@ -762,8 +775,18 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   }
 
   const def = world.def(c.type);
+  const shunts = TRANSPORTS.has(def.cls) ? [] : shuntsFor(world, def, c.x, c.y);
+
+  if (!shunts) {
+    return 'blocked';
+  }
+
   pl.storm -= def.cost;
-  pl.refresh.push({ type: def.id, ticks: untilReady(world, pl, def.id) });
+
+  // The Priest's menu has no clock: only the icons of the Production Window go out for a while.
+  if (!PRIEST_BUILT.has(def.cls)) {
+    pl.refresh.push({ type: def.id, ticks: untilReady(world, pl, def.id) });
+  }
 
   // "When a Workshop creates a unit ... the unit will be created on the spot": a transport walks
   // away from where it was laid.
@@ -794,10 +817,12 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
     world.invalidateTerrain();
   }
 
+  shunt(world, shunts);
   // The way is looked for before the site takes up its cells; the Priest stops when it is cut.
   const way = PRIEST_BUILT.has(def.cls) ? builderPath(world, c.player, def, c.x, c.y) : null;
   const b = world.spawnBuilding(def.id, c.player, c.x, c.y, c.facing ?? 0);
   b.islet = islet;
+  walkOn(world, shunts);
 
   // An Altar on the home island is of the Level the player keeps between battles.
   if (def.cls === 'Altar' && homeIsland(world, c.player).has(world.at(c.x, c.y))) {
