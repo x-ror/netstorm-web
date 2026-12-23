@@ -500,13 +500,18 @@ try {
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
   await host.locator('select[name=netTeams]').selectOption('vsai');
   await host.locator('select[name=netDifficulty]').selectOption('immortal');
-  // The guest's computer thinks slowly once: one answer comes later than the others will wait.
+  // The answers of the guest's computers can be held back for longer than the others will wait.
   const guest = await arrive(invitation.replace(url, `${url}en/`), () => {
     const listen = Worker.prototype.addEventListener;
     Worker.prototype.addEventListener = function (type, heed, ...rest) {
       const late = (event) => {
-        setTimeout(() => heed.call(this, event), window.slowFor ?? 0);
-        window.slowFor = 0;
+        const answer = () => heed.call(this, event);
+
+        if (window.held) {
+          window.held.push(answer);
+        } else {
+          answer();
+        }
       };
       return listen.call(this, type, type === 'message' ? late : heed, ...rest);
     };
@@ -585,9 +590,14 @@ try {
   // had to wait for that player.
   await guest.evaluate(() => {
     Object.defineProperty(document, 'hidden', { get: () => true });
-    window.slowFor = 5000;
+    window.held = [];
   });
   await host.getByText('Чекаємо, доки наздожене').waitFor();
+  await guest.evaluate(() => {
+    const { held } = window;
+    window.held = undefined;
+    held.forEach((answer) => answer());
+  });
   await Promise.all(people.map((p) => p.waitForFunction(() => window.ns.world.tick > 110)));
   const hashes = await Promise.all(
     people.map((p) =>
