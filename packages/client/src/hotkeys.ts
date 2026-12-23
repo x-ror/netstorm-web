@@ -5,6 +5,7 @@
  * pick a piece of bridge).
  */
 import type { DeepReadonly, Entity, WorldView } from '@netstorm/sim';
+import type { Mission } from './game-data.js';
 import { m } from './paraglide/messages.js';
 import type { Tool, UiState } from './ui-state.js';
 
@@ -143,6 +144,12 @@ export function knowledgeTable(tech: ReadonlySet<string>): KnowledgeRow[] {
     fury,
     units: ids.map((id) => ({ id, known: tech.has(id) })),
   }));
+}
+
+/** What the script of a mission gives the player on its way, page by page. */
+export function grantedBy(mission: Pick<Mission, 'pages'> | undefined): string[] {
+  const furies = new Set(Object.values(mission?.pages ?? {}).map((page) => page.grants));
+  return TABLE.flatMap(([fury, ids]) => (furies.has(fury) ? ids : []));
 }
 
 export function createHotkeys(options: {

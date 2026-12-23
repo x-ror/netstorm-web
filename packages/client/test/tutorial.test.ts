@@ -201,14 +201,23 @@ class Pupil {
   }
 }
 
-test('the campaign opens on the tutorials, at every difficulty', () => {
-  const [first, ...others] = campaignOf(english);
+test('the campaign opens on the lessons, at every difficulty', () => {
+  const [first, training, ...others] = campaignOf(english);
   assert.equal(first!.name, 'Early Missions');
   assert.equal(first!.difficulty, null);
   assert.deepEqual(
     first!.missions.map(({ id, after }) => [id, after]),
-    [1, 2, 3, 4, 5, 6].map((n) => [`tutorial${n}`, n > 1 ? `tutorial${n - 1}` : null]),
+    [1, 2, 3, 4, 5, 6].map((n) => [`tutorial${n}`, n > 1 ? [`tutorial${n - 1}`] : []]),
   );
+  // The players' own: seven open from the start, the war once six are done, and a secret one that
+  // only another mission leads to.
+  assert.equal(training!.name, 'Priest Training');
+  assert.equal(training!.difficulty, null);
+  assert.deepEqual(
+    training!.missions.map(({ after }) => after.length),
+    [0, 0, 0, 0, 0, 0, 0, 6, 1],
+  );
+  assert.deepEqual(training!.missions[8], { id: 'bc9ssun_bars76', after: ['bc9ssun_bars76'] });
   assert.ok(others.every((chapter) => chapter.difficulty !== null));
 });
 

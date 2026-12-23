@@ -19,6 +19,8 @@ export interface MissionSide {
   delay?: number;
   /** The rates a computer side plays by: `aiBridgeDrawRate`, `aiStuffRefreshRate`. */
   advantage?: Advantage;
+  /** `aiOff`: no computer plays the side. */
+  off?: boolean;
   /** What its header tells the computer that plays it. */
   ai?: Omit<AiOptions, 'player'>;
 }
@@ -38,6 +40,9 @@ export interface MissionPage {
   buttons: MissionButton[];
   /** It holds `<$Config,Done{mission.fileName}=1>`: showing it completes the mission. */
   done?: boolean;
+  /** `<$CheatAllTechnology,N>`: showing it gives the player all the Knowledge of this Fury, or of
+   * Sun. A page with neither a text nor a button is not shown, but still does this. */
+  grants?: string;
   /** `$Timeout`: the button pressed by itself after so many seconds of real time. */
   timeout?: { seconds: number; button: MissionButton };
 }
@@ -73,9 +78,10 @@ export interface Mission {
   view?: [number, number];
   /** What sets a tutorial apart ("Early Missions"): its number, whose steps are in tutorial.ts
    * (`tutorialNumber`); the only units it allows, in our names (`techAllowed`); whether the enemy
-   * starts without his Temple (`aiNoTemple`), and whether salvage is denied (`denySalvage`). No
-   * computer plays the other side (`aiOff`). */
-  tutorial?: { number: number; allowed: string[]; noTemple: boolean; noSalvage: boolean };
+   * starts without his Temple (`aiNoTemple`). No computer plays the other side (`aiOff`). */
+  tutorial?: { number: number; allowed: string[]; noTemple: boolean };
+  /** `denySalvage`: the player may not salvage his units. */
+  noSalvage: boolean;
 }
 
 /** How a skirmish stands for the player `me`: won, lost or still on. A mission has no verdict
@@ -218,6 +224,9 @@ export function mapsOf(missions: Mission[], maps: Maps): Maps {
 
 const SIDES = 8;
 
+const lowered = (header: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(header).map(([key, value]) => [key.toLowerCase(), value]));
+
 /** A list like "sunWalker;rainBattery" or "2;3" of a mission header. */
 function items(value: unknown): string[] | undefined {
   return typeof value === 'string' && value.trim()
@@ -233,7 +242,7 @@ function items(value: unknown): string[] | undefined {
  * computer side shares `ai…`, and those of side N `aiN…`; the case of the names varies.
  */
 function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
-  const lower = Object.fromEntries(Object.entries(header).map(([k, v]) => [k.toLowerCase(), v]));
+  const lower = lowered(header);
   // A value may carry a comment: "8    // One sun cannon per minute".
   const number = (key: string): number | undefined => {
     const value = Number.parseFloat(String(lower[key] ?? ''));
@@ -267,6 +276,7 @@ function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
       ...(count('moneyrechargerate') === undefined ? {} : { income: count('moneyrechargerate')! }),
       ...(count('timebetweenmoves') === undefined ? {} : { delay: count('timebetweenmoves')! }),
       ...(Object.keys(ai).length ? { ai } : {}),
+      ...(count('off') === 1 ? { off: true } : {}),
     };
   };
   const shared = read('ai');
@@ -280,6 +290,7 @@ function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
   delete sides[1]!.name; // the header calls him "Player"
 
   // What the computer is told belongs to the computer sides only.
+  delete sides[1]!.off;
   delete sides[1]!.ai;
   delete sides[1]!.income;
 
@@ -383,23 +394,24 @@ export interface Chapter {
   id: string;
   /** Its title, the difficulty left out: "Struggle For Freedom". */
   name: string;
-  /** None for the tutorials ("Early Missions"), which are the same at each. */
+  /** None for the lessons, which are the same at each. */
   difficulty: 'easy' | 'normal' | 'hard' | null;
   /** The text of its Overview page. */
   text: string;
-  /** Its missions in order, each with the mission completed before it can be played (its
-   * `$Checked` line's last field, `{DoneTheWarBegins}`), or null for none. */
-  missions: { id: string; after: string | null }[];
+  /** Its missions in order, each with the missions completed before it can be played (its
+   * `$Checked` line's last field, `{DoneTheWarBegins}`). The secret one of "Priest Training" asks
+   * for itself: another mission leads to it. */
+  missions: { id: string; after: string[] }[];
 }
 
-/** The chapter "Early Missions". */
-const TUTORIALS = 'offical1';
+/** The chapters that are the same at every difficulty: "Early Missions" and "Priest Training". */
+const LESSONS = new Set(['offical1', 'offical2']);
 
 /**
  * The campaign as the original's Campaign menu lists it (tell.english [UCampaign], FUN_00507ee0):
  * the `offical*` files in the order of their names, each a chapter at one difficulty with an
  * Overview whose `$Checked=label,MissionBegin,File,{DoneFile},{DonePrevious}` lines are its
- * missions. The boot camp of the players' making ("Priest Training") is left out.
+ * missions.
  */
 export function campaignOf(raw: unknown): Chapter[] {
   const chapters: Chapter[] = [];
@@ -416,10 +428,12 @@ export function campaignOf(raw: unknown): Chapter[] {
       ...overview.matchAll(/^\$Checked=[^,]*,MissionBegin,([^,]+),[^,]*,(.*)$/gm),
     ].map(([, id, after]) => ({
       id: id!.trim().toLowerCase(),
-      after: /\{Done(.+)\}/i.exec(after ?? '')?.[1]?.toLowerCase() ?? null,
+      after: [...(after ?? '').matchAll(/\{Done([^}]+)\}/gi)].map(([, done]) =>
+        done!.toLowerCase(),
+      ),
     }));
 
-    if ((!level && file.file !== TUTORIALS) || !missions.length) {
+    if ((!level && !LESSONS.has(String(file.file))) || !missions.length) {
       continue;
     }
 
@@ -459,42 +473,53 @@ export function slimMissions(raw: unknown, maps: Maps): Mission[] {
   for (const entry of raw) {
     const file = asRecord(entry);
     const id = typeof file.file === 'string' ? file.file : '';
-    const header = asRecord(file.header);
+    // The names of the header's fields are written in any case.
+    const header = lowered(asRecord(file.header));
     const sections = asRecord(file.sections);
-    const map = typeof header.loadFort === 'string' ? header.loadFort.toLowerCase() : id;
+    const map = typeof header.loadfort === 'string' ? header.loadfort.toLowerCase() : id;
+    const { title } = header;
 
-    if (!maps[map] || header.missionType !== 'Tutorial' || typeof header.title !== 'string') {
+    if (
+      !maps[map]
+      || !/^tutorial$/i.test(String(header.missiontype))
+      || typeof title !== 'string'
+    ) {
       continue;
     }
 
     const goals = asRecord(file.goals);
     const tutorial = tutorialOf(header);
+    const pictured = tutorial || PLAYERS_MISSION.test(id);
     missions.push({
       id,
       map,
-      title: header.title,
-      storm: Number(header.myStartMoney) || 0,
-      enemy: typeof header.aiName === 'string' ? header.aiName : '',
-      aiDelay: Number(header.aiTimeBetweenMoves) || DEFAULT_AI_DELAY,
+      title,
+      storm: Number(header.mystartmoney) || 0,
+      enemy: typeof header.ainame === 'string' ? header.ainame : '',
+      aiDelay: Number(header.aitimebetweenmoves) || DEFAULT_AI_DELAY,
       sides: sidesOf(header),
       // "A1." is the second page of the briefing.
       briefing: [text(sections, 'A.'), text(sections, 'A1.')]
         .filter(Boolean)
-        .map((page) => reflow(withoutTitle(page, header.title as string)))
+        .map((page) => reflow(withoutTitle(page, title)))
         .join('\n\n'),
-      anyCapture: Number(header.allowAnyCapture) === 1,
-      moreGeysers: Number(header.moreGeysers) === 1,
+      anyCapture: Number(header.allowanycapture) === 1,
+      moreGeysers: Number(header.moregeysers) === 1,
+      noSalvage: Number(header.denysalvage) === 1,
       ...(tutorial ? { tutorial } : {}),
-      ...scriptOf(goals, tutorial ? lessonsIn(sections) : sections),
+      ...scriptOf(goals, pictured ? lessonsIn(sections) : sections),
     });
   }
 
   return missions;
 }
 
+/** The missions of the players' making, "Priest Training". */
+const PLAYERS_MISSION = /^bc\d/;
+
 /** Captions of the pictures a tutorial's page shows, which ours does not: `"Rain Generator"
- * "Wind Generator"`. */
-const CAPTIONS = /^\s*(?:"[A-Z][A-Za-z ]+"\s*)+$/gm;
+ * "Wind Generator"`. A line quoted from someone is no caption: not each of its words is a name's. */
+const CAPTIONS = /^\s*(?:"[A-Z][a-z]+(?: (?:o' )?[A-Z][a-z]+)*"\s*)+$/gm;
 
 /** The pages of a tutorial with their headings on a line of their own, and without what is left of
  * their pictures. */
@@ -515,9 +540,9 @@ function lessonsIn(sections: Record<string, unknown>): Record<string, unknown> {
 /** What the header of a tutorial says; undefined for a mission. The type the original calls `altar`
  * is only the slab of an Altar in the making: the Altar is its `dais`. */
 function tutorialOf(header: Record<string, unknown>): Mission['tutorial'] {
-  const number = Number(header.tutorialNumber) || 0;
+  const number = Number(header.tutorialnumber) || 0;
   // "deny;all;allow;windVortex;sunArcher": all is denied but what follows.
-  const listed = items(header.techAllowed) ?? [];
+  const listed = items(header.techallowed) ?? [];
   const allowed = listed
     .slice(listed.indexOf('allow') + 1)
     .map((type) => type.toLowerCase())
@@ -526,11 +551,13 @@ function tutorialOf(header: Record<string, unknown>): Mission['tutorial'] {
     ? {
         number,
         allowed,
-        noTemple: Number(header.aiNoTemple) === 1,
-        noSalvage: Number(header.denySalvage) === 1,
+        noTemple: Number(header.ainotemple) === 1,
       }
     : undefined;
 }
+
+/** The themes in the original's numbering. */
+const FURIES = ['wind', 'rain', 'thunder', 'sun'] as const;
 
 /** The sections of a script as scripts/mission-goals.py lists them, made pages. */
 function scriptOf(
@@ -557,15 +584,20 @@ function scriptOf(
     }
 
     const body = first ? reflow(text(sections, first)) : '';
+    const fury = commands.find(([name]) => name?.toLowerCase() === 'cheatalltechnology')?.[1];
+    const grants = fury === undefined ? undefined : FURIES[Number(fury)];
 
-    if (!first || !body) {
+    const buttons = first ? buttonsOf(goals, first) : [];
+
+    if (!first || !(body || grants || buttons.length)) {
       continue;
     }
 
     const timeout = Array.isArray(section.timeout) ? section.timeout.map(String) : [];
     const page: MissionPage = {
       text: body,
-      buttons: buttonsOf(goals, first),
+      buttons,
+      ...(grants ? { grants } : {}),
       ...(commands.some(
         ([name, arg]) => name?.toLowerCase() === 'config' && /^Done/i.test(arg ?? ''),
       )
@@ -599,14 +631,26 @@ function buttonsOf(goals: Record<string, unknown>, section: string): MissionButt
   const raw = asRecord(goals.buttons)[section];
   return (Array.isArray(raw) ? raw : []).flatMap((button) =>
     Array.isArray(button) && button.length >= 2
-      ? [{ label: String(button[0]), action: String(button[1]), arg: String(button[2] ?? '') }]
+      ? [
+          {
+            label: String(button[0]),
+            action: String(button[1]).replace(/^./, (letter) => letter.toUpperCase()),
+            arg: RENAMED[String(button[2]).toLowerCase()] ?? String(button[2] ?? ''),
+          },
+        ]
       : [],
   );
 }
 
+/** "Sun Barricade" leads back to the menu of the players' missions by a name it no longer has. */
+const RENAMED: Readonly<Record<string, string>> = { bc1menu: 'bc1menu76' };
+
+/** "~y" and the like: the colour and the weight of what follows, in the players' missions. */
+const COLOURS = /~[a-z.]/gi;
+
 function text(sections: Record<string, unknown>, name: string): string {
   const value = sections[name];
-  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : '';
+  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(COLOURS, '') : '';
 }
 
 const titleKey = (line: string) =>

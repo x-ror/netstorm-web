@@ -59,7 +59,135 @@
             "bc5walkers76",
             "BC6Mows76",
             "bc7Sun_bars76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Ok",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "ai1templedead": [
+                    [
+                        "Ready!",
+                        "MissionBegin",
+                        "bc9ssun_bars76"
+                    ]
+                ],
+                "ai2priestcaptured": [
+                    [
+                        "X-Bows",
+                        "MissionBegin",
+                        "bc4bow_rush76"
+                    ]
+                ],
+                "ai3priestcaptured": [
+                    [
+                        "Bridging",
+                        "MissionBegin",
+                        "bc2bridging76"
+                    ]
+                ],
+                "ai4priestcaptured": [
+                    [
+                        "Acid Bars",
+                        "MissionBegin",
+                        "bc3acid_bar76"
+                    ]
+                ],
+                "ai5priestcaptured": [
+                    [
+                        "Walkers",
+                        "MissionBegin",
+                        "bc5walkers76"
+                    ]
+                ],
+                "ai7priestcaptured": [
+                    [
+                        "Man o' War",
+                        "MissionBegin",
+                        "BC6Mows76"
+                    ]
+                ],
+                "ai6priestcaptured": [
+                    [
+                        "Sun Barricade",
+                        "MissionBegin",
+                        "bc7Sun_bars76"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "ai1templedead"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "ai2priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "ai3priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "ai4priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "ai5priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "ai7priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "ai6priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc2bridging76",
@@ -93,7 +221,91 @@
             "BC1Menu76",
             "bc3acid_bar76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "succeeded": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Next",
+                        "MissionBegin",
+                        "bc3acid_bar76"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "@120": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "succeeded",
+                        "ai2priestcaptured"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "@120"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc3acid_bar76",
@@ -127,7 +339,113 @@
             "BC1Menu76",
             "bc4bow_rush76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "MORE",
+                        "Tell",
+                        "A1."
+                    ]
+                ],
+                "A1.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "succeeded": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Next",
+                        "MissionBegin",
+                        "bc4bow_rush76"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "a1."
+                    ]
+                },
+                {
+                    "names": [
+                        "succeeded",
+                        "badteamdead"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc4bow_rush76",
@@ -178,7 +496,101 @@
             "BC1Menu76",
             "bc5walkers76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "succeeded": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Next",
+                        "MissionBegin",
+                        "bc5walkers76"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "succeeded",
+                        "badteamdead"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc5walkers76",
@@ -206,7 +618,101 @@
             "BC1Menu76",
             "BC6Mows76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "succeeded": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Next",
+                        "MissionBegin",
+                        "BC6Mows76"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "succeeded",
+                        "ai2priestcaptured"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc6mows76",
@@ -277,7 +783,101 @@
             "BC1Menu76",
             "bc7sun_bars76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "succeeded": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Next",
+                        "MissionBegin",
+                        "bc7sun_bars76"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "succeeded",
+                        "badteamdead"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc7sun_bars76",
@@ -341,7 +941,101 @@
             "BC1Menu",
             "BC8Fury76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "@300": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "FINISH THEM!",
+                        "MissionBegin",
+                        "BC8Fury76"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "@300"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed",
+                        "ai1templedead"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc8fury76",
@@ -412,7 +1106,206 @@
         "next": [
             "BC1Menu76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "@1": [
+                    [
+                        "Wind",
+                        "tell",
+                        "W"
+                    ],
+                    [
+                        "Rain",
+                        "tell",
+                        "R"
+                    ],
+                    [
+                        "Thunder",
+                        "tell",
+                        "T"
+                    ],
+                    [
+                        "Sun",
+                        "tell",
+                        "S"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Success": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "@1"
+                    ]
+                },
+                {
+                    "names": [
+                        "w"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "0"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "r"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "t"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "2"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "s"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "3"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "ai2priestdead"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "0"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "ai3priestdead"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "ai4priestdead"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "2"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "ai5priestdead"
+                    ],
+                    "commands": [
+                        [
+                            "CheatAllTechnology",
+                            "3"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed"
+                    ]
+                },
+                {
+                    "names": [
+                        "success",
+                        "badteamdead"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "bc9ssun_bars76",
@@ -443,7 +1336,106 @@
         "next": [
             "BC1Menu76",
             "BC1Menu76"
-        ]
+        ],
+        "goals": {
+            "buttons": {
+                "A.": [
+                    [
+                        "Technology available",
+                        "ShowTechnology",
+                        "55"
+                    ],
+                    [
+                        "Lets do this!",
+                        "DoNothing",
+                        "0"
+                    ]
+                ],
+                "succeeded": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ],
+                "Failed": [
+                    [
+                        "Training Menu",
+                        "MissionBegin",
+                        "BC1Menu76"
+                    ],
+                    [
+                        "Restart",
+                        "Tell",
+                        "TryAgain"
+                    ],
+                    [
+                        "Leave Missions",
+                        "MissionAbort",
+                        "0"
+                    ]
+                ]
+            },
+            "sections": [
+                {
+                    "names": [
+                        "header"
+                    ]
+                },
+                {
+                    "names": [
+                        "options"
+                    ]
+                },
+                {
+                    "names": [
+                        "a."
+                    ]
+                },
+                {
+                    "names": [
+                        "ai2priestcaptured"
+                    ]
+                },
+                {
+                    "names": [
+                        "ai2templedead"
+                    ]
+                },
+                {
+                    "names": [
+                        "succeeded",
+                        "badteamdead"
+                    ],
+                    "commands": [
+                        [
+                            "Config",
+                            "Done{mission.fileName}=1"
+                        ]
+                    ]
+                },
+                {
+                    "names": [
+                        "failed"
+                    ]
+                },
+                {
+                    "names": [
+                        "end"
+                    ]
+                }
+            ]
+        }
     },
     {
         "file": "breakingthrough",

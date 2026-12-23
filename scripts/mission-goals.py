@@ -97,6 +97,11 @@ def goals(text: str) -> dict:
     return found
 
 
+def is_mission(entry: dict) -> bool:
+    """The players' missions (bc*76) write "missiontype" where the others have "missionType"."""
+    return any(key.lower() == "missiontype" for key in entry.get("header", {}))
+
+
 def main() -> None:
     source, out = map(pathlib.Path, sys.argv[1:3])
     missions = json.loads(out.read_text())
@@ -109,7 +114,7 @@ def main() -> None:
             title = re.search(r'^title\s*=\s*"([^"]*)"', path.read_bytes().decode("latin-1"), re.M)
             mission["header"] = {"title": title[1]} if title else {}
 
-        if path.exists() and (mission.get("header", {}).get("missionType") or mission["file"] == "tell"):
+        if path.exists() and (is_mission(mission) or mission["file"] == "tell"):
             text = path.read_bytes().decode("latin-1")
             mission["header"] = header(text)
             mission["goals"] = goals(text)

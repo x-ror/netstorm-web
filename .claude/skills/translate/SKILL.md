@@ -55,6 +55,8 @@ description: Translate NetStorm game texts between English and Ukrainian (missio
 | Sun Barrier | Сонячний Заслін |
 | Upgrade (Майстерні) | Покращення / покращити (не «апгрейд») |
 | Meltdown (генератора) | Розплавити! (кнопка), розплавити (дія) / Розплавлення (у журналі) |
+| Priest Training / Training Menu | Вишкіл жерців / До вишколу (кнопка) |
+| Sir Vortex, Lord Ice, Count Thunder, Mr Sun (вороги у вишколі) | Сер Вихор, Крижаний Владика, Граф Грім, Пан Сонце |
 | Pathfinder / Isle of Storms / Marquis De Man o' War | "Слідопит" / Острів Бур / Маркіз Де Фрегат |
 
 Власні назви й терміни, яких немає в українській, перекладай художньо, а не дослівно й не транслітом:

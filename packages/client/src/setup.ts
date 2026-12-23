@@ -13,6 +13,7 @@ import {
   type World,
 } from '@netstorm/sim';
 import type { Maps, Mission } from './game-data.js';
+import { grantedBy } from './hotkeys.js';
 import { opponentOf, type MatchOptions } from './options.js';
 import { loadProfile, type Profile } from './profile.js';
 import { lessonsOf, PLENTY_OF_BRIDGE } from './tutorial.js';
@@ -103,8 +104,15 @@ export function createMatchWorld(
           ? {
               ...side,
               // What a tutorial is to teach he has from the start, out of sight until its step.
-              ...(tutorial && side.tech
-                ? { tech: [...side.tech, ...lessonsOf(tutorial.number)] }
+              // So he does what the pages of its script give him.
+              ...(side.tech
+                ? {
+                    tech: [
+                      ...side.tech,
+                      ...(tutorial ? lessonsOf(tutorial.number) : []),
+                      ...grantedBy(mission),
+                    ],
+                  }
                 : {}),
               name: m.player_you(),
               theme: options.theme,
@@ -116,7 +124,7 @@ export function createMatchWorld(
               name: side.name || enemy,
               theme: options.enemyTheme,
               storm: side.storm ?? 0,
-              ai: computer(id),
+              ai: computer(id) && !side.off,
             };
       },
       battle,
