@@ -74,7 +74,10 @@ import {
   nearSide,
   MISSILES,
   SPELL_BURSTS,
-  explosionFor,
+  type Burst,
+  burstFrame,
+  CAUGHT_BURST,
+  DEATH_BURST,
   impactOf,
   missileSlot,
   missileSpeed,
@@ -1118,12 +1121,10 @@ test('missiles point the way they fly, and effects are runs of shipped slots', (
     [4, 5, 6].map((tick) => missileSlot('sunflyer', 0, 1, tick)),
     [4, 5, 0],
   );
-  assert.deepEqual(MISSILES.sunflyer!.blast, { type: 'sunflyerbomb', first: 6, frames: 17 });
-  // A building goes up in the second large explosion; an Ice Cannon's shot lands with a kaboom.
-  assert.deepEqual(
-    [1, 2, 3, 7].map((width) => explosionFor(width).first),
-    [66, 35, 35, 35],
-  );
+  const { first, frames } = MISSILES.sunflyer!.blast!;
+  assert.deepEqual([first, frames], [6, 17]);
+  // A unit goes up in the second large explosion; an Ice Cannon's shot lands with a kaboom.
+  assert.equal(DEATH_BURST.first, 35);
   assert.deepEqual(
     ['raincannon', 'windarcher'].map((s) => impactOf(s).first),
     [58, 66],
@@ -1136,7 +1137,8 @@ test('missiles point the way they fly, and effects are runs of shipped slots', (
       first: 0,
       frames: m.bearings * m.frames,
     })),
-    ...[1, 2, 3].map(explosionFor),
+    DEATH_BURST,
+    CAUGHT_BURST,
     ...Object.values(SPELL_BURSTS).flatMap((b) =>
       [b.each, b.here].filter((run) => run !== undefined),
     ),
@@ -1145,6 +1147,31 @@ test('missiles point the way they fly, and effects are runs of shipped slots', (
   for (const run of runs) {
     assert.ok(run.first + run.frames <= SLOT_COUNTS[run.type]!, run.type);
   }
+});
+
+test('an explosion keeps the pace of the original, whatever the rate of the screen', () => {
+  const lasts = (run: Burst) => {
+    const seconds = run.seconds;
+    let shown = 0;
+
+    while (burstFrame(run, seconds, shown * seconds) !== null) {
+      shown++;
+    }
+
+    return Math.round(shown * seconds * 100) / 100;
+  };
+  // Timed in a recording at 15 frames a second: about 1 s for a unit, 0,55 s for a shell.
+  assert.deepEqual([DEATH_BURST, CAUGHT_BURST].map(lasts), [0.92, 0.44]);
+  assert.deepEqual(
+    [0, 0.039, 0.04, 0.1, 0.91, 0.92].map((at) => burstFrame(DEATH_BURST, 0.04, at)),
+    [0, 0, 1, 2, 22, null],
+  );
+  // The mark of a Graviton plays back to its first frame; one before its start shows the first.
+  const mark = SPELL_BURSTS.bombgraviton!.each!;
+  assert.deepEqual(
+    [-0.02, 0.45, 0.5, 0.95, 1].map((at) => burstFrame(mark, 0.05, at)),
+    [0, 9, 9, 0, null],
+  );
 });
 
 test('a cell of bridge shows the frame of the sides it joins on', () => {

@@ -1,7 +1,7 @@
 /**
  * Passing pictures of the battle: missiles in flight, explosions, what a Spell leaves behind. They
  * show what the simulation has already done and decide nothing. Frames are slots of the original's
- * types (animations.ts); one frame is shown per tick.
+ * types (animations.ts).
  */
 
 /** A run of slots of one type, played once. */
@@ -9,27 +9,56 @@ export interface Burst {
   type: string;
   first: number;
   frames: number;
+  /** How long each frame stays. */
+  seconds: number;
+  /** Up to so much longer, by chance, the same for every frame of a run. */
+  spread?: number;
+  /** After its last frame it plays back to the first. */
+  back?: boolean;
 }
+
+/** The frame of a run shown so many seconds after its start, or null when it is over. `seconds` is
+ * what one of its frames takes. */
+export function burstFrame(run: Burst, seconds: number, elapsed: number): number | null {
+  // Rounded first: a tenth of a second is not quite five frames of a fiftieth.
+  const shown = Math.floor(Math.max(0, elapsed) / seconds + FRAME_SLACK);
+
+  if (shown < run.frames) {
+    return shown;
+  }
+
+  const left = run.back ? 2 * run.frames - 1 - shown : -1;
+  return left >= 0 ? left : null;
+}
+
+const FRAME_SLACK = 1e-6;
 
 /* biome-ignore-start lint/style/noMagicNumbers: slots and counts of the .type files */
 /**
  * The explosions of the Anim type, by the group of frames the game starts each from (the calls
- * of its explosion maker in netstorm.game 10.82): group B, the second large one, when a unit is
- * destroyed and for the blast Spells; group C, "kaboom", where an Ice Cannon's shot or its
- * ricochet lands; group D, the small one, where any other missile lands. Group A, the first large
- * one, is not started by any call that was found.
+ * of its explosion maker, FUN_0046a100 of netstorm.game 10.82, which name the seconds of a frame
+ * too): group B, the second large one, when a unit of any size is destroyed, for the blast Spells
+ * and for a Meltdown; group C, "kaboom", where an Ice Cannon's shot or its ricochet lands; group
+ * D, the small one, where any other missile lands and on whatever a blast catches. Group A, the
+ * first large one (`xlarge.gif`), is started by none of its seven calls.
  */
 const EXPLOSIONS = {
-  large: { type: 'anim', first: 35, frames: 23 },
-  middling: { type: 'anim', first: 58, frames: 8 },
-  small: { type: 'anim', first: 66, frames: 22 },
+  large: { type: 'anim', first: 35, frames: 23, seconds: 0.04 },
+  middling: { type: 'anim', first: 58, frames: 8, seconds: 0.02 },
+  small: { type: 'anim', first: 66, frames: 22, seconds: 0.02 },
 } as const;
 
-/** The explosion of a destroyed unit `width` cells wide. The call found is made for buildings;
- * that something one cell big goes up in the small one is ours (`?`). */
-export function explosionFor(width: number): Burst {
-  return width >= 2 ? EXPLOSIONS.large : EXPLOSIONS.small;
-}
+/** The explosion of a destroyed unit, whatever its size. */
+export const DEATH_BURST: Burst = EXPLOSIONS.large;
+/** On each unit hurt by the explosion of another one, a Meltdown or a blast Spell. */
+export const CAUGHT_BURST: Burst = EXPLOSIONS.small;
+/** Where the three large explosions of a Meltdown go up, in reaches of it from the middle of the
+ * Generator (FUN_0041f070). */
+export const MELTDOWN_BURSTS: readonly (readonly [number, number])[] = [
+  [-1, -1],
+  [1, 0],
+  [0, 1],
+];
 
 /** What a missile leaves where it lands: "kaboom" for the Ice Cannon, the small one otherwise. */
 export function impactOf(shooter: string): Burst {
@@ -49,7 +78,7 @@ export const MISSILES: Readonly<
     type: 'sunflyerbomb',
     bearings: 1,
     frames: 6,
-    blast: { type: 'sunflyerbomb', first: 6, frames: 17 },
+    blast: { type: 'sunflyerbomb', first: 6, frames: 17, seconds: 0.05 },
   },
   windarcher: { type: 'bolt', bearings: 20, frames: 1 },
   raincannon: { type: 'raincannonmissile', bearings: 28, frames: 1 },
@@ -114,11 +143,15 @@ export const SPELL_BURSTS: Readonly<
   // Thunderstorm sends a bolt from the caster to each unit; a Thunder Strike falls from the sky.
   bomblightingwave: { bolt: 'caster' },
   bomblightingzap: { bolt: 'sky' },
-  bombheal: { each: { type: 'healeffect', first: 0, frames: 9 } },
-  bombgraviton: { each: { type: 'gravitationeffect', first: 0, frames: 10 }, air: true },
-  bombmeteor: { each: { type: 'meteoreffect', first: 0, frames: 15 } },
-  bombexplodesmall: { here: EXPLOSIONS.large },
-  bombexplodemedium: { here: EXPLOSIONS.large },
-  bombexplodelarge: { here: EXPLOSIONS.large },
+  // The three marks: FUN_00420e60, FUN_00420cb0 with FUN_00420ba0, FUN_00421030.
+  bombheal: { each: { type: 'healeffect', first: 0, frames: 9, seconds: 0.05, spread: 0.05 } },
+  bombgraviton: {
+    each: { type: 'gravitationeffect', first: 0, frames: 10, seconds: 0.05, back: true },
+    air: true,
+  },
+  bombmeteor: { each: { type: 'meteoreffect', first: 0, frames: 15, seconds: 0.01, spread: 0.04 } },
+  bombexplodesmall: { here: EXPLOSIONS.large, each: EXPLOSIONS.small },
+  bombexplodemedium: { here: EXPLOSIONS.large, each: EXPLOSIONS.small },
+  bombexplodelarge: { here: EXPLOSIONS.large, each: EXPLOSIONS.small },
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */

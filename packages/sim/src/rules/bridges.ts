@@ -335,7 +335,10 @@ export function shakeBridges(world: World, b: Building): void {
 /** The square of cells that goes `reach` cells every way from a building's middle cell. Of an even
  * number of cells the original takes the one before the middle (FUN_0041d8e0 rounds up the far
  * corner less half the footprint). */
-export function squareAbout(b: Readonly<Building>, reach: number): Rect {
+export function squareAbout(
+  b: Readonly<Pick<Building, 'x' | 'y' | 'fx' | 'fy'>>,
+  reach: number,
+): Rect {
   const x = b.x + Math.ceil(b.fx / 2) - 1;
   const y = b.y + Math.ceil(b.fy / 2) - 1;
   return { x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach };
