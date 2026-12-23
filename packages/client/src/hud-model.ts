@@ -827,7 +827,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
       && entity.rising === 0
       && entity.hp * 2 > entity.hpMax
     ) {
-      actions.push({ kind: 'meltdown', label: 'Meltdown!' });
+      actions.push({ kind: 'meltdown', label: `${m.command_meltdown()}!` });
     }
   }
 
