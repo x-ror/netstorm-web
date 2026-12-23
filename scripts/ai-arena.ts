@@ -24,6 +24,7 @@ import {
   type Command,
   type Difficulty,
 } from '../packages/sim/src/index.js';
+import { atAltar } from '../packages/sim/src/rules/capture.js';
 
 const SIDES = [1, 2] as const;
 const ISLANDS = 4;
@@ -164,7 +165,7 @@ for (const seed of seeds) {
 
       if (altar?.kind === 'building' && altar.owner === p && sacrificer) {
         stats[p]!.ritual++;
-        stats[p]!.away += world.adjacentTo(sacrificer.x, sacrificer.y, altar) ? 0 : 1;
+        stats[p]!.away += atAltar(sacrificer.x, sacrificer.y, altar) ? 0 : 1;
       }
     }
 
