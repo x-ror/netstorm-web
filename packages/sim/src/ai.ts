@@ -346,7 +346,9 @@ function aiMoveOn(
   // Without a transport the side earns only by its Priest's walks: the first one comes before
   // everything but a defence, with nothing kept back, not even the reserve for a defence, and its
   // price is saved until it can be paid.
-  const firstTransport = options.collect !== false && transports.length === 0;
+  // One whose way home fell behind it earns nothing either.
+  const working = transports.filter((t) => !stuck(world, me, t, reached)).length;
+  const firstTransport = options.collect !== false && working === 0;
 
   if (firstTransport) {
     const before = move.commands.length;
@@ -396,9 +398,9 @@ function aiMoveOn(
     : geysers.length;
   const wanted = options.transports ?? wantedTransports(mined, params.maxTransports);
 
-  if (options.collect !== false && !firstTransport && transports.length < wanted) {
+  if (options.collect !== false && !firstTransport && working < wanted) {
     newTransport(world, move, geysers.length === 0, 0);
-    because(`${transports.length} transports, ${wanted} wanted for ${mined} geysers`);
+    because(`${working} transports, ${wanted} wanted for ${mined} geysers`);
   }
 
   // A captive to be had and no transport by him to carry him or no Altar to take him to, nor the
@@ -475,7 +477,7 @@ function aiMoveOn(
   // "Like the Golem, your Priest also serves as a Transport": between his builds he carries
   // crystals, from the geyser nearest home that no enemy gun reaches, unless the mission denies it.
   // Not during a ritual, even once he stands by the Altar: a rune waits while he is away.
-  if (priest?.state === 'normal' && !ward && !move.ritual && !priestBusy(world, move)) {
+  if (priest && onFeet(world, priest) && !ward && !move.ritual && !priestBusy(world, move)) {
     const allowed = options.collect !== false && options.priestCollects !== false;
     const sent =
       allowed && priestCollect(world, move, priest, geysers, home, transports.length === 0);
@@ -783,7 +785,8 @@ function describeCommand(command: Command): string {
 }
 
 function describeTarget(target: Target): string {
-  return `${target.enemy ? 'the enemy' : 'a geyser'} at ${target.x},${target.y}`;
+  const what = target.cutOff ? 'the one cut off' : 'a geyser';
+  return `${target.enemy ? 'the enemy' : what} at ${target.x},${target.y}`;
 }
 
 interface Move {
@@ -877,8 +880,10 @@ function collect(
 
   // A crystal lying on the ground is Storm Power for the taking: the nearest idle transport that
   // can walk to it fetches it before it goes mining.
+  // With nowhere to take it to, nobody picks one up.
   const loose = [...world.entities.values()].filter(
-    (e): e is View<Crystal> => e.kind === 'crystal' && e.carriedBy === null,
+    (e): e is View<Crystal> =>
+      e.kind === 'crystal' && e.carriedBy === null && world.depotsOf(move.me).length > 0,
   );
 
   // One on its way to a geyser, with guns now on the way that would kill it before it is there:
@@ -1009,7 +1014,7 @@ function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined)
 
   // A Priest who is down stays so with no Temple to heal him: he builds none, and the Storm Power
   // is better spent on the guns about him and on the enemy's Priest.
-  if (!def || !lost || !priest || priest.state !== 'normal') {
+  if (!def || !lost || !priest || !onFeet(world, priest)) {
     return;
   }
 
@@ -1259,6 +1264,11 @@ function priestBusy(world: WorldView, move: Move): boolean {
   );
 }
 
+/** Whether the Priest can be sent anywhere: up, and with ground under him. */
+function onFeet(world: WorldView, priest: View<Priest>): boolean {
+  return priest.state === 'normal' && world.terrain[world.at(priest.x, priest.y)] !== Terrain.Sky;
+}
+
 /** Units the AI puts into Production Slots first: shooters that hit the ground, then air bases,
  * then the rest; lower levels and cheaper ones first. */
 function slotOrder(a: Readonly<UnitDef>, b: Readonly<UnitDef>): number {
@@ -1422,7 +1432,7 @@ function prayForSpell(world: WorldView, move: Move): void {
   if (
     !p
     || offered.length === 0
-    || p.state !== 'normal'
+    || !onFeet(world, p)
     || p.praying > 0
     || p.casting > 0
     || p.spell !== null
@@ -1903,6 +1913,8 @@ const CATCH_SECONDS = 15;
 const BLOCK_BITS = 2;
 /** Seconds it counts for when the transport would have no way back it lives through (invented). */
 const NO_WAY_BACK = 600;
+/** Sites short of Energy for such a transport by which a Generator is tried (invented). */
+const DARK_SITES = 5;
 /** Storm Power a second a side is taken to earn, for what waiting for a dearer transport costs. */
 const EARNED = 30;
 
@@ -1974,6 +1986,8 @@ function buyCatcher(
 
   // The Energy is the dear question: a block of cells where one had too little is not asked again.
   const cold = new Set<string>();
+  /** The best ground where only the Energy is wanting. */
+  const dark: { def: Readonly<UnitDef>; x: number; y: number }[] = [];
 
   for (const { def, x, y } of sites) {
     const block = `${def.id}:${x >> BLOCK_BITS}:${y >> BLOCK_BITS}`;
@@ -1998,10 +2012,16 @@ function buyCatcher(
       return def.cost;
     }
 
+    if (error === 'no energy') {
+      dark.push({ def, x, y });
+    }
+
     cold.add(block);
   }
 
-  return 0;
+  // A Generator there first, then: the transport is laid once it stands.
+  const lit = dark.slice(0, DARK_SITES).find((site) => feed(world, move, site.def, site));
+  return lit?.def.cost ?? 0;
 }
 
 /** Whether the side knows a transport that flies. */
@@ -2209,6 +2229,23 @@ function within(world: WorldView, reached: Uint8Array, at: { x: number; y: numbe
   );
 }
 
+/** Whether a transport on foot has no way to anywhere that takes its crystals. */
+function stuck(
+  world: WorldView,
+  me: number,
+  t: View<Transport>,
+  reached: Uint8Array | null,
+): boolean {
+  if (flies(world.def(t.type)) || (reached && within(world, reached, t))) {
+    return false;
+  }
+
+  const depots = world.depotsOf(me);
+  return !world.findPath(me, t.x, t.y, ([x, y]) =>
+    depots.some((depot) => nearRect({ x, y }, depot) <= 1),
+  );
+}
+
 /** Cells a transport can walk to from beside a building, marked 1 in a scratch grid. */
 function walkableFrom(
   world: WorldView,
@@ -2410,7 +2447,8 @@ function wardSpot(
     !altar
     || altar.kind !== 'building'
     || altar.owner !== me
-    || priest?.state !== 'normal'
+    || !priest
+    || !onFeet(world, priest)
     || threat[world.at(altar.x, altar.y)]! > 0
   ) {
     return null;
@@ -2432,8 +2470,18 @@ function wardSpot(
   return null;
 }
 
-/** `exact`: the bridge is to end beside this very cell, for a gun to stand there. */
-type Target = { x: number; y: number; enemy: boolean; temple?: boolean; exact?: boolean };
+/** `exact`: the bridge is to end beside this very cell, for a gun to stand there. `cutOff`: the own
+ * Priest, or a transport with a captive, to whom the bridge comes by joining any side of the ground
+ * he can walk about on, or, when his bridge fell from under him and he hangs over the sky, by lying
+ * under him. */
+type Target = {
+  x: number;
+  y: number;
+  enemy: boolean;
+  temple?: boolean;
+  exact?: boolean;
+  cutOff?: boolean;
+};
 
 /** Cells of the Temple's distance that weigh as much as one cell of bridge in a geyser's worth: a
  * transport walks there and back for every crystal (invented). */
@@ -2599,7 +2647,7 @@ function siegePoint(
  * many as the level weighs; and the nearest enemy's High Priest, where he was last headed for
  * while he stays near it, or his Temple while he is carried. Attacking, the enemy comes first,
  * and the geysers follow only for the levels that grow more than one bridge a move. Before them
- * all comes the own Priest once the bridge behind him is gone.
+ * all come the own Priest and a transport with a captive once the bridge behind them is gone.
  */
 function bridgeTargets(
   world: WorldView,
@@ -2676,7 +2724,7 @@ function bridgeTargets(
           temple: true,
         },
       );
-    } else if (priest && priest.state !== 'carried') {
+    } else if (priest && priest.state !== 'carried' && !heldByUs(world, me, priest)) {
       enemies.push({ x: priest.x, y: priest.y, enemy: true });
     }
   }
@@ -2702,12 +2750,36 @@ function bridgeTargets(
   const wanted = geysers.slice(0, move.params.planningGeysers).map((g) => g.target);
   const list = attack ? [...nearest, ...wanted] : [...wanted, ...nearest];
   // The own Priest with no way home: a captive waits on the Altar for him, and he raises nothing.
+  // Nor is a captive anything won while the transport on foot that has him cannot come home.
   const priest = world.priestOf(me);
-  const cutOff =
-    reached
-    && (priest?.state === 'normal' || priest?.state === 'down')
-    && !within(world, reached, priest);
-  return cutOff ? [{ x: priest.x, y: priest.y, enemy: false }, ...list] : list;
+  const away: { x: number; y: number }[] =
+    priest?.state === 'normal' || priest?.state === 'down' ? [priest] : [];
+
+  for (const t of world.entities.values()) {
+    if (
+      t.kind === 'transport'
+      && t.owner === me
+      && !flies(world.def(t.type))
+      && holdsCaptive(world, t)
+    ) {
+      away.push(t);
+    }
+  }
+
+  // Over the sky he hangs also with a bridge right beside him.
+  const lost = away.filter(
+    (at) =>
+      reached
+      && (world.terrain[world.at(at.x, at.y)] === Terrain.Sky || !within(world, reached, at)),
+  );
+  return [...lost.map(({ x, y }) => ({ x, y, enemy: false, cutOff: true })), ...list];
+}
+
+/** Whether a Priest is chained on an own or an ally's Altar: he is taken already, and bridges and
+ * guns sent after him would only crowd the own island. */
+function heldByUs(world: WorldView, me: number, priest: View<Priest>): boolean {
+  const holder = priest.chainedAt === null ? undefined : world.entities.get(priest.chainedAt);
+  return holder?.kind === 'building' && !world.hostile(holder.owner, me);
 }
 
 /** The bridge it takes to come within GEYSER_REACH of a geyser, from the field of bridge costs
@@ -2856,6 +2928,12 @@ function skyField(world: WorldView, move: Move, target: Target): Int32Array {
   const open = openSky(world);
   const reach = target.enemy ? ENEMY_REACH : GEYSER_REACH;
 
+  // Any sky counts for one cut off, also a stretch the bridges round it have shut in: he is
+  // reached through the very sky that lies between him and them.
+  if (target.cutOff) {
+    tail = seedAbout(world, move.me, target, field, queue);
+  }
+
   for (let radius = target.exact ? 0 : reach; tail === 0 && radius <= MAX_REACH; radius++) {
     for (let y = target.y - radius; y <= target.y + radius; y++) {
       for (let x = target.x - radius; x <= target.x + radius; x++) {
@@ -2869,6 +2947,68 @@ function skyField(world: WorldView, move: Move, target: Target): Int32Array {
 
   skyCosts(world, field, queue, tail, move.threat, move.weight);
   return field;
+}
+
+/**
+ * Seed a bridge field with the sky beside all the ground that can be walked to from a point, on
+ * the sides it joins on: a bridge that meets any of it leads to the point. A point with no ground
+ * under it is a cell of sky the bridge is to cover. Returns how many cells it queued.
+ */
+function seedAbout(
+  world: WorldView,
+  me: number,
+  at: { x: number; y: number },
+  field: Int32Array,
+  queue: Int32Array,
+): number {
+  const start = world.at(at.x, at.y);
+  let tail = 0;
+
+  if (world.terrain[start] === Terrain.Sky) {
+    field[start] = 0;
+    queue[tail++] = start;
+    return tail;
+  }
+
+  for (const i of groundAbout(world, me, at)) {
+    const x = i % W;
+    const y = (i / W) | 0;
+
+    for (const [dir, [dx, dy]] of DIRS.entries()) {
+      const j = world.inside(x + dx, y + dy) ? world.at(x + dx, y + dy) : -1;
+      const sky = j >= 0 && world.terrain[j] === Terrain.Sky;
+
+      if (sky && field[j] === -1 && joins(world, i, dir)) {
+        field[j] = 0;
+        queue[tail++] = j;
+      }
+    }
+  }
+
+  return tail;
+}
+
+/** The cells that can be walked to from a point, itself included. */
+function groundAbout(world: WorldView, me: number, at: { x: number; y: number }): number[] {
+  const start = world.at(at.x, at.y);
+  const seen = new Set([start]);
+  const cells = [start];
+
+  for (let head = 0; head < cells.length; head++) {
+    const x = cells[head]! % W;
+    const y = (cells[head]! / W) | 0;
+
+    for (const [dir, [dx, dy]] of DIRS.entries()) {
+      const next = world.walkable(me, x + dx, y + dy) && world.joined(x, y, dir);
+
+      if (next && !seen.has(world.at(x + dx, y + dy))) {
+        seen.add(world.at(x + dx, y + dy));
+        cells.push(world.at(x + dx, y + dy));
+      }
+    }
+  }
+
+  return cells;
 }
 
 /** The own ground cells the bridge can grow from, each with the bridge it still needs: ground a
@@ -2936,6 +3076,30 @@ function bridgeHeads(
   return heads;
 }
 
+/** The own Priest, if he hangs over the sky since his bridge fell from under him. */
+function hangs(world: WorldView, me: number): View<Priest> | null {
+  const priest = world.priestOf(me);
+  return priest
+    && (priest.state === 'normal' || priest.state === 'down')
+    && world.terrain[world.at(priest.x, priest.y)] === Terrain.Sky
+    ? priest
+    : null;
+}
+
+/** Whether a piece lies under him who hangs there, or leaves the cells about him free: a bridge
+ * right beside him leaves a hole under him that hardly any piece fits. */
+function coversOrClears(
+  cells: readonly (readonly [number, number])[],
+  x: number,
+  y: number,
+  hung: { x: number; y: number },
+): boolean {
+  const off = cells.map(([dx, dy]) =>
+    Math.max(Math.abs(x + dx - hung.x), Math.abs(y + dy - hung.y)),
+  );
+  return off.includes(0) || off.every((far) => far > 1);
+}
+
 /** The piece placement near the head that shortens the bridge still needed the most. */
 function bestPiece(
   world: WorldView,
@@ -2948,6 +3112,7 @@ function bestPiece(
 ): Extract<Command, { t: 'dropPiece' }> | null {
   const me = move.me;
   const hand = world.players.get(me)!.hand;
+  const hung = hangs(world, me);
   let best: Extract<Command, { t: 'dropPiece' }> | null = null;
   // A piece must bring the bridge nearer than its nearest head is now, wherever it is laid from.
   let bestNeed = Math.min(head.need, bar);
@@ -2969,6 +3134,7 @@ function bestPiece(
         // Not where a unit of this move is to stand, which canDropPiece does not see yet.
         if (
           need < bestNeed
+          && (!hung || coversOrClears(cells, x, y, hung))
           && touchesWalkable(world, me, cells, x, y)
           && cells.every(([dx, dy]) => !move.planned.has(world.at(x + dx, y + dy)))
           && world.canDropPiece({ player: me, hand: index, x, y, rot }) === null

@@ -1112,6 +1112,28 @@ test('an enemy Priest down where nothing walks is flown off, by a transport boug
   assert.equal(world.priestOf(1)!.state, 'chained');
 });
 
+test('where a transport to fetch a fallen Priest lacks Energy alone, a Generator comes first', () => {
+  const world = equipWorkshops(mk());
+  // Of what flies the side knows a Cloud Floater alone, which takes more than the Temple gives.
+  const player = world.players.get(2)!;
+  player.storm = 5000;
+  player.tech.delete('sunballoon');
+  const priest = world.priestOf(1)!;
+  priest.state = 'down';
+  priest.hp = 1;
+  const told: string[] = [];
+  const commands = aiMove(
+    world.view(),
+    { player: 2, difficulty: 'emperor' },
+    createAiMemory(),
+    (line) => told.push(line),
+  );
+  assert.ok(commands.some((c) => c.t === 'build' && c.type === 'rainbattery'));
+  assert.ok(
+    told.some((line) => line.includes('one is bought by him') && line.includes('rainbattery')),
+  );
+});
+
 test('a balloon flies round the guns on the straight way to a fallen Priest and home with him', () => {
   const world = mk();
   const priest = world.priestOf(1)!;
@@ -1879,29 +1901,160 @@ test('with nowhere to stand for the next Workshop, the one there is Upgraded', (
   assert.ok(upgrades());
 });
 
-test('the AI brings a bridge to its Priest once the one behind him is gone', () => {
-  const world = mk();
-  world.addIsland(120, 84, 10, 10, 0);
-  world.invalidateTerrain();
+/** Whether the AI's Priest, put down at (x, y), has a way to his Temple within a minute. */
+function fetched(world: World, x: number, y: number): boolean {
   const priest = world.priestOf(2)!;
   const temple = world.templeOf(2)!;
-  priest.x = 124;
-  priest.y = 88;
+  priest.x = x;
+  priest.y = y;
   const home = () =>
     world.findPath(
       2,
       priest.x,
       priest.y,
-      ([x, y]) => Math.max(Math.abs(x - temple.x), Math.abs(y - temple.y)) <= temple.fx,
+      ([cx, cy]) => Math.max(Math.abs(cx - temple.x), Math.abs(cy - temple.y)) <= temple.fx,
     );
   assert.ok(!home());
   const memory = createAiMemory();
-  let i = 0;
 
-  while (i < 60 * TPS && !home()) {
+  for (let i = 0; i < 60 * TPS && !home(); i++) {
     world.step(i % MOVE === 0 ? aiMove(world.view(), { player: 2 }, memory) : []);
-    i++;
   }
 
-  assert.ok(home(), 'no way home within a minute');
+  return home() !== null;
+}
+
+test('the AI brings a bridge to its Priest once the one behind him is gone', () => {
+  const world = mk();
+  world.addIsland(120, 84, 10, 10, 0);
+  world.invalidateTerrain();
+  assert.ok(fetched(world, 124, 88), 'no way home within a minute');
+});
+
+test('a cut-off Priest is fetched over a stretch of sky that is shut in too', () => {
+  const world = mk();
+  // His islet lies in a lagoon between the home island and walls that nobody owns.
+  world.addIsland(98, 80, 42, 3, 0);
+  world.addIsland(98, 98, 42, 3, 0);
+  world.addIsland(98, 80, 3, 21, 0);
+  world.addIsland(114, 86, 6, 6, 0);
+  world.invalidateTerrain();
+  assert.ok(fetched(world, 117, 88), 'no way home within a minute');
+});
+
+test('a Priest left hanging over the sky has a bridge laid under him, not round him', () => {
+  for (const [x, y] of [
+    [128, 88],
+    [134, 106],
+    [168, 96],
+  ] as const) {
+    const world = mk();
+    assert.equal(world.terrain[world.at(x, y)], Terrain.Sky);
+    assert.ok(fetched(world, x, y), `no way home from ${x},${y} within a minute`);
+  }
+});
+
+test('a Priest hanging in a hole between bridges is still one cut off', () => {
+  const world = mk();
+  const priest = world.priestOf(2)!;
+  // The home island ends at x = 140: he hangs right beside it.
+  [priest.x, priest.y] = [139, 90];
+  const told: string[] = [];
+  aiMove(world.view(), { player: 2 }, createAiMemory(), (line) => told.push(line));
+  assert.ok(told.some((line) => line.includes('best first: the one cut off at 139,90')));
+});
+
+test('a Priest hanging over the sky is given no orders', () => {
+  const world = mk();
+  const [priest, captive] = [world.priestOf(2)!, world.priestOf(1)!];
+  const altar = world.spawnBuilding('altar', 2, 150, 94);
+  captive.state = 'chained';
+  captive.chainedAt = altar.id;
+  const called = () => aiMove(world.view(), { player: 2 }).some((c) => c.t === 'movePriest');
+  [priest.x, priest.y] = [142, 84];
+  assert.ok(called()); // to the captive on his Altar
+  [priest.x, priest.y] = [128, 88];
+  assert.ok(!called());
+});
+
+test('no crystal is picked up with nowhere to take it to', () => {
+  const world = mk();
+  const { x, y } = world.templeOf(2)!;
+  const carrier = world.spawnTransport('sunwalker', 2, x - 2, y);
+  world.spawnCrystal(carrier, 200).carriedBy = null;
+  const picked = () => aiMove(world.view(), { player: 2 }).some((c) => c.t === 'pickupCrystal');
+  assert.ok(picked());
+  world.entities.delete(world.templeOf(2)!.id);
+  assert.ok(!picked());
+});
+
+test('a transport that holds a captive and has no way home has the bridge come to it', () => {
+  const world = mk();
+  world.addIsland(120, 84, 10, 10, 0);
+  world.invalidateTerrain();
+  const captive = world.priestOf(1)!;
+  const carrier = world.spawnTransport('sunwalker', 2, 124, 88);
+  carrier.carrying = captive.id;
+  captive.state = 'carried';
+  captive.carriedBy = carrier.id;
+  [captive.x, captive.y] = [124, 88];
+  const told: string[] = [];
+  aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (line) =>
+    told.push(line),
+  );
+  const targets = told.find((line) => line.includes('bridge targets')) ?? '';
+  assert.match(targets, /best first: the one cut off at 124,88/);
+});
+
+test('transports with no way home are not counted among those a side has', () => {
+  const world = mk();
+  world.addIsland(120, 84, 10, 10, 0);
+  world.invalidateTerrain();
+  world.players.get(2)!.storm = 2000;
+
+  for (const t of [...world.entities.values()]) {
+    if (t.kind === 'transport' && t.owner === 2) {
+      world.entities.delete(t.id);
+    }
+  }
+
+  const bought = () =>
+    aiMove(world.view(), { player: 2, difficulty: 'emperor' }).some(
+      (c) => c.t === 'build' && defs.get(c.type)!.cls === 'Ground Transport',
+    );
+  const [here, away] = [world.templeOf(2)!, { x: 124, y: 88 }];
+  const crew = Array.from({ length: DIFFICULTY.emperor.maxTransports }, () =>
+    world.spawnTransport('sunwalker', 2, here.x - 1, here.y),
+  );
+  assert.ok(!bought());
+
+  for (const t of crew) {
+    [t.x, t.y] = [away.x, away.y];
+  }
+
+  assert.ok(bought());
+});
+
+test('a Priest chained on the own Altar is no target of the bridge', () => {
+  const world = mk();
+  // Enough to push for the enemy, whose Temple is gone.
+  world.players.get(2)!.storm = 5000;
+  world.spawnBuilding('suncannon', 2, 142, 84);
+  world.templeOf(1)!.hp = 0;
+  world.step();
+  const captive = world.priestOf(1)!;
+  const targets = () => {
+    const told: string[] = [];
+    aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (line) =>
+      told.push(line),
+    );
+    return told.find((line) => line.includes('bridge targets')) ?? '';
+  };
+  assert.ok(targets().includes('the enemy'));
+
+  const altar = world.spawnBuilding('altar', 2, 150, 94);
+  captive.state = 'chained';
+  captive.chainedAt = altar.id;
+  [captive.x, captive.y] = [altar.x + 1, altar.y + 1];
+  assert.ok(targets() !== '' && !targets().includes('the enemy'), targets());
 });
