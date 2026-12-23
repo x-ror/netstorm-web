@@ -70,6 +70,8 @@ export type ClientMessage =
 /** Why the server will not do as asked; it closes the connection after. */
 export type Refusal =
   | 'version'
+  /** Those in the room play by the rules of another version of the game. */
+  | 'rules'
   | 'no room'
   | 'full'
   | 'begun'

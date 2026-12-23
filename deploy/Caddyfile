@@ -19,6 +19,10 @@ netstorm.x-ror.win {
 	root * /srv-netstorm
 	import site
 
+	# The battles between people: a container without a network (deploy/battles), behind a socket.
+	# While it is away only this path answers 502.
+	reverse_proxy /net unix//run/netstorm/battles.sock
+
 	# Named by their contents. Only those that exist: a 404 must not be kept for a year.
 	@hashed {
 		path /assets/*

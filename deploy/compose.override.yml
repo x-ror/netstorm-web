@@ -6,4 +6,5 @@ services:
     volumes:
       - ../netstorm-site/edge:/etc/caddy-netstorm:ro
       - ../netstorm-site/www:/srv-netstorm:ro
+      - ../netstorm-site/battles/run:/run/netstorm:ro
       - ../x-ror-site/www:/srv-x-ror:ro

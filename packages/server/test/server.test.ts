@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { WebSocket } from 'ws';
 import {
@@ -109,7 +112,7 @@ test('a room that is not there, taken or fought in is refused, and so is another
   };
   const kit = kitOf('Two', 'rain');
   assert.equal(await refused({ t: 'join', ...hello, kit, room: 'ZZZZZZ' }), 'no room');
-  assert.equal(await refused({ t: 'join', ...hello, rules: 1, kit, room }), 'version');
+  assert.equal(await refused({ t: 'join', ...hello, rules: 1, kit, room }), 'rules');
   assert.equal(await refused({ t: 'open', ...hello, protocol: 0, kit, settings }), 'version');
   const guests = await Promise.all(Array.from({ length: 7 }, () => connect(address)));
 
@@ -165,4 +168,44 @@ test('a room is gone with the last of its players, and the server tells how many
   }
 
   assert.equal((await fetch(`http://${address}/`)).status, 404);
+  // What the deploy asks.
+  const about = await (await fetch(`http://${address}${PATH}`)).text();
+  assert.equal(about, `protocol ${PROTOCOL_VERSION}, build none\n`);
+});
+
+test('one address holds no more than its share of the connections', async (t) => {
+  const address = await serve(t);
+  const some = await Promise.all(Array.from({ length: 16 }, () => connect(address)));
+  const more = await connect(address);
+  assert.deepEqual(await more.until((m) => m.t === 'refused'), { t: 'refused', why: 'busy' });
+  some[0]!.socket.close();
+  await some[0]!.closed;
+  await opened(address);
+});
+
+test('on a socket the players are told apart by what the proxy says of them', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'battles-'));
+  const path = join(folder, 'battles.sock');
+  const server = await startServer({ path });
+  t.after(async () => {
+    await server.close();
+    rmSync(folder, { recursive: true });
+  });
+  assert.equal(server.port, 0);
+  const come = async (from: string) => {
+    const socket = new WebSocket(`ws+unix:${path}:${PATH}`, {
+      headers: { 'X-Forwarded-For': from },
+    });
+    const first = new Promise<string>((resolve) => {
+      socket.once('message', (data) => resolve(String(data)));
+      socket.once('open', () => setTimeout(resolve, 100, 'welcome'));
+    });
+    return first;
+  };
+  // Whatever a player writes there himself comes before what the proxy adds.
+  const flood = await Promise.all(
+    Array.from({ length: 17 }, (_, i) => come(`10.0.0.${i}, 192.0.2.1`)),
+  );
+  assert.equal(flood.filter((said) => said === 'welcome').length, 16);
+  assert.equal(await come('192.0.2.2'), 'welcome');
 });

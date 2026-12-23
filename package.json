@@ -14,6 +14,7 @@
     "dev": "npm run dev -w @netstorm/client",
     "server": "npm start -w @netstorm/server",
     "build": "npm run build -w @netstorm/client",
+    "build:server": "npm run build -w @netstorm/server",
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm run check:size",

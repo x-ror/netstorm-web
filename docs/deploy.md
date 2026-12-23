@@ -10,21 +10,39 @@
 | --- | --- | --- |
 | `~/netstorm-site/www` | збірка клієнта, `version.txt` — SHA коміту | GitHub Actions, через `rsync` |
 | `~/x-ror-site/www` | особиста сторінка | GitHub Actions репозиторію `x-ror.github.io` |
+| `~/netstorm-site/battles` | сервер боїв через мережу: `compose.yml` ([deploy/battles](../deploy/battles/compose.yml)), `app/battles.mjs` — збірка, `run/` — сокет для Caddy, `before/` — попередня версія | `deploy/setup.sh battles` |
 | `~/netstorm-site/edge/Caddyfile` | [deploy/Caddyfile](../deploy/Caddyfile): бере Caddyfile tavernlab і додає наші адреси | `deploy/setup.sh edge` |
 | `~/tavernlab-site/compose.override.yml` | [deploy/compose.override.yml](../deploy/compose.override.yml): монтує ці теки в контейнер Caddy | `deploy/setup.sh edge` |
 
 Деплой tavernlab переписує `compose.yml` і `.env`, а `compose.override.yml` не чіпає, тож наша адреса його переживає. Звідси й обмеження:
 
-- поки існує `compose.override.yml`, теку `~/netstorm-site/edge` видаляти не можна: без неї Caddy не запуститься, і сайт tavernlab теж;
-- якщо зупинити контейнер tavernlab, не працюватиме й наш сайт.
+- поки існує `compose.override.yml`, теки `~/netstorm-site/edge` і `~/netstorm-site/battles/run` видаляти не можна: без них Caddy не запуститься, і сайт tavernlab теж;
+- якщо зупинити контейнер tavernlab, не працюватиме й наш сайт;
+- коли деплой tavernlab чи `setup.sh edge` перезапускає Caddy, бої через мережу, що саме тривають, обриваються.
 
 Ключ GitHub Actions лежить у середовищі `hetzner`, доступному лише з `main`. На сервері він обмежений командою `rrsync -wo`: може тільки писати в `~/netstorm-site/www`, без shell, Docker і решти проєктів.
+
+## Сервер боїв
+
+`wss://netstorm.x-ror.win/net` — окремий контейнер (`netstorm-battles`), що лише роздає гравцям команди одне одного; як він працює, описано в [architecture.md](architecture.md), розділ «Бій через мережу». Мережі контейнер не має зовсім: Caddy заходить у нього через Unix-сокет у `~/netstorm-site/battles/run`. Тож ні порту назовні, ні дороги до інших контейнерів чи інтернету з нього немає. Пам'яті йому дано до 256 МБ, процесора — пів ядра. Якщо сервер лежить, `/net` відповідає 502, а сайт працює далі.
+
+Оновлює його людина, бо ключ GitHub Actions туди не дістає:
+
+```sh
+deploy/setup.sh battles user@server   # збирає сервер із робочої копії, замінює й перезапускає
+```
+
+Новий сервер, що не запустився, скрипт замінює попереднім. Бої, що саме тривають, оновлення обриває.
+
+Коли оновлювати, каже workflow Deploy: він порівнює збірку на сервері зі своєю (`https://netstorm.x-ror.win/net` відповідає `protocol N, build …`). Інша збірка — попередження. Інший протокол — помилка, бо мережева гра на сайті тоді не працює; щоб до цього не дійшло, зміну `PROTOCOL_VERSION` викладайте на сервер перед злиттям у `main`. Правил гри сервер не знає: версію правил він звіряє лише між гравцями однієї кімнати, тож зміна `RULES_VERSION` оновлення не потребує.
+
+Подивитися на нього: `cd ~/netstorm-site/battles && docker compose logs --tail 50`. Прибрати: `docker compose down` там само; пункт «Гра через мережу» зникне, коли зі збірки прибрати `VITE_NET_SERVER`.
 
 ## Викладка
 
 - Файли порівнюються за вмістом, тому незмінені звуки й музика зберігають ETag і не завантажуються у гравців знову.
 - `assets/` попередніх збірок лишаються: вкладка, відкрита до деплою, бере скрипт ШІ аж на старті матчу. Це близько 1 МБ на деплой. Прибрати старі: Actions → Deploy → Run workflow з `prune`.
-- Останній крок порівнює `version.txt` на сайті з комітом. Якщо DNS не веде на сервер, крок лише попереджає.
+- Крок «Check the site» порівнює `version.txt` на сайті з комітом. Якщо DNS не веде на сервер, крок лише попереджає.
 
 Відкотити: revert у `main`, або Re-run потрібного старого запуску Deploy.
 
@@ -35,6 +53,7 @@
 ```sh
 export SSH="ssh -i ~/.ssh/<ключ> -o IdentitiesOnly=yes"
 deploy/setup.sh key user@server    # ключ для Actions; повторний запуск замінює його новим
+deploy/setup.sh battles user@server # сервер боїв; до edge, бо Caddy монтує його теку
 deploy/setup.sh edge user@server   # адреси в Caddy; повторити після зміни deploy/Caddyfile чи override
 ```
 
@@ -44,4 +63,4 @@ deploy/setup.sh edge user@server   # адреси в Caddy; повторити �
 
 DNS: записи `A` для `netstorm.x-ror.win`, `x-ror.win` і `www.x-ror.win` на адресу сервера. Сертифікат Caddy отримує сам; після зміни DNS це може тривати, бо невдалі спроби він повторює дедалі рідше. Щоб не чекати, запустіть `deploy/setup.sh edge` ще раз.
 
-Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d` (зникне й `x-ror.win`), і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.
+Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d` (зникне й `x-ror.win`), зупинити сервер боїв (`docker compose down` у `~/netstorm-site/battles`), і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.

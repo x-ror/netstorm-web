@@ -32,6 +32,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # The battles between people are served beside the site (deploy/battles).
+          VITE_NET_SERVER: wss://netstorm.x-ror.win/net
+      - run: npm run build:server
       - name: Upload
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -69,3 +73,19 @@ jobs:
           done
           echo "::error::https://$SITE does not serve this build"
           exit 1
+      # The key of this workflow cannot touch the server of battles, so that is brought up to date by
+      # hand; here it is only told when.
+      - name: Check the server of battles
+        run: |
+          said=$(curl -sf --max-time 10 --retry 3 --retry-all-errors "https://$SITE/net" || echo 'no answer')
+          protocol=$(sed -n 's/^export const PROTOCOL_VERSION = \([0-9]*\);$/\1/p' packages/net/src/protocol.ts)
+          build=$(sha256sum packages/server/dist/battles.mjs | cut -c1-12)
+          echo "there: $said; here: protocol $protocol, build $build"
+          case $said in
+            "protocol $protocol, build $build") ;;
+            "protocol $protocol, "*)
+              echo "::warning::The server of battles is of another build: run deploy/setup.sh battles" ;;
+            *)
+              echo "::error::The server of battles does not speak protocol $protocol ($said): run deploy/setup.sh battles"
+              exit 1 ;;
+          esac
