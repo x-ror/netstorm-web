@@ -547,11 +547,28 @@ export function energyIcons(
   y: number,
 ): { fury: Theme; lit: boolean }[] {
   const need = energyNeed(def);
+  const sources = need ? energyAt(world, player, def, x, y) : [];
 
-  if (!need) {
-    return [];
-  }
+  return [...need].map((icon) => {
+    const found = sources.indexOf(icon);
+    const at = icon === ANY && found < 0 ? sources.length - 1 : found;
 
+    if (at >= 0) {
+      sources.splice(at, 1);
+    }
+
+    return { fury: FURIES.find((fury) => LETTERS[fury] === icon)!, lit: at >= 0 };
+  });
+}
+
+/** The Energy that covers a unit at a site, one letter for each source that gives it. */
+export function energyAt(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x: number,
+  y: number,
+): string[] {
   const reach = world.energyRange ** 2 + (def.footX * def.footX) / 2;
   const sources: string[] = [];
 
@@ -571,16 +588,7 @@ export function energyIcons(
     }
   }
 
-  return [...need].map((icon) => {
-    const found = sources.indexOf(icon);
-    const at = icon === ANY && found < 0 ? sources.length - 1 : found;
-
-    if (at >= 0) {
-      sources.splice(at, 1);
-    }
-
-    return { fury: FURIES.find((fury) => LETTERS[fury] === icon)!, lit: at >= 0 };
-  });
+  return sources;
 }
 
 /** What keeps a unit off one cell whatever its neighbours are: something there already, or an

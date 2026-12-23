@@ -52,7 +52,8 @@ export const DEFAULT_KILL_REWARD = 25;
 export const HAND_SIZE = 6; // the most bridge slots there can be, and the number in the campaign
 /** The bridge pieces a computer side of the highest rank holds. */
 export const MAX_HAND = 12;
-/** A side is given its income only while it has less than this above what it began with. */
+/** A side is given its income only while it has less than this above the price of the dearest thing
+ * it knows. */
 export const INCOME_ROOM = 1800;
 // Both as the original computes them (netstorm.game 10.82): mining a crystal subtracts the cost
 // in nugget.type from the geyser's stock, and the stock starts at the "Money per Geyser" option:
@@ -370,11 +371,10 @@ export interface Player {
   alive: boolean;
   /** Players this one is allied with. Two sides are allies when either names the other. */
   allies: number[];
-  /** Storm Power the side is given every second while it has less than INCOME_ROOM above what it
-   * began with: `aiMoneyRechargeRate` of a mission, or the rank of a computer side. */
+  /** Storm Power the side is given every second while it has less than INCOME_ROOM above the price
+   * of the dearest thing it knows: `aiMoneyRechargeRate` of a mission, or the rank of a computer
+   * side. */
   income: number;
-  /** The Storm Power it began with. */
-  start: number;
   /** Null for a side that plays by the rates of the battle. */
   advantage: Advantage | null;
   /** The Level of the player's Altar, kept between battles: an Altar built on the home island is

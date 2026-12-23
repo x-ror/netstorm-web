@@ -1,3 +1,5 @@
+import type { OriginalMemory } from './original.js';
+
 /**
  * What the computer opponent carries from one move to the next: nothing a single WorldView shows.
  * The caller owns it, one per computer side, and hands it to every move; it is not part of the
@@ -33,6 +35,8 @@ export interface AiMemory {
   breach: { cell: number; since: number } | null;
   /** The tick of the last look for a piece that makes room for a gun, which found none. */
   slotLook: number;
+  /** What the original's computer keeps in mind, where it is the one that plays. */
+  original: OriginalMemory | null;
   /** The state of the AI's own random numbers, for its mistakes and its salvage; never the
    * world's. */
   rng: number;
@@ -55,6 +59,7 @@ export function createAiMemory(seed = 1): AiMemory {
     badSieges: new Set(),
     breach: null,
     slotLook: -Infinity,
+    original: null,
     rng: seed >>> 0 || 1,
   };
 }

@@ -1,4 +1,5 @@
 import type { World } from '../world.js';
+import type { UnitDef } from '../defs.js';
 import {
   DOMINO_PIECE,
   INCOME_ROOM,
@@ -28,6 +29,29 @@ export function handSize(
   player: { readonly advantage: Readonly<Advantage> | null },
 ): number {
   return player.advantage?.hand ?? world.bridgeSlots;
+}
+
+/** What the dearest thing a side knows costs: the measure of the original's opponent for how much
+ * Storm Power is enough (ai.cpp +0x49c). */
+export function dearestKnown(
+  world: { readonly defs: ReadonlyMap<string, Readonly<UnitDef>> },
+  player: { readonly tech: ReadonlySet<string> },
+): number {
+  let dearest = 0;
+
+  for (const id of player.tech) {
+    dearest = Math.max(dearest, world.defs.get(id)?.cost ?? 0);
+  }
+
+  return dearest;
+}
+
+/** Whether a transport carries the Priest of the side or of an enemy of it. */
+function priestCarried(world: World, player: Player): boolean {
+  return [...world.players.keys()].some(
+    (id) =>
+      (id === player.id || world.hostile(id, player.id)) && world.priestOf(id)?.state === 'carried',
+  );
 }
 
 /** Give a side Storm Power it has earned: a computer of a high rank gets more of it
@@ -84,9 +108,19 @@ export function tickPlayer(world: World, player: Player): void {
   }
 
   // "aiMoneyRechargeRate = 8 // One sun cannon per minute": Storm Power a second, until the side
-  // has INCOME_ROOM more than it began with (FUN_0040b6f0).
-  if (player.income > 0 && world.tick % TPS === 0 && player.storm < player.start + INCOME_ROOM) {
-    earn(player, player.income);
+  // has INCOME_ROOM more than the dearest thing it knows costs (FUN_0040b6f0).
+  if (player.ai || player.income > 0) {
+    const room = dearestKnown(world, player) + INCOME_ROOM;
+
+    if (player.income > 0 && world.tick % TPS === 0 && player.storm < room) {
+      earn(player, player.income);
+    }
+
+    // While a transport has its Priest or an enemy's, a computer side of a mission is short of
+    // nothing: it is made up to as much at once (FUN_0040b680).
+    if (player.ai && !world.multiplayer && player.storm < room && priestCarried(world, player)) {
+      player.storm = room;
+    }
   }
 
   for (const entry of player.refresh) {
