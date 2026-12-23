@@ -22,6 +22,7 @@ import {
   FACINGS,
   MAX_HAND,
   MAX_ID,
+  DRAW,
   MAX_PLAYERS,
   MAX_ALTAR_UPGRADES,
   MAX_UPGRADES,
@@ -40,8 +41,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 53;
-export const RULES_VERSION = 115;
+export const SNAPSHOT_VERSION = 54;
+export const RULES_VERSION = 116;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -486,6 +487,8 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       'altarLevel',
       'home',
       'ai',
+      'draw',
+      'absent',
     ],
     'player',
   );
@@ -533,6 +536,8 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
     altarLevel: integer(value.altarLevel, 'player.altarLevel', 1, MAX_ALTAR_UPGRADES + 1),
     home: value.home === null ? null : integer(value.home, 'player.home', 0, W * H - 1),
     ai: boolean(value.ai, 'player.ai'),
+    draw: integer(value.draw, 'player.draw', 0),
+    absent: boolean(value.absent, 'player.absent'),
   };
 }
 
@@ -682,7 +687,8 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
     tick: integer(value.tick, 'snapshot.tick'),
     rngState: integer(value.rngState, 'snapshot.rngState', 0, MAX_UINT32),
     nextId,
-    winner: nullableId(value.winner, 'snapshot.winner'),
+    winner:
+      value.winner === null ? null : integer(value.winner, 'snapshot.winner', DRAW, MAX_PLAYERS),
     bridgeSet: integer(value.bridgeSet, 'snapshot.bridgeSet', 0, BRIDGE_SETS.length - 1),
     bridgeSlots: choice(value.bridgeSlots, BRIDGE_SLOTS, 'snapshot.bridgeSlots'),
     unitRate: choice(value.unitRate, UNIT_RATES, 'snapshot.unitRate'),

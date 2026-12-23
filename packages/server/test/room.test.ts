@@ -276,6 +276,20 @@ test('one who leaves in battle is told of, and the other plays on', () => {
   assert.ok(room.empty);
 });
 
+test('the battle itself is told who has left it and who is back, and by nobody but the room', () => {
+  const { room, told } = begun();
+  const marks = () =>
+    told(1, 'turn').flatMap((m) =>
+      m.t === 'turn' ? m.commands.filter(({ t }) => t === 'presence') : [],
+    );
+  room.order(1, [{ t: 'presence', player: 2, absent: true }]);
+  room.advance(TURN_MS);
+  assert.deepEqual(marks(), []);
+  room.leave(2);
+  room.advance(2 * TURN_MS);
+  assert.deepEqual(marks(), [{ t: 'presence', player: 2, absent: true }]);
+});
+
 test('a player cannot be ahead of the turns he was sent', () => {
   const { room, told } = begun();
   room.report(2, 1_000_000, 1);
@@ -343,6 +357,15 @@ test('the battle goes on without a lost player, and he may still come back', () 
   assert.ok(waited > MAX_LAG);
   assert.equal(room.resume(key, 0), 2);
   assert.deepEqual(told(1, 'back'), [{ t: 'back', player: 2 }]);
+  room.advance((now += TURN_MS));
+  room.report(1, room.tick, null);
+  assert.deepEqual(
+    told(1, 'turn').flatMap((m) => (m.t === 'turn' ? m.commands : [])),
+    [
+      { t: 'presence', player: 2, absent: true },
+      { t: 'presence', player: 2, absent: false },
+    ],
+  );
 
   // Nobody waits while he plays all that anew.
   for (let i = 0; i < 100; i++) {
@@ -350,7 +373,7 @@ test('the battle goes on without a lost player, and he may still come back', () 
     room.report(1, room.tick, null);
   }
 
-  assert.equal(room.tick, waited + 100);
+  assert.equal(room.tick, waited + 101);
   // Lost again before he has caught up, he is given up at once.
   room.lose(2);
   assert.equal(told(1, 'left').length, 2);
@@ -363,7 +386,7 @@ test('the battle goes on without a lost player, and he may still come back', () 
     room.report(1, room.tick, null);
   }
 
-  assert.equal(room.tick, waited + 100 + MAX_LAG);
+  assert.equal(room.tick, waited + 101 + MAX_LAG);
 });
 
 test('one who comes back with another battle is sent away, and the rest fight on', () => {

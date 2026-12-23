@@ -213,6 +213,15 @@ export function describeEvent(
       };
     case 'victory':
       return { text: m.event_victory({ player: player(event.who) }), tone: mine ? 'good' : 'bad' };
+    case 'draw wished':
+      return {
+        text: mine ? m.event_draw_wished() : m.event_draw_offered({ player: player(event.who) }),
+        tone: 'good',
+      };
+    case 'draw refused':
+      return mine ? { text: m.event_draw_refused(), tone: 'bad' } : null;
+    case 'draw':
+      return { text: m.event_draw(), tone: 'good' };
     case 'priest down':
       return mine ? { text: m.event_priest_down(), tone: 'bad' } : null;
     case 'rune call':

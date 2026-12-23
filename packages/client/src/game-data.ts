@@ -84,24 +84,6 @@ export interface Mission {
   noSalvage: boolean;
 }
 
-/** How a skirmish stands for the player `me`: won, lost or still on, as it is while others fight
- * after his Priest is dead. A mission has no verdict of its own: the pages its events bring up
- * decide what comes next. */
-export function outcome(
-  world: {
-    winner: number | null;
-    hostile: (a: number, b: number) => boolean;
-  },
-  me: number,
-): 'won' | 'lost' | null {
-  if (world.winner === null) {
-    return null;
-  }
-
-  // Allies win together.
-  return world.hostile(world.winner, me) ? 'lost' : 'won';
-}
-
 /** What a computer side of a mission plays by where its header is silent (FUN_00404c70): a type it
  * has laid is there again in a second, not at the player's Unit Rate. */
 const AI_RATES: Advantage = { gain: 1, unitSeconds: 1, pieceSeconds: 1, hand: 6 };

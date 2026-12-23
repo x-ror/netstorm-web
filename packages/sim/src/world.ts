@@ -46,6 +46,7 @@ import {
 import { tickTransport, collect, moveTransport, pickupCrystal, unload } from './rules/movement.js';
 import { tickPriest, movePriest } from './rules/priest.js';
 import { altarGift, capturePriest } from './rules/capture.js';
+import { declareDraw, presence, tickDraw } from './rules/draw.js';
 import { castSpell, liftVeils, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
 import { Pathfinder, airPath } from './spatial/pathfinding.js';
 import { CellIndex } from './cell-index.js';
@@ -300,6 +301,8 @@ export class World {
       altarLevel,
       home: null,
       ai,
+      draw: 0,
+      absent: false,
     };
     this.players.set(id, p);
     return p;
@@ -714,6 +717,10 @@ export class World {
         return pray(this, c);
       case 'altarGift':
         return altarGift(this, c);
+      case 'declareDraw':
+        return declareDraw(this, c);
+      case 'presence':
+        return presence(this, c);
       case 'dropCargo':
         return unload(this, c);
       case 'produce':
@@ -778,6 +785,8 @@ export class World {
         tickFlyer(this, e);
       }
     }
+
+    tickDraw(this);
   }
 
   /** Internal rule hook: a flyer goes up over the middle of what sent it, an air base or the

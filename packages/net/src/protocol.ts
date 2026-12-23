@@ -20,7 +20,7 @@ import {
 
 /** Raised whenever a message changes its shape or meaning, so that those of before are refused. What is
  * only added is not worth it: a page opened before knows nothing of it and does without. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 /** Ticks between the hashes of the battle that the players' reports carry: 5 s. */
 export const HASH_EVERY = 50;
 /** Ticks between two reports of how far a player is. */

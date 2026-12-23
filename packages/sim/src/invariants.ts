@@ -1,5 +1,6 @@
 import type { DeepReadonly, WorldView } from './view.js';
 import {
+  DRAW,
   W,
   H,
   Terrain,
@@ -229,7 +230,7 @@ export function assertWorldInvariants(world: WorldView): void {
     }
   }
 
-  if (world.winner !== null && !world.players.get(world.winner)?.alive) {
+  if (world.winner !== null && world.winner !== DRAW && !world.players.get(world.winner)?.alive) {
     fail('invalid winner');
   }
 }

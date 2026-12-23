@@ -18,7 +18,6 @@ import {
 import { HASH_EVERY, Lockstep, MAX_ORDERS, REPORT_EVERY, type Refusal } from '@netstorm/net';
 import {
   DEFAULT_AI_DELAY,
-  outcome,
   type Encyclopedia,
   type Maps,
   type Mission,
@@ -26,7 +25,7 @@ import {
   type MissionPage,
 } from './game-data.js';
 import { normalizeOptions, opponentOf, type MatchOptions } from './options.js';
-import { createMatchWorld, createNetWorld, ME } from './setup.js';
+import { createMatchWorld, createNetWorld, ME, outcome } from './setup.js';
 import { saveTicket, type Heard, type NetBattle } from './net.js';
 import { saveProfile } from './profile.js';
 import { hiddenFrom } from './presentation.js';
@@ -429,8 +428,16 @@ export async function runMatch(
       copyAiLog: () => void copyAiLog(),
       page: (button) => press(shown[button]),
       // In a mission the menu holds what the original's does there (FUN_00506820): the objectives
-      // again, the mission from the start, and leaving it; in a skirmish it leaves.
-      exit: () => (mission ? show('', missionMenu()) : leave?.()),
+      // again, the mission from the start, and leaving it; in a skirmish a Draw and leaving.
+      exit: () => {
+        if (mission) {
+          show('', missionMenu());
+        } else if (ended || ui.watching) {
+          leave?.();
+        } else {
+          show('', battleMenu());
+        }
+      },
     },
     data.atlas,
     data.encyclopedia,
@@ -600,6 +607,8 @@ export async function runMatch(
         return sounds.unit(event.data.spell, 'fire');
       case 'captured':
         return sounds.play(mine ? 'enemypriestcaptured' : 'ourpriestcaptured');
+      case 'draw wished':
+        return sounds.play(mine ? undefined : 'newwarnmessage');
       case 'priest down':
         return sounds.play(mine ? 'ourpriestimmobile' : undefined);
       case 'released':
@@ -889,6 +898,9 @@ export async function runMatch(
       toggleCard('knowledge');
     } else if (button?.action === 'DoNothing' && !ended) {
       goOn();
+    } else if (button?.action === 'DeclareDraw') {
+      commands.push({ t: 'declareDraw', player: me });
+      goOn();
     } else if (button?.action === 'MissionBegin') {
       leave?.(arg);
     } else if (button?.action === 'MissionRestart' && mission) {
@@ -911,6 +923,25 @@ export async function runMatch(
         { label: m.page_leave_mission(), action: 'MissionAbort', arg: '0' },
         { label: m.page_continue_mission(), action: 'DoNothing', arg: '0' },
       ],
+    };
+  }
+
+  /** The menu of a skirmish or a battle over the network. A Draw is for those still fighting: with
+   * nobody else to ask it ends the battle at once. */
+  function battleMenu(): MissionPage {
+    const { players } = world;
+    const mine = players.get(me);
+    const asked = [...players.values()].filter((p) => p.id !== me && p.draw > 0);
+    const draw = {
+      label: asked.length ? m.page_draw_agree() : m.page_draw_declare(),
+      action: 'DeclareDraw',
+      arg: '0',
+    };
+    return {
+      text: asked.length
+        ? m.page_battle_draw({ name: asked.map((p) => nameOf(p.id)).join(', ') })
+        : (ui.online ? m.page_battle : m.page_battle_alone)(),
+      buttons: [playOn, ...(mine?.alive && mine.draw === 0 ? [draw] : []), toMenu],
     };
   }
 
@@ -1055,6 +1086,13 @@ export async function runMatch(
       saveTicket(null);
     }
 
+    // The others are out of it, and a Draw does not wait for them.
+    for (const { id } of world.winner === null ? (net?.seats ?? []) : []) {
+      if (id !== me) {
+        commands.push({ t: 'presence', player: id, absent: true });
+      }
+    }
+
     ui.online = false;
     ui.holdup = '';
     resetClock();
@@ -1104,13 +1142,16 @@ export async function runMatch(
       ended = true;
       unlink();
       renderLog();
-      const won = result === 'won';
       const beaten = players.size > 2 ? m.page_enemies_sacrificed() : m.page_enemy_sacrificed();
-      data.sounds.music(won ? 'fanfare' : 'defeat');
-      show(won ? m.page_victory() : m.page_defeat(), {
-        text: won ? beaten : m.page_own_sacrificed(),
-        buttons: [toMenu],
-      });
+      const [title, text] = {
+        won: [m.page_victory(), beaten],
+        lost: [m.page_defeat(), m.page_own_sacrificed()],
+        draw: [m.page_draw(), m.page_draw_text()],
+      }[result];
+      // A Draw has no music of its own: it is over with the menu's (0x4e93fa).
+      const music = { won: 'fanfare', lost: 'defeat', draw: 'ser22' }[result];
+      data.sounds.music(music, result === 'draw');
+      show(title!, { text: text!, buttons: [toMenu] });
     }
   }
 

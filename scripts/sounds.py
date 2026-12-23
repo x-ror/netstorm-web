@@ -50,6 +50,8 @@ EVENTS = [
     "influenceIcon",
     # The Priest calling the Fury of a rune (the table at 0x5fc89c, FUN_00453b70).
     "forWind2", "forSun2", "forRain2", "forThunder2", "forStorm2",
+    # Word from another player: Storm Power sent, a wish to declare a Draw (0x5107a0).
+    "newWarnMessage",
 ]
 BITRATE = "48k"
 HUNDREDTHS_PER_BEL = 2000  # of amplitude: 20 dB is a factor of ten
