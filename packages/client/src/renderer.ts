@@ -82,7 +82,14 @@ import { hotSpots } from './assets.js';
 import type { UiState } from './ui-state.js';
 import { colourOf, paintOf, wears } from './owner-colours.js';
 import { unitSound, type Sounds } from './sound.js';
-import { easeOut, hiddenFrom, PresentationTime, progress, VisualStates } from './presentation.js';
+import {
+  bridgeHiddenFrom,
+  easeOut,
+  hiddenFrom,
+  PresentationTime,
+  progress,
+  VisualStates,
+} from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
 import { glassOf } from './glass.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
@@ -384,7 +391,12 @@ export function createWorldRenderer(
 
         // A cell of bridge shows the frame of the sides it joins on, walled where it does not.
         // The frame is a cell and the face under it, hung on a hot spot nine rows down its side.
+        // Under Invisibility it is glass to its owner and nothing to the others.
         if (isBridge(terrain)) {
+          if (bridgeHiddenFrom(world, y * W + x, viewer())) {
+            continue;
+          }
+
           const strength = STRENGTHS[terrain] ?? 'whole';
           const slot = bridgeSlot(
             world.links[y * W + x]!,
@@ -396,7 +408,9 @@ export function createWorldRenderer(
 
           if (plank && hang) {
             planks.set(y * W + x, plank);
-            const tile = new Sprite(plank);
+            const glass = world.veils.has(y * W + x) ? glassOf(plank) : null;
+            const tile = new Sprite(glass ?? plank);
+            tile.blendMode = glass ? 'multiply' : 'inherit';
             tile.anchor.set(hang.x, hang.y);
             tile.position.set(sx + TW - 1, sy + BRIDGE_DROP);
             ground.addChild(tile);

@@ -452,6 +452,7 @@ export function collapse(world: World, x: number, y: number): void {
   world.owner[i] = 0;
   world.links[i] = 0;
   world.wear[i] = 0;
+  world.veils.delete(i);
 
   for (const e of world.entities.values()) {
     if (e.x !== x || e.y !== y) {

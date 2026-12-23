@@ -2,7 +2,7 @@ import type { Container } from 'pixi.js';
 import { H, Terrain, W, type WorldView } from '@netstorm/sim';
 import { project, TH, TW } from './projection.js';
 import { centerOnScreenPoint, viewCorners } from './camera.js';
-import { hiddenFrom } from './presentation.js';
+import { bridgeHiddenFrom, hiddenFrom } from './presentation.js';
 import { colourOf, MAP_COLOURS, SIDE_COLOURS } from './owner-colours.js';
 
 /** Minimap pixels per screen pixel of the map at 1×. */
@@ -62,10 +62,11 @@ export function createMinimap(
       const terrain = world.terrain[i]!;
       const owner = world.owner[i]!;
       const land = owner ? pixelOf(owner) : NOBODY;
-      image.data.set(
-        terrain === Terrain.Sky || terrain === Terrain.EdgeFarm ? SKY : land,
-        i * RGBA,
-      );
+      const open =
+        terrain === Terrain.Sky
+        || terrain === Terrain.EdgeFarm
+        || bridgeHiddenFrom(world, i, viewer());
+      image.data.set(open ? SKY : land, i * RGBA);
     }
 
     cellCtx.putImageData(image, 0, 0);

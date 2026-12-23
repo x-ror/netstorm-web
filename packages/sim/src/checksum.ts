@@ -45,6 +45,13 @@ export function hashWorld(world: WorldView, rngState: number, nextId: number): n
     uint(world.occupant[i]!);
   }
 
+  uint(world.veils.size);
+
+  for (const [cell, until] of world.veils) {
+    uint(cell);
+    uint(until);
+  }
+
   uint(world.defs.size);
 
   for (const [id, def] of world.defs) {

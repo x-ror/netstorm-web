@@ -168,16 +168,23 @@ const heal: Spell = (world, t, range) => {
     e.paralyzed = 0;
     e.invisible = 0;
   }
+
+  bridges(world, t, range, (i) => world.veils.delete(i));
 };
 
 /** Invisibility and Paralysis last the `effecttime` of their type: 40 s and 120 s. An Altar too
- * goes out of sight, a Temple or a Workshop does not. */
+ * goes out of sight, a Temple or a Workshop does not; and so does bridge, whoever's it is, that is
+ * walked over as before (FUN_0041ff50, FUN_0041ff70). */
 const invisibility: Spell = (world, t, range) => {
   for (const e of around(world, t, range)) {
     if (e.kind !== 'building' || !VAST.has(world.def(e.type).cls)) {
       e.invisible = world.def(t.spell!).effectTime * TPS;
     }
   }
+
+  bridges(world, t, range, (i) => {
+    world.veils.set(i, world.tick + world.def(t.spell!).effectTime * TPS);
+  });
 };
 
 const paralysis: Spell = (world, t, range) => {
@@ -325,6 +332,16 @@ const SPELLS: Readonly<Record<string, Spell>> = {
 /** Whether a unit type is a Spell this code can cast. */
 export function isSpell(type: string): boolean {
   return type in SPELLS;
+}
+
+/** Bridge comes back into sight once its Invisibility has run out. */
+export function liftVeils(world: World): void {
+  for (const [cell, until] of world.veils) {
+    if (world.tick >= until) {
+      world.veils.delete(cell);
+      world.invalidateTerrain();
+    }
+  }
 }
 
 /** Run down the Spells on a unit; true while Paralysis keeps it from doing anything. */

@@ -1,5 +1,14 @@
 import type { DeepReadonly, WorldView } from './view.js';
-import { W, H, Terrain, MAX_ID, MAX_PLAYERS, type Priest, type Transport } from './state.js';
+import {
+  W,
+  H,
+  Terrain,
+  MAX_ID,
+  MAX_PLAYERS,
+  isBridge,
+  type Priest,
+  type Transport,
+} from './state.js';
 
 function fail(message: string): never {
   throw new Error(`World invariant: ${message}`);
@@ -20,6 +29,12 @@ export function assertWorldInvariants(world: WorldView): void {
   for (const [id, definition] of world.defs) {
     if (id !== definition.id) {
       fail(`definition key mismatch for ${id}`);
+    }
+  }
+
+  for (const cell of world.veils.keys()) {
+    if (!isBridge(world.terrain[cell])) {
+      fail(`invisible bridge missing at ${cell}`);
     }
   }
 

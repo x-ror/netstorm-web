@@ -40,8 +40,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 50;
-export const RULES_VERSION = 111;
+export const SNAPSHOT_VERSION = 51;
+export const RULES_VERSION = 112;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -68,6 +68,8 @@ export interface WorldSnapshot {
   owner: number[];
   links: number[];
   wear: number[];
+  /** Bridge cells under Invisibility and the ticks they come back into sight. */
+  veils: [number, number][];
   occupant: number[];
   defs: UnitDef[];
   entities: Entity[];
@@ -441,6 +443,16 @@ function parseResidence(raw: unknown): [number, number] {
   return [integer(x, 'residence.x', 0, W - 1), integer(y, 'residence.y', 0, H - 1)];
 }
 
+function parseVeil(raw: unknown): [number, number] {
+  const [cell, until, ...rest] = list(raw, 'veil');
+
+  if (rest.length > 0) {
+    throw new TypeError('veil must be [cell, tick]');
+  }
+
+  return [integer(cell, 'veil.cell', 0, W * H - 1), integer(until, 'veil.until')];
+}
+
 function parseAdvantage(raw: unknown): Advantage {
   const value = record(raw, 'player.advantage');
   keys(value, ['gain', 'unitSeconds', 'pieceSeconds', 'hand'], 'player.advantage');
@@ -609,6 +621,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
       'owner',
       'links',
       'wear',
+      'veils',
       'occupant',
       'defs',
       'entities',
@@ -659,6 +672,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
     owner: grid(value.owner, 'owner', MAX_PLAYERS),
     links: grid(value.links, 'links', LINK_ALL),
     wear: grid(value.wear, 'wear', WEAR_FULL),
+    veils: list(value.veils, 'snapshot.veils').map(parseVeil),
     occupant: grid(value.occupant, 'occupant', MAX_ID),
     defs,
     entities,
