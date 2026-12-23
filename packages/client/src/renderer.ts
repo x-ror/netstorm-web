@@ -93,6 +93,7 @@ import {
 import { StreamBatch } from './stream-batch.js';
 import { glassOf } from './glass.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
+import { GroundRows } from './ground-rows.js';
 import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
 import { costLabel } from './placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
@@ -358,7 +359,21 @@ export function createWorldRenderer(
     }
   >();
   // --- terrain: a tile per cell, a cliff face under each southern rim, colours where tiles are missing
-  const tiles: Sprite[] = [];
+  const groundRows = new GroundRows();
+  const layers = {
+    rocks: ground.addChild(new Container()),
+    tiles: ground.addChild(new Container()),
+    landings: ground.addChild(new Container()),
+    houses: ground.addChild(new Container()),
+  };
+  /** What is drawn of each row of the map; the rock of a row hangs behind that of the one above. */
+  const rows = Array.from({ length: H }, () => ({
+    rocks: layers.rocks.addChildAt(new Container(), 0),
+    tiles: layers.tiles.addChild(new Container()),
+    landings: layers.landings.addChild(new Container()),
+    /** The cells that have no picture, and the cliffs under them. */
+    plain: [] as { at: [x: number, y: number, w: number, h: number]; colour: number }[],
+  }));
   /** The picture of each cell of bridge as it was last drawn, for when it falls. */
   const planks = new Map<number, Texture>();
   /** The rock under each southern rim cell: chosen once, whoever holds the island later. */
@@ -367,118 +382,25 @@ export function createWorldRenderer(
   const houses: { house?: Sprite; switched: boolean; next: number }[] = [];
   let litSecond = 0;
 
-  function drawTerrain() {
-    terrainG.clear();
-    planks.clear();
+  /** Draw the rows of the map that have changed since they were last drawn, or all of them. */
+  function drawTerrain(all: boolean) {
+    const changed = groundRows.take(world, all);
+    const plain = changed.some((y) => rows[y]!.plain.length > 0);
 
-    for (const tile of tiles.splice(0)) {
-      tile.destroy();
+    for (const y of changed) {
+      drawRow(y);
     }
 
-    const hanging: Sprite[] = [];
-    const landings: Sprite[] = [];
+    if (plain || changed.some((y) => rows[y]!.plain.length > 0)) {
+      terrainG.clear();
 
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const terrain = world.terrain[y * W + x];
-
-        if (!terrain) {
-          continue;
-        }
-
-        const owner = world.owner[y * W + x]!;
-        const { sx, sy } = project(x, y);
-
-        // A cell of bridge shows the frame of the sides it joins on, walled where it does not.
-        // The frame is a cell and the face under it, hung on a hot spot nine rows down its side.
-        // Under Invisibility it is glass to its owner and nothing to the others.
-        if (isBridge(terrain)) {
-          if (bridgeHiddenFrom(world, y * W + x, viewer())) {
-            continue;
-          }
-
-          const strength = STRENGTHS[terrain] ?? 'whole';
-          const slot = bridgeSlot(
-            world.links[y * W + x]!,
-            strength,
-            (x * SCATTER_X) ^ (y * SCATTER_Y),
-          );
-          const plank = painted(`slot:bridge:${slot}`, owner);
-          const hang = plank && hotSpots.get(plank);
-
-          if (plank && hang) {
-            planks.set(y * W + x, plank);
-            const glass = world.veils.has(y * W + x) ? glassOf(plank) : null;
-            const tile = new Sprite(glass ?? plank);
-            tile.blendMode = glass ? 'multiply' : 'inherit';
-            tile.anchor.set(hang.x, hang.y);
-            tile.position.set(sx + TW - 1, sy + BRIDGE_DROP);
-            ground.addChild(tile);
-            tiles.push(tile);
-            continue;
-          }
-        }
-
-        const sides = isLand(terrain) ? skyAround(x, y, SIDES) : 0;
-        const shore =
-          sides || !isLand(terrain)
-            ? shoreFrame(sides, 0, x + y)
-            : shoreFrame(0, skyAround(x, y, CORNERS), x + y);
-        const texture =
-          (shore === undefined ? undefined : painted(`shore:${groundSet(owner)}:${shore}`, owner))
-          ?? textures.get(tileKey(terrain, owner, x, y));
-        // The southern rim frames carry their own rock face.
-        const faced = shore !== undefined && (sides & SKY.south) !== 0;
-
-        if (!faced && y + 1 < H && !world.terrain[(y + 1) * W + x]) {
-          terrainG.rect(sx, sy + TH, TW, CLIFF_HEIGHT).fill(COLOR.cliff);
-        }
-
-        if (!texture) {
-          terrainG.rect(sx, sy, TW, TH).fill(terrainColor(terrain, owner, viewer()));
-          continue;
-        }
-
-        const rock = shore === undefined ? undefined : rockUnder(x, y, shore);
-
-        if (rock) {
-          rock.position.set(sx + TW - 1, sy + TH - 1 + FRINGE_ROWS * TH);
-          hanging.push(rock);
-        }
-
-        // An Edge Farm takes the place of its rim frame, in the colours of the island's ground
-        // (edgefarm.type follows isle.type frame for frame), hung on the frame's hot spot.
-        const farm =
-          terrain === Terrain.EdgeFarm && shore !== undefined
-            ? textures.get(`slot:edgefarm:${FARM_SLOTS[groundSet(farmOwner(x, y))]?.[shore]}`)
-            : undefined;
-        const farmSpot = farm && hotSpots.get(farm);
-        const tile = new Sprite(farm && farmSpot ? farm : texture);
-
-        if (farm && farmSpot) {
-          tile.anchor.set(farmSpot.x, farmSpot.y);
-          tile.position.set(sx + TW - 1, sy + TH - 1);
-        } else {
-          // A rim frame is cut down to its picture: it keeps to the side its ground is on.
-          tile.position.set(
-            sides & SKY.west ? sx + TW - texture.width : sx,
-            sides & SKY.north ? sy + TH - texture.height : sy,
-          );
-        }
-
-        ground.addChild(tile);
-        tiles.push(tile);
-
-        if (terrain === Terrain.Island) {
-          landings.push(...landingsAt(x, y, sx, sy));
-        }
+      for (const { at, colour } of rows.flatMap((row) => row.plain)) {
+        terrainG.rect(...at).fill(colour);
       }
     }
 
-    // Where a bridge comes onto an island it lands on a patch of ground, over both.
-    for (const landing of landings) {
-      ground.addChild(landing);
-      tiles.push(landing);
+    for (const house of layers.houses.removeChildren()) {
+      house.destroy();
     }
 
     for (const [i, [x, y]] of world.residences.entries()) {
@@ -494,20 +416,122 @@ export function createWorldRenderer(
         house.anchor.set(spot.x, spot.y);
         const { sx, sy } = project(x + RESIDENCE_FOOT, y + RESIDENCE_FOOT);
         house.position.set(sx, sy);
-        ground.addChild(house);
-        tiles.push(house);
+        layers.houses.addChild(house);
         houses[i].house = house;
       }
     }
 
-    // The rock hangs behind the ground: under every tile.
-    for (const rock of hanging) {
-      ground.addChildAt(rock, 0);
-      tiles.push(rock);
-    }
-
     // Behind it all go the people who fell off.
     ground.addChildAt(nimbians.below, 0);
+  }
+
+  function drawRow(y: number) {
+    const row = rows[y]!;
+    row.plain = [];
+
+    for (const layer of [row.rocks, row.tiles, row.landings]) {
+      for (const sprite of layer.removeChildren()) {
+        sprite.destroy();
+      }
+    }
+
+    for (let x = 0; x < W; x++) {
+      planks.delete(y * W + x);
+      const terrain = world.terrain[y * W + x];
+
+      if (!terrain) {
+        continue;
+      }
+
+      const owner = world.owner[y * W + x]!;
+      const { sx, sy } = project(x, y);
+
+      // A cell of bridge shows the frame of the sides it joins on, walled where it does not.
+      // The frame is a cell and the face under it, hung on a hot spot nine rows down its side.
+      // Under Invisibility it is glass to its owner and nothing to the others.
+      if (isBridge(terrain)) {
+        if (bridgeHiddenFrom(world, y * W + x, viewer())) {
+          continue;
+        }
+
+        const strength = STRENGTHS[terrain] ?? 'whole';
+        const slot = bridgeSlot(
+          world.links[y * W + x]!,
+          strength,
+          (x * SCATTER_X) ^ (y * SCATTER_Y),
+        );
+        const plank = painted(`slot:bridge:${slot}`, owner);
+        const hang = plank && hotSpots.get(plank);
+
+        if (plank && hang) {
+          planks.set(y * W + x, plank);
+          const glass = world.veils.has(y * W + x) ? glassOf(plank) : null;
+          const tile = new Sprite(glass ?? plank);
+          tile.blendMode = glass ? 'multiply' : 'inherit';
+          tile.anchor.set(hang.x, hang.y);
+          tile.position.set(sx + TW - 1, sy + BRIDGE_DROP);
+          row.tiles.addChild(tile);
+          continue;
+        }
+      }
+
+      const sides = isLand(terrain) ? skyAround(x, y, SIDES) : 0;
+      const shore =
+        sides || !isLand(terrain)
+          ? shoreFrame(sides, 0, x + y)
+          : shoreFrame(0, skyAround(x, y, CORNERS), x + y);
+      const texture =
+        (shore === undefined ? undefined : painted(`shore:${groundSet(owner)}:${shore}`, owner))
+        ?? textures.get(tileKey(terrain, owner, x, y));
+      // The southern rim frames carry their own rock face.
+      const faced = shore !== undefined && (sides & SKY.south) !== 0;
+
+      if (!faced && y + 1 < H && !world.terrain[(y + 1) * W + x]) {
+        row.plain.push({ at: [sx, sy + TH, TW, CLIFF_HEIGHT], colour: COLOR.cliff });
+      }
+
+      if (!texture) {
+        row.plain.push({ at: [sx, sy, TW, TH], colour: terrainColor(terrain, owner, viewer()) });
+        continue;
+      }
+
+      const rock = shore === undefined ? undefined : rockUnder(x, y, shore);
+
+      if (rock) {
+        rock.position.set(sx + TW - 1, sy + TH - 1 + FRINGE_ROWS * TH);
+        // The rock hangs behind the ground, each behind the one before it.
+        row.rocks.addChildAt(rock, 0);
+      }
+
+      // An Edge Farm takes the place of its rim frame, in the colours of the island's ground
+      // (edgefarm.type follows isle.type frame for frame), hung on the frame's hot spot.
+      const farm =
+        terrain === Terrain.EdgeFarm && shore !== undefined
+          ? textures.get(`slot:edgefarm:${FARM_SLOTS[groundSet(farmOwner(x, y))]?.[shore]}`)
+          : undefined;
+      const farmSpot = farm && hotSpots.get(farm);
+      const tile = new Sprite(farm && farmSpot ? farm : texture);
+
+      if (farm && farmSpot) {
+        tile.anchor.set(farmSpot.x, farmSpot.y);
+        tile.position.set(sx + TW - 1, sy + TH - 1);
+      } else {
+        // A rim frame is cut down to its picture: it keeps to the side its ground is on.
+        tile.position.set(
+          sides & SKY.west ? sx + TW - texture.width : sx,
+          sides & SKY.north ? sy + TH - texture.height : sy,
+        );
+      }
+
+      row.tiles.addChild(tile);
+
+      // Where a bridge comes onto an island it lands on a patch of ground, over both.
+      if (terrain === Terrain.Island) {
+        for (const landing of landingsAt(x, y, sx, sy)) {
+          row.landings.addChild(landing);
+        }
+      }
+    }
   }
 
   /** The rock that hangs under a rim cell with the frame `shore`, if any does. */
@@ -2563,7 +2587,7 @@ export function createWorldRenderer(
     /** `alpha`: how far the time is between the last tick and the next (FixedStepClock.alpha). */
     sync(alpha = 1) {
       if (terrainRevision !== world.terrainRevision) {
-        drawTerrain();
+        drawTerrain(terrainRevision < 0);
         terrainRevision = world.terrainRevision;
       }
 

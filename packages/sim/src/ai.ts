@@ -1469,10 +1469,14 @@ function fetchSpell(world: WorldView, move: Move, transports: View<Transport>[])
   }
 }
 
+/** Sites an Outpost is tried on, the best first (invented). */
+const OUTPOST_TRIES = 40;
+
 /**
  * "Neutral Islands can also be claimed as your own with an Outpost." A side that has the Outpost
- * (in the original, in multiplayer only) has its Priest raise one on the first unowned island
- * ground its transports can walk to, one at a time.
+ * (in the original, in multiplayer only) has its Priest raise one at a time on the unowned island
+ * ground nearest an enemy Temple that its transports walk to and no enemy gun reaches, by a way
+ * none does: a Priest cut off at the front is missing at the Altar.
  */
 function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null): void {
   const def = world.defs.get(OUTPOST);
@@ -1489,12 +1493,61 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
     return;
   }
 
-  const free = reached.findIndex(
-    (walked, i) => walked === 1 && world.terrain[i] === Terrain.Island && world.owner[i] === 0,
-  );
+  const home = homeOf(world, move.me);
+  const priest = world.priestOf(move.me);
 
-  if (free >= 0) {
-    place(world, move, def, { x: free % W, y: Math.floor(free / W) });
+  if (!home || !priest) {
+    return;
+  }
+
+  // As far forward as it is safe, for what is laid off it, but not past the middle of the way to
+  // the enemy: the bridges there are the first to go, and the Priest is left behind.
+  const own = centre(home);
+  const marks = [...world.players.keys()].flatMap((id) => {
+    const temple = world.hostile(id, move.me) ? world.templeOf(id) : undefined;
+    return temple ? [centre(temple)] : [];
+  });
+  const open = (x: number, y: number) => {
+    const i = world.inside(x, y) ? world.at(x, y) : -1;
+    return (
+      reached[i] === 1
+      && world.terrain[i] === Terrain.Island
+      && world.owner[i] === 0
+      && move.threat[i] === 0
+    );
+  };
+  const sites: { x: number; y: number; far: number }[] = [];
+
+  for (const [i, walked] of reached.entries()) {
+    const [x, y] = [i % W, Math.floor(i / W)];
+
+    if (walked !== 1 || !footprintFree(def, x, y, open)) {
+      continue;
+    }
+
+    const back = distance(x, y, own.x, own.y);
+    const ahead = marks.reduce((near, m) => Math.min(near, distance(x, y, m.x, m.y)), Infinity);
+
+    if (ahead >= back) {
+      sites.push({ x, y, far: marks.length ? ahead : back });
+    }
+  }
+
+  sites.sort((a, b) => a.far - b.far || a.y - b.y || a.x - b.x);
+  const build = (at: { x: number; y: number }) =>
+    ({ t: 'build', player: move.me, type: def.id, x: at.x, y: at.y }) as const;
+  const site = sites.slice(0, OUTPOST_TRIES).find((at) => world.canBuild(build(at)) === null);
+  const way =
+    site
+    && world.findPath(
+      move.me,
+      priest.x,
+      priest.y,
+      ([x, y]) => distance(x, y, site.x, site.y) <= def.footX,
+    );
+
+  if (way?.every(([x, y]) => move.threat[world.at(x, y)] === 0)) {
+    order(world, move, def, build(site!));
   }
 }
 
@@ -2432,7 +2485,8 @@ function siegePoint(
  * it takes (by the sky, around islands and the enemy's fire) and the walk from the Temple, as
  * many as the level weighs; and the nearest enemy's High Priest, where he was last headed for
  * while he stays near it, or his Temple while he is carried. Attacking, the enemy comes first,
- * and the geysers follow only for the levels that grow more than one bridge a move.
+ * and the geysers follow only for the levels that grow more than one bridge a move. Before them
+ * all comes the own Priest once the bridge behind him is gone.
  */
 function bridgeTargets(
   world: WorldView,
@@ -2533,7 +2587,14 @@ function bridgeTargets(
   }
 
   const wanted = geysers.slice(0, move.params.planningGeysers).map((g) => g.target);
-  return attack ? [...nearest, ...wanted] : [...wanted, ...nearest];
+  const list = attack ? [...nearest, ...wanted] : [...wanted, ...nearest];
+  // The own Priest with no way home: a captive waits on the Altar for him, and he raises nothing.
+  const priest = world.priestOf(me);
+  const cutOff =
+    reached
+    && (priest?.state === 'normal' || priest?.state === 'down')
+    && !within(world, reached, priest);
+  return cutOff ? [{ x: priest.x, y: priest.y, enemy: false }, ...list] : list;
 }
 
 /** The bridge it takes to come within GEYSER_REACH of a geyser, from the field of bridge costs

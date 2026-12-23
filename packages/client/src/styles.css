@@ -546,7 +546,7 @@ pre {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 14px;
 }
-.skirmish .menu-form label:first-child {
+.skirmish .menu-form label:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 .skirmish .start-button {
@@ -555,7 +555,7 @@ pre {
 .lobby p {
   margin: 0;
 }
-.lobby .menu-form label:first-child {
+.lobby .menu-form label:last-child:nth-child(odd) {
   grid-column: auto;
 }
 .lobby .players {

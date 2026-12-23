@@ -18,12 +18,12 @@ import {
   type GeyserState,
   type Transport,
 } from '../state.js';
+import { zoneOf, type Rect } from '../archipelago.js';
 import { homeIsland } from './capture.js';
 import { syncRand } from '../rng.js';
 
 /* biome-ignore-start lint/style/noMagicNumbers: the constants of nugget.cpp */
 const ZONES = GEYSER_ZONES;
-const GRID = 4;
 /** Storm Power handed to each zone at a time out of the undistributed pool (FUN_004a9410). */
 const STEP = 100;
 /** A geyser's islet: three by three cells, the geyser in the middle. */
@@ -46,19 +46,13 @@ const LOW_PLAYERS = 4;
  * geysers of the start keep clear of, 8 more (FUN_004aa9f0). */
 const HOME_MARGIN = 4;
 const HOME_CLEARANCE = 8;
-/** The original's battle rectangle is the layout of the islands, widened by the Map Size; ours is
- * the map less this many cells at each edge (invented). */
+/** The rectangle of a battle whose map brings no islands: all but so many cells at each edge. */
 const EDGE = 16;
-/** "Map Size" Large, the default: `padX + padY` of the count of geysers at the start. */
-const MAP_PAD = 6;
+/** Chunks on a side of the square between the homes are twice as many and two more: that is
+ * `padX + padY` of the count of geysers at the start, 6 for a Large map. */
+const PAD_BASE = 2;
+const CHUNK = 16;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
-
-interface Rect {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
 
 interface Spot {
   allow: { island: boolean; sky: boolean };
@@ -66,8 +60,7 @@ interface Spot {
   avoid: Rect[];
 }
 
-/** The battle rectangle (FUN_004a9170). */
-export const BATTLE: Rect = { x0: EDGE, y0: EDGE, x1: W - EDGE, y1: H - EDGE };
+const WHOLE: Rect = { x0: EDGE, y0: EDGE, x1: W - EDGE, y1: H - EDGE };
 
 /** The machinery as the campaign runs it: the Traditional placement from the Storm Power of the
  * fallen as it is, never below the 2000 of a campaign geyser. It runs, every 30 s, only in a
@@ -84,6 +77,7 @@ export function campaignGeysers(more = false, due = 0): GeyserState {
     made: 0,
     seed: 0,
     due,
+    field: { ...WHOLE },
   };
 }
 
@@ -125,23 +119,6 @@ function distribute(g: GeyserState): void {
 
     g.pool[0]! -= ZONES * STEP;
   }
-}
-
-function zoneRect(z: number): Rect {
-  if (z === 0) {
-    return BATTLE;
-  }
-
-  const w = (BATTLE.x1 - BATTLE.x0) / GRID;
-  const h = (BATTLE.y1 - BATTLE.y0) / GRID;
-  const col = (z - 1) % GRID;
-  const row = Math.floor((z - 1) / GRID);
-  return {
-    x0: BATTLE.x0 + col * w,
-    y0: BATTLE.y0 + row * h,
-    x1: BATTLE.x0 + (col + 1) * w,
-    y1: BATTLE.y0 + (row + 1) * h,
-  };
 }
 
 /**
@@ -231,7 +208,10 @@ function spawn(world: World, rect: Rect, state: { s: number }, spot: Spot, tries
 /** One geyser in a zone, charged to the zone's pool (FUN_004a9630). Each zone searches from the
  * same seed every time. */
 function spawnInZone(world: World, z: number, spot: Spot): void {
-  if (spawn(world, zoneRect(z), { s: ZONE_SEED }, spot, ZONE_TRIES)) {
+  const { field } = world.geysers;
+  const rect = z === 0 ? field : zoneOf(field, z);
+
+  if (spawn(world, rect, { s: ZONE_SEED }, spot, ZONE_TRIES)) {
     world.geysers.pool[z]! -= world.geyserStock;
   }
 }
@@ -340,7 +320,7 @@ export function bridgeLaid(world: World, cells: number): void {
  * The geysers of a battle's start (FUN_004a9e70): three by each home, in the sky round it; then,
  * Balanced, a quarter of `N` on islands and half of it in the sky, all clear of the homes, and the
  * Storm Power of another half of `N` kept in the pool for the battle. Other placements put half of
- * `N` anywhere and the rest in the sky. `N` follows the original's sum for a Large map.
+ * `N` anywhere and the rest in the sky.
  */
 export function startGeysers(
   world: World,
@@ -348,6 +328,7 @@ export function startGeysers(
 ): void {
   const g = world.geysers;
   const players = world.players.size;
+  const pad = (g.field.x1 - g.field.x0) / CHUNK - PAD_BASE;
   g.placement = options.placement;
   g.interval = options.interval;
   g.respawn = options.respawn;
@@ -359,21 +340,21 @@ export function startGeysers(
 
   if (g.placement !== 'balanced') {
     // biome-ignore lint/style/noMagicNumbers: pad × 0.25 × (12 − n) × n
-    const n = Math.trunc(Math.fround(options.start) * MAP_PAD * 0.25 * (12 - players) * players);
+    const n = Math.trunc(Math.fround(options.start) * pad * 0.25 * (12 - players) * players);
     // biome-ignore lint/style/noMagicNumbers: a third
     g.floor = Math.trunc(n / 3);
     const half = Math.trunc(n / 2);
 
     for (let k = 0; k < n; k++) {
       const sky = { island: k < half, sky: true };
-      spawn(world, BATTLE, seed, { allow: sky, avoid }, SPOT_TRIES);
+      spawn(world, g.field, seed, { allow: sky, avoid }, SPOT_TRIES);
     }
 
     return;
   }
 
   // biome-ignore lint/style/noMagicNumbers: 4 × (pad + n) − 8
-  const n = Math.trunc(Math.fround(options.start) * (4 * (MAP_PAD + players) - 8));
+  const n = Math.trunc(Math.fround(options.start) * (4 * (pad + players) - 8));
   // biome-ignore lint/style/noMagicNumbers: a quarter
   const quarter = Math.trunc(n / 4);
   const half = Math.trunc(n / 2);
@@ -405,7 +386,7 @@ export function tickGeysers(world: World): void {
   if (g.placement === 'traditional' && (money < g.loose || g.made < g.floor)) {
     const state = { s: g.seed || BATTLE_SEED };
 
-    if (spawn(world, BATTLE, state, anywhere, SPOT_TRIES)) {
+    if (spawn(world, g.field, state, anywhere, SPOT_TRIES)) {
       g.loose = Math.max(0, g.loose - money);
     }
 

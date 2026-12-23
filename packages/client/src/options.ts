@@ -2,6 +2,8 @@ import {
   BRIDGE_SETS,
   BRIDGE_SLOTS,
   DEFAULT_KILL_REWARD,
+  DEFAULT_MAP_DENSITY,
+  DEFAULT_MAP_SIZE,
   DEFAULT_UNIT_RATE,
   DIFFICULTIES,
   DIFFICULTY,
@@ -16,10 +18,13 @@ import {
   SPELL_OPTIONS,
   STARTING_GEYSERS,
   KILL_REWARDS,
+  MAP_DENSITIES,
+  MAP_SIZES,
   UNIT_RATES,
   type BridgeSet,
   type Difficulty,
   type GeyserPlacement,
+  type MapDensity,
   type SpellOption,
   type Theme,
 } from '@netstorm/sim';
@@ -50,8 +55,10 @@ export interface MatchOptions {
   opponent: Opponent;
   /** "AI Difficulty" of a skirmish; the campaign's missions set their own computers up. */
   difficulty: Difficulty;
-  /** Islands of a skirmish's made-up map, the two homes included. */
-  islands: number;
+  /** "Map Size" and "Map Density" of a skirmish: how far apart the homes are, and how much of the
+   * sky between them is ground. */
+  mapSize: number;
+  mapDensity: MapDensity;
   /** "Starting Geysers": what the count of a skirmish's geysers at the start is multiplied by. */
   startGeysers: number;
   /** "Geyser Placement", "Geyser Interval" (seconds) and "Geyser Respawn" of a skirmish. */
@@ -86,9 +93,20 @@ export const OPPONENTS: readonly Opponent[] = ['ai', 'idle', 'watch'];
 export function opponentOf(options: Pick<MatchOptions, 'mode' | 'opponent'>): Opponent {
   return options.mode === 'mission' ? 'ai' : options.opponent;
 }
-/* biome-ignore-start lint/style/noMagicNumbers: the choices the menu offers */
-export const ISLAND_COUNTS: readonly number[] = [2, 4, 6, 9];
-/* biome-ignore-end lint/style/noMagicNumbers: see above */
+/** Small, Medium, Large, Extra Large. */
+export const MAP_SIZE_LABELS: (() => string)[] = [
+  m.menu_size_small,
+  m.menu_size_medium,
+  m.menu_size_large,
+  m.menu_size_extra_large,
+];
+export const MAP_DENSITY_LABELS: Record<MapDensity, () => string> = {
+  low: m.menu_density_low,
+  medium: m.menu_density_medium,
+  high: m.menu_density_high,
+  extreme: m.menu_density_extreme,
+  random: m.menu_density_random,
+};
 export const BRIDGE_LABELS: Record<BridgeSet, () => string> = {
   standard: m.bridges_standard,
   traditional: m.bridges_traditional,
@@ -128,7 +146,12 @@ const FORMER_LEVELS: Record<string, Difficulty> = {
   normal: 'countess',
   hard: 'prince',
 };
-export const UNIT_RATE_NAMES = ['Slow', 'Medium', 'Fast', 'Very Fast'];
+export const UNIT_RATE_LABELS: (() => string)[] = [
+  m.menu_rate_slow,
+  m.menu_rate_medium,
+  m.menu_rate_fast,
+  m.menu_rate_very_fast,
+];
 export const STARTING_GEYSER_LABELS: (() => string)[] = [
   m.menu_none,
   m.menu_geysers_fewer,
@@ -170,7 +193,8 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   seed: DEFAULT_SEED,
   opponent: 'ai',
   difficulty: 'knight',
-  islands: 4,
+  mapSize: DEFAULT_MAP_SIZE,
+  mapDensity: DEFAULT_MAP_DENSITY,
   startGeysers: 1,
   geyserPlacement: 'balanced',
   geyserInterval: 60,
@@ -206,7 +230,8 @@ export function normalizeOptions(
     storm: clamp(given(raw.storm, d.storm), MAX_STORM, d.storm),
     seed: clamp(given(raw.seed, d.seed), MAX_SEED, d.seed),
     opponent: OPPONENTS.find((id) => id === raw.opponent) ?? d.opponent,
-    islands: oneOf(ISLAND_COUNTS, Number(raw.islands), d.islands),
+    mapSize: oneOf(MAP_SIZES, Number(raw.mapSize), d.mapSize),
+    mapDensity: MAP_DENSITIES.find((id) => id === raw.mapDensity) ?? d.mapDensity,
     startGeysers: oneOf(STARTING_GEYSERS, Number(raw.startGeysers), d.startGeysers),
     geyserPlacement:
       GEYSER_PLACEMENTS.find((id) => id === raw.geyserPlacement) ?? d.geyserPlacement,
@@ -231,7 +256,8 @@ export function normalizeOptions(
 /** The options that make a battle what it is, for everybody in it. */
 const BATTLE_OPTIONS = [
   'seed',
-  'islands',
+  'mapSize',
+  'mapDensity',
   'storm',
   'startGeysers',
   'geyserPlacement',

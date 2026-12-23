@@ -1647,3 +1647,65 @@ test('a transport on its way to a geyser turns for another when guns on the way 
   assert.equal(orders.length, 1, JSON.stringify(orders));
   assert.ok(orders[0]!.t === 'collect' && orders[0].geyser === far.id);
 });
+
+test('the Outpost goes forward on the unowned ground, but not past the middle to the enemy', () => {
+  const world = mk();
+  const player = world.players.get(2)!;
+  player.tech.add('outpost');
+  player.storm = 5000;
+  const site = () => {
+    const order = aiMove(world.view(), { player: 2, difficulty: 'prince' }).find(
+      (c) => c.t === 'build' && c.type === 'outpost',
+    );
+    return order?.t === 'build' ? order : undefined;
+  };
+  // The Temples are at 70,150 and 150,90. All of this ground is joined to the AI's island: some at
+  // the far side of it, some toward the enemy, and some under his very shore.
+  world.addIsland(161, 82, 12, 12, 0);
+  world.addIsland(120, 94, 20, 5, 0);
+  world.addIsland(85, 99, 36, 4, 0);
+  world.addIsland(85, 103, 5, 45, 0);
+  world.invalidateTerrain();
+  const { x, y } = site()!;
+  const off = (id: number) => {
+    const t = world.templeOf(id)!;
+    return Math.abs(t.x + t.fx / 2 - x) + Math.abs(t.y + t.fy / 2 - y);
+  };
+  assert.ok(x < 140, `built at ${x},${y}, away from the enemy`);
+  assert.ok(off(1) >= off(2) - 4, `built at ${x},${y}, past the middle`);
+
+  // With guns over all that ground he stays at home.
+  for (let i = 0; i < 6; i++) {
+    world.spawnBuilding('suncannon', 1, 100 + i * 8, 110);
+  }
+
+  const under = site();
+  assert.ok(!under || under.x > 160, 'the Priest is not sent under the guns');
+});
+
+test('the AI brings a bridge to its Priest once the one behind him is gone', () => {
+  const world = mk();
+  world.addIsland(120, 84, 10, 10, 0);
+  world.invalidateTerrain();
+  const priest = world.priestOf(2)!;
+  const temple = world.templeOf(2)!;
+  priest.x = 124;
+  priest.y = 88;
+  const home = () =>
+    world.findPath(
+      2,
+      priest.x,
+      priest.y,
+      ([x, y]) => Math.max(Math.abs(x - temple.x), Math.abs(y - temple.y)) <= temple.fx,
+    );
+  assert.ok(!home());
+  const memory = createAiMemory();
+  let i = 0;
+
+  while (i < 60 * TPS && !home()) {
+    world.step(i % MOVE === 0 ? aiMove(world.view(), { player: 2 }, memory) : []);
+    i++;
+  }
+
+  assert.ok(home(), 'no way home within a minute');
+});

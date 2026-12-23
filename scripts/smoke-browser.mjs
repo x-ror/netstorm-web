@@ -109,7 +109,10 @@ try {
   await page.waitForFunction(() => window.ns?.world.players.get(1).hand.length > 0);
   const result = await page.evaluate(() => {
     const { world, match, ground, entityLayer } = window.ns;
-    const before = ground.children.length;
+    // The pictures of the ground lie in containers, one for each row of the map.
+    window.picturesIn = (layer) =>
+      layer.children.reduce((sum, child) => sum + 1 + window.picturesIn(child), 0);
+    const before = window.picturesIn(ground);
     // The island is grown by the builder, so a place for the first piece is looked for.
     const temple = world.templeOf(1);
     let drop = null;
@@ -132,7 +135,10 @@ try {
   assert.equal(result.rejected, 'not connected');
   assert.equal(result.accepted, true);
   assert.ok(result.sprites > 0);
-  await page.waitForFunction((before) => window.ns.ground.children.length > before, result.before);
+  await page.waitForFunction(
+    (before) => window.picturesIn(window.ns.ground) > before,
+    result.before,
+  );
 
   // Production Window: picking a unit arms the build tool, Escape returns to selection. Without a
   // Workshop it holds only what the Temple makes, the Golem.

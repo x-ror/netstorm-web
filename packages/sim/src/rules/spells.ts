@@ -18,7 +18,7 @@ import {
   type Transport,
 } from '../state.js';
 import { damage } from './combat.js';
-import { BATTLE, feed } from './geysers.js';
+import { feed } from './geysers.js';
 import { breakEnd, collapse } from './bridges.js';
 import { dropCargo } from './movement.js';
 import { isHeld, markOf, type Mark } from './reach.js';
@@ -626,7 +626,7 @@ function spawnObelisk(world: World): void {
   );
   let r = world.rng.int(spells.reduce((sum, def) => sum + SPELL_WEIGHTS[def.level]!, 0));
   const spell = spells.find((def) => (r -= SPELL_WEIGHTS[def.level]!) < 0)!;
-  const rect = BATTLE;
+  const rect = world.geysers.field;
 
   for (let i = 0; i < OBELISK_TRIES; i++) {
     const x = rect.x0 + world.rng.int(rect.x1 - rect.x0);

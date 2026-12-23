@@ -267,14 +267,15 @@ test('the traitor of Enemy Territory is carried to the island of the player and 
   }
 });
 
-/** A skirmish from the menu: Thunder against Wind, six islands, no geysers at the start. */
+/** A skirmish from the menu: Thunder against Wind on a small map, no geysers at the start. */
 const make = (seed: number, more = {}) =>
   createMatchWorld(defs, maps, missions, {
     ...DEFAULT_OPTIONS,
     mode: 'skirmish',
     theme: 'thunder',
     enemyTheme: 'wind',
-    islands: 6,
+    mapSize: 3,
+    mapDensity: 'high',
     startGeysers: 0,
     seed,
     ...more,
@@ -1419,9 +1420,9 @@ test('an emptied number field starts with nothing; a missing one keeps the defau
   // A level of before the nine ranks, as a browser may still remember it.
   assert.equal(normalizeOptions({ difficulty: 'hard' }, missions).difficulty, 'prince');
   assert.equal(normalizeOptions({ opponent: 'watch' }, missions).opponent, 'watch');
-  assert.equal(normalizeOptions({ islands: 9, startGeysers: 7 }, missions).islands, 9);
+  assert.equal(normalizeOptions({ mapSize: 6, startGeysers: 7 }, missions).mapSize, 6);
   assert.equal(
-    normalizeOptions({ islands: 9, startGeysers: 7 }, missions).startGeysers,
+    normalizeOptions({ mapSize: 6, startGeysers: 7 }, missions).startGeysers,
     DEFAULT_OPTIONS.startGeysers,
   );
   assert.equal(
@@ -2013,7 +2014,10 @@ test('a touch means what is in hand on its cells and a finger beside them', () =
 });
 
 test('two people build the same world, whatever language each plays in', () => {
-  const options = normalizeOptions({ seed: 77, islands: 6, spells: 'obelisks', slots: 9 }, []);
+  const options = normalizeOptions(
+    { seed: 77, mapSize: 6, mapDensity: 'low', spells: 'obelisks', slots: 9 },
+    [],
+  );
   const settings = JSON.parse(JSON.stringify(settingsOf(options)));
   const seats = [
     { id: 1, name: 'Ґреллін', theme: 'wind', known: ['windarcher', 'no such unit'], altarLevel: 2 },

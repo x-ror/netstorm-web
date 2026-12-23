@@ -21,7 +21,7 @@ const sides = [
 ] as const;
 
 function battle(geysers = {}) {
-  const map = generateMap(42, { islands: 4, sides });
+  const map = generateMap(42, { sides });
   return createMission(
     defs,
     42,
@@ -130,7 +130,7 @@ test('Edge Farms grow on the rims of the islands; nothing goes on one', () => {
     farms,
     [...again.terrain.keys()].filter((i) => again.terrain[i] === Terrain.EdgeFarm),
   );
-  const map = generateMap(42, { islands: 4, sides });
+  const map = generateMap(42, { sides });
   const campaign = (seed: number) =>
     createMission(defs, seed, map, (id) => ({ name: String(id), theme: 'wind', storm: 0 }));
   assert.ok(campaign(42).terrain.includes(Terrain.EdgeFarm));
