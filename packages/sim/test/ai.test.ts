@@ -648,6 +648,41 @@ test('an idle transport fetches a crystal lying on the ground before it goes min
   assert.equal(sent?.kind === 'transport' && sent.goal, 'pickup');
 });
 
+test('a crystal under guns that would kill the transport is left for one farther off', () => {
+  const world = mk();
+  // On the AI's island (140-160 x 82-98): the transport in the south-west corner.
+  const t = world.spawnTransport('sunwalker', 2, 142, 96);
+
+  for (const e of world.entities.values()) {
+    if (e.kind === 'transport' && e.id !== t.id) {
+      world.entities.delete(e.id);
+    }
+  }
+
+  const drop = (x: number, y: number) => {
+    const crystal = world.spawnCrystal(t, 200);
+    crystal.carriedBy = null;
+    [crystal.x, crystal.y] = [x, y];
+    return crystal.id;
+  };
+
+  t.carrying = null;
+  const far = drop(142, 84);
+  const near = drop(148, 96);
+  t.carrying = null;
+  const fetched = (difficulty: Difficulty) =>
+    aiMove(world.view(), { player: 2, difficulty }).flatMap((c) =>
+      c.t === 'pickupCrystal' && c.transport === t.id ? [c.crystal] : [],
+    );
+  assert.deepEqual(fetched('prince'), [near]);
+
+  for (let i = 0; i < 6; i++) {
+    world.spawnBuilding('sunarcher', 1, 152, 84 + i * 2);
+  }
+
+  assert.deepEqual(fetched('prince'), [far]);
+});
+
 test('an enemy bridge coming within the alarm of its island gets a gun on that shore', () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 1500;
@@ -780,6 +815,31 @@ test('a side that lost its Temple saves for another, salvages for it, and has it
   }
 
   assert.ok(!aiMove(world.view(), { player: 2 }, createAiMemory()).some((c) => c.t === 'build'));
+});
+
+test('the Priest casts no Spell while he has something to raise', () => {
+  const world = mk();
+  const memory = createAiMemory();
+  const player = world.players.get(2)!;
+  const priest = world.priestOf(2)!;
+  player.storm = 9000;
+  priest.spell = 'bombspecialone';
+  const casts = () => aiMove(world.view(), { player: 2 }, memory).some((c) => c.t === 'castSpell');
+
+  // Away from what is his own, and enough of the enemy's about him to be worth the price.
+  world.addIsland(100, 40, 20, 12, 0);
+  world.invalidateTerrain();
+  [priest.x, priest.y] = [110, 49];
+
+  for (let i = 0; i < 6; i++) {
+    world.spawnBuilding('suncannon', 1, 106 + 3 * (i % 3), 42 + 3 * (i >> 1));
+  }
+
+  assert.ok(casts());
+  const site = world.spawnBuilding('outpost', 2, 150, 92);
+  site.rising = 100;
+  site.builder = priest.id;
+  assert.ok(!casts());
 });
 
 test('with its island in enemy hands the Priest raises the Temple on another he can walk to', () => {
@@ -1087,7 +1147,7 @@ test('guns about a fallen Priest that would bring down any carrier are shot at f
   aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (line) =>
     told.push(line),
   );
-  assert.ok(told.some((line) => line.includes('guns for those about him')));
+  assert.ok(told.some((line) => line.includes('guns for those that would kill it')));
 });
 
 test('a side that lost its Temple lives on by its Outpost: it buys a transport there', () => {
@@ -1159,6 +1219,42 @@ test('a Workshop makes a transport that flies before anything else for a Priest 
     c.t === 'produce' ? [c.type] : [],
   );
   assert.equal(made[0], 'rainballoon');
+});
+
+test('with nobody by a fallen Priest, the gun by the only way to him is shot at', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 5000;
+  const priest = world.priestOf(1)!;
+  priest.state = 'down';
+  priest.hp = 1;
+  // The side's own ground ends far from him: the rest of the way is nobody's.
+  world.addIsland(75, 99, 80, 1, 2);
+  world.addIsland(70, 99, 5, 45, 0);
+  world.spawnBuilding('sunbattery', 2, 80, 96);
+  world.invalidateTerrain();
+
+  for (const e of world.entities.values()) {
+    if (e.kind === 'transport') {
+      e.hp = 50; // as weak as a Golem
+    }
+  }
+
+  const told = () => {
+    const lines: string[] = [];
+    aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (line) =>
+      lines.push(line),
+    );
+    return lines.filter((line) => line.includes('guns for those that would kill it →'));
+  };
+  assert.deepEqual(told(), []);
+  world.addIsland(76, 112, 6, 12, 1);
+
+  for (const y of [112, 116, 120]) {
+    world.spawnBuilding('sunarcher', 1, 77, y);
+  }
+
+  world.invalidateTerrain();
+  assert.notDeepEqual(told(), []);
 });
 
 test('a transport on foot is not sent for a downed Priest through fire that would kill it', () => {

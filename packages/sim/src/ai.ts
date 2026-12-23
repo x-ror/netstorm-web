@@ -322,14 +322,6 @@ function aiMoveOn(
   saving += rescue;
   move.budget -= rescue;
 
-  // Nobody would live to carry him off, nor can one be bought that would.
-  if (captive && ways && soonest >= NO_WAY_BACK && catchFare === 0) {
-    const fare = Math.min(move.budget, clearWay(world, move, memory, bounds, reached, captive));
-    because('an enemy Priest is down and no carrier would live: guns for those about him');
-    saving += fare;
-    move.budget -= fare;
-  }
-
   if (defend > 0) {
     defendGround(world, move, pressure, bounds);
     because(`defence (wanted ${defend.toFixed(2)}): a gun where the enemy presses`);
@@ -360,6 +352,19 @@ function aiMoveOn(
       move.budget -= kept;
       explain?.(`  no transport yet: ${kept} kept toward the first`);
     }
+  }
+
+  // Nobody would live to carry him off, nor can one be bought that would.
+  // After the first transport: a side that earns nothing lays a gun a minute, and he outlasts them.
+  if (captive && ways && soonest >= NO_WAY_BACK && catchFare === 0) {
+    const road = roadTo(world, me, transports, captive);
+    const fare = Math.min(
+      move.budget,
+      clearWay(world, move, memory, bounds, reached, captive, road),
+    );
+    because('an enemy Priest is down and no carrier would live: guns for those that would kill it');
+    saving += fare;
+    move.budget -= fare;
   }
 
   if (memory) {
@@ -728,7 +733,8 @@ function aiMoveOn(
         }
       }
 
-      if (hoards && home && move.actions < params.actionsPerMove) {
+      // Not while his Priest lies to be fetched: such guns would be salvaged for the fare at once.
+      if (hoards && home && !captive && move.actions < params.actionsPerMove) {
         while (
           move.actions < params.actionsPerMove
           && bestUnit(world, move, centre(home), target, undefined, ALTAR_RADIUS)
@@ -901,9 +907,7 @@ function collect(
       continue;
     }
 
-    const crystal = loose.find(
-      (c) => world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, c.x, c.y) <= 1) !== null,
-    );
+    const crystal = nearestCrystal(world, move, t, loose, fire, avoidDanger);
 
     if (crystal) {
       loose.splice(loose.indexOf(crystal), 1);
@@ -920,10 +924,10 @@ function collect(
     // part of the island. One on foot is offered only the geysers it has a way to.
     const geysers = flies(world.def(t.type))
       ? flown
-      : walked.filter(
-          (g) =>
-            world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, g.x, g.y) === 1) !== null,
-        );
+      : walked.filter((g) => {
+          const way = world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, g.x, g.y) === 1);
+          return way !== null && (!avoidDanger || fire(t, way) < t.hp);
+        });
 
     if (!geysers.length) {
       continue;
@@ -934,6 +938,34 @@ function collect(
     crews.set(geyser.id, crews.get(geyser.id)! + 1);
     move.commands.push({ t: 'collect', player: move.me, transport: t.id, geyser: geyser.id });
   }
+}
+
+/** The fire on the way to a crystal is met again on the way back with it. */
+const THERE_AND_BACK = 2;
+
+/** The loose crystal with the shortest way to it, of those a transport would live to carry off: the
+ * fire on its way there counts twice, for the way back. */
+function nearestCrystal(
+  world: WorldView,
+  move: Move,
+  t: View<Transport>,
+  loose: readonly View<Crystal>[],
+  fire: (t: View<Transport>, path: readonly (readonly [number, number])[]) => number,
+  avoidDanger: boolean,
+): View<Crystal> | undefined {
+  let nearest: View<Crystal> | undefined;
+  let steps = Infinity;
+
+  for (const c of loose) {
+    const way = world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, c.x, c.y) <= 1);
+
+    if (way && way.length < steps && (!avoidDanger || THERE_AND_BACK * fire(t, way) < t.hp)) {
+      nearest = c;
+      steps = way.length;
+    }
+  }
+
+  return nearest;
 }
 
 /**
@@ -1342,9 +1374,10 @@ const SPELL_SAVING_STEPS = 30;
  * is worth most, once it has walked or flown there. */
 function castSpells(world: WorldView, move: Move, transports: View<Transport>[]): void {
   const priest = world.priestOf(move.me);
-  // The Priest casts what he prayed for like a transport, standing on his feet.
-  const casters: Caster[] =
-    priest?.state === 'normal' && priest.praying === 0 ? [...transports, priest] : transports;
+  // The Priest casts what he prayed for like a transport, standing on his feet; not on his way to
+  // raise something, since a Spell breaks the bridge under him and the Temple is never built.
+  const mayCast = priest?.state === 'normal' && priest.praying === 0 && !priestBusy(world, move);
+  const casters: Caster[] = mayCast ? [...transports, priest] : transports;
 
   for (const t of casters) {
     const def = t.spell !== null && hasUse(t.spell) ? world.def(t.spell) : undefined;
@@ -4014,6 +4047,28 @@ function freePriest(
   return on ? strike(world, move, memory, bounds, reached, on, priest) : 0;
 }
 
+/** The way of the transport on foot with the fewest steps to a downed Priest, empty if none has. */
+function roadTo(
+  world: WorldView,
+  me: number,
+  transports: readonly View<Transport>[],
+  captive: { x: number; y: number },
+): [number, number][] {
+  let road: [number, number][] = [];
+
+  for (const t of transports) {
+    const way = flies(world.def(t.type))
+      ? null
+      : world.findPath(me, t.x, t.y, ([x, y]) => distance(x, y, captive.x, captive.y) <= 1);
+
+    if (way && (!road.length || way.length < road.length)) {
+      road = way;
+    }
+  }
+
+  return road;
+}
+
 /**
  * His Priest lies among guns that would bring down whatever comes for him: the one of them nearest
  * to the own ground is brought down first, then the next. Returns the price of a gun to be saved.
@@ -4025,18 +4080,23 @@ function clearWay(
   bounds: Bounds | null,
   reached: Uint8Array | null,
   captive: { x: number; y: number },
+  road: readonly (readonly [number, number])[],
 ): number {
   if (!bounds || !reached) {
     return 0;
   }
 
-  const about = move.guns.filter((b) => {
+  const aboutHim = move.guns.filter((b) => {
     const def = world.def(b.type);
     return (
       covers(world, b, captive)
       || (def.airRange > 0 && inCircle(def, b.x, b.y, def.airRange, boxOf(captive, 0)))
     );
   });
+  // Nobody guards him, yet a single gun by the bridges to him kills whoever is sent.
+  const about = aboutHim.length
+    ? aboutHim
+    : move.guns.filter((b) => road.some(([x, y]) => covers(world, b, { x, y })));
   const marks = about.map((b) => ({ x: b.x, y: b.y, fx: b.fx, fy: b.fy }));
   const head = marks.length ? headsNear(world, move.me, bounds, reached, marks)[0] : undefined;
   const on = head && about.sort((a, b) => nearRect(head, a) - nearRect(head, b) || a.id - b.id)[0];
