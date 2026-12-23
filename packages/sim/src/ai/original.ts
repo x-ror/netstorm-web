@@ -23,7 +23,7 @@ import {
 } from '../rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from '../rules/capture.js';
 import { facesWhenLaid, turns } from '../rules/combat.js';
-import { dearestKnown, handSize } from '../rules/economy.js';
+import { awaitsEnemy, dearestKnown, handSize } from '../rules/economy.js';
 import { huntRadius } from '../rules/flyers.js';
 import { hitBox, inArc, inCircle, inLine, nearness } from '../rules/reach.js';
 import {
@@ -382,7 +382,7 @@ function look(
   const me = options.player;
   const player = world.players.get(me);
 
-  if (!player || world.winner !== null) {
+  if (!player || world.winner !== null || awaitsEnemy(world, player)) {
     return null;
   }
 

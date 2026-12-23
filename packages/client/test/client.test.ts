@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   AI_ALIGNMENTS,
+  aiMove,
   ARM_BUILT,
+  createAiMemory,
   discSpin,
   homeIsland,
   loadDefs,
@@ -163,6 +165,50 @@ test('the default match is the first mission on its own map', () => {
   // Everything the map lays stands on ground of its owner.
   for (const b of [...world.buildingsOf(ME), ...world.buildingsOf(ENEMY)]) {
     assert.ok(world.isOwnGround(b.owner, b.x, b.y), `${b.type} at ${b.x},${b.y}`);
+  }
+});
+
+test('where the player begins without a Temple, the computer waits till one is raised', () => {
+  for (const mission of ['vicious', 'surrounded']) {
+    const world = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, mission });
+    const rivals = [...world.players.values()].filter((p) => p.ai);
+    const minds = rivals.map(({ id }) => ({ id, memory: createAiMemory(id) }));
+    const purses = () => rivals.map((p) => p.storm);
+    const play = (seconds: number) => {
+      let orders = 0;
+
+      for (let i = 0; i < seconds * TPS; i++) {
+        const commands = minds.flatMap(({ id, memory }) =>
+          world.tick < memory.wakeAt
+            ? []
+            : aiMove(world.view(), { player: id, original: true }, memory),
+        );
+        orders += commands.length;
+        world.step(commands);
+      }
+
+      return orders;
+    };
+    const before = purses();
+    assert.equal(play(30), 0, mission);
+    const priest = world.priestOf(ME)!;
+    const near = Array.from({ length: 21 * 21 }, (_, i) => ({
+      x: priest.x + (i % 21) - 10,
+      y: priest.y + Math.floor(i / 21) - 10,
+    }));
+    world.players.get(ME)!.storm = 5000;
+    const lay = (at: { x: number; y: number }) =>
+      world.apply({ t: 'build', player: ME, type: 'windvortex', ...at }) === null;
+    assert.ok(near.some(lay), mission);
+
+    // Not while it is being built either.
+    while (!world.templeOf(ME) && world.buildingsOf(ME).length) {
+      assert.equal(play(1 / TPS), 0, mission);
+    }
+
+    assert.deepEqual(purses(), before);
+    assert.ok(play(10) > 0, mission);
+    assert.notDeepEqual(purses(), before);
   }
 });
 
