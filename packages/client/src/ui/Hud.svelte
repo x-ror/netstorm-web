@@ -55,6 +55,7 @@
   }
 
   export function showPage(next: Page): void {
+    card = null;
     page = next;
   }
 
@@ -508,7 +509,7 @@
   </div>
 {/if}
 
-{#if page}
+{#if page && !card}
   <div id="overlay">
     <div class="menu-card">
       {#if page.title}

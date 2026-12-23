@@ -9,3 +9,5 @@ packages/client/.impeccable/review/
 packages/client/.impeccable/decision/
 packages/client/.impeccable/tmp/
 packages/client/.impeccable/questions/
+# Python bytecode of scripts/
+__pycache__/

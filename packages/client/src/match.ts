@@ -726,11 +726,15 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     ui.paused = true;
     resetClock();
     clearTimeout(timeout);
-    shown = page.buttons.filter((button) => button.action !== 'ShowTechnology');
+    const reviews = (button: MissionButton) => button.action === 'ShowTechnology';
+    shown = page.buttons.filter((button) => !reviews(button));
 
     if (!shown.length) {
       shown = [{ label: m.page_continue(), action: 'DoNothing', arg: '0' }];
     }
+
+    // "Review Knowledge" comes last: the first button is the one that moves the page on.
+    shown.push(...page.buttons.filter(reviews));
 
     if (page.done && mission) {
       markDone(mission.id);
@@ -803,6 +807,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
     if (next) {
       show('', next);
+    } else if (button?.action === 'ShowTechnology') {
+      // The page waits under the card, and is there again once it is closed.
+      toggleCard('knowledge');
     } else if (button?.action === 'DoNothing' && !ended) {
       reading = false;
       hud.hidePage();
