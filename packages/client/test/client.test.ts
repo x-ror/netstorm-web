@@ -48,10 +48,12 @@ import {
 import { contract } from '../src/ui/contracts.js';
 import {
   FACING_FRAMES,
+  GROUND_FRAMES,
   SKY,
   TEXTURES,
   bridgeSlot,
   fringeSlot,
+  groundFrame,
   windowSwitched,
   parsePath,
   shoreFrame,
@@ -604,6 +606,25 @@ test('a mission’s events bring up the pages that name them; a skirmish ends on
   assert.equal(outcome(plain, ME), 'won');
   assert.equal(outcome({ ...plain, winner: 3 }, ME), 'lost');
   assert.equal(outcome({ ...plain, winner: null }, ME), null);
+});
+
+test('the ground of an island is laid in whole pictures of three cells by three', () => {
+  const pictures = new Set<number>();
+
+  for (let y = 0; y < 60; y += 3) {
+    for (let x = 0; x < 60; x += 3) {
+      const first = groundFrame(x, y);
+      assert.equal((first - GROUND_FRAMES[0]!) % 9, 0);
+      pictures.add(first);
+      // Row by row, as they are numbered in isle.type.
+      assert.deepEqual(
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => groundFrame(x + (i % 3), y + Math.floor(i / 3))),
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => first + i),
+      );
+    }
+  }
+
+  assert.deepEqual([...pictures].sort(), [47, 56, 65, 74]);
 });
 
 test('an island cell gets the rim frame of the sides the sky is on', () => {
