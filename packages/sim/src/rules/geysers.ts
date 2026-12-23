@@ -5,6 +5,7 @@
  * Furies, and reappears as Geyser islands" (help 1584). See docs/game-rules.md.
  */
 import type { World } from '../world.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import {
   GEYSER_ZONES,
   Terrain,
@@ -93,7 +94,10 @@ function round(v: number): number {
 
 /** Storm Power of a unit (FUN_004570f0): its cost, times its Level for an Altar, times one more
  * than its Upgrades for a Workshop (`?` what vtable +0x80 holds for the rest; 0 here). */
-export function unitValue(world: World, unit: Building | Transport): number {
+export function unitValue(
+  world: Pick<WorldView, 'def'>,
+  unit: DeepReadonly<Building | Transport>,
+): number {
   const upgrades = unit.kind === 'building' ? unit.upgrades : 0;
   return world.def(unit.type).cost * (upgrades + 1);
 }

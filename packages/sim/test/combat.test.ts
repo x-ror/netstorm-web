@@ -383,6 +383,25 @@ test('salvage refunds a quarter scaled by health and nothing below half health',
   assert.ok(!world.entities.has(wrecked.id));
 });
 
+test('salvage counts the Upgrades of a Workshop, and an Altar or a growing Ice Tower gives nothing', () => {
+  const world = mk();
+  world.addPlayer(1, 'Blue', 'wind', 0, []);
+  world.addPlayer(2, 'Red', 'rain', 0, []);
+  world.addIsland(0, 100, 256, 60, 1);
+  const workshop = aimed(world.spawnBuilding('windfactory', 1, 100, 120));
+  workshop.upgrades = 1;
+  const altar = aimed(world.spawnBuilding('altar', 1, 120, 120));
+  const tower = aimed(world.spawnBuilding('rainblocker', 1, 140, 120));
+  tower.regrow = 1;
+  const { storm } = world.players.get(1)!;
+  world.execute({ t: 'salvage', player: 1, target: workshop.id });
+  assert.equal(world.players.get(1)!.storm - storm, (2 * 800) / 4);
+  world.execute({ t: 'salvage', player: 1, target: altar.id });
+  world.execute({ t: 'salvage', player: 1, target: tower.id });
+  assert.equal(world.players.get(1)!.storm - storm, (2 * 800) / 4);
+  assert.equal(world.buildingsOf(1).length, 0);
+});
+
 test('shot timing follows the fire animations of the original', () => {
   assert.equal(seconds('suncannon'), 5); // delayBetweenShots alone: it fires on the first frame
   assert.equal(seconds('thunderarcher'), 1);

@@ -1,6 +1,6 @@
 import type { World } from '../world.js';
 import type { Command, CommandError } from '../commands.js';
-import type { WorldView } from '../view.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import { upgradeCost, type Theme, type UnitDef } from '../defs.js';
 import {
   DIRS,
@@ -464,6 +464,14 @@ export function tickUpgrade(world: World, b: Building): void {
     return;
   }
 
+  const owner = world.players.get(b.owner)!;
+
+  // The original takes the price of a mission's computer side a second time when the Upgrade is
+  // done, below nothing if need be; the player pays once (both seen in the running game).
+  if (owner.ai && !world.multiplayer) {
+    owner.storm -= upgradeCost(world.def(b.type));
+  }
+
   b.hp = b.hpMax;
   world.emit({ what: 'upgrade', who: b.owner, data: { workshop: b.id, level: b.upgrades + 1 } });
 }
@@ -812,13 +820,17 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   return null;
 }
 
-/** The Storm Power a unit gives back when it is Salvaged now. */
-export function refundOf(
-  world: WorldView,
-  unit: { readonly type: string; readonly hp: number; readonly hpMax: number },
-): number {
-  const { cost } = world.def(unit.type);
-  return unit.hp * 2 < unit.hpMax ? 0 : Math.floor((cost * REFUND_SHARE * unit.hp) / unit.hpMax);
+/** The Storm Power a unit gives back when it is Salvaged now (FUN_004581b0): a share of what went
+ * into it, a Workshop's Upgrades included, by the health it has left. An Altar gives nothing, nor
+ * does an Ice Tower that is growing back. */
+export function refundOf(world: WorldView, unit: DeepReadonly<Building | Transport>): number {
+  const growing = unit.kind === 'building' && unit.regrow > 0;
+
+  if (growing || world.def(unit.type).cls === 'Altar' || unit.hp < Math.floor(unit.hpMax / 2)) {
+    return 0;
+  }
+
+  return Math.floor((unitValue(world, unit) * REFUND_SHARE * unit.hp) / unit.hpMax);
 }
 
 /** "You may Salvage any unit and recoup 25% of the Storm Power you spent to build it. If the unit has
