@@ -36,7 +36,7 @@ export const kitOf = (name: string, theme: Kit['theme']): Kit => ({
 function worldOf(seats: readonly Seat[], settings: Settings): World {
   const seed = Number(settings.seed);
   const [one, two] = seats;
-  const map = generateMap(seed, { islands: 4, sides: [one!, two!] });
+  const map = generateMap(seed, { sides: [one!, two!] });
   return createMission(
     defs,
     seed,

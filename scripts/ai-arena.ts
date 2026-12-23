@@ -6,6 +6,7 @@
  *   SEEDS=7 IDLE=1 MINUTES=30 npm run ai:arena     # an emperor against a side that does nothing
  *   LEVELS=knight,prince npm run ai:arena              # side 1 a knight, side 2 a prince
  *   SPELLS=obelisks npm run ai:arena                   # with the Spells option of the menu
+ *   SIZE=3 DENSITY=low npm run ai:arena                # Map Size (3 to 6) and Map Density
  */
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -21,6 +22,8 @@ import {
   HANDOUTS,
   generateMap,
   loadDefs,
+  MAP_DENSITIES,
+  MAP_SIZES,
   SPELL_OPTIONS,
   TPS,
   type Command,
@@ -29,7 +32,6 @@ import {
 import { atAltar } from '../packages/sim/src/rules/capture.js';
 
 const SIDES = [1, 2] as const;
-const ISLANDS = 4;
 const STORM = 2000;
 const MINUTE = 60 * TPS;
 const defs = loadDefs(
@@ -39,6 +41,8 @@ const seeds = (process.env.SEEDS ?? '1,2,3').split(',').map(Number);
 const minutes = Number(process.env.MINUTES ?? 20);
 const levels = (process.env.LEVELS ?? 'emperor,emperor').split(',') as Difficulty[];
 const idle = process.env.IDLE === '1';
+const size = MAP_SIZES.find((s) => s === Number(process.env.SIZE));
+const density = MAP_DENSITIES.find((d) => d === process.env.DENSITY);
 const spells = SPELL_OPTIONS.find((s) => s === process.env.SPELLS) ?? 'none';
 
 // Several seeds run as one process each, on their own cores; each prints its match whole.
@@ -70,7 +74,8 @@ const handout = (side: number) => HANDOUTS[levels[side - 1] ?? levels[0]!];
 
 for (const seed of seeds) {
   const map = generateMap(seed, {
-    islands: ISLANDS,
+    size,
+    density,
     sides: [
       { id: 1, theme: 'wind' },
       { id: 2, theme: 'rain' },

@@ -16,7 +16,7 @@ const move: Command = { t: 'movePriest', player: 1, x: 3, y: 4 };
 
 test('every message a player may send survives the wire', () => {
   const messages: ClientMessage[] = [
-    { t: 'open', protocol: 1, rules: 112, kit, settings: { islands: 4, spells: 'none' } },
+    { t: 'open', protocol: 1, rules: 112, kit, settings: { mapSize: 5, spells: 'none' } },
     { t: 'join', protocol: 1, rules: 112, kit, room: 'ABC234' },
     { t: 'kit', kit },
     { t: 'settings', settings: { seed: 7 } },

@@ -8,6 +8,8 @@
     GEYSER_RESPAWNS,
     GEYSER_STOCKS,
     KILL_REWARDS,
+    MAP_DENSITIES,
+    MAP_SIZES,
     SPELL_OPTIONS,
     STARTING_GEYSERS,
     UNIT_RATES,
@@ -16,12 +18,13 @@
     BRIDGE_LABELS,
     GENERATOR_RANGE_LABELS,
     GEYSER_PLACEMENT_LABELS,
-    ISLAND_COUNTS,
+    MAP_DENSITY_LABELS,
+    MAP_SIZE_LABELS,
     MAX_SEED,
     MAX_STORM,
     SPELL_LABELS,
     STARTING_GEYSER_LABELS,
-    UNIT_RATE_NAMES,
+    UNIT_RATE_LABELS,
   } from '../options.js';
   import { m } from '../paraglide/messages.js';
   import type { BattleOptionsProps } from './contracts.js';
@@ -34,11 +37,21 @@
 
 <fieldset class="menu-form" disabled={fixed}>
   <label>
-    {m.menu_islands()}
-    <select name="islands" bind:value={options.islands}>
-      {#each ISLAND_COUNTS as count (count)}
-        <option value={count}>
-          {count}
+    {m.menu_map_size()}
+    <select name="mapSize" bind:value={options.mapSize}>
+      {#each MAP_SIZES as size, i (size)}
+        <option value={size}>
+          {MAP_SIZE_LABELS[i]?.()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_map_density()}
+    <select name="mapDensity" bind:value={options.mapDensity}>
+      {#each MAP_DENSITIES as id (id)}
+        <option value={id}>
+          {MAP_DENSITY_LABELS[id]()}
         </option>
       {/each}
     </select>
@@ -128,7 +141,7 @@
     <select name="unitRate" bind:value={options.unitRate}>
       {#each UNIT_RATES as seconds, i (seconds)}
         <option value={seconds}>
-          {m.menu_unit_rate_option({ name: UNIT_RATE_NAMES[i] ?? '', seconds })}
+          {m.menu_unit_rate_option({ name: UNIT_RATE_LABELS[i]?.() ?? '', seconds })}
         </option>
       {/each}
     </select>

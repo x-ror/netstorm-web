@@ -552,6 +552,8 @@ export interface GeyserState {
   /** Cells of bridge still to be laid before the geysers of the homes come up, as the first
    * tutorial has them wait; 0 when none do. */
   due: number;
+  /** The rectangle of cells where new geysers and Obelisks come up. */
+  field: { x0: number; y0: number; x1: number; y1: number };
 }
 export interface Geyser {
   id: number;

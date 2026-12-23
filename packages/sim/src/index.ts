@@ -4,8 +4,22 @@ export * from './defs.js';
 export * from './world.js';
 export * from './scenario.js';
 export { createMission, type MissionMap, type MissionPlayer } from './mission.js';
-export { growIslands, islandChunks, ISLAND_SHAPE_COUNT, type IslandSpec } from './terrain.js';
-export { generateMap, type GenerateOptions, type GeneratedSide } from './generate.js';
+export { growIslands, islandChunks, type IslandSpec } from './terrain.js';
+export {
+  battleSquare,
+  homeChunk,
+  MAP_DENSITIES,
+  MAP_SIZES,
+  type Archipelago,
+  type MapDensity,
+} from './archipelago.js';
+export {
+  DEFAULT_MAP_DENSITY,
+  DEFAULT_MAP_SIZE,
+  generateMap,
+  type GenerateOptions,
+  type GeneratedSide,
+} from './generate.js';
 export * from './clock.js';
 export * from './view.js';
 export * from './snapshot.js';

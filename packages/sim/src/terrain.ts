@@ -30,7 +30,7 @@ const EAST = 2;
 const SOUTH = 4;
 const WEST = 8;
 // The eight neighbours clockwise from the north; odd ones are diagonal.
-const AROUND: readonly (readonly [number, number])[] = [
+export const AROUND: readonly (readonly [number, number])[] = [
   [0, -1],
   [1, -1],
   [1, 0],
@@ -88,9 +88,6 @@ const LETTER_LINKS: Readonly<Record<string, number>> = {
   O: EAST,
 };
 
-/** How many shapes there are, for whoever picks one. */
-export const ISLAND_SHAPE_COUNT = ISLAND_SHAPES.length;
-
 /** The chunks a shape takes, as offsets from its top-left corner, with their links. */
 export function shapeCells(shape: number): [x: number, y: number, links: number][] {
   const rows = ISLAND_SHAPES[shape];
@@ -118,6 +115,38 @@ class Lcg {
     this.s = (Math.imul(this.s, 0x10003) + 3) | 0;
     return ((this.s >> 16) & 0xffff) % n;
   }
+}
+
+/**
+ * The island that walls a gap in: five neighbours in a row of its ground, the run ending on a
+ * diagonal. Null if there is no such run. `islandOf` tells the island a cell is ground of.
+ */
+export function enclosing(
+  islandOf: (x: number, y: number) => number | null,
+  x: number,
+  y: number,
+): number | null {
+  let run = 0;
+  let of: number | null = null;
+
+  for (let step = 0; step < 13; step++) {
+    const [dx, dy] = AROUND[step & 7]!;
+    const island = islandOf(x + dx, y + dy);
+
+    if (island === null || (run > 0 && island !== of)) {
+      run = 0;
+      continue;
+    }
+
+    of = island;
+    run++;
+
+    if (run > 4 && (step & 1) !== 0) {
+      return of;
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -187,35 +216,6 @@ export function growIslands(specs: readonly IslandSpec[]): Int16Array {
     }
 
     return fresh;
-  };
-
-  /** The island that walls a gap in: five neighbours in a row of its ground, the run ending on a
-   * diagonal. NONE if there is no such run. */
-  const enclosing = (x: number, y: number): number => {
-    let run = 0;
-    let of = NONE;
-
-    for (let step = 0; step < 13; step++) {
-      const [dx, dy] = AROUND[step & 7]!;
-      const n = (x + dx) * W + y + dy;
-
-      if (!ground[n] || (run > 0 && owner[n] !== of)) {
-        run = 0;
-        continue;
-      }
-
-      if (run === 0) {
-        of = owner[n]!;
-      }
-
-      run++;
-
-      if (run > 4 && (step & 1) !== 0) {
-        return of;
-      }
-    }
-
-    return NONE;
   };
 
   // The core of every chunk: a block near its middle, shifted by the seed, and ground reaching
@@ -304,6 +304,8 @@ export function growIslands(specs: readonly IslandSpec[]): Int16Array {
   }
 
   // Two passes that close the gaps the ground walls in.
+  const islandOf = (x: number, y: number) => (ground[x * W + y] ? owner[x * W + y]! : null);
+
   for (let pass = 0; pass < 2; pass++) {
     for (let y = MIN_CELL + 1; y < MAX_CELL; y++) {
       for (let x = MIN_CELL + 1; x < MAX_CELL - 1; x++) {
@@ -317,9 +319,9 @@ export function growIslands(specs: readonly IslandSpec[]): Int16Array {
           continue;
         }
 
-        const of = enclosing(x, y);
+        const of = enclosing(islandOf, x, y);
 
-        if (of !== NONE) {
+        if (of !== null) {
           ground[x * W + y] = 1;
           owner[x * W + y] = of;
         }

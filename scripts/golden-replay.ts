@@ -35,7 +35,7 @@ const { storm, income, advantage } = HANDOUTS[LEVEL];
 const world = createMission(
   defs,
   SEED,
-  generateMap(SEED, { islands: 4, sides: [...SIDES] }),
+  generateMap(SEED, { sides: [...SIDES] }),
   (id) => ({
     name: `S${id}`,
     theme: SIDES[id - 1]!.theme,

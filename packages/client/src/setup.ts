@@ -67,10 +67,10 @@ const battleOf = (options: MatchOptions) => ({
   geyserStock: options.geyserStock,
 });
 
-/** A battle on a map made up from its seed: two homes and the islands asked for, with the geysers
- * of a multiplayer battle. */
+/** A battle on a map made up from its seed as a multiplayer battle's is, with its geysers. */
 function fight(defs: DefTable, options: MatchOptions, sides: readonly [Fighter, Fighter]): World {
-  const made = generateMap(options.seed, { islands: options.islands, sides });
+  const { mapSize: size, mapDensity: density } = options;
+  const made = generateMap(options.seed, { size, density, sides });
   return createMission(defs, options.seed, made, (id) => sides.find((side) => side.id === id)!, {
     ...battleOf(options),
     generatorRange: options.generatorRange,
@@ -176,8 +176,7 @@ export function createMatchWorld(
     );
   }
 
-  // A skirmish is fought on a map made up from its seed: two homes and the islands the menu asks
-  // for, with the geysers of a multiplayer battle.
+  // A skirmish is fought on a map made up from its seed, as a multiplayer battle.
   if (options.mode === 'skirmish') {
     // The player knows what a multiplayer battle starts with and what the Furies have granted him
     // in the battles before; the computer, the same start and one of the original's alignments.

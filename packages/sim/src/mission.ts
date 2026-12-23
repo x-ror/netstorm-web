@@ -2,7 +2,8 @@
  * (read into data/maps.json by scripts/fort-maps.py). See "Карти місій" in docs/game-rules.md. */
 import { GEYSER_ISLAND_SIZE, RESIDENCE_FOOT, World } from './world.js';
 import type { DefTable, Theme, UnitDef } from './defs.js';
-import { growIslands, type IslandSpec } from './terrain.js';
+import { battleSquare, strewIslands, type Archipelago, type Rect } from './archipelago.js';
+import { growIslands, islandChunks, type IslandSpec } from './terrain.js';
 import { growFarms } from './farms.js';
 import { skirmishTech, type SkirmishOptions, applyOptions, startBattle } from './scenario.js';
 import { isSpell } from './rules/spells.js';
@@ -22,14 +23,12 @@ import {
 /** A map as the original stores it. Positions are the far (south-east) cell of a footprint. */
 export interface MissionMap {
   islands: [shape: number, cx: number, cy: number, seed: number][];
+  /** The ground strewn between the islands, which are then the homes of a multiplayer battle. */
+  archipelago?: Archipelago;
   geysers: [x: number, y: number][];
   bridges: [x: number, y: number, frame: number, owner: number][];
   units: [type: string, owner: number, x: number, y: number, frame: number][];
 }
-
-/** Map Density Medium: each of two draws of the coverage lies in 10..15 per cent. */
-const COVERAGE_LOW = 10;
-const COVERAGE_SPAN = 6;
 
 export interface MissionPlayer {
   name: string;
@@ -49,6 +48,8 @@ export interface MissionPlayer {
   /** What its rank gives a computer side. */
   advantage?: Advantage;
 }
+
+const CHUNK = 16;
 
 /* biome-ignore-start lint/style/noMagicNumbers: the frame table of the original's bridge type */
 /**
@@ -159,7 +160,12 @@ export function createMission(
     seed: grain,
   }));
   const ground = growIslands(specs);
-  const lords = islandOwners(w, map, ground, specs.length);
+  const islands = map.archipelago ? strewIslands(ground, specs, map.archipelago) : specs.length;
+  const lords = islandOwners(w, map, ground, islands);
+
+  if (specs.length) {
+    w.geysers.field = map.archipelago ? battleSquare(map.archipelago.size) : boundsOf(specs);
+  }
 
   for (const [i, island] of ground.entries()) {
     if (island >= 0) {
@@ -168,14 +174,9 @@ export function createMission(
     }
   }
 
-  // Islands grow Edge Farms on their rims: in a multiplayer battle as many as the island coverage
-  // the host rolls asks for (FUN_004e8c90: Map Density Medium, 20 to 30 %), in the campaign always
-  // the same number.
-  const coverage = options.multiplayer
-    ? COVERAGE_LOW + w.rng.int(COVERAGE_SPAN) + COVERAGE_LOW + w.rng.int(COVERAGE_SPAN)
-    : undefined;
-
-  for (const cell of growFarms(ground, specs, coverage)) {
+  // Islands grow Edge Farms on their rims: on a multiplayer map by its size and how much of it is
+  // ground, in the campaign always the same number.
+  for (const cell of growFarms(ground, specs, map.archipelago)) {
     w.terrain[cell] = Terrain.EdgeFarm;
     w.owner[cell] = 0;
   }
@@ -230,6 +231,20 @@ export function createMission(
   w.invalidateTerrain();
   startBattle(w, options);
   return w;
+}
+
+/** The rectangle the islands' chunks take, where the geysers and Obelisks of a mission come up
+ * (FUN_004a9170). */
+function boundsOf(specs: readonly IslandSpec[]): Rect {
+  const chunks = specs.flatMap(islandChunks);
+  const xs = chunks.map(([cx]) => cx);
+  const ys = chunks.map(([, cy]) => cy);
+  return {
+    x0: Math.min(...xs) * CHUNK,
+    y0: Math.min(...ys) * CHUNK,
+    x1: (Math.max(...xs) + 1) * CHUNK,
+    y1: (Math.max(...ys) + 1) * CHUNK,
+  };
 }
 
 /** An island belongs to whoever has a Temple on it; without a Temple, to nobody, until a Priest

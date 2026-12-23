@@ -40,8 +40,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 51;
-export const RULES_VERSION = 113;
+export const SNAPSHOT_VERSION = 52;
+export const RULES_VERSION = 114;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -566,11 +566,34 @@ function parseObelisks(raw: unknown): { left: number; next: number } {
   return { left: integer(value.left, 'obelisks.left'), next: integer(value.next, 'obelisks.next') };
 }
 
+function parseField(raw: unknown): GeyserState['field'] {
+  const value = record(raw, 'geysers.field');
+  keys(value, ['x0', 'y0', 'x1', 'y1'], 'geysers.field');
+  return {
+    x0: integer(value.x0, 'geysers.field.x0', 0, W),
+    y0: integer(value.y0, 'geysers.field.y0', 0, H),
+    x1: integer(value.x1, 'geysers.field.x1', 0, W),
+    y1: integer(value.y1, 'geysers.field.y1', 0, H),
+  };
+}
+
 function parseGeysers(raw: unknown): GeyserState {
   const value = record(raw, 'geysers');
   keys(
     value,
-    ['placement', 'interval', 'respawn', 'floor', 'pool', 'loose', 'next', 'made', 'seed', 'due'],
+    [
+      'placement',
+      'interval',
+      'respawn',
+      'floor',
+      'pool',
+      'loose',
+      'next',
+      'made',
+      'seed',
+      'due',
+      'field',
+    ],
     'geysers',
   );
   const pool = list(value.pool, 'geysers.pool').map((p) => integer(p, 'geysers.pool', -MAX_UINT32));
@@ -591,6 +614,7 @@ function parseGeysers(raw: unknown): GeyserState {
     made: integer(value.made, 'geysers.made'),
     seed: integer(value.seed, 'geysers.seed', 0, MAX_UINT32),
     due: integer(value.due, 'geysers.due'),
+    field: parseField(value.field),
   };
 }
 
