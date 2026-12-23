@@ -28,6 +28,7 @@ import {
 import { skyCosts } from '../src/ai/threat.js';
 import { wantedTransports } from '../src/ai/economy.js';
 import { defendScore, pushing } from '../src/ai/goals.js';
+import { siteError } from '../src/rules/building.js';
 import { equipWorkshops } from './workshops.js';
 
 const read = (name: string): unknown =>
@@ -1421,6 +1422,91 @@ test('a transport leaves a geyser under fire alone while another remains, unless
   assert.ok(careful?.t === 'collect' && careful.geyser === calm.id);
   const told = to({ avoidDanger: false });
   assert.ok(told?.t === 'collect' && told.geyser === hot.id);
+});
+
+/** Side 2 without its Altar and its Sun Workshop, whose ground is a yard of its own, and with a Disc
+ * Thrower on every other cell of the rest of its ground, and of the yard as well where it is not
+ * left `open`. The yard has room inside its rim for one Altar or one Workshop, not for both. */
+function crowded(open: boolean): World {
+  const world = equipWorkshops(mk());
+  const shop = world.buildingsOf(2).find((b) => b.type === 'sunfactory')!;
+  const [left, top, width, height] = [shop.x - 2, shop.y - 2, shop.fx + 4, shop.fy + 4];
+  world.addIsland(left, top, width, height, 2);
+
+  for (const b of [shop, world.buildingsOf(2).find((other) => other.type === 'altar')!]) {
+    b.hp = 0;
+  }
+
+  world.step();
+
+  for (const i of world.terrain.keys()) {
+    const [x, y] = [i % W, Math.floor(i / W)];
+    const yard = x >= left && x < left + width && y >= top && y < top + height;
+
+    if (
+      x % 2 === 0
+      && y % 2 === 0
+      && !(open && yard)
+      && siteError(world, 2, defs.get('sunarcher')!, x, y) === null
+    ) {
+      world.spawnBuilding('sunarcher', 2, x, y);
+    }
+  }
+
+  return world;
+}
+
+test('with a captive in hand and no room for an Altar, guns by the Temple make way for it', () => {
+  const world = crowded(false);
+  const altar = defs.get('altar')!;
+  const room = () =>
+    Array.from(world.terrain.keys()).some(
+      (i) => siteError(world, 2, altar, i % W, Math.floor(i / W)) === null,
+    );
+  assert.ok(!room());
+  const kept = world.buildingsOf(2).filter((b) => b.type !== 'sunarcher').length;
+  const temple = world.templeOf(2)!;
+  const golem = world.spawnTransport('sunwalker', 2, temple.x + 1, temple.y + temple.fy);
+  const captive = world.priestOf(1)!;
+  captive.state = 'carried';
+  captive.carriedBy = golem.id;
+  golem.carrying = captive.id;
+  const memory = createAiMemory();
+
+  for (let i = 0; i < 20 && !world.buildingsOf(2).some((b) => b.type === 'altar'); i++) {
+    world.step(aiMove(world.view(), { player: 2, difficulty: 'emperor' }, memory));
+
+    for (let tick = 1; tick < 2 * TPS; tick++) {
+      world.step();
+    }
+  }
+
+  assert.ok(world.buildingsOf(2).some((b) => b.type === 'altar'));
+  assert.ok(world.buildingsOf(2).filter((b) => b.type !== 'sunarcher').length > kept);
+});
+
+test('where one site is left by the Temple, another Workshop does not take it from the Altar', () => {
+  const raised = (difficulty: Difficulty) => {
+    const world = crowded(true);
+    const memory = createAiMemory();
+    const types = new Set<string>();
+
+    for (let i = 0; i < 10; i++) {
+      world.players.get(2)!.storm = 3000; // not enough to push for the enemy, and raise the Altar
+      const commands = aiMove(world.view(), { player: 2, difficulty }, memory);
+      commands.forEach((c) => c.t === 'build' && types.add(c.type));
+      world.step(commands);
+
+      for (let tick = 1; tick < 2 * TPS; tick++) {
+        world.step();
+      }
+    }
+
+    return types;
+  };
+
+  assert.ok(!raised('emperor').has('sunfactory'));
+  assert.ok(raised('king').has('sunfactory')); // he raises no Altar against a player
 });
 
 test('a rank that raises no Altar takes the captive to one of an ally, else home, and stands', () => {

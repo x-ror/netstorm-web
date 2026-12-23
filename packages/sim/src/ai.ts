@@ -44,6 +44,7 @@ import {
   energyIcons,
   refundOf,
   siteError,
+  unitsOnSite,
   takesSlot,
   TRANSPORTS,
 } from './rules/building.js';
@@ -209,6 +210,7 @@ function aiMoveOn(
     budget: player.storm,
     planned: new Set(),
     kept: new Set(),
+    altarGround: new Set(),
     laid: new Set(),
     commands: [],
     threat: threatMap(world, me, seen),
@@ -454,6 +456,11 @@ function aiMoveOn(
     if (move.commands.length === before) {
       move.budget -= altarHeld;
       saving += altarHeld;
+
+      if (held) {
+        clearForAltar(world, move);
+        because('a captive in hand and no room for an Altar: what stands in the way is salvaged');
+      }
     }
   }
 
@@ -797,6 +804,8 @@ interface Move {
   planned: Set<number>;
   /** Cells by the Temple left free for the Altar and the Workshop it has yet to raise. */
   kept: Set<number>;
+  /** Those of them that are for the Altar: another Workshop keeps off them too. */
+  altarGround: Set<number>;
   /** Types laid this move: a second of the same would find the type refreshing. */
   laid: Set<string>;
   commands: Command[];
@@ -1107,7 +1116,7 @@ function buildAltar(world: WorldView, move: Move): void {
  * The ground nearest the Temple for what the Priest is yet to raise: the Altar, on a side that
  * sacrifices, and the next Workshop. Guns and Generators stay off it: a rich side fills its whole
  * island with them, and is left with no Altar for the Priest it has caught, or with the guns of
- * its first Workshop alone.
+ * its first Workshop alone. Ground no enemy gun reaches comes first; in a Duel there may be none.
  */
 function keepGround(world: WorldView, move: Move, sacrifices: boolean): void {
   const home = homeOf(world, move.me);
@@ -1126,20 +1135,85 @@ function keepGround(world: WorldView, move: Move, sacrifices: boolean): void {
       Array.from({ length: def!.footX * def!.footY }, (_, i) =>
         world.at(x + (i % def!.footX), y + Math.floor(i / def!.footX)),
       );
-    const site =
+    let shelled: [number, number] | undefined;
+    const sheltered =
       def
-      && nearby(centre(home), ALTAR_RADIUS).find(
-        ([x, y]) =>
-          world.inside(x, y)
-          && move.threat[world.at(x, y)] === 0
-          && siteError(world, move.me, def, x, y) === null
-          && clearOfBridges(world, def, x, y, move)
-          && !cells(x, y).some((cell) => move.kept.has(cell)),
-      );
+      && nearby(centre(home), ALTAR_RADIUS).find(([x, y]) => {
+        const safe = world.inside(x, y) && move.threat[world.at(x, y)] === 0;
+
+        if (
+          !world.inside(x, y)
+          || (shelled && !safe)
+          || siteError(world, move.me, def, x, y) !== null
+          || !clearOfBridges(world, def, x, y, move)
+          || cells(x, y).some((cell) => move.kept.has(cell))
+        ) {
+          return false;
+        }
+
+        shelled ??= [x, y];
+        return safe;
+      });
+    const site = sheltered ?? shelled;
 
     for (const cell of site ? cells(...site) : []) {
       move.kept.add(cell);
+
+      if (def === altar) {
+        move.altarGround.add(cell);
+      }
     }
+  }
+}
+
+/** A Workshop is salvaged for the Altar's ground only where nothing else will do (invented). */
+const WORKSHOP_WORTH = 100_000;
+
+/**
+ * A captive is in hand, and the side's own buildings stand wherever an Altar could: those on the
+ * ground by the Temple that costs least to clear are salvaged, a Workshop where there is no other
+ * way. Never what would bring a bridge down with it, and never for ground under the enemy's guns,
+ * where the Priest raises nothing.
+ */
+function clearForAltar(world: WorldView, move: Move): void {
+  const altar = world.defs.get(ALTAR);
+  const home = homeOf(world, move.me);
+
+  if (!altar || !home || world.buildingsOf(move.me).some((b) => b.type === ALTAR)) {
+    return;
+  }
+
+  /** What there is to lose with each building that may go. */
+  const spare = new Map(
+    world
+      .buildingsOf(move.me)
+      .filter((b) => b.rising === 0 && refundOf(world, b) > 0 && landlocked(world, b))
+      .filter((b) => world.def(b.type).cls !== 'Energy')
+      .map((b) => {
+        const def = world.def(b.type);
+        return [b.id, def.cost + (def.cls === 'Production' ? WORKSHOP_WORTH : 0)];
+      }),
+  );
+  const price = (units: readonly number[]) =>
+    units.reduce((sum, id) => sum + (spare.get(id) ?? Infinity), 0);
+  let best: readonly number[] = [];
+  let least = Infinity;
+
+  for (const [x, y] of nearby(centre(home), ALTAR_RADIUS)) {
+    if (!world.inside(x, y) || move.threat[world.at(x, y)]! > 0) {
+      continue;
+    }
+
+    const units = unitsOnSite(world, move.me, altar, x, y);
+
+    if (units && price(units) < least) {
+      best = units;
+      least = price(units);
+    }
+  }
+
+  for (const id of best) {
+    move.commands.push({ t: 'salvage', player: move.me, target: id });
   }
 }
 
@@ -4741,8 +4815,15 @@ function clearOfBridges(
 ): boolean {
   // The ground is kept for what the Priest raises, and a transport walks off where it is laid.
   const keeps = !PRIEST_BUILT.has(def.cls) && !TRANSPORTS.has(def.cls);
+  const workshop = (type: Readonly<UnitDef>) => type.cls === 'Production' && type.id !== 'outpost';
+  // A Workshop beside the first would leave a small island no room for the Altar.
+  const second =
+    workshop(def) && world.buildingsOf(move.me).some((b) => workshop(world.def(b.type)));
   const planned = {
-    has: (cell: number) => move.planned.has(cell) || (keeps && move.kept.has(cell)),
+    has: (cell: number) =>
+      move.planned.has(cell)
+      || (keeps && move.kept.has(cell))
+      || (second && move.altarGround.has(cell)),
   };
   let sky = 0;
   let nearBridge = false;
