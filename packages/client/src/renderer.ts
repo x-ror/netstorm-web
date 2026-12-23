@@ -47,6 +47,8 @@ import { project, TW, TH } from './projection.js';
 import { FARM_SLOTS } from './farm-slots.js';
 import { altitude, bodyUp, hang, shade, spread, type Offset } from './flight.js';
 import {
+  CROSSBOW_SLOTS,
+  floating,
   MANA_BOLTS,
   SACRIFICE,
   cargoSlot,
@@ -54,7 +56,6 @@ import {
   discOnArm,
   iceCannonSlot,
   shotFrame,
-  launchSound,
   clockSlots,
   overlayOf,
   shadowOf,
@@ -62,6 +63,7 @@ import {
   flyerSlot,
   slotOf,
   type Gun,
+  type Struggle,
 } from './animations.js';
 import {
   MISSILES,
@@ -111,6 +113,7 @@ import {
 import { Nimbians } from './nimbians.js';
 import { PIECE, crumble, dissolve, scatter, shatter, type Piece } from './shrapnel.js';
 import { MUZZLES } from './muzzles.js';
+import { noisesOf, oneOf, RATCHETS } from './noises.js';
 import { drawMarks, frameBoxes, type Box } from './selection-marks.js';
 
 const SPRITE_ANCHOR_X = 0.5;
@@ -243,7 +246,6 @@ const NOWHERE = { x: 0, y: 0 } as const;
 const SHADOW_ALPHA = 0.4; // the ground under a shadow keeps 0.6 of its brightness (FUN_00444f60)
 /** At most this many tenths of a second of sparks at once, after a stall or a hidden tab. */
 const MAX_SPARK_STEP = 5;
-const RAISE_SOUNDS = 9;
 const VANDER_BOLT_LIFT = 76;
 /** Pixels between the bolts of Energy that wait by a unit (0x5fc818). */
 const BOLT_STEP = 16;
@@ -320,7 +322,7 @@ export function createWorldRenderer(
   const sparks: Spark[] = [];
   const pieces: Piece[] = [];
   const anchors = new Map<number, number[][][]>();
-  /** The slot each Sun Cannon showed last, to hear its turns. */
+  /** Where the barrel of each Sun Cannon and Crossbow was last, to hear its turns. */
   const barrels = new Map<number, number>();
   const flags = new Map<number, Sprite>();
   const discs = new Map<number, Sprite>();
@@ -1071,6 +1073,7 @@ export function createWorldRenderer(
     states,
     guns: new Map<number, Gun>(),
     launches: new Map<number, number>(),
+    struggles: new Map<number, Struggle>(),
   };
   const shadows = new Map<number, Sprite>();
   /** Where each unit was drawn on the previous tick and this one, and how far off its shadow lay:
@@ -1090,13 +1093,26 @@ export function createWorldRenderer(
   const nimbians = new Nimbians(world, entityLayer, textures);
   entityLayer.sortableChildren = true;
 
-  /** Units under construction, to hear them finished, and the loops they sound meanwhile. */
+  /** Units under construction, to hear them finished, and the loops they and the force field of a
+   * Priest sound meanwhile. */
   const rising = new Set<number>();
   const building = new Map<number, () => void>();
 
   /** A building sounds when it is finished: with the sound of its .type file, or the original's
    * "buildDone" (ours). Units do not sound for what they do by themselves: only when ordered. */
   function listen(entity: DeepReadonly<Entity>): void {
+    for (const noise of noisesOf(entity, world.tick, world, scene.guns, scene.struggles)) {
+      sounds.play(noise, centres.get(entity.id));
+    }
+
+    if (entity.kind === 'priest') {
+      if (!floating(entity, world)) {
+        stopGrowing(entity.id);
+      } else if (!building.has(entity.id)) {
+        building.set(entity.id, sounds.loop('priestforcefield', centres.get(entity.id)));
+      }
+    }
+
     if (entity.kind === 'transport' && entity.rising === 0 && rising.delete(entity.id)) {
       stopGrowing(entity.id);
     }
@@ -1125,8 +1141,25 @@ export function createWorldRenderer(
     } else if (building.has(entity.id)) {
       stopGrowing(entity.id); // an Upgrade is over
     }
+  }
 
-    sounds.play(launchSound(entity), centres.get(entity.id));
+  /** Hear a barrel turn: a Sun Cannon's creaks at every frame of it, a Crossbow ratchets to each
+   * bearing (FUN_0047e6e0, FUN_0047cc00), with one of nine sounds. */
+  function creak(id: number, type: string, slot: number): void {
+    const crossbow = type === 'windarcher';
+
+    if (!crossbow && (type !== 'suncannon' || slot >= SUN_CANNON_FIRE)) {
+      return;
+    }
+
+    const at = crossbow ? Math.floor(slot / CROSSBOW_SLOTS) : slot;
+    const before = barrels.get(id) ?? at;
+    barrels.set(id, at);
+
+    if (before !== at) {
+      const sound = crossbow ? 'sundiscthrowerratchet0' : 'suncannonraiselower';
+      sounds.play(oneOf(sound, RATCHETS), centres.get(id));
+    }
   }
 
   /**
@@ -1354,21 +1387,8 @@ export function createWorldRenderer(
 
       const slot = slotOf(entity, world.tick, scene);
 
-      // A Sun Cannon's barrel creaks at every frame of a turn (sunCannonRaiseLower1..9, at random).
-      if (entity.kind === 'building' && entity.type === 'suncannon' && slot) {
-        const before = barrels.get(entity.id);
-        barrels.set(entity.id, slot[1]);
-
-        if (
-          before !== undefined
-          && before !== slot[1]
-          && Math.max(before, slot[1]) < SUN_CANNON_FIRE
-        ) {
-          sounds.play(
-            `suncannonraiselower${1 + Math.floor(Math.random() * RAISE_SOUNDS)}`,
-            centres.get(entity.id),
-          );
-        }
+      if (entity.kind === 'building' && slot) {
+        creak(entity.id, entity.type, slot[1]);
       }
 
       const texture =
@@ -1412,6 +1432,7 @@ export function createWorldRenderer(
       if (chained || ('carriedBy' in entity && entity.carriedBy !== null)) {
         sprite.visible = false;
         glides.delete(entity.id);
+        stopGrowing(entity.id); // his force field is gone, and its hum
         attach(shadows, entity.id, null, sprite, 0, 0);
         attach(overlays, entity.id, null, sprite, 0, 0);
         continue;
@@ -1452,7 +1473,9 @@ export function createWorldRenderer(
       // Damage does not show in how solid a unit is: the original draws the hurt and the whole alike
       // (FUN_004c2f30), and what is below half of its hit points burns.
       sprite.alpha = isGlass(entity) ? 0 : 1;
-      const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
+      const over = bySpot
+        ? overlayOf(entity, world.tick, world, scene.guns, scene.struggles)
+        : null;
       attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1, ownerOf(entity));
 
       if (
@@ -1501,6 +1524,7 @@ export function createWorldRenderer(
         scene.aims.delete(id);
         scene.guns.delete(id);
         scene.launches.delete(id);
+        scene.struggles.delete(id);
         states.delete(id);
         anchors.delete(id);
         barrels.delete(id);

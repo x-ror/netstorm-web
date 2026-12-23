@@ -63,6 +63,7 @@ const MS_PER_SECOND = 1000;
 /** The gift window of a Sacrifice closes by itself after this, keeping the gift chosen. */
 const GIFT_SECONDS = 15;
 const ALTAR = 'altar';
+const ICE_TOWER = 'rainblocker';
 const HALF_CELL = 0.5;
 /** What the Priest calls at each rune (the table at 0x5fc89c). */
 const RUNE_CALLS = ['forwind2', 'forsun2', 'forrain2', 'forthunder2', 'forstorm2'] as const;
@@ -580,6 +581,12 @@ export async function runMatch(
     }
   }
 
+  /** Whether its owner is told that a unit was lost: "unitLost.wav" sounds for those with a `group`
+   * in their .type file, but for the Ice Tower (FUN_004df140). What he salvages he does not miss. */
+  function missed(type: string): boolean {
+    return world.def(type).group !== '' && type !== ICE_TOWER;
+  }
+
   function hear(event: SimEvent): void {
     const mine = event.who === ui.viewer;
     const { sounds } = data;
@@ -617,8 +624,14 @@ export async function runMatch(
         return sounds.play(mine ? 'enemypriestcaptured' : 'ourpriestcaptured');
       case 'draw wished':
         return sounds.play(mine ? undefined : 'newwarnmessage');
-      case 'priest down':
+      case 'priest down': {
+        const priest = world.priestOf(event.who);
+        sounds.play('priestfall', priest && cellMiddle(priest));
         return sounds.play(mine ? 'ourpriestimmobile' : undefined);
+      }
+      // Everybody hears a Crystal Crab rob a transport (FUN_004289f0).
+      case 'stolen':
+        return sounds.play('crabsteal');
       case 'released':
         return sounds.play('priestfree');
       case 'rune call':
@@ -635,9 +648,13 @@ export async function runMatch(
       case 'islet fell':
         return sounds.play('islandfall', cellMiddle(event.data));
       case 'dissolved':
-        return sounds.play('dissolve', placeOf(event.data.id));
+        sounds.play('dissolve', placeOf(event.data.id));
+        return sounds.play(mine && missed(event.data.type) ? 'unitlost' : undefined);
       case 'destroyed':
-        return sounds.play(event.data.type === ALTAR ? 'altarburncollapse' : undefined);
+        sounds.play(event.data.type === ALTAR ? 'altarburncollapse' : undefined);
+        return sounds.play(
+          mine && !event.data.melted && missed(event.data.type) ? 'unitlost' : undefined,
+        );
       default:
         return undefined;
     }

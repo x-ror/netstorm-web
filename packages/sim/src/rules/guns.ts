@@ -86,9 +86,14 @@ function armAt(angle: number): number {
 /**
  * Run the spring of a Disc Thrower whose arm starts on `slot`, throwing at a target `bearing`
  * degrees counter-clockwise from east, for `until` seconds or to its end. `at` is told the slot
- * shown at each frame.
+ * shown at each frame, when it is, and whether the arm still gains speed or already turns back.
  */
-function run(slot: number, bearing: number, until: number, at?: (slot: number) => void): Spin {
+function run(
+  slot: number,
+  bearing: number,
+  until: number,
+  at?: (slot: number, seconds: number, gains: boolean, back: boolean) => void,
+): Spin {
   const release = bearing + ARM.turns * 360 - ARM.early;
   let angle = startAngle(slot);
   let speed: number = ARM.speed;
@@ -111,7 +116,7 @@ function run(slot: number, bearing: number, until: number, at?: (slot: number) =
 
     const sprung = angle >= release - ARM.sprung && angle < release + ARM.sprung;
     shown = sprung ? ARM_SLOTS + ((armAt(angle) + 2) % ARM_SLOTS) : armAt(angle);
-    at?.(shown);
+    at?.(shown, t, spin > 0, speed < 0);
 
     if (thrown >= 0 && speed <= ARM.slow && Math.abs((angle % 360) - ARM.rest) < ARM.slack) {
       break;
@@ -134,6 +139,36 @@ export function armSlot(slot: number, bearing: number, seconds: number): number 
     shown = s;
   });
   return shown;
+}
+
+/** What is heard of the arm: the spring let go, the arm swinging through its third slot, and a slot
+ * of turning back. */
+export type ArmNoise = 'sprung' | 'swing' | 'back';
+const SWING_SLOT = 2;
+
+/** What is heard of a spin from `from` to `until` seconds into it (FUN_0047cfb0). */
+export function armNoises(slot: number, bearing: number, from: number, until: number): ArmNoise[] {
+  const heard: ArmNoise[] = [];
+  let last = armAt(startAngle(slot));
+  let gained = true;
+
+  run(slot, bearing, until, (shown, seconds, gains, back) => {
+    if (seconds >= from) {
+      if (gained && !gains) {
+        heard.push('sprung');
+      }
+
+      if (shown !== last && back) {
+        heard.push('back');
+      } else if (shown !== last && shown === SWING_SLOT) {
+        heard.push('swing');
+      }
+    }
+
+    last = shown;
+    gained = gains;
+  });
+  return heard;
 }
 
 /** Parts of a degree a bearing is rounded to. */

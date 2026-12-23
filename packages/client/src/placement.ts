@@ -258,6 +258,7 @@ export function createPreview(options: {
       states: new VisualStates(),
       guns,
       launches: new Map(),
+      struggles: new Map(),
     });
     const over = overlayOf(unit, world.tick, world, guns);
     const own = (slot && frameOf(slot)) ?? textures.get(textureKey(unit));

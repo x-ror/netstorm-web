@@ -45,6 +45,13 @@ async function main() {
     sounds: createSounds(soundIndex),
   };
   keepForOffline();
+  // "button.wav" on the buttons of menus and panels; a piece or a unit taken in hand has a sound of
+  // its own.
+  document.addEventListener('click', ({ target }) => {
+    if (target instanceof Element && target.closest('button:not(.piece, .unit)')) {
+      data.sounds.play('button');
+    }
+  });
   const menu = document.getElementById('menu')!;
   const game = document.getElementById('game')!;
 
