@@ -132,15 +132,16 @@ export function aiMove(
  */
 function withAnswersKept(world: WorldView): WorldView {
   const cache = new Map<string, ReturnType<WorldView['buildingsOf']>>();
-  const grounds = new Map<number, Uint8Array | null>();
+  const grounds = new Map<string, Uint8Array | null>();
   return Object.create(world, {
     attachedGround: {
-      value(p: number) {
-        let ground = grounds.get(p);
+      value(p: number, type?: string) {
+        const key = `${p}:${type ?? ''}`;
+        let ground = grounds.get(key);
 
         if (ground === undefined) {
-          ground = world.attachedGround(p);
-          grounds.set(p, ground);
+          ground = world.attachedGround(p, type);
+          grounds.set(key, ground);
         }
 
         return ground;

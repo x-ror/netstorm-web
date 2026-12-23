@@ -978,28 +978,56 @@ test('a unit forms in 0.6 s once the Storm Power Stream has come from its Worksh
   assert.ok(target.hp < target.hpMax);
 });
 
-test('the Stream comes from the Temple when no way leads to the Workshop, and late when none does', () => {
+test('a unit is laid only where ground joins it to its Workshop or an Outpost, a Golem to the Temple', () => {
   const world = mk();
-  world.addPlayer(1, 'Blue', 'wind', 5000, ['sunblocker']);
-  world.addIsland(0, 30, 60, 30, 1);
-  world.addIsland(100, 100, 30, 30, 1);
-  world.addIsland(20, 5, 20, 20, 1); // in reach of the Temple's Energy
+  world.addPlayer(1, 'Blue', 'wind', 9000, ['sunblocker', 'sunwalker']);
+  world.addIsland(0, 30, 60, 30, 1); // the Temple's
+  world.addIsland(100, 30, 30, 30, 1); // the Workshop's
   const temple = world.spawnBuilding('windvortex', 1, 20, 36);
-  world.spawnBuilding('sunfactory', 1, 110, 110).slots.push('sunblocker');
-  const near = world.spawnBuilding('sunblocker', 1, 40, 40);
-  assert.deepEqual(streamWay(world, near)?.[0], [
-    temple.x + temple.fx / 2,
-    temple.y + temple.fy / 2,
-  ]);
-  assert.equal(streamWay(world, world.spawnBuilding('sunblocker', 1, 25, 10)), null);
-  // Off a bridge of the player's own that leads nowhere.
-  world.terrain[world.at(30, 27)] = Terrain.Bridge;
-  world.owner[world.at(30, 27)] = 1;
+  const shop = world.spawnBuilding('sunfactory', 1, 110, 36);
+  shop.slots.push('sunblocker');
+  world.spawnBuilding('sunbattery', 1, 102, 50);
+  const at = (type: string, x: number, y: number) => ({ player: 1, type, x, y });
+  assert.equal(world.canBuild(at('sunblocker', 40, 40)), 'workshop cut off');
+  assert.equal(world.canBuild(at('sunblocker', 120, 50)), null);
+  assert.equal(world.canBuild(at('sunwalker', 40, 40)), null);
+  assert.equal(world.canBuild(at('sunwalker', 120, 50)), 'workshop cut off');
+
+  // Bridge may be carried on from the Workshop's island all the same: that is home too.
+  const player = world.players.get(1)!;
+  player.hand = [{ piece: 1, age: 0 }];
+  assert.equal(world.canDropPiece({ player: 1, hand: 0, x: 98, y: 40, rot: 1 }), null);
+  // Off a bridge of his own that leads nowhere the unit has no way to come.
+  world.terrain[world.at(40, 27)] = Terrain.Bridge;
+  world.owner[world.at(40, 27)] = 1;
   world.invalidateTerrain();
-  const order = { t: 'build', player: 1, type: 'sunblocker', x: 31, y: 26 } as const;
+  assert.equal(world.canBuild(at('sunblocker', 41, 26)), 'workshop cut off');
+
+  // "Units can be teleported directly from an Outpost", of whatever kind; not when no Workshop
+  // makes them.
+  const outpost = world.spawnBuilding('outpost', 1, 45, 50);
+  const order = { t: 'build', ...at('sunblocker', 40, 40) } as const;
+  assert.equal(world.canBuild(order), null);
+  shop.slots = [];
+  assert.equal(world.canBuild(order), 'not in production');
+  shop.slots.push('sunblocker');
   assert.equal(world.apply(order), null);
-  const lost = world.buildingsOf(1).find((b) => b.x === 31)!;
-  assert.equal(lost.rising, 5 * TPS + FORM_TICKS);
+  const laid = world.buildingsOf(1).find((b) => b.type === 'sunblocker')!;
+  const middle = (b: typeof laid) => [b.x + b.fx / 2, b.y + b.fy / 2];
+  assert.deepEqual(streamWay(world, laid)![0], middle(outpost));
+
+  // Bridge between the two islands lets either serve both: the Golem still comes of the Temple.
+  for (let x = 60; x < 100; x++) {
+    world.terrain[world.at(x, 45)] = Terrain.Bridge;
+    world.owner[world.at(x, 45)] = 1;
+  }
+
+  world.invalidateTerrain();
+  outpost.hp = 0;
+  run(world, 1 / TPS);
+  assert.deepEqual(streamWay(world, laid)![0], middle(shop));
+  const golem = world.spawnTransport('sunwalker', 1, 120, 50);
+  assert.deepEqual(streamWay(world, golem)![0], middle(temple));
 });
 
 test('a transport laid takes its orders at once and sets off when it is made', () => {

@@ -40,8 +40,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 48;
-export const RULES_VERSION = 106;
+export const SNAPSHOT_VERSION = 49;
+export const RULES_VERSION = 107;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -472,6 +472,7 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       'income',
       'advantage',
       'altarLevel',
+      'home',
       'ai',
     ],
     'player',
@@ -517,6 +518,7 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
     income: finite(value.income, 'player.income'),
     advantage: value.advantage === null ? null : parseAdvantage(value.advantage),
     altarLevel: integer(value.altarLevel, 'player.altarLevel', 1, MAX_ALTAR_UPGRADES + 1),
+    home: value.home === null ? null : integer(value.home, 'player.home', 0, W * H - 1),
     ai: boolean(value.ai, 'player.ai'),
   };
 }

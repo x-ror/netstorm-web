@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   World,
+  atAltar,
   ReplayRecorder,
   playReplay,
   parseCommand,
@@ -36,11 +37,11 @@ const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 test('authoritative hashes stay stable at reference ticks', () => {
   const world = mk();
   const hashes = new Map([
-    [1, 3905871867],
-    [60, 4248459495],
-    [101, 3536914038],
-    [200, 2841319911],
-    [400, 1920837328],
+    [1, 644352243],
+    [60, 4117202843],
+    [101, 331263930],
+    [200, 66284633],
+    [400, 2891475697],
   ]);
 
   for (let index = 0; index < 400; index++) {
@@ -518,6 +519,14 @@ test('a chained priest escapes when the altar falls or the sacrificer is immobil
   assert.equal(broken.victim.runes, 0);
   assert.equal(broken.world.winner, null);
   assertWorldInvariants(broken.world);
+
+  // The Altar stands, and he walks off it.
+  for (let index = 0; index < 100; index++) {
+    broken.world.step();
+  }
+
+  const { x, y } = broken.victim;
+  assert.ok(!atAltar(x, y, broken.altar), `${x},${y}`);
 });
 
 test('every nonempty replay requires a final checkpoint', () => {

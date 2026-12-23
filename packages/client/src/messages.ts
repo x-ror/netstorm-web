@@ -19,6 +19,7 @@ const REJECTIONS: Record<string, () => string> = {
   'no temple': m.rejected_no_temple,
   'no altar': m.rejected_no_altar,
   'no workshop': m.rejected_no_workshop,
+  'workshop cut off': m.rejected_workshop_cut_off,
   'no knowledge': m.rejected_no_knowledge,
   'one temple': m.rejected_one_temple,
   'one altar': m.rejected_one_altar,

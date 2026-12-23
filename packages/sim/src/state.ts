@@ -8,8 +8,6 @@ const FORM_SECONDS = 0.6;
 export const FORM_TICKS = Math.round(FORM_SECONDS * TPS);
 /** Cells a second the Storm Power Stream runs: `speed` of manabolt.type. */
 export const STREAM_SPEED = 18;
-/** Seconds the Stream takes where no way leads to the site (0x5a2ca0, `?`). */
-export const STREAM_LOST_SECONDS = 5;
 export const W = 256;
 export const H = 256; // world size in cells
 // From the original's Production Window code (netstorm.game 10.82): a free bridge slot is refilled
@@ -65,6 +63,8 @@ export const GEYSER_STOCK = 3000; // Storm Power a geyser holds before it is dep
 export const PRIEST_HP = 100;
 /** The unit that takes an island over in multiplayer; see "Outpost" in docs/game-rules.md. */
 export const OUTPOST = 'outpost';
+/** The Golem: the one unit that comes from the Temple. */
+export const GOLEM = 'sunwalker';
 /** The Devastation a Priest prays for (help 1015); multiplayer only in the original. */
 export const DEVASTATION = 'bombspecialone';
 /** "On a new, Level I Workshop you'll have two Production Slots" (help 1521). */
@@ -394,6 +394,9 @@ export interface Player {
   /** The Level of the player's Altar, kept between battles: an Altar built on the home island is
    * of it (player +0x71 of the original's core data). */
   altarLevel: number;
+  /** A cell of the home island: the first he had a Temple or an Outpost on, which it stays when the
+   * Temple is lost or moved (player +0x12b0, FUN_00489700). */
+  home: number | null;
   /** Played by the computer: its Temple gives one Energy, not two (FUN_00404e10). */
   ai: boolean;
 }

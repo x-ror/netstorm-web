@@ -22,7 +22,7 @@
  */
 import { hashWorld } from './checksum.js';
 import {
-  connectedToTemple,
+  groundJoined,
   BRIDGE_SCAN,
   ageBridges,
   dropPiece,
@@ -290,6 +290,7 @@ export class World {
       income,
       advantage: advantage && { ...advantage },
       altarLevel,
+      home: null,
       ai,
     };
     this.players.set(id, p);
@@ -400,6 +401,12 @@ export class World {
       upgrading: 0,
       gift: GIFT_STORM,
     };
+    const player = this.players.get(owner);
+
+    if (player && (def.cls === 'Energy' || def.id === OUTPOST)) {
+      player.home ??= this.at(x, y);
+    }
+
     this.entities.set(b.id, b);
     this.forFoot(b, (i) => {
       this.occupant[i] = b.id;
@@ -574,12 +581,11 @@ export class World {
     return this.buildingsOf(p).find((b) => this.def(b.type).cls === 'Energy' && b.rising === 0);
   }
 
-  attachedGround(p: number): Uint8Array | null {
-    return connectedToTemple(this, p);
+  attachedGround(p: number, type?: string): Uint8Array | null {
+    return groundJoined(this, p, type);
   }
 
-  /** Where the player's ground hangs together and his crystals go: his Temple and his Outposts,
-   * once built. An Outpost gives what a Temple gives its island. */
+  /** Where the player's crystals go: his Temple and his Outposts, once built. */
   depotsOf(p: number): Building[] {
     return this.buildingsOf(p).filter(
       (b) => b.rising === 0 && (this.def(b.type).cls === 'Energy' || b.type === OUTPOST),

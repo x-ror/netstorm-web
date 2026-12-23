@@ -336,6 +336,10 @@ export function createPreview(options: {
       return m.placement_no_energy();
     }
 
+    if (what.error === 'workshop cut off') {
+      return m.placement_cut_off();
+    }
+
     if (!foreign) {
       return '';
     }

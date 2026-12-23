@@ -38,6 +38,7 @@ export type CommandError =
   | 'no temple'
   | 'no altar'
   | 'no workshop'
+  | 'workshop cut off'
   | 'no knowledge'
   | 'one temple'
   | 'one altar'

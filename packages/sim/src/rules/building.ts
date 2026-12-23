@@ -7,6 +7,7 @@ import {
   HEADINGS,
   BUILD_SECONDS,
   FORM_TICKS,
+  GOLEM,
   MAX_FACING,
   REFUND_SHARE,
   Terrain,
@@ -15,7 +16,6 @@ import {
   oppositeDir,
   OUTPOST,
   MAX_UPGRADES,
-  STREAM_LOST_SECONDS,
   STREAM_SPEED,
   UPGRADE_SECONDS,
   WORKSHOP_SLOTS,
@@ -23,7 +23,7 @@ import {
   type Player,
   type Transport,
 } from '../state.js';
-import { burnBridges, joins, shakeBridges } from './bridges.js';
+import { burnBridges, joins, makersOf, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
 import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
 import { earn } from './economy.js';
@@ -134,6 +134,10 @@ export function canBuild(
     return site;
   }
 
+  if (streamed(def) && !streamReaches(world, command.player, def, command.x, command.y)) {
+    return 'workshop cut off';
+  }
+
   if (PRIEST_BUILT.has(def.cls) && !builderPath(world, command.player, def, command.x, command.y)) {
     return 'priest unavailable';
   }
@@ -144,6 +148,66 @@ export function canBuild(
 /** "Use your High Priest to build Temples, Workshops, and Altars": the building is laid as a site
  * and "the Priest will walk to it and begin construction". */
 const PRIEST_BUILT: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
+
+/** Whether the unit is made by a Storm Power Stream: all but what the Priest builds. */
+function streamed(def: UnitDef): boolean {
+  return def.level > 0 && !PRIEST_BUILT.has(def.cls);
+}
+
+/**
+ * Whether the Stream has a way to a fit site: island and bridge must join it to a Workshop that
+ * makes the unit, to the Temple for a Golem, or to an Outpost, "Units can be teleported directly
+ * from an Outpost". Where they do not the original lays nothing (FUN_004b86d0, FUN_0044f260).
+ */
+function streamReaches(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x: number,
+  y: number,
+): boolean {
+  const joined = world.attachedGround(player, def.id);
+
+  if (!joined) {
+    return false;
+  }
+
+  return world.terrain[world.at(x, y)] === Terrain.Sky
+    ? bridgesAt(world, player, def, x, y).some((i) => joined[i] === 1)
+    : joined[world.at(x, y)] === 1;
+}
+
+/** The player's bridge cells that a unit laid in the sky at (x0, y0) stands off: "Stationary units
+ * are placed at the end of bridges", so the cell has to join on the side that faces the unit, as it
+ * would for another piece. */
+function bridgesAt(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x0: number,
+  y0: number,
+): number[] {
+  const found: number[] = [];
+
+  for (let y = y0; y < y0 + def.footY; y++) {
+    for (let x = x0; x < x0 + def.footX; x++) {
+      for (const [dir, [dx, dy]] of DIRS.entries()) {
+        const nx = x + dx;
+        const ny = y + dy;
+
+        if (
+          world.isOwnGround(player, nx, ny)
+          && isBridge(world.terrain[world.at(nx, ny)])
+          && joins(world, world.at(nx, ny), oppositeDir(dir))
+        ) {
+          found.push(world.at(nx, ny));
+        }
+      }
+    }
+  }
+
+  return found;
+}
 
 /** Ticks the work on a unit takes once it has begun: ten seconds for the Priest's, 0.6 s for any
  * other, which begins as the Storm Power Stream reaches it (FUN_0044e960, FUN_004501b0). */
@@ -273,9 +337,8 @@ const HALF = 0.5;
 /**
  * The way of the Storm Power Stream to a unit laid, as points in cells: "a Storm Power Stream
  * streaks from the Workshop to the build site". It runs where a transport would walk, from the
- * nearest of the player's Workshops that make the unit; from his Temple for a Golem, or where no
- * way leads to such a Workshop (FUN_004b86d0). Null for what the Priest builds, or when no way
- * leads to the site at all.
+ * nearest of the player's Workshops that make the unit and his Outposts, or from his Temple for a
+ * Golem (FUN_004b86d0). Null for what the Priest builds, or when no way leads to the site.
  */
 export function streamWay(
   world: WorldView,
@@ -283,37 +346,30 @@ export function streamWay(
 ): [number, number][] | null {
   const def = world.def(unit.type);
 
-  if (PRIEST_BUILT.has(def.cls)) {
+  if (!streamed(def)) {
     return null;
   }
 
-  const temple = world.templeOf(unit.owner);
-  const makers = workshopsFor(world, unit.owner, def).filter(
-    (b) => def.id !== GOLEM && b.slots.includes(def.id),
-  );
+  const sources = makersOf(world, unit.owner, def.id);
+  const beside = (x: number, y: number) =>
+    sources.find((b) => x >= b.x - 1 && x <= b.x + b.fx && y >= b.y - 1 && y <= b.y + b.fy);
+  // From the site, whose corner is on its walkable rim, to the rim of the building.
+  const way = sources.length
+    ? world.findPath(unit.owner, unit.x, unit.y, ([x, y]) => beside(x, y) !== undefined)
+    : null;
 
-  const foot = footOf(def, unit);
-
-  for (const sources of [makers, temple ? [temple] : []]) {
-    const beside = (x: number, y: number) =>
-      sources.find((b) => x >= b.x - 1 && x <= b.x + b.fx && y >= b.y - 1 && y <= b.y + b.fy);
-    // From the site, whose corner is on its walkable rim, to the rim of the building.
-    const way = sources.length
-      ? world.findPath(unit.owner, unit.x, unit.y, ([x, y]) => beside(x, y) !== undefined)
-      : null;
-
-    if (way) {
-      const [x, y] = way.at(-1) ?? [unit.x, unit.y];
-      const from = beside(x, y)!;
-      return [
-        [from.x + from.fx / 2, from.y + from.fy / 2],
-        ...way.reverse().map(([cx, cy]): [number, number] => [cx + HALF, cy + HALF]),
-        [foot.x + def.footX / 2, foot.y + def.footY / 2],
-      ];
-    }
+  if (!way) {
+    return null;
   }
 
-  return null;
+  const foot = footOf(def, unit);
+  const [x, y] = way.at(-1) ?? [unit.x, unit.y];
+  const from = beside(x, y)!;
+  return [
+    [from.x + from.fx / 2, from.y + from.fy / 2],
+    ...way.reverse().map(([cx, cy]): [number, number] => [cx + HALF, cy + HALF]),
+    [foot.x + def.footX / 2, foot.y + def.footY / 2],
+  ];
 }
 
 /** Ticks from the order to lay a unit until it is made: the run of the Stream and the work. */
@@ -324,12 +380,7 @@ function makingTicks(world: World, unit: Building | Transport): number {
     return work;
   }
 
-  const way = streamWay(world, unit);
-
-  if (!way) {
-    return work + STREAM_LOST_SECONDS * TPS;
-  }
-
+  const way = streamWay(world, unit) ?? [];
   let cells = 0;
 
   for (const [i, [x, y]] of way.entries()) {
@@ -475,8 +526,6 @@ export function tickUpgrade(world: World, b: Building): void {
   b.hp = b.hpMax;
   world.emit({ what: 'upgrade', who: b.owner, data: { workshop: b.id, level: b.upgrades + 1 } });
 }
-
-const GOLEM = 'sunwalker';
 
 /** The letter of a Fury's Energy; Sun's stands for any. */
 const LETTERS: Record<Theme, string> = { wind: 'w', rain: 'r', thunder: 't', sun: 's' };
@@ -704,7 +753,6 @@ function siteError(
   y0: number,
 ): CommandError | null {
   let sky = 0;
-  let offBridge = false;
   const fault = cellFaults(world, player, def, [x0, y0]);
 
   for (let y = y0; y < y0 + def.footY; y++) {
@@ -713,25 +761,8 @@ function siteError(
         return 'blocked';
       }
 
-      if (world.terrain[world.at(x, y)] !== Terrain.Sky) {
-        continue;
-      }
-
-      sky++;
-
-      // "Stationary units are placed at the end of bridges": the bridge cell beside the unit has
-      // to join on the side that faces it, as it would for another piece.
-      for (const [dir, [dx, dy]] of DIRS.entries()) {
-        const nx = x + dx;
-        const ny = y + dy;
-
-        if (
-          world.isOwnGround(player, nx, ny)
-          && isBridge(world.terrain[world.at(nx, ny)])
-          && joins(world, world.at(nx, ny), oppositeDir(dir))
-        ) {
-          offBridge = true;
-        }
+      if (world.terrain[world.at(x, y)] === Terrain.Sky) {
+        sky++;
       }
     }
   }
@@ -746,7 +777,7 @@ function siteError(
     return 'blocked';
   }
 
-  return offBridge ? null : 'not connected';
+  return bridgesAt(world, player, def, x0, y0).length ? null : 'not connected';
 }
 
 /**

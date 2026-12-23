@@ -482,8 +482,9 @@ test('energy comes from Temples and Generators near the site, letter by letter',
   const w = mk();
   const p = w.players.get(1)!;
   p.tech.add('thundercannon');
-  w.spawnBuilding('thunderfactory', 1, 100, 100).slots.push('thundercannon'); // so only energy can be missing
   bridge(w, 51, 90);
+  w.addIsland(91, 36, 8, 8, 1);
+  w.spawnBuilding('thunderfactory', 1, 91, 36).slots.push('thundercannon'); // so only energy can be missing
   const far = { player: 1, x: 70, y: 41 } as const;
   // More than 30 cells from the centre of the Wind Temple: too far for anything.
   assert.equal(w.apply({ t: 'build', type: 'suncannon', ...far }), 'no energy');
@@ -1292,6 +1293,20 @@ test('a mission is built from its map: islands, bridges, and the units of every 
   }
 });
 
+test('the enemy of Breaking Through has his Altar from the start, beside his Priest', () => {
+  const maps = JSON.parse(
+    readFileSync(new URL('../../../data/maps.json', import.meta.url), 'utf8'),
+  ) as Record<string, MissionMap>;
+  const w = createMission(defs, 1, maps.breakingthrough!, () => ({
+    name: '',
+    theme: 'sun',
+    storm: 0,
+  }));
+  const altar = w.buildingsOf(2).find((b) => b.type === 'altar')!;
+  assert.deepEqual([altar.x, altar.y, altar.rising], [162, 119, 0]);
+  assert.deepEqual([w.priestOf(2)!.x, w.priestOf(2)!.y], [168, 126]);
+});
+
 /** The last rune of a Sacrifice of Red on Blue's Altar is warded, Blue's Priest in his place. */
 function wardLast(w: World, altar: Building): Priest {
   const red = w.priestOf(2)!;
@@ -1342,6 +1357,13 @@ test('an Altar given its Upgrade for a gift stays after the Sacrifice and plays 
   );
   w.entities.delete(away.id);
   assert.equal(gift(GIFT_UPGRADE), null);
+  // The home island stays the first he held, wherever his Temple is.
+  const moved = w.templeOf(1)!;
+  w.entities.delete(moved.id);
+  const other = w.spawnBuilding('windvortex', 1, 200, 200);
+  assert.equal(gift(GIFT_UPGRADE), null);
+  w.entities.delete(other.id);
+  w.entities.set(moved.id, moved);
   const red = wardLast(w, altar);
 
   // The captive is gone only as the Upgrade ends.
@@ -1404,9 +1426,9 @@ test('the Priest walks to a place of its own for each rune, and an order of his 
     assert.ok(seconds >= 13 && seconds <= 16, `rune ${rune}: ${seconds} s`);
   }
 
-  // Sent away in the middle of a rune he goes, and the rune waits for him; sent back to any side of
-  // the Altar he takes his place again and goes on with it.
-  [red.runes, red.runeTimer] = [2, signStarts(2) + 30];
+  // Sent away while he calls the Fury he goes, and the call is to be made again; sent back to any
+  // side of the Altar he takes his place and does so. The sign grows to its end without him.
+  [red.runes, red.runeTimer] = [2, signStarts(2) - 5];
   [blue.x, blue.y] = [altar.x + 6, altar.y + 6];
   assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x + 3, y: altar.y + 9 }), null);
 
@@ -1415,14 +1437,31 @@ test('the Priest walks to a place of its own for each rune, and an order of his 
   }
 
   assert.deepEqual([blue.x, blue.y, red.runes], [altar.x + 3, altar.y + 9, 2]);
-  assert.equal(red.runeTimer, signStarts(2) + 30);
+  assert.equal(red.runeTimer, RUNE_STAIRS);
   assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x + 3, y: altar.y + 7 }), null);
+
+  for (let i = 0; i < 10 * TPS && red.runeTimer <= signStarts(2); i++) {
+    w.step();
+  }
+
+  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x + 3, y: altar.y + 9 }), null);
 
   for (let i = 0; i < 20 * TPS && red.runes === 2; i++) {
     w.step();
   }
 
-  assert.equal(red.runes, 3);
+  assert.deepEqual([blue.x, blue.y, red.runes], [altar.x + 3, altar.y + 9, 3]);
+
+  for (let i = 0; i < 5 * TPS; i++) {
+    w.step();
+  }
+
+  assert.deepEqual([red.runes, red.runeTimer], [3, RUNE_STAIRS]);
+  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x + 5, y: altar.y + 7 }), null);
+
+  for (let i = 0; i < 5 * TPS && blue.path.length > 0; i++) {
+    w.step();
+  }
 
   // With his place out of reach he wards the rune from where he is.
   w.step();

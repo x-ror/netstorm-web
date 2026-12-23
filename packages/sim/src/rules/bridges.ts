@@ -1,6 +1,6 @@
 import type { World } from '../world.js';
 import { flies } from '../defs.js';
-import type { WorldView } from '../view.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import type { Rect } from './fences.js';
 import type { Command, CommandError } from '../commands.js';
 import {
@@ -14,6 +14,8 @@ import {
   WEAR_FULL,
   isBridge,
   isGround,
+  GOLEM,
+  OUTPOST,
   PIECES,
   PIECE_HARDEN,
   oppositeDir,
@@ -32,6 +34,25 @@ export function joins(world: WorldView, i: number, dir: number): boolean {
   return (linksAt(world, i) & (1 << dir)) !== 0;
 }
 
+/** The player's finished buildings that units come from: his Temple, his Workshops and his Outposts;
+ * with a type given, the Workshops that have it in a slot, the Temple for a Golem, and the Outposts:
+ * "Units can be teleported directly from an Outpost". */
+export function makersOf(
+  world: WorldView,
+  player: number,
+  type?: string,
+): DeepReadonly<Building>[] {
+  return world.buildingsOf(player).filter((b) => {
+    const { cls } = world.def(b.type);
+    const makes = cls === 'Production' || cls === 'Energy';
+    const made =
+      type === undefined
+      || b.type === OUTPOST
+      || (cls === 'Energy' ? type === GOLEM : b.slots.includes(type));
+    return makes && b.rising === 0 && made;
+  });
+}
+
 /** Ground of the player or of an ally: "you still have be connected to your Ally's bridge
  * network" (tell), as the original's drop test asks of every piece (RiftType, FUN_004c6680). */
 export function friendlyGround(world: WorldView, player: number, x: number, y: number): boolean {
@@ -43,28 +64,28 @@ export function friendlyGround(world: WorldView, player: number, x: number, y: n
   return owner === player || (owner !== 0 && !world.hostile(player, owner));
 }
 
-/** Cells joined to the player's Temple, or to an Outpost ("you may build bridges off of the island
- * containing the Outpost"), by an unbroken run of island and bridge. Whose ground it runs over does
- * not matter: the original keeps one network of all that hangs together (graph.cpp) and asks only
- * whether the player's Temple is in it. What he may do on such a cell depends on its owner. */
-export function connectedToTemple(world: WorldView, player: number): Uint8Array | null {
-  const depots = world.depotsOf(player);
+/** Cells joined by an unbroken run of island and bridge to the player's Temple, to one of his
+ * Workshops, or to an Outpost ("you may build bridges off of the island containing the Outpost").
+ * Whose ground it runs over does not matter: the original keeps one network of all that hangs
+ * together (graph.cpp) and asks only whether one of these is in it (FUN_004b86d0). What he may do
+ * on such a cell depends on its owner. With a type given, only what makes that type counts. */
+export function groundJoined(world: WorldView, player: number, type?: string): Uint8Array | null {
+  const homes = makersOf(world, player, type);
 
-  if (!depots.length) {
+  if (!homes.length) {
     return null;
   }
 
   const connected = new Uint8Array(W * H);
   const queue: number[] = [];
 
-  for (const depot of depots) {
-    for (let i = 0; i < depot.fx * depot.fy; i++) {
-      const x = depot.x + (i % depot.fx);
-      const y = depot.y + Math.floor(i / depot.fx);
+  for (const home of homes) {
+    for (let i = 0; i < home.fx * home.fy; i++) {
+      const cell = world.at(home.x + (i % home.fx), home.y + Math.floor(i / home.fx));
 
-      if (world.isOwnGround(player, x, y)) {
-        connected[world.at(x, y)] = 1;
-        queue.push(world.at(x, y));
+      if (isGround(world.terrain[cell])) {
+        connected[cell] = 1;
+        queue.push(cell);
       }
     }
   }

@@ -110,6 +110,22 @@ test('the original’s AI does one thing a move, none of it refused, and the sam
   assert.equal(world.templeOf(1), undefined);
 });
 
+test('its transports get no orders on a move that buys one or stocks a Workshop', () => {
+  const world = mk();
+  world.players.get(ME)!.tech = new Set(['sunwalker', 'sunarcher']);
+  world.spawnBuilding('sunfactory', ME, 126, 106);
+  world.spawnTransport('sunwalker', ME, 128, 116);
+  // The enemy's Priest lies within the walker's reach from the start.
+  const his = world.priestOf(1)!;
+  [his.x, his.y, his.hp, his.state] = [130, 117, 1, 'down'];
+  const [first, second] = play(world, 6, { transports: 1 });
+  assert.deepEqual(
+    first!.map((c) => c.t),
+    ['produce'],
+  );
+  assert.ok(second!.some((c) => c.t === 'capturePriest'));
+});
+
 test('the keys of a mission’s header hold the original’s AI back', () => {
   const pieces = (options: Partial<AiOptions>) => {
     const world = mk();
