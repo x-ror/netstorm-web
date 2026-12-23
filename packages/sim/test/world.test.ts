@@ -1115,6 +1115,25 @@ test('Generators take a slot: the Sun Workshop makes those of every Fury, each i
   assert.equal(produce(sun.id, 'suncannon'), 'no free slot');
 });
 
+test('an island holds one Temple: none is laid beside an ally’s', () => {
+  const w = new World(defs, 1);
+  w.addPlayer(1, 'Me', 'wind', 9000, [], [2]);
+  w.addPlayer(2, 'Friend', 'rain', 0, []);
+  w.addIsland(20, 20, 40, 30, 2);
+  // His ground is open to the player once joined to a Workshop of the player's.
+  w.spawnBuilding('windfactory', 1, 24, 40);
+  w.addPriest(1, 30, 30);
+  const lay = () => w.canBuild({ player: 1, type: 'windvortex', x: 32, y: 32 });
+  assert.equal(lay(), null);
+  const his = w.spawnBuilding('rainvortex', 2, 50, 40);
+  assert.equal(lay(), 'temple here');
+  w.entities.delete(his.id);
+  // On the next island it does not matter.
+  w.addIsland(80, 20, 20, 20, 2);
+  w.spawnBuilding('rainvortex', 2, 90, 30);
+  assert.equal(lay(), null);
+});
+
 test('the Priest raises Workshops of the Furies he knows, and one Temple and one Altar', () => {
   const w = createSkirmish(defs, 1, players, [[80, 40]]);
   const p = w.players.get(1)!;

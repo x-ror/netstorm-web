@@ -386,5 +386,6 @@
   "key_pan": "Рухати карту",
   "rejected_no_knowledge": "спершу здобудьте Знання цієї стихії",
   "rejected_one_temple": "у вас уже є Храм",
+  "rejected_temple_here": "на цьому острові вже є Храм",
   "rejected_one_altar": "у вас уже є Вівтар"
 }

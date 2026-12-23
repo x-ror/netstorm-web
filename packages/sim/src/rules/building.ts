@@ -25,7 +25,7 @@ import {
 } from '../state.js';
 import { burnBridges, joins, makersOf, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
-import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
+import { completeSacrifice, homeIsland, islandAt, sacrificing } from './capture.js';
 import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
@@ -136,6 +136,10 @@ export function canBuild(
     return site;
   }
 
+  if (def.cls === 'Energy' && templeStandsBy(world, world.at(command.x, command.y))) {
+    return 'temple here';
+  }
+
   if (streamed(def) && !streamReaches(world, command.player, def, command.x, command.y)) {
     return 'workshop cut off';
   }
@@ -155,6 +159,21 @@ export function canBuild(
  */
 function countsForItself(world: WorldView, player: DeepReadonly<Player>): boolean {
   return !world.multiplayer && player.ai;
+}
+
+/** Whether the island of a cell has a Temple already: it holds one, whoever's (FUN_00489a00 in
+ * FUN_004c6680). An ally's is the only island where the player could lay another. */
+function templeStandsBy(world: WorldView, cell: number): boolean {
+  const temples = [...world.entities.values()].filter(
+    (e) => e.kind === 'building' && world.def(e.type).cls === 'Energy',
+  );
+
+  if (!temples.length) {
+    return false;
+  }
+
+  const island = islandAt(world, cell);
+  return temples.some((temple) => island.has(world.at(temple.x, temple.y)));
 }
 
 /** "Use your High Priest to build Temples, Workshops, and Altars": the building is laid as a site
@@ -971,7 +990,7 @@ export function meltdown(
     }
 
     const { x, y, fx = 1, fy = 1 } = markOf(world, e);
-    const far = Math.hypot(x + (fx - b.fx) / 2 - b.x, y + (fy - b.fy) / 2 - b.y);
+    const far = Math.sqrt((x + (fx - b.fx) / 2 - b.x) ** 2 + (y + (fy - b.fy) / 2 - b.y) ** 2);
 
     if (far <= MELTDOWN_REACH + fx / 2) {
       damage(world, b.owner, e, MELTDOWN_DAMAGE);

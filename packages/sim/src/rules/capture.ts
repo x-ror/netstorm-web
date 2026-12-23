@@ -40,14 +40,13 @@ const STEPS = [
 /** The cells of a player's home island, "the only island that will persist from battle to battle". */
 export function homeIsland(world: WorldView, player: number): Set<number> {
   const first = world.players.get(player)?.home ?? null;
-  const home = new Set<number>();
+  return first === null ? new Set() : islandAt(world, first);
+}
 
-  if (first === null) {
-    return home;
-  }
-
+/** The cells of the island that a cell of it is on. */
+export function islandAt(world: WorldView, first: number): Set<number> {
+  const island = new Set([first]);
   const queue = [first];
-  home.add(first);
 
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
     const [x, y] = [next % W, Math.floor(next / W)];
@@ -57,16 +56,16 @@ export function homeIsland(world: WorldView, player: number): Set<number> {
 
       if (
         world.inside(x + dx, y + dy)
-        && !home.has(cell)
+        && !island.has(cell)
         && world.terrain[cell] === Terrain.Island
       ) {
-        home.add(cell);
+        island.add(cell);
         queue.push(cell);
       }
     }
   }
 
-  return home;
+  return island;
 }
 
 /** The Golem, known from the start, is never a gift. */

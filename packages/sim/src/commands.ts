@@ -41,6 +41,7 @@ export type CommandError =
   | 'workshop cut off'
   | 'no knowledge'
   | 'one temple'
+  | 'temple here'
   | 'one altar'
   | 'not in production'
   | 'no free slot'
