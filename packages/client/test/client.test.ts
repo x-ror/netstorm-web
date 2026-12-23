@@ -1047,6 +1047,10 @@ test('a mission gives its computer sides their orders, income and pace, and its 
   assert.equal(side('guardmyback', 3).ai?.enemy, 2);
   assert.equal(side('dissolvedalliance', 3).ai?.repeat, false);
   assert.equal(side('thunderingpower', 2).delay, 2);
+  // A type a computer side has laid is ready again in a second, whatever the player's Unit Rate.
+  const rates = { gain: 1, unitSeconds: 1, pieceSeconds: 1, hand: 6 };
+  assert.deepEqual(side('thunderingpower', 2).advantage, rates);
+  assert.equal(side('thunderingpower', 1).advantage, undefined);
   // The first mission: one collector, one geyser, a Priest who carries no crystals, and the keys
   // this AI has no use for dropped.
   assert.deepEqual(side('thewarbegins', 2).ai, {
