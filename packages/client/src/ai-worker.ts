@@ -23,6 +23,8 @@ export interface AiReply {
   due: number;
   player: number;
   commands: Command[];
+  /** The tick a side of a mission is to be asked again on. */
+  wakeAt: number;
   lines: string[];
   ms: number;
 }
@@ -52,5 +54,7 @@ scope.addEventListener('message', ({ data }) => {
   memories.set(player, memory);
   const lines: string[] = [];
   const commands = aiMove(world.view(), data.options, memory, (line) => lines.push(line));
-  scope.postMessage({ due: data.due, player, commands, lines, ms: performance.now() - start });
+  const { wakeAt } = memory;
+  const ms = performance.now() - start;
+  scope.postMessage({ due: data.due, player, commands, wakeAt, lines, ms });
 });

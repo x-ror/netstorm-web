@@ -35,6 +35,8 @@ export interface AiMemory {
   breach: { cell: number; since: number } | null;
   /** The tick of the last look for a piece that makes room for a gun, which found none. */
   slotLook: number;
+  /** The tick from which the original's computer is to be asked again: it rests till then. */
+  wakeAt: number;
   /** What the original's computer keeps in mind, where it is the one that plays. */
   original: OriginalMemory | null;
   /** The state of the AI's own random numbers, for its mistakes and its salvage; never the
@@ -59,6 +61,7 @@ export function createAiMemory(seed = 1): AiMemory {
     badSieges: new Set(),
     breach: null,
     slotLook: -Infinity,
+    wakeAt: 0,
     original: null,
     rng: seed >>> 0 || 1,
   };

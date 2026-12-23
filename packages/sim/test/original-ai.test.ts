@@ -18,7 +18,6 @@ import {
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
 );
-const MOVE = 3 * TPS;
 const ME = 2;
 const EAST_WEST = 10; // the sides a straight cell of bridge joins on
 const TECH = ['sunwalker', 'sunarcher', 'suncannon', 'rainbattery', 'raincannon'];
@@ -66,7 +65,7 @@ function play(world: World, seconds: number, options: Partial<AiOptions> = {}): 
   for (let i = 0; i < seconds * TPS && world.winner === null; i++) {
     let commands: Command[] = [];
 
-    if (world.tick % MOVE === 0) {
+    if (world.tick >= memory.wakeAt) {
       commands = aiMove(world.view(), { ...options, player: ME, original: true }, memory);
       moves.push(commands);
     }
@@ -79,9 +78,12 @@ function play(world: World, seconds: number, options: Partial<AiOptions> = {}): 
   return moves;
 }
 
-/** The orders to transports and to the Priest: all else costs the original's AI its move. */
+/** The orders to transports and to the Priest, his building included, which costs the original's AI
+ * a move once he lays it: all else costs one at once. */
 const isOrder = (command: Command) =>
-  ['collect', 'pickupCrystal', 'movePriest', 'moveTransport', 'capturePriest'].includes(command.t);
+  ['collect', 'pickupCrystal', 'movePriest', 'moveTransport', 'capturePriest'].includes(command.t)
+  || (command.t === 'build'
+    && ['Energy', 'Production', 'Altar'].includes(defs.get(command.type)!.cls));
 
 const transports = (world: World) =>
   [...world.entities.values()].filter(
@@ -99,7 +101,8 @@ test('the original’s AI does one thing a move, none of it refused, and the sam
   const moves = play(world, 330);
   const acts = moves.map((commands) => commands.filter((command) => !isOrder(command)));
   assert.ok(acts.every((commands) => commands.length <= 1));
-  assert.deepEqual(play(roomy(), 60), moves.slice(0, 20));
+  const again = play(roomy(), 60);
+  assert.deepEqual(again, moves.slice(0, again.length));
 
   // Its Workshops are built and stocked, its three transports bought, the enemy's Temple is down.
   const slots = world.buildingsOf(ME).flatMap((b) => b.slots ?? []);
@@ -110,7 +113,7 @@ test('the original’s AI does one thing a move, none of it refused, and the sam
   assert.equal(world.templeOf(1), undefined);
 });
 
-test('its transports get no orders on a move that buys one or stocks a Workshop', () => {
+test('its transports get no orders on a move that stocks a Workshop or lays a gun', () => {
   const world = mk();
   world.players.get(ME)!.tech = new Set(['sunwalker', 'sunarcher']);
   world.spawnBuilding('sunfactory', ME, 126, 106);
@@ -118,12 +121,69 @@ test('its transports get no orders on a move that buys one or stocks a Workshop'
   // The enemy's Priest lies within the walker's reach from the start.
   const his = world.priestOf(1)!;
   [his.x, his.y, his.hp, his.state] = [130, 117, 1, 'down'];
-  const [first, second] = play(world, 6, { transports: 1 });
-  assert.deepEqual(
-    first!.map((c) => c.t),
-    ['produce'],
-  );
-  assert.ok(second!.some((c) => c.t === 'capturePriest'));
+  const moves = play(world, 12, { transports: 1 }).map((commands) => commands.map((c) => c.t));
+  assert.deepEqual(moves[0], ['produce']);
+  assert.ok(moves.some((types) => types.includes('capturePriest')));
+  assert.ok(moves.every((types) => !(types.includes('capturePriest') && types.includes('build'))));
+});
+
+test('a computer side’s transport stops with its crystal, and again at the Temple', () => {
+  for (const [ai, multiplayer, goes] of [
+    [true, false, false],
+    [false, false, true],
+    [true, true, true],
+  ] as const) {
+    const world = mk();
+    world.multiplayer = multiplayer;
+    world.players.get(ME)!.ai = ai;
+    const temple = world.templeOf(ME)!;
+    const geyser = world.addGeyser(temple.x - 3, temple.y);
+    const golem = world.spawnTransport('sunwalker', ME, temple.x - 2, temple.y + 1);
+    const order = { t: 'collect', player: ME, transport: golem.id, geyser: geyser.id } as const;
+    const wait = (ticks: number) => {
+      for (let i = 0; i < ticks; i++) {
+        world.step([]);
+      }
+    };
+    assert.equal(world.apply(order), null);
+    wait(3 * TPS);
+    assert.equal(golem.goal !== 'idle' || golem.path.length > 0, goes);
+
+    if (!goes) {
+      assert.equal(world.entities.get(golem.carrying!)?.kind, 'crystal');
+      const { x, y } = { x: temple.x - 1, y: temple.y + 1 };
+      const home = { t: 'moveTransport', player: ME, transport: golem.id, x, y } as const;
+      const before = world.players.get(ME)!.storm;
+      assert.equal(world.apply(home), null);
+      wait(3 * TPS);
+      assert.equal(golem.carrying, null);
+      assert.ok(world.players.get(ME)!.storm >= before + 200);
+      assert.equal(golem.goal, 'idle');
+    }
+  }
+});
+
+test('it rests between its moves, and looks for a place for one type at a time', () => {
+  const world = bridgehead();
+  const player = world.players.get(ME)!;
+  player.tech = new Set(['suncannon', 'sunarcher']);
+  player.storm = 5000;
+  world.spawnBuilding('sunfactory', ME, 126, 106).slots = ['sunarcher', 'suncannon'];
+  world.priestOf(ME)!.state = 'down';
+  const memory = createAiMemory();
+  const acts: [number, string][] = [];
+
+  while (world.tick < 30 * TPS) {
+    const options = { player: ME, original: true, transports: 0, collect: false, between: 4 };
+    const commands = world.tick >= memory.wakeAt ? aiMove(world.view(), options, memory) : [];
+    acts.push(
+      ...commands.filter((c) => !isOrder(c)).map((c): [number, string] => [world.tick, c.t]),
+    );
+    world.step(commands);
+  }
+
+  assert.ok(acts.length > 2);
+  assert.ok(acts.every(([tick], i) => i === 0 || tick - acts[i - 1]![0] >= 4 * TPS));
 });
 
 test('the keys of a mission’s header hold the original’s AI back', () => {

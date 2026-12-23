@@ -222,24 +222,35 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   // The move is worked out in a worker from the world as it stands and applied AI_LEAD ticks
   // later, so the frame never waits for it; a tick whose moves are late waits instead.
   const schedule = new AiSchedule(AI_LEAD);
+  /** The tick each side of a mission is to be asked on next. */
+  const wakes = new Map<number, number>();
   const aiWorker = [...world.players.keys()].some(computer)
     ? new Worker(new URL('./ai-worker.ts', import.meta.url), { type: 'module' })
     : undefined;
   aiWorker?.addEventListener('message', ({ data: reply }: MessageEvent<AiReply>) => {
     schedule.deliver(reply.due, reply.player, reply.commands);
+    // It is not asked again before this move is in the world.
+    wakes.set(reply.player, Math.max(reply.wakeAt, reply.due + 1));
     reply.lines.forEach(explain);
     perf?.record('ai', reply.ms);
   });
+  /** Whether a side is to be asked for a move on this tick. A side of a mission keeps its own clock,
+   * as the original's does; the sides of a skirmish take turns on successive ticks, so that no
+   * frame carries every move. */
+  const isDue = (player: number) => {
+    if (mission) {
+      return world.tick >= (wakes.get(player) ?? player);
+    }
+
+    const every = Math.max(1, Math.round(DIFFICULTY[options.difficulty].moveSeconds * TPS));
+    return (world.tick - player) % every === 0;
+  };
   /** Ask for the moves of the sides whose turn it is on this tick. */
   const requestAi = () => {
     for (const player of world.players.keys()) {
       const side = mission?.sides[player];
-      const delay = mission
-        ? (side?.delay ?? mission.aiDelay ?? DEFAULT_AI_DELAY)
-        : DIFFICULTY[options.difficulty].moveSeconds;
-      // The sides take their turns on successive ticks, so that no frame carries every move.
-      const due =
-        computer(player) && (world.tick - player) % Math.max(1, Math.round(delay * TPS)) === 0;
+      const between = side?.delay ?? mission?.aiDelay ?? DEFAULT_AI_DELAY;
+      const due = computer(player) && isDue(player);
 
       if (due && aiWorker) {
         const request: AiRequest = {
@@ -248,10 +259,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
           // The rank chosen is for a skirmish; a mission sets its own sides up, and they play as
           // the original's do.
           options: mission
-            ? { ...side?.ai, player, original: true }
+            ? { ...side?.ai, player, original: true, between }
             : { player, difficulty: options.difficulty },
           seed: options.seed,
         };
+        wakes.set(player, Infinity);
         aiWorker.postMessage(request);
       }
     }

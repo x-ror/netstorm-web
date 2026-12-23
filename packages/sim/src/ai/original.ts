@@ -27,6 +27,7 @@ import { dearestKnown, handSize } from '../rules/economy.js';
 import { huntRadius } from '../rules/flyers.js';
 import { hitBox, inArc, inCircle, inLine, nearness } from '../rules/reach.js';
 import {
+  BUILD_SECONDS,
   centreOf,
   DIRS,
   GOLEM,
@@ -34,12 +35,14 @@ import {
   isBridge,
   isGround,
   MAX_FACING,
+  MAX_UPGRADES,
   oppositeDir,
   OUTPOST,
   pieceEnds,
   Terrain,
   TPS,
   W,
+  WORKSHOP_SLOTS,
   type Building,
   type Entity,
   type Facing,
@@ -82,6 +85,8 @@ export interface OriginalOptions {
   priestCollects?: boolean;
   /** `!REPEAT_SUCCESSFUL_DROPS`: false keeps it from laying again what has just found a target. */
   repeat?: boolean;
+  /** `aiTimeBetweenMoves`: seconds it rests after a move. */
+  between?: number;
 }
 
 /** What the bridge is being laid for (+4e4). */
@@ -119,9 +124,12 @@ export interface OriginalMemory {
   dry: DrySpot[];
   /** The place the bridge brings a Generator to. */
   dryAim: Cell | null;
-  /** The type it lays next, by its place in the list, and the way that is turned. */
+  /** The type it looks for a place for after this one, by its place in the list, and the way that is
+   * turned. */
   type: number;
   facing: Facing;
+  /** What it looks for a place for now. */
+  plan: { type: string; facing: Facing } | null;
   /** The unit laid last, by its type, the way it was turned and what it was to shoot at. */
   last: { type: string; facing: Facing; target: number } | null;
   lastTarget: number | null;
@@ -130,6 +138,11 @@ export interface OriginalMemory {
   hatedMore: Set<number>;
   /** Whether a building was shot at since the last blocker was laid. */
   wantsBlocker: boolean;
+  /** Workshops that were full before they had all they could make. */
+  toUpgrade: Set<number>;
+  /** What its Priest began last, and the tick from which he takes on something else. */
+  begun: number | null;
+  priestFrom: number;
 }
 
 export function createOriginalMemory(): OriginalMemory {
@@ -150,19 +163,32 @@ export function createOriginalMemory(): OriginalMemory {
     dryAim: null,
     type: 0,
     facing: 0,
+    plan: null,
     last: null,
     lastTarget: null,
     hated: new Set(),
     hatedMore: new Set(),
     wantsBlocker: false,
+    toUpgrade: new Set(),
+    begun: null,
+    priestFrom: 0,
   };
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: the figures of the original's code */
 const WANDER_STEPS = 3;
-/** aiCollectors and aiGeyserAttachments of a header that leaves them out. */
+/** aiCollectors, aiGeyserAttachments and aiTimeBetweenMoves of a header that leaves them out. */
 const TRANSPORTS = 3;
 const ATTACHMENTS = 1;
+const BETWEEN = 3;
+/** Ticks it takes to walk the whole field for a place for one type turned one way, 1800 cells a
+ * frame (FUN_0040ab90): measured in the game as 0.3 to 0.6 s. The clock of the bridge that has
+ * nothing to reach runs as much longer (FUN_00408610). */
+const SCAN_TICKS = 5;
+/** Such looks it takes at a time when it finds nothing to do. */
+const SCANS = 2;
+/** Seconds its Priest rests after he has laid a building (FUN_0040d840). */
+const PRIEST_RESTS = 10;
 /** Storm Power it keeps over the price of the dearest thing it knows before it lays a unit or has
  * its bridge wander. */
 const SPARE = 800;
@@ -267,35 +293,83 @@ interface Turn {
   say: (line: string) => void;
 }
 
-/** One move of the original's computer opponent; call it every `aiTimeBetweenMoves`. */
+/**
+ * The original's computer opponent. It does one thing, rests `between` seconds and looks for the
+ * next; with nothing to do it goes on looking. Call it from `memory.wakeAt` on: until then it
+ * rests, and has no orders to give.
+ */
 export function originalMove(
   world: WorldView,
   options: OriginalOptions,
   memory: AiMemory,
   explain?: (line: string) => void,
 ): Command[] {
-  const turn = look(world, options, memory, explain);
+  const turn = world.tick < memory.wakeAt ? null : look(world, options, memory, explain);
 
   if (!turn) {
     return [];
   }
 
+  const rest = Math.max(1, Math.round((options.between ?? BETWEEN) * TPS));
+  const began = priestBegan(turn);
+
+  if (began !== null && began + rest > world.tick) {
+    memory.wakeAt = began + rest;
+    return [];
+  }
+
   // One of these makes the move (FUN_00410d90); each is tried only if those before it did nothing.
-  // The first two take the whole of it: the clock starts again before the transports' turn comes
-  // (FUN_0040e000), so they wait. A place for a unit or a bridge takes the original many frames to
-  // find, and the transports get their orders meanwhile.
+  // The first three take the whole of it: the clock starts again before the transports' turn comes
+  // (FUN_0040e000), so they wait. A piece of bridge takes the original many frames to find, and
+  // the transports get their orders meanwhile.
   if (buyTransport(turn) || stockWorkshop(turn)) {
+    memory.wakeAt = world.tick + rest;
     return turn.commands;
   }
 
-  const done = priestTurn(turn) || layUnit(turn) || layBridge(turn);
+  priestTurn(turn);
 
-  if (!done) {
-    turn.say('nothing to do');
+  for (let scan = 0; scan < SCANS; scan++) {
+    const unit = layUnit(turn);
+
+    if (unit || layBridge(turn, scan > 0)) {
+      memory.wakeAt = world.tick + scan * SCAN_TICKS + rest;
+
+      if (!unit || scan > 0) {
+        sendTransports(turn);
+      }
+
+      return turn.commands;
+    }
   }
 
+  turn.say('nothing to do');
+  memory.wakeAt = world.tick + SCANS * SCAN_TICKS;
   sendTransports(turn);
   return turn.commands;
+}
+
+/** The tick its Priest laid the building he laid last, if it is one not seen before: his walk to it
+ * costs no move, the laying does (FUN_0040d840). */
+function priestBegan(turn: Turn): number | null {
+  const { world, me, mind } = turn;
+  const work = BUILD_SECONDS * TPS;
+  const fresh = world
+    .buildingsOf(me)
+    .find((b) => b.rising > 0 && b.rising < work && b.id !== mind.begun && isPriestBuilt(world, b));
+
+  if (!fresh) {
+    return null;
+  }
+
+  const at = world.tick - (work - fresh.rising);
+  mind.begun = fresh.id;
+  mind.priestFrom = at + PRIEST_RESTS * TPS;
+  return at;
+}
+
+function isPriestBuilt(world: WorldView, b: View<Building>): boolean {
+  return ['Energy', 'Production', 'Altar'].includes(world.def(b.type).cls);
 }
 
 /** What it sees at the start of a move (FUN_0040fb10). */
@@ -712,6 +786,13 @@ function sendTransports(turn: Turn): void {
     }
 
     mind.carriers.delete(t.id);
+
+    if (world.entities.get(t.carrying ?? -1)?.kind === 'crystal') {
+      const { x, y } = beside(turn, t) ?? t;
+      turn.commands.push({ t: 'moveTransport', player: me, transport: t.id, x, y });
+      continue;
+    }
+
     const geyser = turn.options.collect === false ? undefined : wellFor(turn, t);
 
     if (geyser) {
@@ -794,10 +875,11 @@ function beside(turn: Turn, walker: View<Transport> | View<Priest>): Cell | null
 
 /* ----------------------------------------------------------------- Workshops */
 
-/** Fill a free Production Slot with the next unit it knows, or Upgrade a full Workshop once there
- * are transports enough and Storm Power (FUN_0040b450). */
+/** Fill a free Production Slot with the next unit it knows, or Upgrade a Workshop that was full
+ * before it had all it could make, once there are transports enough and Storm Power. The Upgrade is
+ * made even if another Workshop has meanwhile taken the unit in (FUN_0040b450). */
 function stockWorkshop(turn: Turn): boolean {
-  const { world, me } = turn;
+  const { world, me, mind } = turn;
 
   if (!turn.temple) {
     return false;
@@ -808,13 +890,21 @@ function stockWorkshop(turn: Turn): boolean {
     .filter((b) => world.def(b.type).cls === 'Production' && b.type !== OUTPOST && b.rising === 0);
 
   for (const b of shops) {
-    const def = turn.known.find(
+    const lacks = turn.known.filter(
+      (d) => takesSlot(d) && !owns(world, me, d.id) && canMake(world.def(b.type), d),
+    );
+    const next = lacks.find(
       (d) => canProduce(world, { player: me, workshop: b.id, type: d.id }) === null,
     );
+    const free = WORKSHOP_SLOTS + b.upgrades - b.slots.length;
 
-    if (def) {
-      turn.commands.push({ t: 'produce', player: me, workshop: b.id, type: def.id });
-      turn.say(`${def.name} into a slot of the ${world.def(b.type).name}`);
+    if (lacks.length > Math.max(0, free) && b.upgrades < MAX_UPGRADES && free <= 1) {
+      mind.toUpgrade.add(b.id);
+    }
+
+    if (next) {
+      turn.commands.push({ t: 'produce', player: me, workshop: b.id, type: next.id });
+      turn.say(`${next.name} into a slot of the ${world.def(b.type).name}`);
       return true;
     }
   }
@@ -825,37 +915,40 @@ function stockWorkshop(turn: Turn): boolean {
 
   const shop = shops.find(
     (b) =>
-      turn.storm >= upgradeCost(world.def(b.type))
-      && canUpgrade(world, { player: me, workshop: b.id }) === null
-      && turn.known.some(
-        (d) => takesSlot(d) && !owns(world, me, d.id) && canMake(world.def(b.type), d),
-      ),
+      mind.toUpgrade.has(b.id)
+      && turn.storm >= upgradeCost(world.def(b.type))
+      && canUpgrade(world, { player: me, workshop: b.id }) === null,
   );
 
   if (!shop) {
     return false;
   }
 
+  mind.toUpgrade.delete(shop.id);
   turn.commands.push({ t: 'upgradeWorkshop', player: me, workshop: shop.id });
-  turn.say(`Upgrades the ${world.def(shop.type).name}: it knows more than it has slots for`);
+  turn.say(`Upgrades the ${world.def(shop.type).name}: it knew more than it had slots for`);
   return true;
 }
 
 /* -------------------------------------------------------------------- Priest */
 
 /** The Priest: hurt he goes home; a captive on the Altar he goes to sacrifice; else he builds what
- * is wanted, or fetches crystals while transports are few, or goes home (FUN_0040d840). Only what he
- * builds is a move. */
-function priestTurn(turn: Turn): boolean {
-  const { world, me, options } = turn;
+ * is wanted, or fetches crystals while transports are few, or goes home (FUN_0040d840). */
+function priestTurn(turn: Turn): void {
+  const { world, me, options, mind } = turn;
   const priest = world.priestOf(me);
 
   if (priest?.state !== 'normal' || priest.goal !== 'idle' || priest.path.length > 0) {
-    return false;
+    return;
   }
 
   if (priest.hp < priest.hpMax) {
-    return goHome(turn, priest);
+    goHome(turn, priest);
+    return;
+  }
+
+  if (world.tick < mind.priestFrom) {
+    return;
   }
 
   const altar = world.buildingsOf(me).find((b) => b.type === ALTAR && b.rising === 0);
@@ -865,7 +958,8 @@ function priestTurn(turn: Turn): boolean {
     const near = atAltar(priest.x, priest.y, altar);
 
     if (!near || captiveOf(world, altar.id)) {
-      return toAltar(turn, priest, altar);
+      toAltar(turn, priest, altar);
+      return;
     }
   }
 
@@ -877,8 +971,15 @@ function priestTurn(turn: Turn): boolean {
     if (site) {
       turn.commands.push({ t: 'build', player: me, type: wanted.id, ...site });
       turn.say(`its Priest builds a ${wanted.name}`);
-      return true;
+      return;
     }
+  }
+
+  // He too waits with the crystal in hand for the order to bring it home.
+  if (world.entities.get(priest.carrying ?? -1)?.kind === 'crystal') {
+    const { x, y } = beside(turn, priest) ?? priest;
+    turn.commands.push({ t: 'movePriest', player: me, x, y });
+    return;
   }
 
   if (!turn.enoughTransports && options.priestCollects !== false && options.collect !== false) {
@@ -886,25 +987,23 @@ function priestTurn(turn: Turn): boolean {
 
     if (geyser) {
       turn.commands.push({ t: 'collect', player: me, transport: priest.id, geyser: geyser.id });
-      return false;
+      return;
     }
   }
 
-  return goHome(turn, priest);
+  goHome(turn, priest);
 }
 
-function goHome(turn: Turn, priest: View<Priest>): false {
+function goHome(turn: Turn, priest: View<Priest>): void {
   const spot = beside(turn, priest);
 
   if (spot) {
     turn.commands.push({ t: 'movePriest', player: turn.me, ...spot });
   }
-
-  return false;
 }
 
 /** Up to the Altar with a captive on it; there he goes from rune to rune by himself. */
-function toAltar(turn: Turn, priest: View<Priest>, altar: View<Building>): false {
+function toAltar(turn: Turn, priest: View<Priest>, altar: View<Building>): void {
   const { world } = turn;
   const end = atAltar(priest.x, priest.y, altar)
     ? undefined
@@ -915,8 +1014,6 @@ function toAltar(turn: Turn, priest: View<Priest>, altar: View<Building>): false
   if (end) {
     turn.commands.push({ t: 'movePriest', player: turn.me, x: end[0], y: end[1] });
   }
-
-  return false;
 }
 
 /** What the Priest should raise (FUN_00409c30): an Altar once a transport of its has the enemy's
@@ -987,9 +1084,10 @@ interface Site extends Cell {
 }
 
 /**
- * Lay a unit (FUN_0040edf0): it goes round the types it has, each turned every way it can be, and
- * lays the first that has a place with something to do there, at a random one of its best places.
- * It lays none while its Priest is on his way to build.
+ * Lay a unit (FUN_0040edf0). It goes round the types it has, each turned every way it can be, and
+ * looks the whole field over for a place for one of them at a time; a place with something to do
+ * there it takes, at a random one of the best. With no place it turns to the next, and the bridge
+ * may take its move meanwhile. It lays none while its Priest is on his way to build.
  */
 function layUnit(turn: Turn): boolean {
   const { mind, me, world } = turn;
@@ -1005,50 +1103,48 @@ function layUnit(turn: Turn): boolean {
     return false;
   }
 
-  mind.dry = mind.dry.filter(({ x, y, type }) => !powered(world, me, world.def(type), x, y));
-  const again = repeats(turn);
-  const blockers = mind.wantsBlocker && kinds.some((def) => def.group === 'blocker');
-  const turnsOf = kinds.reduce((sum, def) => sum + facingsOf(def).length, 0);
-  const candidates = bridgeSites(turn);
-
-  for (let i = again ? -1 : 0; i < turnsOf; i++) {
-    const held = { type: mind.type, facing: mind.facing };
-    const plan = i < 0 ? again! : nextPlan(mind, kinds);
-
-    if (i >= 0 && blockers && plan.def.group !== 'blocker') {
-      continue;
-    }
-
-    const { best, sites } = scan(turn, plan.def, plan.facing, candidates);
-
-    if (!sites.length) {
-      noSite(turn, plan.def);
-      continue;
-    }
-
-    // It waits for the type it has a place for, and lets the bridge grow meanwhile.
-    if (!ready(turn, plan.def) || turn.storm < plan.def.cost) {
-      Object.assign(mind, held);
-      return false;
-    }
-
-    const site = sites[draw(turn, sites.length)]!;
-    mind.wantsBlocker = false;
-    mind.last = { type: plan.def.id, facing: plan.facing, target: site.target };
-    mind.lastTarget = turn.options.concentrate === false ? null : site.target;
-    turn.commands.push({
-      t: 'build',
-      player: me,
-      type: plan.def.id,
-      x: site.x,
-      y: site.y,
-      facing: site.facing,
-    });
-    turn.say(`${plan.def.name} at ${site.x},${site.y}, worth ${best}, one of ${sites.length}`);
-    return true;
+  if (!kinds.some((def) => def.id === mind.plan?.type)) {
+    mind.plan = repeats(turn) ?? nextPlan(turn, kinds);
   }
 
-  return false;
+  if (!mind.plan) {
+    return false;
+  }
+
+  const { type, facing } = mind.plan;
+  const def = world.def(type);
+
+  // It waits for the type, whether or not there is a place, and lets the bridge grow meanwhile.
+  if (!ready(turn, def)) {
+    return false;
+  }
+
+  mind.dry = mind.dry.filter((spot) => !powered(world, me, world.def(spot.type), spot.x, spot.y));
+  mind.plan = null;
+  const { best, sites } = scan(turn, def, facing, bridgeSites(turn));
+
+  if (!sites.length) {
+    noSite(turn, def);
+    return false;
+  }
+
+  if (turn.storm < def.cost) {
+    return false;
+  }
+
+  const site = sites[draw(turn, sites.length)]!;
+  mind.last = { type, facing, target: site.target };
+  mind.lastTarget = turn.options.concentrate === false ? null : site.target;
+  turn.commands.push({
+    t: 'build',
+    player: me,
+    type,
+    x: site.x,
+    y: site.y,
+    facing: site.facing,
+  });
+  turn.say(`${def.name} at ${site.x},${site.y}, worth ${best}, one of ${sites.length}`);
+  return true;
 }
 
 /** A unit it goes round to lay: neither a transport nor a barrier's post, nor what the Priest
@@ -1061,8 +1157,26 @@ function facingsOf(def: Known): readonly Facing[] {
   return facesWhenLaid(def) && !turns(def.id) ? FACINGS : [0];
 }
 
-/** The next of the types, or the same turned a quarter further (FUN_0040aeb0). */
-function nextPlan(mind: OriginalMemory, kinds: readonly Known[]): { def: Known; facing: Facing } {
+/** The next of the types, or the same turned a quarter further; a blocker, once a building was shot
+ * at, and no Generator while another is being laid (FUN_0040aeb0). */
+function nextPlan(turn: Turn, kinds: readonly Known[]): { type: string; facing: Facing } | null {
+  const { mind, world, me } = turn;
+  const blocker = mind.wantsBlocker && kinds.some((def) => def.group === 'blocker');
+  const laying = world.buildingsOf(me, 'battery').some((b) => b.rising > 0);
+  mind.wantsBlocker = false;
+
+  for (let tries = kinds.length * FACINGS.length; tries > 0; tries--) {
+    const { def, facing } = turned(mind, kinds);
+
+    if (blocker ? def.group === 'blocker' : !(laying && def.group === 'battery')) {
+      return { type: def.id, facing };
+    }
+  }
+
+  return null;
+}
+
+function turned(mind: OriginalMemory, kinds: readonly Known[]): { def: Known; facing: Facing } {
   const at = ((mind.type % kinds.length) + kinds.length) % kinds.length;
   const def = kinds[at]!;
   const facings = facingsOf(def);
@@ -1079,7 +1193,7 @@ function nextPlan(mind: OriginalMemory, kinds: readonly Known[]): { def: Known; 
 }
 
 /** What it laid last, if it means to lay it again: `REPEAT_SUCCESSFUL_DROPS`. */
-function repeats(turn: Turn): { def: Known; facing: Facing } | null {
+function repeats(turn: Turn): { type: string; facing: Facing } | null {
   const { mind, world } = turn;
   const { last } = mind;
   mind.last = null;
@@ -1095,7 +1209,7 @@ function repeats(turn: Turn): { def: Known; facing: Facing } | null {
     return null;
   }
 
-  return random(turn.memory) < chance ? { def: world.def(last.type), facing: last.facing } : null;
+  return random(turn.memory) < chance ? { type: last.type, facing: last.facing } : null;
 }
 
 /** A free place beyond the end of a bridge: the cell of the end and the way out of it. */
@@ -1568,8 +1682,9 @@ function encircle(turn: Turn): void {
 
 /* -------------------------------------------------------------------- bridge */
 
-/** Lay a piece of bridge toward what the bridge is for (FUN_00410cf0). */
-function layBridge(turn: Turn): boolean {
+/** Lay a piece of bridge toward what the bridge is for (FUN_00410cf0); toward no geyser and no enemy
+ * only when it is `late`, its other clock having run out as well. */
+function layBridge(turn: Turn, late: boolean): boolean {
   const { world, me } = turn;
   const player = world.players.get(me)!;
 
@@ -1586,6 +1701,10 @@ function layBridge(turn: Turn): boolean {
       turn.mind.aim = aim;
       turn.mind.goal = null;
       turn.mind.head = null;
+    }
+
+    if (!late && (aim === 'wander' || aim === 'dry')) {
+      return false;
     }
 
     const laid = {
