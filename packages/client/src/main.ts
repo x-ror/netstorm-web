@@ -6,6 +6,7 @@ import { hotFeet, type Chapter, type Encyclopedia, type Maps, type Mission } fro
 import { showMenu } from './menu.js';
 import { createSounds, type SoundIndex } from './sound.js';
 import { runMatch } from './match.js';
+import { invitedTo, serverOf } from './net.js';
 import { burners } from './burning.js';
 import { m } from './paraglide/messages.js';
 
@@ -49,6 +50,15 @@ async function main() {
 
   const texts = { en: missions, uk: translated };
   const books = { en: encyclopedia, uk: encyclopediaUk };
+  const server = serverOf(location, import.meta.env.VITE_NET_SERVER);
+  // A friend's link leads to his room once; after that battle the menu is the menu again.
+  let room = invitedTo(location.search);
+  const leaveRoom = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete('room');
+    history.replaceState(null, '', url);
+    room = '';
+  };
   // The menus play ser22.mus over and over, as the original's do (FUN_00480850).
   const menuOf = () => {
     const play = () => data.sounds.music('ser22', true);
@@ -56,17 +66,25 @@ async function main() {
     return showMenu(menu, texts, { en: campaign, uk: campaignUk }, data.defs, data.atlas, {
       muted: data.sounds.muted,
       onmovie: (playing) => (playing ? data.sounds.music(null) : play()),
+      server,
+      room,
     });
   };
-  let options = await menuOf();
+  let choice = await menuOf();
 
   for (;;) {
     // The missions in the language chosen; the same missions either way.
+    const { options, battle } = choice;
     const told = { missions: texts[options.lang], encyclopedia: books[options.lang] };
-    const next = await runMatch(game, { ...data, ...told }, options);
+
+    if (room) {
+      leaveRoom();
+    }
+
+    const next = await runMatch(game, { ...data, ...told }, options, battle);
     // "Next Mission" leads straight on to a mission, if the game has it; otherwise to the menu.
-    options = missions.some((mission) => mission.id === next)
-      ? { ...options, mission: next! }
+    choice = missions.some((mission) => mission.id === next)
+      ? { options: { ...options, mission: next! } }
       : await menuOf();
   }
 }

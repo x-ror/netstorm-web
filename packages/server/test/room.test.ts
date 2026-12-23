@@ -201,6 +201,8 @@ test('after a minute the battle goes on without him', () => {
   }
 
   assert.deepEqual(told(1, 'left'), [{ t: 'left', player: 2 }]);
+  assert.deepEqual(told(2, 'refused'), [{ t: 'refused', why: 'late' }]);
+  assert.equal(told(1, 'refused').length, 0);
   assert.ok(room.tick > MAX_LAG + 50);
   assert.ok(!room.empty);
 });

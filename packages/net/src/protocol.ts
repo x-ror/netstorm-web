@@ -66,7 +66,16 @@ export type ClientMessage =
   | { t: 'at'; tick: number; hash: number | null };
 
 /** Why the server will not do as asked; it closes the connection after. */
-export type Refusal = 'version' | 'no room' | 'full' | 'begun' | 'busy' | 'expired' | 'bad message';
+export type Refusal =
+  | 'version'
+  | 'no room'
+  | 'full'
+  | 'begun'
+  | 'busy'
+  | 'expired'
+  /** He kept the others waiting too long, and they fight on without him. */
+  | 'late'
+  | 'bad message';
 
 export type ServerMessage =
   /** The room before the battle, told anew at every change in it. */

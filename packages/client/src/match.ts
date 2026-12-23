@@ -15,6 +15,7 @@ import {
   type Entity,
   type Event as SimEvent,
 } from '@netstorm/sim';
+import { HASH_EVERY, Lockstep, MAX_ORDERS, REPORT_EVERY } from '@netstorm/net';
 import {
   DEFAULT_AI_DELAY,
   outcome,
@@ -25,7 +26,8 @@ import {
   type MissionPage,
 } from './game-data.js';
 import { opponentOf, type MatchOptions } from './options.js';
-import { createMatchWorld, ME } from './setup.js';
+import { createMatchWorld, createNetWorld, ME } from './setup.js';
+import type { Heard, NetBattle } from './net.js';
 import { saveProfile } from './profile.js';
 import { hiddenFrom } from './presentation.js';
 import { markDone } from './campaign.js';
@@ -51,6 +53,8 @@ import { AiSchedule } from './ai-schedule.js';
 import type { AiReply, AiRequest } from './ai-worker.js';
 
 const HUD_REFRESH_TICKS = 5;
+/** Turns of a shared battle still to be played at which the player is told he is behind. */
+const FAR_BEHIND = 10;
 const MS_PER_SECOND = 1000;
 /** The gift window of a Sacrifice closes by itself after this, keeping the gift chosen. */
 const GIFT_SECONDS = 15;
@@ -102,27 +106,38 @@ export interface GameData {
   burning: ReadonlySet<string>;
 }
 
-/** Play one local match. Resolves when the player leaves it for the menu. */
-export async function runMatch(root: HTMLElement, data: GameData, options: MatchOptions) {
-  const world = createMatchWorld(data.defs, data.maps, data.missions, options);
+/** Play one match, `net` with the people the server has brought together for it. Resolves when the
+ * player leaves it for the menu. */
+export async function runMatch(
+  root: HTMLElement,
+  data: GameData,
+  options: MatchOptions,
+  net?: NetBattle,
+) {
+  const world = net
+    ? createNetWorld(data.defs, net.seats, net.settings)
+    : createMatchWorld(data.defs, data.maps, data.missions, options);
+  /** The side the player plays. */
+  const me = net?.you ?? ME;
   // A skirmish borrows the map's geysers alone: no script, no goals, no orders for the computer.
   const mission =
-    options.mode === 'mission'
+    options.mode === 'mission' && !net
       ? data.missions.find((entry) => entry.id === options.mission)
       : undefined;
   const match = new ReplayRecorder(world);
   const view = match.view();
   const lesson = mission?.tutorial;
-  const tutorial = lesson && new Tutorial(lesson.number, lesson.allowed, view, ME);
+  const tutorial = lesson && new Tutorial(lesson.number, lesson.allowed, view, me);
   const commands: Command[] = [];
-  const ui = createUiState(ME);
+  const ui = createUiState(me);
+  ui.online = net !== undefined;
   // What the script gives later he has from the start, out of sight until its page comes up.
-  const given = mission?.sides[ME]?.tech ?? [];
+  const given = mission?.sides[me]?.tech ?? [];
   const withheld = new Set(grantedBy(mission).filter((type) => !given.includes(type)));
   ui.denied = tutorial?.denied ?? withheld;
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
-  const opponent = opponentOf(options);
+  const opponent = net ? 'person' : opponentOf(options);
   ui.watching = opponent === 'watch';
   ui.muted = data.sounds.muted; // the choice outlives a match
   // A sound is as loud as its place is near the middle of the screen, measured on the map.
@@ -226,7 +241,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   const computer = (player: number) =>
     !mission?.tutorial
     && !mission?.sides[player]?.off
-    && (ui.watching || (opponent === 'ai' && player !== ME));
+    && (ui.watching || (opponent === 'ai' && player !== me));
   // The move is worked out in a worker from the world as it stands and applied AI_LEAD ticks
   // later, so the frame never waits for it; a tick whose moves are late waits instead.
   const schedule = new AiSchedule(AI_LEAD);
@@ -282,6 +297,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     clock.reset();
   };
   const togglePause = () => {
+    // Nobody stops a battle others are fighting too.
+    if (ui.online) {
+      return;
+    }
+
     ui.paused = !ui.paused;
     resetClock();
     hud.render();
@@ -639,12 +659,12 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         }
       } else if (
         event.what === 'sacrifice'
-        && event.who === ME
+        && event.who === me
         && world.multiplayer
         && !ui.watching
       ) {
         // What the Furies gave is the player's for the battles to come.
-        saveProfile(world.players.get(ME)!);
+        saveProfile(world.players.get(me)!);
       }
 
       tutorial?.note(event);
@@ -680,9 +700,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     hud.log(lines);
   }
 
-  const me = world.priestOf(ME)!;
+  const priest = world.priestOf(me)!;
   // "[Init]"'s <$ViewSpot,(XxY)> puts the view where the mission wants it; else on the Priest.
-  centerOn(camera, mission?.view?.[0] ?? me.x, mission?.view?.[1] ?? me.y);
+  centerOn(camera, mission?.view?.[0] ?? priest.x, mission?.view?.[1] ?? priest.y);
   (window as unknown as { ns: unknown }).ns = {
     world,
     match,
@@ -797,7 +817,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   let strayed = false;
 
   function comesHome(): void {
-    const temple = world.templeOf(ME);
+    const temple = world.templeOf(me);
 
     if (!tutorial || !temple) {
       return;
@@ -909,7 +929,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       return undefined;
     }
 
-    const event = nextEvent(view, ME, raised);
+    const event = nextEvent(view, me, raised);
 
     if (event) {
       return mission.pages[event];
@@ -919,7 +939,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
     if (due && world.tick > due.at * TPS) {
       timedAt++;
-      return world.players.get(ME)?.alive === false ? undefined : mission.pages[due.page];
+      return world.players.get(me)?.alive === false ? undefined : mission.pages[due.page];
     }
 
     return undefined;
@@ -935,8 +955,119 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     show('', mission.pages['a.']);
   }
 
-  /** One tick, or false while the computer's moves owed on it are still to come. */
+  /** The line to the server, while the battle is shared. */
+  let link = net?.link;
+  /** The turns that have come over it, which the battle steps on. */
+  const lockstep = new Lockstep(world.tick);
+  /** What else has come, each to be heeded once the turns before it are played: one who leaves does
+   * so at the same moment of the battle for everybody. */
+  const notices: { tick: number; heard: Heard }[] = [];
+
+  const hearLine = (heard: Heard): void => {
+    if (heard.t === 'turn') {
+      lockstep.receive(heard.tick, heard.commands);
+
+      // Behind another tab nothing is drawn and no frame comes, but the others fight on.
+      if (document.hidden) {
+        while (link && stepOnce()) {
+          // Every turn there is.
+        }
+
+        renderer.sync();
+        conclude();
+        heed();
+      }
+    } else {
+      notices.push({ tick: lockstep.latest, heard });
+    }
+  };
+
+  /** The battle is the player's own from here on: it steps by itself, and can be paused. */
+  function unlink(): void {
+    link?.close();
+    link = undefined;
+    ui.online = false;
+    ui.holdup = '';
+    resetClock();
+    hud.render();
+  }
+
+  /** How far this battle is, with its hash now and then, for the server to compare. */
+  function report(): void {
+    if (world.tick % REPORT_EVERY === 0) {
+      const hash = world.tick % HASH_EVERY === 0 ? world.hash() : null;
+      link?.say({ t: 'at', tick: world.tick, hash });
+    }
+  }
+
+  /** The name of a side of the battle. */
+  const nameOf = (player: number | undefined) => world.players.get(player ?? 0)?.name ?? '';
+
+  /** A skirmish ends on the simulation's verdict, with the multiplayer end's music. */
+  function conclude(): void {
+    const result = mission || ended || world.tick < curtain ? null : outcome(world, me);
+
+    if (result) {
+      ended = true;
+      unlink();
+      renderLog();
+      const won = result === 'won';
+      data.sounds.music(won ? 'fanfare' : 'defeat');
+      show(won ? m.page_victory() : m.page_defeat(), {
+        text: won ? m.page_enemy_sacrificed() : m.page_own_sacrificed(),
+        buttons: [{ label: m.page_to_menu(), action: 'MissionAbort', arg: '1' }],
+      });
+    }
+  }
+
+  /** Whom the battle waits for, in words. */
+  let awaited = '';
+
+  /** Heed what has come over the line, as far as the battle has got. */
+  function heed(): void {
+    while (link && notices.length && notices[0]!.tick <= world.tick) {
+      const { heard } = notices.shift()!;
+      const playOn = { label: m.page_net_play_on(), action: 'DoNothing', arg: '0' };
+      const toMenu = { label: m.page_to_menu(), action: 'MissionAbort', arg: '1' };
+
+      if (heard.t === 'waiting') {
+        const late = heard.players.find((player) => player !== me);
+        awaited = late === undefined ? '' : m.net_waiting({ name: nameOf(late) });
+        ui.holdup = awaited;
+        hud.render();
+      } else if (heard.t === 'left') {
+        // There are two in a battle, so nobody is left on the line.
+        unlink();
+        show(m.page_net_left(), {
+          text: m.page_net_left_text({ name: nameOf(heard.player) }),
+          buttons: [playOn, toMenu],
+        });
+      } else if (heard.t === 'split') {
+        unlink();
+        ended = true;
+        show(m.page_net_split(), { text: m.page_net_split_text(), buttons: [toMenu] });
+      } else if (heard.t === 'lost' || heard.t === 'refused') {
+        unlink();
+        show(m.page_net_lost(), { text: m.page_net_lost_text(), buttons: [playOn, toMenu] });
+      }
+    }
+  }
+
+  /** One tick, or false while the computer's moves owed on it, or the turn of a shared battle, are
+   * still to come. */
   const stepWorld = (): boolean => {
+    if (link) {
+      const turn = lockstep.take();
+
+      if (!turn) {
+        return false;
+      }
+
+      match.step(turn);
+      report();
+      return true;
+    }
+
     const owed = schedule.take(world.tick);
 
     if (!owed) {
@@ -947,6 +1078,25 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     match.step([...commands.splice(0), ...owed]);
     return true;
   };
+
+  /** One tick and what is seen and heard of it, or false while it cannot be taken yet. */
+  const stepOnce = (): boolean => {
+    const stepped = perf ? perf.measure('simulationTick', stepWorld) : stepWorld();
+
+    if (!stepped) {
+      return false;
+    }
+
+    takeEvents();
+    watchHome();
+    echo();
+    crackle();
+    renderer.capture();
+    return true;
+  };
+
+  report();
+  link?.listen(hearLine);
 
   app.ticker.add((t) => {
     sky.setSize(app.screen.width, app.screen.height);
@@ -960,22 +1110,15 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     data.sounds.follow();
 
     perf?.frame();
-    const steps = ui.paused
-      ? 0
-      : clock.advance(t.deltaMS, () => {
-          const stepped = perf ? perf.measure('simulationTick', stepWorld) : stepWorld();
 
-          if (!stepped) {
-            return false;
-          }
+    if (link && commands.length) {
+      link.say({ t: 'orders', commands: commands.splice(0, MAX_ORDERS) });
+    }
 
-          takeEvents();
-          watchHome();
-          echo();
-          crackle();
-          renderer.capture();
-          return true;
-        });
+    const pace = link ? lockstep.pace : 1;
+    const steps = ui.paused ? 0 : clock.advance(t.deltaMS * pace, stepOnce);
+    conclude();
+    heed();
     takeEvents();
 
     if (perf) {
@@ -998,6 +1141,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
     if (world.tick - hudTick >= HUD_REFRESH_TICKS) {
       hudTick = world.tick;
+
+      if (link) {
+        ui.holdup = lockstep.backlog > FAR_BEHIND ? m.net_behind() : awaited;
+      }
+
       hud.render();
       renderLog();
       minimap.draw();
@@ -1009,25 +1157,12 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     if (told) {
       show('', told);
     }
-
-    // A skirmish ends on the simulation's verdict, with the multiplayer end's music.
-    const result = mission || ended || watched ? null : outcome(world, ME);
-
-    if (result) {
-      ended = true;
-      renderLog();
-      const won = result === 'won';
-      data.sounds.music(won ? 'fanfare' : 'defeat');
-      show(won ? m.page_victory() : m.page_defeat(), {
-        text: won ? m.page_enemy_sacrificed() : m.page_own_sacrificed(),
-        buttons: [{ label: m.page_to_menu(), action: 'MissionAbort', arg: '1' }],
-      });
-    }
   });
 
   data.sounds.ambience(true);
   playFury(Math.floor(Math.random() * FURY_TRACKS.length));
   const next = await left;
+  link?.close();
   data.sounds.ambience(false);
   data.sounds.music(null);
   controls.dispose();

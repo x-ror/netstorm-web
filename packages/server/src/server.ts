@@ -123,7 +123,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         (id, said) => {
           const socket = seats.get(id);
 
-          if (socket) {
+          if (socket && said.t === 'refused') {
+            refuse(socket, said.why);
+          } else if (socket) {
             send(socket, said);
           }
         },

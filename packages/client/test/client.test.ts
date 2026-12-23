@@ -35,8 +35,15 @@ import { scatter, type Piece } from '../src/shrapnel.js';
 import { createAlarm } from '../src/alarm.js';
 import { MUZZLES } from '../src/muzzles.js';
 import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS } from '../src/owner-colours.js';
-import { createMatchWorld, ENEMY, ME } from '../src/setup.js';
-import { DEFAULT_OPTIONS, MAX_STORM, normalizeOptions, opponentOf } from '../src/options.js';
+import { createMatchWorld, createNetWorld, ENEMY, ME } from '../src/setup.js';
+import { codeOf, invitedTo, inviteTo, serverOf } from '../src/net.js';
+import {
+  DEFAULT_OPTIONS,
+  MAX_STORM,
+  normalizeOptions,
+  opponentOf,
+  settingsOf,
+} from '../src/options.js';
 import { contract } from '../src/ui/contracts.js';
 import {
   FACING_FRAMES,
@@ -2003,4 +2010,49 @@ test('a touch means what is in hand on its cells and a finger beside them', () =
   assert.ok(!fingerOn(cells, { x: 13, y: 10 }, slack));
   assert.ok(!fingerOn(cells, { x: 10, y: 13 }, slack));
   assert.ok(!fingerOn([], { x: 10, y: 10 }, slack), 'an empty hand is nowhere');
+});
+
+test('two people build the same world, whatever language each plays in', () => {
+  const options = normalizeOptions({ seed: 77, islands: 6, spells: 'obelisks', slots: 9 }, []);
+  const settings = JSON.parse(JSON.stringify(settingsOf(options)));
+  const seats = [
+    { id: 1, name: 'Ґреллін', theme: 'wind', known: ['windarcher', 'no such unit'], altarLevel: 2 },
+    { id: 2, name: 'Marquis', theme: 'rain', known: [], altarLevel: 1 },
+  ] as const;
+  const build = () => createNetWorld(defs, structuredClone(seats) as never, settings);
+  const ours = build();
+  setLocale('en', { reload: false });
+  const theirs = build();
+  setLocale('uk', { reload: false });
+  assert.equal(theirs.hash(), ours.hash());
+
+  const [one, two] = [ours.players.get(1)!, ours.players.get(2)!];
+  assert.deepEqual([one.name, two.name], ['Ґреллін', 'Marquis']);
+  assert.ok(one.tech.has('windarcher') && !two.tech.has('windarcher'));
+  assert.ok(!one.tech.has('no such unit'));
+  assert.deepEqual([one.altarLevel, two.altarLevel], [2, 1]);
+  assert.equal(ours.bridgeSlots, options.slots);
+  assert.equal(one.storm, options.storm);
+});
+
+test("the server is the one the build names, another's only on a developer's own machine", () => {
+  const site = { hostname: 'netstorm.x-ror.win', search: '?server=wss://elsewhere.example/net' };
+  assert.equal(serverOf(site, undefined), undefined);
+  assert.equal(serverOf(site, 'wss://ours.example/net'), 'wss://ours.example/net');
+  const own = { hostname: '127.0.0.1', search: '?server=ws://127.0.0.1:9/net' };
+  assert.equal(serverOf(own, undefined), 'ws://127.0.0.1:9/net');
+  assert.equal(serverOf({ ...own, search: '?server=javascript:alert(1)' }, undefined), undefined);
+});
+
+test("a friend's link leads to the room and keeps the rest of the address", () => {
+  const link = inviteTo('ABC234', 'https://site.example/netstorm-web/en/?server=ws://x#top');
+  assert.equal(link, 'https://site.example/netstorm-web/en/?server=ws%3A%2F%2Fx&room=ABC234');
+  assert.equal(invitedTo(new URL(link).search), 'ABC234');
+  assert.equal(invitedTo(''), '');
+});
+
+test('the code of a room is understood however it is typed', () => {
+  assert.equal(codeOf(' 3bpa 32 '), '3BPA32');
+  assert.equal(codeOf('звра32'), '3BPA32');
+  assert.equal(codeOf('АВЕКМНРСТУХЗ'), 'ABEKMHPCTYX3');
 });

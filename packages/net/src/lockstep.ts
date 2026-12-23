@@ -50,6 +50,11 @@ export class Lockstep {
     return turn;
   }
 
+  /** The tick of the last turn that has come. */
+  get latest(): number {
+    return this.expected - 1;
+  }
+
   /** Turns that have come and are not yet played. */
   get backlog(): number {
     return this.turns.length - this.first;

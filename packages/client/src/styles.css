@@ -552,6 +552,49 @@ pre {
 .skirmish .start-button {
   margin-top: auto;
 }
+.lobby p {
+  margin: 0;
+}
+.lobby .menu-form label:first-child {
+  grid-column: auto;
+}
+.lobby .players {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.players li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+}
+.players .empty,
+.lobby .awaiting {
+  color: var(--ink-soft);
+}
+.room-code {
+  font: 800 34px / 1.1 var(--font);
+  letter-spacing: 0.12em;
+}
+.invitation {
+  display: flex;
+  gap: 8px;
+}
+.invitation input {
+  flex: 1;
+}
+.lobby .code {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.trouble {
+  min-height: 1.4em;
+  font-weight: 600;
+}
 .settings {
   grid-column: 1 / -1;
   display: grid;
@@ -752,15 +795,23 @@ pre {
 .menu-form {
   display: grid;
   gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .menu-form label {
   display: grid;
+  min-width: 0;
   gap: 4px;
   color: var(--ink-soft);
   font-size: 12px;
 }
 .menu-form select,
-.menu-form input {
+.menu-form input,
+.invitation input {
+  min-width: 0;
+  max-width: 100%;
   padding: 6px 7px;
   background: var(--paper-hi);
   color: var(--ink);
@@ -1370,6 +1421,18 @@ button.unit .cooling + .stamp {
 }
 /* --- the menu of a unit, opened by a right click or a long press */
 /* What a finger does with the thing in hand, clear of the panel on the left and the map's corner. */
+#holdup {
+  position: fixed;
+  left: 50%;
+  top: 62px;
+  z-index: 3;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--ink);
+  color: var(--paper-hi);
+  font-weight: 600;
+}
 #fingers {
   position: fixed;
   left: 50%;

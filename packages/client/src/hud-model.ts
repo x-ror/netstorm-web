@@ -48,6 +48,10 @@ export interface HudModel {
   energy: { own: number; total: number };
   clock: string;
   paused: boolean;
+  /** Others fight in the battle too: it cannot be paused. */
+  online: boolean;
+  /** What the battle is held up by, or nothing. */
+  holdup: string;
   muted: boolean;
   bridgeSlots: number;
   /** Every slot of the Production Window, filled or waiting for the Temple's next piece. */
@@ -346,6 +350,8 @@ export function hudModel(
       seconds % SECONDS_PER_MINUTE,
     ).padStart(2, '0')}`,
     paused: ui.paused,
+    online: ui.online,
+    holdup: ui.holdup,
     muted: ui.muted,
     bridgeSlots: world.bridgeSlots,
     slots: Array.from({ length: world.bridgeSlots }, (_, index) => {

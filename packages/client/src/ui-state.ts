@@ -29,6 +29,10 @@ export interface UiState {
   /** The player's last press was a finger's: there is no cursor to aim with, nor keys to turn by. */
   touch: boolean;
   paused: boolean;
+  /** The battle is shared with other people, and nobody stops it. */
+  online: boolean;
+  /** What the shared battle is held up by, in words; nothing when it goes on. */
+  holdup: string;
   /** Sound is off. */
   muted: boolean;
   /** The side whose eyes the screen looks through: its colours, panels and log. */
@@ -54,6 +58,8 @@ export function createUiState(viewer = 1): UiState {
     hover: { x: 0, y: 0 },
     touch: false,
     paused: false,
+    online: false,
+    holdup: '',
     muted: false,
     viewer,
     watching: false,
