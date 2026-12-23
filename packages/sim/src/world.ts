@@ -32,7 +32,7 @@ import {
 } from './rules/bridges.js';
 import { landShots, tickBuilding } from './rules/combat.js';
 import { FLYER_SCALE, flightTicks, tickAirBase, tickFlyer } from './rules/flyers.js';
-import { pieceInterval, tickPlayer } from './rules/economy.js';
+import { inject, pieceInterval, tickPlayer } from './rules/economy.js';
 import { campaignGeysers, tickGeysers } from './rules/geysers.js';
 import {
   energy,
@@ -68,7 +68,9 @@ import {
   type Priest,
   type Crystal,
   type Geyser,
+  INJECTION_VALUES,
   type GeyserState,
+  type Injections,
   type SpellOption,
   GIFT_STORM,
   type Obelisk,
@@ -161,6 +163,8 @@ export class World {
   obelisks = { left: 0, next: 0 };
   /** New geysers during the battle: their options, pool and timer. */
   geysers: GeyserState = campaignGeysers();
+  /** The Resource Injections and Injection Value options; the campaign has none. */
+  injections: Injections = { interval: 0, value: INJECTION_VALUES[0] };
 
   constructor(
     public readonly defs: DefTable,
@@ -186,6 +190,7 @@ export class World {
     world.spells = snapshot.spells;
     world.obelisks = snapshot.obelisks;
     world.geysers = snapshot.geysers;
+    world.injections = snapshot.injections;
     unpackGrid(snapshot.terrain, world.terrain);
     unpackGrid(snapshot.owner, world.owner);
     unpackGrid(snapshot.links, world.links);
@@ -256,6 +261,7 @@ export class World {
       spells: this.spells,
       obelisks: { ...this.obelisks },
       geysers: structuredClone(this.geysers),
+      injections: { ...this.injections },
     };
   }
 
@@ -758,6 +764,7 @@ export class World {
     liftVeils(this);
     landShots(this);
     tickGeysers(this);
+    inject(this);
     tickObelisks(this);
     const tickEntities = [...this.entities.values()];
 

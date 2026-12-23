@@ -5,6 +5,8 @@
     GENERATOR_RANGES,
     GEYSER_INTERVALS,
     GEYSER_PLACEMENTS,
+    INJECTION_INTERVALS,
+    INJECTION_VALUES,
     GEYSER_RESPAWNS,
     GEYSER_STOCKS,
     KILL_REWARDS,
@@ -36,6 +38,13 @@
   let { options = $bindable(), fixed = false }: BattleOptionsProps = $props();
 
   const PER_CENT = 100;
+  const MINUTE = 60;
+
+  function lasting(seconds: number): string {
+    return seconds < MINUTE
+      ? m.menu_seconds({ seconds })
+      : m.menu_minutes({ minutes: seconds / MINUTE });
+  }
 </script>
 
 <fieldset class="menu-form" disabled={fixed}>
@@ -130,6 +139,26 @@
       {#each GEYSER_RESPAWNS as share (share)}
         <option value={share}>
           {m.menu_geyser_respawn_option({ share: Math.round(share * PER_CENT) })}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_injections()}
+    <select name="injections" bind:value={options.injections}>
+      {#each INJECTION_INTERVALS as seconds (seconds)}
+        <option value={seconds}>
+          {seconds ? m.menu_injections_option({ time: lasting(seconds) }) : m.menu_none()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_injection()}
+    <select name="injection" bind:value={options.injection} disabled={options.injections === 0}>
+      {#each INJECTION_VALUES as value (value)}
+        <option {value}>
+          {value}
         </option>
       {/each}
     </select>

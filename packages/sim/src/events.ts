@@ -37,6 +37,8 @@ type Payloads = {
   sacrifice: { victim: number; altar: number; gift: string };
   /** An Altar's Upgrade has played: it is of `level` now. */
   'altar upgrade': { altar: number; level: number };
+  /** The Furies have sent the side Storm Power ("Resource Injections"). */
+  injection: { amount: number };
   /** A new geyser came up during the battle. */
   geyser: { id: number };
   /** An Ice Cannon shot hit `hit` and threw a ricochet into `to`. */

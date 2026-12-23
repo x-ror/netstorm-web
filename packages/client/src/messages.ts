@@ -211,6 +211,8 @@ export function describeEvent(
         text: (mine ? m.event_rune : m.event_rune_enemy)({ runes: event.data.runes, total: RUNES }),
         tone: mine ? 'good' : 'bad',
       };
+    case 'injection':
+      return mine ? { text: m.event_injection({ amount: event.data.amount }), tone: 'good' } : null;
     case 'released':
       return {
         text: mine ? m.event_released() : m.event_escaped(),

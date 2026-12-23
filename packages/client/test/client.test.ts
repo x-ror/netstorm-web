@@ -1697,6 +1697,9 @@ test('an emptied number field starts with nothing; a missing one keeps the defau
     normalizeOptions({ geyserPlacement: 'traditional' }, missions).geyserPlacement,
     'traditional',
   );
+  const sent = normalizeOptions({ injections: 300, injection: 2500 }, missions);
+  assert.deepEqual([sent.injections, sent.injection], [300, 2500]);
+  assert.equal(normalizeOptions({ injections: 7 }, missions).injections, 0);
 });
 
 test('a component missing a function its contract promises fails at mount', () => {

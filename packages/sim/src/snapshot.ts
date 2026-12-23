@@ -1,5 +1,13 @@
 import { UNIT_CLASSES, UNIT_GROUPS, type UnitDef } from './defs.js';
-import type { Advantage, Entity, GeyserState, Player, Shot, SpellOption } from './state.js';
+import type {
+  Advantage,
+  Entity,
+  GeyserState,
+  Injections,
+  Player,
+  Shot,
+  SpellOption,
+} from './state.js';
 import {
   HEADINGS,
   BRIDGE_SETS,
@@ -7,6 +15,8 @@ import {
   GENERATOR_RANGES,
   GEYSER_INTERVALS,
   GEYSER_PLACEMENTS,
+  INJECTION_INTERVALS,
+  INJECTION_VALUES,
   GEYSER_RESPAWNS,
   GEYSER_STOCKS,
   GEYSER_ZONES,
@@ -41,8 +51,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 56;
-export const RULES_VERSION = 120;
+export const SNAPSHOT_VERSION = 57;
+export const RULES_VERSION = 121;
 
 /** A grid of the map, row by row, as runs of one value: value, cells, value, cells… Most of the map is
  * sky, so they are far shorter than its cells written out. */
@@ -69,6 +79,7 @@ export interface WorldSnapshot {
   spells: SpellOption;
   obelisks: { left: number; next: number };
   geysers: GeyserState;
+  injections: Injections;
   terrain: Runs;
   owner: Runs;
   links: Runs;
@@ -610,6 +621,15 @@ function parseObelisks(raw: unknown): { left: number; next: number } {
   return { left: integer(value.left, 'obelisks.left'), next: integer(value.next, 'obelisks.next') };
 }
 
+function parseInjections(raw: unknown): Injections {
+  const value = record(raw, 'injections');
+  keys(value, ['interval', 'value'], 'injections');
+  return {
+    interval: choice(value.interval, INJECTION_INTERVALS, 'injections.interval'),
+    value: choice(value.value, INJECTION_VALUES, 'injections.value'),
+  };
+}
+
 function parseField(raw: unknown): GeyserState['field'] {
   const value = record(raw, 'geysers.field');
   keys(value, ['x0', 'y0', 'x1', 'y1'], 'geysers.field');
@@ -687,6 +707,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
       'spells',
       'obelisks',
       'geysers',
+      'injections',
       'terrain',
       'owner',
       'links',
@@ -739,6 +760,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
     spells: choice(value.spells, SPELL_OPTIONS, 'snapshot.spells'),
     obelisks: parseObelisks(value.obelisks),
     geysers: parseGeysers(value.geysers),
+    injections: parseInjections(value.injections),
     terrain: grid(value.terrain, 'terrain', Terrain.EdgeFarm),
     owner: grid(value.owner, 'owner', MAX_PLAYERS),
     links: grid(value.links, 'links', LINK_ALL),

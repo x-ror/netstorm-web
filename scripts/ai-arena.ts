@@ -6,6 +6,7 @@
  *   SEEDS=7 IDLE=1 MINUTES=30 npm run ai:arena     # an emperor against a side that does nothing
  *   LEVELS=knight,prince npm run ai:arena              # side 1 a knight, side 2 a prince
  *   SPELLS=obelisks npm run ai:arena                   # with the Spells option of the menu
+ *   PLACEMENT=none INJECTIONS=60 npm run ai:arena      # Geyser Placement, Resource Injections (s)
  *   SIZE=3 DENSITY=low npm run ai:arena                # Map Size (3 to 6) and Map Density
  *   MAP=duel npm run ai:arena                          # Map Mode: single, duel or divide
  *   SIDES=6 TEAMS=teams npm run ai:arena               # 2 to 8 sides: free, teams or hunted
@@ -23,6 +24,8 @@ import {
   createAiMemory,
   createMission,
   DIFFICULTY,
+  GEYSER_PLACEMENTS,
+  INJECTION_VALUES,
   HANDOUTS,
   generateMap,
   loadDefs,
@@ -54,6 +57,9 @@ const mode = TEAM_MODES.find((t) => t === process.env.TEAMS) ?? 'free';
 const places = battleSides(Number(process.env.SIDES ?? 2), mode);
 const SIDES = places.map(({ id }) => id);
 const themeOf = (id: number) => THEMES[SIDES.indexOf(id) % THEMES.length]!;
+const placement = GEYSER_PLACEMENTS.find((p) => p === process.env.PLACEMENT);
+const injections = Number(process.env.INJECTIONS ?? 0);
+const injection = Number(process.env.INJECTION ?? INJECTION_VALUES[0]);
 const spells = SPELL_OPTIONS.find((s) => s === process.env.SPELLS) ?? 'none';
 
 // Several seeds run as one process each, on their own cores; each prints its match whole.
@@ -109,7 +115,7 @@ for (const seed of seeds) {
       ],
       ai: !(idle && id !== 1),
     }),
-    { multiplayer: { spells } },
+    { multiplayer: { spells, placement, injections, injection } },
   );
   const memories = new Map(SIDES.map((p) => [p, createAiMemory(seed + p)]));
   const stats = Object.fromEntries(

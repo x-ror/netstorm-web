@@ -156,6 +156,8 @@ function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[])
       interval: options.geyserInterval,
       respawn: options.geyserRespawn,
       start: options.startGeysers,
+      injections: options.injections,
+      injection: options.injection,
     },
   });
 }

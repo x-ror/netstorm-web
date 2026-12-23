@@ -33,13 +33,17 @@ export const GEYSER_STOCKS = [2000, 3000, 4000, 5000] as const;
 export const GENERATOR_RANGES = [14, 22, 30, 38, 46] as const;
 /** "Spells": no Obelisks, Obelisks over the map, or every Spell by prayer (option index 9). */
 export const SPELL_OPTIONS = ['none', 'obelisks', 'prayer'] as const;
-/** "Geyser Placement": no new geysers, anywhere on the map, or evenly over its 16 zones. The
- * original's Synced and Timed are left out. */
-export const GEYSER_PLACEMENTS = ['none', 'traditional', 'balanced'] as const;
+/** "Geyser Placement": no new geysers, anywhere on the map, evenly over its 16 zones, in all 16 at
+ * once, or one each time whether anything fell or not. */
+export const GEYSER_PLACEMENTS = ['none', 'traditional', 'balanced', 'synced', 'timed'] as const;
 /** "Geyser Interval": seconds between two tries at a new geyser; 0 is None. */
 export const GEYSER_INTERVALS = [0, 30, 45, 60, 120] as const;
 /** "Geyser Respawn": what the Storm Power of the fallen is multiplied by on its way to new geysers. */
 export const GEYSER_RESPAWNS = [0.8, 0.9, 1, 1.1, 1.25] as const;
+/** "Resource Injections": seconds between two gifts of Storm Power to every side; 0 is None. */
+export const INJECTION_INTERVALS = [0, 30, 60, 120, 300, 600] as const;
+/** "Injection Value": the Storm Power of each. */
+export const INJECTION_VALUES = [500, 1000, 2500, 5000] as const;
 /** "Starting Geysers": what the count of geysers at the start is multiplied by. */
 export const STARTING_GEYSERS = [0, 0.8, 1, 1.5, 5] as const;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
@@ -552,6 +556,12 @@ export interface Crystal {
 export const GEYSER_ZONES = 16;
 export type SpellOption = (typeof SPELL_OPTIONS)[number];
 export type GeyserPlacement = (typeof GEYSER_PLACEMENTS)[number];
+/** The Storm Power the Furies send every side during a battle: how often, in seconds, 0 for never,
+ * and how much. */
+export interface Injections {
+  interval: number;
+  value: number;
+}
 /** The machinery of new geysers (nugget.cpp): the options, the pool of Storm Power they come
  * from, and when the next one is due. See rules/geysers.ts. */
 export interface GeyserState {
