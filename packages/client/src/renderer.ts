@@ -90,7 +90,7 @@ import {
   type Bolt,
 } from './lightning.js';
 import { Nimbians } from './nimbians.js';
-import { PIECE, crumble, scatter, shatter, type Piece } from './shrapnel.js';
+import { PIECE, crumble, dissolve, scatter, shatter, type Piece } from './shrapnel.js';
 import { MUZZLES } from './muzzles.js';
 import { drawMarks, frameBoxes, type Box } from './selection-marks.js';
 
@@ -2361,6 +2361,29 @@ export function createWorldRenderer(
     }
   }
 
+  /** A unit goes in the acid between two posts: its pixels are drawn to them. No one gets out. */
+  function dissolved(id: number, from: number, to: number): void {
+    const target = sprites.get(id);
+    const [first, last] = [from, to].map((post) => placements.get(post)?.entity);
+
+    if (!(target instanceof Sprite) || first?.kind !== 'building' || last?.kind !== 'building') {
+      return;
+    }
+
+    const corner = (b: DeepReadonly<Building>) => {
+      const { sx, sy } = project(b.x + b.fx, b.y + b.fy);
+      return { x: sx, y: sy };
+    };
+
+    dissolve(
+      pieces,
+      target.texture,
+      target.x - target.anchor.x * target.width,
+      target.y - target.anchor.y * target.height,
+      { posts: [corner(first), corner(last)], level: first.y === last.y },
+    );
+  }
+
   function breakUp(sprite: Sprite | Graphics, falls: boolean): void {
     if (sprite instanceof Sprite) {
       shatter(
@@ -2389,6 +2412,7 @@ export function createWorldRenderer(
     sacrificed,
     flash,
     collapse,
+    dissolved,
     fell,
     isletFell,
     ricochet,

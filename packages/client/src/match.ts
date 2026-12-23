@@ -487,6 +487,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   function hear(event: SimEvent): void {
     const mine = event.who === ui.viewer;
     const { sounds } = data;
+    const placeOf = (id: number) => {
+      const cell = renderer.placeOf(id);
+      return cell && cellMiddle(cell);
+    };
 
     switch (event.what) {
       case 'bridge':
@@ -495,7 +499,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         return sounds.play(mine ? 'somethingcreated' : undefined);
       // A Salvage crumbles the unit away with collapse.wav (Damageable.cpp).
       case 'salvaged':
-        return sounds.play(mine ? 'collapse' : undefined);
+        return sounds.play('collapse', placeOf(event.data.id));
       // "Upgrading!" (Factory.cpp): upgradeDone.wav where the Workshop stands, upgradeComplete.wav
       // to its owner.
       case 'upgrade': {
@@ -532,6 +536,8 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         return sounds.play('bridgefall', cellMiddle(event.data));
       case 'islet fell':
         return sounds.play('islandfall', cellMiddle(event.data));
+      case 'dissolved':
+        return sounds.play('dissolve', placeOf(event.data.id));
       case 'destroyed':
         return sounds.play(event.data.type === ALTAR ? 'altarburncollapse' : undefined);
       default:
@@ -548,12 +554,14 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         curtain = world.tick + AFTERMATH_SECONDS * TPS;
       }
 
-      if (event.what === 'destroyed' && event.who === ui.viewer) {
+      if ((event.what === 'destroyed' || event.what === 'dissolved') && event.who === ui.viewer) {
         hotkeys.lost(renderer.placeOf(event.data.id));
       }
 
       if (event.what === 'destroyed' || event.what === 'shattered') {
         renderer.explode(event.data.id);
+      } else if (event.what === 'dissolved') {
+        renderer.dissolved(event.data.id, event.data.from, event.data.to);
       } else if (event.what === 'salvaged') {
         renderer.collapse(event.data.id);
       } else if (

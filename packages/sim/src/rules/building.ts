@@ -22,13 +22,13 @@ import {
   type Player,
   type Transport,
 } from '../state.js';
-import { friendlyGround, joins, shakeBridges } from './bridges.js';
+import { burnBridges, friendlyGround, joins, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
 import { completeSacrifice, homeIsland, sacrificing } from './capture.js';
 import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
-import { footOf } from './reach.js';
+import { footOf, isHeld, markOf } from './reach.js';
 
 export function energy(world: WorldView, p: number): { own: number; total: number } {
   const pl = world.players.get(p);
@@ -863,15 +863,18 @@ export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): Co
   return null;
 }
 
-/** What a Meltdown deals to each enemy unit beside the Generator. Invented (`?`): the help says
- * only that it will "slightly damage enemy units". */
+/** What a Meltdown deals to each enemy unit it reaches, and how many cells from the middle of the
+ * Generator that is, half the width of the other thing added (FUN_0041f1f0, FUN_0041edb0). */
 const MELTDOWN_DAMAGE = 100;
+const MELTDOWN_REACH = 4;
 
 /**
  * "You can cause Generators to Meltdown to slightly damage enemy units or break through bridges";
  * "Sun Generators ... will never Meltdown". The original offers it for a Generator of the player's
- * own that has more than half of its hit points (netstorm.game 10.82). The Generator is lost, the
- * bridge around it falls, and every enemy unit within a cell of it is hurt.
+ * own that has more than half of its hit points (netstorm.game 10.82). Bridge that is not hard
+ * falls within three and a half cells of its middle, and lets go of the side of the blast a cell
+ * farther out; enemy units are hurt, those of the Air Attack Bases excepted. Then the Generator is
+ * lost, without a blast of its own, and shakes the bridge beside it as any lost unit does.
  */
 export function meltdown(
   world: World,
@@ -892,21 +895,23 @@ export function meltdown(
     return 'bad target';
   }
 
-  removeBuilding(world, b);
-  // Twice: sound bridge beside it cracks, and cracked bridge falls.
-  shakeBridges(world, b);
-  shakeBridges(world, { ...b, islet: false });
+  burnBridges(world, b, MELTDOWN_REACH);
 
   for (const e of world.entities.values()) {
-    const width = e.kind === 'building' ? e.fx : 1;
-    const height = e.kind === 'building' ? e.fy : 1;
-    const beside =
-      e.x + width >= b.x && e.x <= b.x + b.fx && e.y + height >= b.y && e.y <= b.y + b.fy;
+    if (!('hp' in e) || e.kind === 'flyer' || isHeld(e) || !world.hostile(b.owner, e.owner)) {
+      continue;
+    }
 
-    if (beside && 'owner' in e && world.hostile(b.owner, e.owner)) {
+    const { x, y, fx = 1, fy = 1 } = markOf(world, e);
+    const far = Math.hypot(x + (fx - b.fx) / 2 - b.x, y + (fy - b.fy) / 2 - b.y);
+
+    if (far <= MELTDOWN_REACH + fx / 2) {
       damage(world, b.owner, e, MELTDOWN_DAMAGE);
     }
   }
+
+  removeBuilding(world, b);
+  shakeBridges(world, b);
 
   world.emit({ what: 'destroyed', who: b.owner, data: { id: b.id, type: b.type } });
   return null;

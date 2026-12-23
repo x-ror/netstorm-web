@@ -643,6 +643,58 @@ test('Acid Barricades dissolve enemy units on the line between them, but not a P
   assert.equal(priest.hp, 1);
 });
 
+test('the acid takes guns without a blast and pays for them, not Workshops, Outposts or Altars', () => {
+  const world = mk();
+  world.addPlayer(1, 'Blue', 'rain', 0, []);
+  world.addPlayer(2, 'Red', 'wind', 0, []);
+  world.addIsland(0, 0, 100, 100, 2);
+  const cannon = world.spawnBuilding('suncannon', 2, 40, 26);
+  const beside = world.spawnTransport('sunwalker', 2, 43, 27); // a blast would reach it
+  const hidden = world.spawnTransport('bulf', 2, 41, 30);
+  hidden.invisible = 100;
+  const tower = world.spawnBuilding('rainblocker', 2, 41, 31, 0);
+  const large = [
+    world.spawnBuilding('sunfactory', 2, 36, 35),
+    world.spawnBuilding('outpost', 2, 38, 44),
+    world.spawnBuilding('altar', 2, 38, 49),
+    world.spawnBuilding('windvortex', 2, 37, 57),
+  ];
+  // Aerial Transports are caught in a cell beside the line, a Dust Devil two cells off to the east.
+  const floater = world.spawnTransport('sunballoon', 2, 42, 67);
+  const past = world.spawnTransport('sunballoon', 2, 43, 67);
+  world.spawnBuilding('rainfence', 1, 40, 20);
+  world.spawnBuilding('rainfence', 1, 40, 70);
+  // No longer than the forty cells of its range: a post in the middle.
+  world.spawnBuilding('rainfence', 1, 40, 47);
+  world.step();
+  const events = world.drainEvents();
+  const gone = [cannon, hidden, tower, floater].map((e) => e.id);
+  assert.deepEqual(
+    events.flatMap((e) => (e.what === 'dissolved' ? [e.data.id] : [])).sort((a, b) => a - b),
+    gone.sort((a, b) => a - b),
+  );
+  assert.ok(gone.every((id) => !world.entities.has(id)));
+  assert.ok([beside, past, ...large].every((e) => e.hp === e.hpMax));
+  // A quarter of the cannon, the Bulf and the Balloon; an Ice Tower pays nothing.
+  assert.equal(world.players.get(1)!.storm, (400 + 400 + 600) / 4);
+});
+
+test('the lightning of a Vander Tower passes through a force field', () => {
+  const world = mk();
+  world.addIsland(0, 0, 100, 100, 2);
+  world.spawnBuilding('sunfence', 2, 50, 20);
+  world.spawnBuilding('sunfence', 2, 50, 60);
+  world.spawnBuilding('thunderarcher', 1, 44, 40);
+  const base = world.spawnBuilding('rainaviary', 2, 54, 40);
+
+  for (let i = 0; i < 5 * TPS; i++) {
+    world.step();
+  }
+
+  const flyer = flyerOf(world, base);
+  assert.ok(!flyer || flyer.hp < flyer.hpMax);
+});
+
 test('a Sun Barricade field stops enemy shots and lets its owner fire through', () => {
   const world = mk();
   world.addIsland(0, 0, 100, 100, 2);
@@ -1248,10 +1300,15 @@ test('a Meltdown costs the Generator, hurts the enemy beside it and breaks the b
   for (let x = 30; x < 36; x++) {
     world.terrain[world.at(x, 40)] = 2;
     world.owner[world.at(x, 40)] = 1;
+    world.links[world.at(x, 40)] = 10; // east and west
   }
 
   const generator = world.spawnBuilding('windbattery', 1, 36, 39);
-  const foe = world.spawnBuilding('sunblocker', 2, 39, 39);
+  // Its middle is that of (37, 40): four cells away and half a unit's width.
+  const foe = world.spawnBuilding('sunblocker', 2, 41, 39); // 5 cells
+  const far = world.spawnBuilding('sunblocker', 2, 42, 43); // 7.2 cells
+  const walker = world.spawnTransport('bulf', 2, 34, 43); // 4.2 cells
+  const balloon = world.spawnTransport('rainballoon', 2, 41, 37); // the middle of its 2×2, 4.9
   const own = world.spawnBuilding('sunblocker', 1, 36, 42);
   const sun = world.spawnBuilding('sunbattery', 1, 10, 40);
   const melt = (target: number) => world.apply({ t: 'meltdown', player: 1, target });
@@ -1263,9 +1320,12 @@ test('a Meltdown costs the Generator, hurts the enemy beside it and breaks the b
   generator.hp = generator.hpMax;
   assert.equal(melt(generator.id), null);
   assert.ok(!world.entities.has(generator.id));
-  assert.equal(foe.hpMax - foe.hp, 100);
-  assert.equal(own.hp, own.hpMax);
-  assert.equal(world.terrain[world.at(35, 40)], 0);
+  assert.ok([foe, walker, balloon].every((e) => e.hpMax - e.hp === 100));
+  assert.ok([far, own].every((e) => e.hp === e.hpMax));
+  // Bridge falls within 3.5 cells of the middle; the cell 4 cells away lets go of that side.
+  const row = [31, 32, 33, 34, 35].map((x) => world.terrain[world.at(x, 40)]);
+  assert.deepEqual(row, [2, 2, 2, 0, 0]);
+  assert.equal(world.links[world.at(33, 40)], 8); // west alone
 });
 
 const lost = (b: { hp: number; hpMax: number }) => b.hpMax - b.hp;

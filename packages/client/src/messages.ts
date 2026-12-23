@@ -138,6 +138,7 @@ export function describeEvent(
         ? { text: m.event_altar_upgraded({ level: event.data.level }), tone: 'good' }
         : null;
     case 'destroyed':
+    case 'dissolved':
       return {
         text: mine
           ? m.event_lost({ name: name(event.data.type) })

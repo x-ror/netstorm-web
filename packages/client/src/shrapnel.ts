@@ -1,7 +1,7 @@
 /**
  * What is left of a unit that goes: its picture breaks into its pixels. A unit destroyed by damage
  * throws them out from its middle (FlyingShrapnel of netstorm.game 10.82, FUN_004719f0), one
- * salvaged lets them fall (Collapse). Time is in tenths of a second, as burning.ts counts it.
+ * salvaged lets them fall (Collapse), and the acid draws them to the posts of its Barricade. Time is in tenths of a second, as burning.ts counts it.
  */
 import type { Texture } from 'pixi.js';
 import { pixelsOf } from './burning.js';
@@ -103,6 +103,61 @@ export function crumble(
         vy: 0,
         fall: FALL.gravity,
         life: random() + FALL.least + random() * (most - FALL.least),
+        colour: (rgba[at]! << 16) | (rgba[at + 1]! << 8) | rgba[at + 2]!,
+      });
+    }
+  }
+}
+
+/** The acid pulls a unit apart: every pixel flies straight to the top of the nearer post, more or
+ * less, and is there as its time runs out, up to two seconds (DissolveEffect, FUN_0045d6f0). The
+ * top is 20.8 pixels west and 36.3 north of the far corner of the post. */
+const DISSOLVE = { spread: 10, stray: 0.25, least: 0.5, west: 20.8, north: 36.3 } as const;
+
+export interface Pull {
+  /** The far corners of the two posts, the western or northern one first. */
+  posts: readonly [{ x: number; y: number }, { x: number; y: number }];
+  /** Whether they stand on one row, not one column. */
+  level: boolean;
+}
+
+export function dissolve(
+  pieces: Piece[],
+  texture: Texture,
+  left: number,
+  top: number,
+  { posts, level }: Pull,
+  random: () => number = Math.random,
+): void {
+  const picture = pixelsOf(texture);
+
+  if (!picture) {
+    return;
+  }
+
+  const { width, height, rgba } = picture;
+  const half = (level ? width : height) / 2;
+
+  for (let y = 0; y < height; y += PIECE) {
+    for (let x = 0; x < width; x += PIECE) {
+      const at = (y * width + x) * 4;
+
+      if (rgba[at + 3] === 0) {
+        continue;
+      }
+
+      const along = level ? x : y;
+      const life = (Math.abs(along - half) / half + random()) * DISSOLVE.spread;
+      const stray = (random() * 2 - 1) * half * 2 * DISSOLVE.stray;
+      const post = posts[along + stray < half ? 0 : 1];
+      const lasts = Math.max(life, DISSOLVE.least);
+      pieces.push({
+        x: left + x,
+        y: top + y,
+        vx: (post.x - DISSOLVE.west - left - x) / lasts,
+        vy: (post.y - DISSOLVE.north - top - y) / lasts,
+        fall: 0,
+        life: lasts,
         colour: (rgba[at]! << 16) | (rgba[at + 1]! << 8) | rgba[at + 2]!,
       });
     }
