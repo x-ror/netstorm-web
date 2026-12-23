@@ -1,0 +1,171 @@
+<script lang="ts">
+  import {
+    BRIDGE_SETS,
+    BRIDGE_SLOTS,
+    GENERATOR_RANGES,
+    GEYSER_INTERVALS,
+    GEYSER_PLACEMENTS,
+    GEYSER_RESPAWNS,
+    GEYSER_STOCKS,
+    KILL_REWARDS,
+    SPELL_OPTIONS,
+    STARTING_GEYSERS,
+    UNIT_RATES,
+  } from '@netstorm/sim';
+  import {
+    BRIDGE_LABELS,
+    GENERATOR_RANGE_LABELS,
+    GEYSER_PLACEMENT_LABELS,
+    ISLAND_COUNTS,
+    MAX_SEED,
+    MAX_STORM,
+    SPELL_LABELS,
+    STARTING_GEYSER_LABELS,
+    UNIT_RATE_NAMES,
+  } from '../options.js';
+  import { m } from '../paraglide/messages.js';
+  import type { BattleOptionsProps } from './contracts.js';
+
+  /** The options of a battle that is not a mission's: `fixed`, they are only to be looked at. */
+  let { options = $bindable(), fixed = false }: BattleOptionsProps = $props();
+
+  const PER_CENT = 100;
+</script>
+
+<fieldset class="menu-form" disabled={fixed}>
+  <label>
+    {m.menu_islands()}
+    <select name="islands" bind:value={options.islands}>
+      {#each ISLAND_COUNTS as count (count)}
+        <option value={count}>
+          {count}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_generator_range()}
+    <select name="generatorRange" bind:value={options.generatorRange}>
+      {#each GENERATOR_RANGES as cells, i (cells)}
+        <option value={cells}>
+          {m.menu_range_option({ name: GENERATOR_RANGE_LABELS[i]?.() ?? '', cells })}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_spells()}
+    <select name="spells" bind:value={options.spells}>
+      {#each SPELL_OPTIONS as id (id)}
+        <option value={id}>
+          {SPELL_LABELS[id]()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_geysers()}
+    <select name="startGeysers" bind:value={options.startGeysers}>
+      {#each STARTING_GEYSERS as share, i (share)}
+        <option value={share}>
+          {STARTING_GEYSER_LABELS[i]?.()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_geyser_placement()}
+    <select name="geyserPlacement" bind:value={options.geyserPlacement}>
+      {#each GEYSER_PLACEMENTS as id (id)}
+        <option value={id}>
+          {GEYSER_PLACEMENT_LABELS[id]()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_geyser_interval()}
+    <select name="geyserInterval" bind:value={options.geyserInterval}>
+      {#each GEYSER_INTERVALS as seconds (seconds)}
+        <option value={seconds}>
+          {seconds ? m.menu_geyser_interval_option({ seconds }) : m.menu_none()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_geyser_respawn()}
+    <select name="geyserRespawn" bind:value={options.geyserRespawn}>
+      {#each GEYSER_RESPAWNS as share (share)}
+        <option value={share}>
+          {m.menu_geyser_respawn_option({ share: Math.round(share * PER_CENT) })}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_bridges()}
+    <select name="bridges" bind:value={options.bridges}>
+      {#each BRIDGE_SETS as id (id)}
+        <option value={id}>
+          {BRIDGE_LABELS[id]()}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_bridge_slots()}
+    <select name="slots" bind:value={options.slots}>
+      {#each BRIDGE_SLOTS as slots (slots)}
+        <option value={slots}>
+          {slots}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_unit_rate()}
+    <select name="unitRate" bind:value={options.unitRate}>
+      {#each UNIT_RATES as seconds, i (seconds)}
+        <option value={seconds}>
+          {m.menu_unit_rate_option({ name: UNIT_RATE_NAMES[i] ?? '', seconds })}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_kill_reward()}
+    <select name="killReward" bind:value={options.killReward}>
+      {#each KILL_REWARDS as share (share)}
+        <option value={share}>
+          {m.menu_kill_reward_option({ share })}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_geyser_stock()}
+    <select name="geyserStock" bind:value={options.geyserStock}>
+      {#each GEYSER_STOCKS as stock (stock)}
+        <option value={stock}>
+          {stock}
+        </option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {m.menu_storm()}
+    <input
+      name="storm"
+      type="number"
+      min="0"
+      max={MAX_STORM}
+      step="100"
+      bind:value={options.storm}
+    />
+  </label>
+  <label>
+    {m.menu_seed()}
+    <input name="seed" type="number" min="0" max={MAX_SEED} bind:value={options.seed} />
+  </label>
+</fieldset>

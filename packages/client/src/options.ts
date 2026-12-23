@@ -23,6 +23,7 @@ import {
   type SpellOption,
   type Theme,
 } from '@netstorm/sim';
+import type { Settings } from '@netstorm/net';
 import type { Mission } from './game-data.js';
 import { m } from './paraglide/messages.js';
 
@@ -225,6 +226,29 @@ export function normalizeOptions(
     killReward: oneOf(KILL_REWARDS, Number(raw.killReward), d.killReward),
     geyserStock: oneOf(GEYSER_STOCKS, Number(raw.geyserStock), d.geyserStock),
   };
+}
+
+/** The options that make a battle what it is, for everybody in it. */
+const BATTLE_OPTIONS = [
+  'seed',
+  'islands',
+  'storm',
+  'startGeysers',
+  'geyserPlacement',
+  'geyserInterval',
+  'geyserRespawn',
+  'spells',
+  'generatorRange',
+  'bridges',
+  'slots',
+  'unitRate',
+  'killReward',
+  'geyserStock',
+] as const satisfies readonly (keyof MatchOptions)[];
+
+/** The options of a battle as its players tell them to each other. */
+export function settingsOf(options: MatchOptions): Settings {
+  return Object.fromEntries(BATTLE_OPTIONS.map((key) => [key, options[key]]));
 }
 
 /** The last options, remembered per browser; storage may be unavailable. A first visit is in the

@@ -3,25 +3,38 @@ import type { DefTable } from '@netstorm/sim';
 import type { Atlas } from './assets.js';
 import type { Chapter, Mission } from './game-data.js';
 import { doneMissions } from './campaign.js';
+import type { NetBattle } from './net.js';
 import { loadOptions, saveOptions, type MatchOptions } from './options.js';
 import { typed, type MenuProps } from './ui/contracts.js';
 import Menu from './ui/Menu.svelte';
 import { setLocale } from './paraglide/runtime.js';
 
-/** Show the skirmish setup and resolve with the chosen options when the player starts. */
+/** What the player has chosen to play: by himself, or a battle the server has started. */
+export interface Choice {
+  options: MatchOptions;
+  battle?: NetBattle;
+}
+
+/** Show the menu and resolve with what is chosen when a battle starts. */
 export function showMenu(
   root: HTMLElement,
   texts: Record<'uk' | 'en', Mission[]>,
   campaign: Record<'uk' | 'en', Chapter[]>,
   defs: DefTable,
   atlas: Atlas,
-  sound: Pick<MenuProps, 'muted' | 'onmovie'>,
-): Promise<MatchOptions> {
+  more: Pick<MenuProps, 'muted' | 'onmovie' | 'server' | 'room'>,
+): Promise<Choice> {
   root.hidden = false;
   const initial = loadOptions(texts.en, document.documentElement.lang);
   // The interface speaks the language last chosen, as the missions' texts do.
   setLocale(initial.lang, { reload: false });
   return new Promise((resolve) => {
+    const start = (options: MatchOptions, battle?: NetBattle) => {
+      saveOptions(options);
+      void unmount(menu);
+      root.hidden = true;
+      resolve({ options, battle });
+    };
     const menu = mount(typed<MenuProps, Record<string, never>>(Menu), {
       target: root,
       props: {
@@ -32,13 +45,9 @@ export function showMenu(
         defs,
         atlas,
         initial,
-        ...sound,
-        onstart: (options: MatchOptions) => {
-          saveOptions(options);
-          void unmount(menu);
-          root.hidden = true;
-          resolve(options);
-        },
+        ...more,
+        onstart: start,
+        onbattle: start,
       },
     });
   });

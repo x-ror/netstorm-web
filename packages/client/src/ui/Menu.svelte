@@ -1,44 +1,23 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import {
-    BRIDGE_SETS,
-    BRIDGE_SLOTS,
-    DIFFICULTIES,
-    GENERATOR_RANGES,
-    GEYSER_INTERVALS,
-    GEYSER_PLACEMENTS,
-    GEYSER_RESPAWNS,
-    GEYSER_STOCKS,
-    SPELL_OPTIONS,
-    STARTING_GEYSERS,
-    KILL_REWARDS,
-    UNIT_RATES,
-  } from '@netstorm/sim';
+  import { DIFFICULTIES } from '@netstorm/sim';
   import type { Mission } from '../game-data.js';
   import {
-    BRIDGE_LABELS,
     CAMPAIGN_LEVEL_LABELS,
     CAMPAIGN_LEVELS,
     DIFFICULTY_LABELS,
-    GEYSER_PLACEMENT_LABELS,
-    GENERATOR_RANGE_LABELS,
-    SPELL_LABELS,
-    STARTING_GEYSER_LABELS,
-    ISLAND_COUNTS,
     MAX_SEED,
-    MAX_STORM,
-    PLAYABLE_THEMES,
-    UNIT_RATE_NAMES,
     normalizeOptions,
     rankNote,
     type MatchOptions,
-    type PlayableTheme,
   } from '../options.js';
   import type { MenuProps } from './contracts.js';
+  import BattleOptions from './BattleOptions.svelte';
+  import Furies from './Furies.svelte';
   import Intro from './Intro.svelte';
+  import Lobby from './Lobby.svelte';
   import UnitIcon from './UnitIcon.svelte';
   import { knowledgeOf } from '../knowledge.js';
-  import { unitName } from '../messages.js';
   import { m } from '../paraglide/messages.js';
   import { setLocale } from '../paraglide/runtime.js';
 
@@ -53,23 +32,11 @@
     muted,
     onmovie,
     onstart,
+    server,
+    room,
+    onbattle,
   }: MenuProps = $props();
 
-  /** Each Fury on its card: its name and the units it is known by. */
-  const FURIES: Record<PlayableTheme, { name: () => string; units: string[] }> = {
-    wind: { name: m.fury_wind, units: ['windarcher', 'windblocker', 'windflyer'] },
-    rain: { name: m.fury_rain, units: ['raincannon', 'rainblocker', 'rainflyer'] },
-    thunder: { name: m.fury_thunder, units: ['thundercannon', 'thunderarcher', 'thunderblocker'] },
-  };
-
-  /** The units a Fury is known by, named in the player's language. */
-  function noteOf(theme: PlayableTheme): string {
-    return FURIES[theme].units.map((id) => unitName(id, defs.get(id)?.name ?? id)).join(', ');
-  }
-
-  const TEMPLE_ICON = 64; // pixels of a Temple on a Fury's card
-  const ENEMY_ICON = 32;
-  const PER_CENT = 100;
   /** Names a mission file gives where it names no one. */
   const GENERIC_ENEMIES: ReadonlySet<string> = new Set(['player', 'суперник']);
 
@@ -106,8 +73,11 @@
   let list: HTMLElement | undefined = $state();
   /** The briefing, or the Knowledge the mission gives ("Review Knowledge"). */
   let view: 'briefing' | 'knowledge' = $state('briefing');
-  /** The title screen with its three categories, or one of them opened. */
-  let screen: 'main' | 'missions' | 'skirmish' | 'settings' = $state('main');
+  /** The title screen with its categories, or one of them opened. Whoever comes by a friend's link
+   * is at the friend's room at once. */
+  let screen: 'main' | 'missions' | 'skirmish' | 'network' | 'settings' = $state(
+    untrack(() => (server && room ? 'network' : 'main')),
+  );
 
   /** The introduction of the original plays over the title screen. */
   let movie = $state(false);
@@ -116,6 +86,8 @@
     movie = playing;
     onmovie(playing);
   }
+
+  const newSeed = (): number => Math.floor(Math.random() * MAX_SEED) + 1;
 
   /** Escape goes back from a category to the title screen. */
   function back(event: KeyboardEvent): void {
@@ -171,6 +143,12 @@
 
   function start(event: SubmitEvent): void {
     event.preventDefault();
+
+    // There the battle starts when the server says so.
+    if (screen === 'network') {
+      return;
+    }
+
     // The page the battle is started from says what it is.
     const mode = screen === 'skirmish' ? 'skirmish' : 'mission';
     onstart(normalizeOptions({ ...options, mode }, missions));
@@ -194,11 +172,23 @@
           onclick={() => {
             screen = 'skirmish';
             // A fresh map each visit; the seed stays in the field to be kept or shared.
-            options.seed = Math.floor(Math.random() * MAX_SEED) + 1;
+            options.seed = newSeed();
           }}
         >
           {m.menu_skirmish()}<small>{m.menu_skirmish_note()}</small>
         </button>
+        {#if server}
+          <button
+            type="button"
+            class="category"
+            onclick={() => {
+              screen = 'network';
+              options.seed = newSeed();
+            }}
+          >
+            {m.menu_network()}<small>{m.menu_network_note()}</small>
+          </button>
+        {/if}
         <button type="button" class="category" onclick={() => (screen = 'settings')}>
           {m.menu_settings()}<small>{m.menu_settings_note()}</small>
         </button>
@@ -220,6 +210,8 @@
               {m.menu_missions()}
             {:else if screen === 'skirmish'}
               {m.menu_skirmish()}
+            {:else if screen === 'network'}
+              {m.menu_network()}
             {:else}
               {m.menu_settings()}
             {/if}
@@ -303,41 +295,9 @@
           <div class="skirmish">
             <div class="column">
               <h3>{m.menu_your_fury()}</h3>
-              <div class="furies">
-                {#each PLAYABLE_THEMES as id (id)}
-                  <label class="fury theme-{id}">
-                    <input type="radio" name="theme" value={id} bind:group={options.theme} />
-                    <UnitIcon
-                      {atlas}
-                      type="{id}vortex"
-                      name={FURIES[id].name()}
-                      size={TEMPLE_ICON}
-                    />
-                    <b>{FURIES[id].name()}</b>
-                    <small>{noteOf(id)}</small>
-                  </label>
-                {/each}
-              </div>
+              <Furies name="theme" {defs} {atlas} bind:value={options.theme} />
               <h3>{m.menu_opponent()}</h3>
-              <div class="furies small">
-                {#each PLAYABLE_THEMES as id (id)}
-                  <label class="fury theme-{id}">
-                    <input
-                      type="radio"
-                      name="enemyTheme"
-                      value={id}
-                      bind:group={options.enemyTheme}
-                    />
-                    <UnitIcon
-                      {atlas}
-                      type="{id}vortex"
-                      name={FURIES[id].name()}
-                      size={ENEMY_ICON}
-                    />
-                    <b>{FURIES[id].name()}</b>
-                  </label>
-                {/each}
-              </div>
+              <Furies name="enemyTheme" {defs} {atlas} small bind:value={options.enemyTheme} />
               <div class="segmented">
                 <label>
                   <input type="radio" name="opponent" value="ai" bind:group={options.opponent} />
@@ -368,152 +328,19 @@
             </div>
             <div class="column">
               <h3>{m.menu_battle_options()}</h3>
-              <div class="menu-form">
-                <label>
-                  {m.menu_islands()}
-                  <select name="islands" bind:value={options.islands}>
-                    {#each ISLAND_COUNTS as count (count)}
-                      <option value={count}>
-                        {count}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_generator_range()}
-                  <select name="generatorRange" bind:value={options.generatorRange}>
-                    {#each GENERATOR_RANGES as cells, i (cells)}
-                      <option value={cells}>
-                        {m.menu_range_option({ name: GENERATOR_RANGE_LABELS[i]?.() ?? '', cells })}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_spells()}
-                  <select name="spells" bind:value={options.spells}>
-                    {#each SPELL_OPTIONS as id (id)}
-                      <option value={id}>
-                        {SPELL_LABELS[id]()}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_geysers()}
-                  <select name="startGeysers" bind:value={options.startGeysers}>
-                    {#each STARTING_GEYSERS as share, i (share)}
-                      <option value={share}>
-                        {STARTING_GEYSER_LABELS[i]?.()}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_geyser_placement()}
-                  <select name="geyserPlacement" bind:value={options.geyserPlacement}>
-                    {#each GEYSER_PLACEMENTS as id (id)}
-                      <option value={id}>
-                        {GEYSER_PLACEMENT_LABELS[id]()}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_geyser_interval()}
-                  <select name="geyserInterval" bind:value={options.geyserInterval}>
-                    {#each GEYSER_INTERVALS as seconds (seconds)}
-                      <option value={seconds}>
-                        {seconds ? m.menu_geyser_interval_option({ seconds }) : m.menu_none()}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_geyser_respawn()}
-                  <select name="geyserRespawn" bind:value={options.geyserRespawn}>
-                    {#each GEYSER_RESPAWNS as share (share)}
-                      <option value={share}>
-                        {m.menu_geyser_respawn_option({ share: Math.round(share * PER_CENT) })}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_bridges()}
-                  <select name="bridges" bind:value={options.bridges}>
-                    {#each BRIDGE_SETS as id (id)}
-                      <option value={id}>
-                        {BRIDGE_LABELS[id]()}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_bridge_slots()}
-                  <select name="slots" bind:value={options.slots}>
-                    {#each BRIDGE_SLOTS as slots (slots)}
-                      <option value={slots}>
-                        {slots}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_unit_rate()}
-                  <select name="unitRate" bind:value={options.unitRate}>
-                    {#each UNIT_RATES as seconds, i (seconds)}
-                      <option value={seconds}>
-                        {m.menu_unit_rate_option({ name: UNIT_RATE_NAMES[i] ?? '', seconds })}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_kill_reward()}
-                  <select name="killReward" bind:value={options.killReward}>
-                    {#each KILL_REWARDS as share (share)}
-                      <option value={share}>
-                        {m.menu_kill_reward_option({ share })}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_geyser_stock()}
-                  <select name="geyserStock" bind:value={options.geyserStock}>
-                    {#each GEYSER_STOCKS as stock (stock)}
-                      <option value={stock}>
-                        {stock}
-                      </option>
-                    {/each}
-                  </select>
-                </label>
-                <label>
-                  {m.menu_storm()}
-                  <input
-                    name="storm"
-                    type="number"
-                    min="0"
-                    max={MAX_STORM}
-                    step="100"
-                    bind:value={options.storm}
-                  />
-                </label>
-                <label>
-                  {m.menu_seed()}
-                  <input
-                    name="seed"
-                    type="number"
-                    min="0"
-                    max={MAX_SEED}
-                    bind:value={options.seed}
-                  />
-                </label>
-              </div>
+              <BattleOptions bind:options />
               <button type="submit" class="primary start-button">{m.menu_start()}</button>
             </div>
           </div>
+        {:else if screen === 'network' && server}
+          <Lobby
+            {server}
+            {room}
+            {defs}
+            {atlas}
+            bind:options
+            onbattle={(battle) => onbattle(normalizeOptions(options, missions), battle)}
+          />
         {:else}
           <div class="settings">
             <h3>{m.menu_language()}</h3>

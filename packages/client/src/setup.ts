@@ -10,11 +10,13 @@ import {
   type Difficulty,
   W,
   type DefTable,
+  type MissionPlayer,
   type World,
 } from '@netstorm/sim';
+import type { Seat, Settings } from '@netstorm/net';
 import type { Maps, Mission } from './game-data.js';
 import { grantedBy } from './hotkeys.js';
-import { opponentOf, type MatchOptions } from './options.js';
+import { normalizeOptions, opponentOf, type MatchOptions, type PlayableTheme } from './options.js';
 import { loadProfile, type Profile } from './profile.js';
 import { lessonsOf, PLENTY_OF_BRIDGE } from './tutorial.js';
 import { m } from './paraglide/messages.js';
@@ -51,6 +53,55 @@ function alignmentDraw(seed: number, side: number, difficulty: Difficulty): numb
   return 1 + ((Math.imul(seed ^ (side * SIDE_SALT), HASH) >>> 0) % draws);
 }
 
+/** A side of a battle on a made-up map. */
+interface Fighter extends MissionPlayer {
+  id: number;
+  theme: PlayableTheme;
+}
+
+const battleOf = (options: MatchOptions) => ({
+  bridges: options.bridges,
+  slots: options.slots,
+  unitRate: options.unitRate,
+  killReward: options.killReward,
+  geyserStock: options.geyserStock,
+});
+
+/** A battle on a map made up from its seed: two homes and the islands asked for, with the geysers
+ * of a multiplayer battle. */
+function fight(defs: DefTable, options: MatchOptions, sides: readonly [Fighter, Fighter]): World {
+  const made = generateMap(options.seed, { islands: options.islands, sides });
+  return createMission(defs, options.seed, made, (id) => sides.find((side) => side.id === id)!, {
+    ...battleOf(options),
+    generatorRange: options.generatorRange,
+    multiplayer: {
+      spells: options.spells,
+      placement: options.geyserPlacement,
+      interval: options.geyserInterval,
+      respawn: options.geyserRespawn,
+      start: options.startGeysers,
+    },
+  });
+}
+
+/**
+ * The world of a battle between people. Each of them builds it for himself, so it has to come out
+ * the same for all: nothing in it is the player's own, not even the words of his language.
+ */
+export function createNetWorld(defs: DefTable, seats: readonly Seat[], settings: Settings): World {
+  const options = normalizeOptions(settings, []);
+  const sides = seats.map(({ id, name, theme, known, altarLevel }) => ({
+    id,
+    name,
+    theme,
+    storm: options.storm,
+    tech: [...new Set([...MULTIPLAYER_TECH, ...known.filter((unit) => defs.has(unit))])],
+    altarLevel,
+    ai: false,
+  }));
+  return fight(defs, options, [sides[0]!, sides[1]!]);
+}
+
 export function createMatchWorld(
   defs: DefTable,
   maps: Maps,
@@ -78,13 +129,7 @@ export function createMatchWorld(
           // The first tutorial has no geyser until the player has practised laying bridge.
           ...(tutorial?.number === 1 ? { geysersAfter: PLENTY_OF_BRIDGE } : {}),
         }
-      : {
-          bridges: options.bridges,
-          slots: options.slots,
-          unitRate: options.unitRate,
-          killReward: options.killReward,
-          geyserStock: options.geyserStock,
-        };
+      : battleOf(options);
   const storm = mission ? mission.storm : options.storm;
 
   // A mission is played on its map as the original stores it: the islands, bridges and units of
@@ -134,52 +179,28 @@ export function createMatchWorld(
   // A skirmish is fought on a map made up from its seed: two homes and the islands the menu asks
   // for, with the geysers of a multiplayer battle.
   if (options.mode === 'skirmish') {
-    const made = generateMap(options.seed, {
-      islands: options.islands,
-      sides: [
-        { id: ME, theme: options.theme },
-        { id: ENEMY, theme: options.enemyTheme },
-      ],
-    });
     // The player knows what a multiplayer battle starts with and what the Furies have granted him
     // in the battles before; the computer, the same start and one of the original's alignments.
-    return createMission(
-      defs,
-      options.seed,
-      made,
-      (id) => {
-        const side =
-          id === ME
-            ? { name: m.player_you(), theme: options.theme }
-            : { name: enemy, theme: options.enemyTheme };
-        let known: readonly string[] = id === ME ? profile.known : [];
-
-        if (computer(id)) {
-          known = aiAlignment(alignmentDraw(options.seed, id, options.difficulty)).tech;
-        }
-
-        const handout = computer(id) ? HANDOUTS[options.difficulty] : undefined;
-        return {
-          ...side,
-          storm: options.storm + (handout?.storm ?? 0),
-          ...(handout ? { income: handout.income, advantage: handout.advantage } : {}),
-          tech: [...MULTIPLAYER_TECH, ...known],
-          altarLevel: id === ME && !computer(id) ? profile.altarLevel : 1,
-          ai: computer(id),
-        };
-      },
-      {
-        ...battle,
-        generatorRange: options.generatorRange,
-        multiplayer: {
-          spells: options.spells,
-          placement: options.geyserPlacement,
-          interval: options.geyserInterval,
-          respawn: options.geyserRespawn,
-          start: options.startGeysers,
-        },
-      },
-    );
+    const sideOf = (id: number, name: string, theme: PlayableTheme): Fighter => {
+      const mine = id === ME && !computer(id);
+      const draw = alignmentDraw(options.seed, id, options.difficulty);
+      const known = computer(id) ? aiAlignment(draw).tech : profile.known;
+      const handout = computer(id) ? HANDOUTS[options.difficulty] : undefined;
+      return {
+        id,
+        name,
+        theme,
+        storm: options.storm + (handout?.storm ?? 0),
+        ...(handout ? { income: handout.income, advantage: handout.advantage } : {}),
+        tech: [...MULTIPLAYER_TECH, ...(mine || computer(id) ? known : [])],
+        altarLevel: mine ? profile.altarLevel : 1,
+        ai: computer(id),
+      };
+    };
+    return fight(defs, options, [
+      sideOf(ME, m.player_you(), options.theme),
+      sideOf(ENEMY, enemy, options.enemyTheme),
+    ]);
   }
 
   // A mission without a map: both bases are rectangles at fixed spots, each with the Fury the

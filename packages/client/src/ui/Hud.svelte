@@ -228,14 +228,16 @@
       </button>
     {/if}
     <span class="sep"></span>
-    <button
-      class={['icon-button', { on: model.paused }]}
-      aria-label={model.paused ? m.hud_resume() : m.hud_pause()}
-      title="{model.paused ? m.hud_resume() : m.hud_pause()} (Space)"
-      onclick={actions.togglePause}
-    >
-      <Glyph name={model.paused ? 'play' : 'pause'} />
-    </button>
+    {#if !model.online}
+      <button
+        class={['icon-button', { on: model.paused }]}
+        aria-label={model.paused ? m.hud_resume() : m.hud_pause()}
+        title="{model.paused ? m.hud_resume() : m.hud_pause()} (Space)"
+        onclick={actions.togglePause}
+      >
+        <Glyph name={model.paused ? 'play' : 'pause'} />
+      </button>
+    {/if}
     <button
       class="icon-button"
       aria-label={m.hud_sound()}
@@ -400,6 +402,10 @@
       <div class={line.tone}><time>{line.time}</time> {line.text}</div>
     {/each}
   </div>
+{/if}
+
+{#if model?.holdup}
+  <p id="holdup" role="status">{model.holdup}</p>
 {/if}
 
 {#if model?.inFingers}

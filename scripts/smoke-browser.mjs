@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
@@ -24,6 +25,14 @@ const server = spawn(
     stdio: 'pipe',
   },
 );
+// The server of battles between people, for the two who meet near the end.
+const NET_PORT = '4175';
+const battles = spawn(process.execPath, ['--import', 'tsx', 'packages/server/src/main.ts'], {
+  cwd: new URL('../', import.meta.url),
+  env: { ...process.env, PORT: NET_PORT, HOST: '127.0.0.1' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+const serving = once(battles.stdout, 'data');
 // Ten minutes of battle, played in Node beside the rest of the test.
 const golden = promisify(execFile)(
   process.execPath,
@@ -460,6 +469,98 @@ try {
   await viewer.close();
   assert.deepEqual(errors, []);
 
+  // Two people in two browsers, each in his own language: one opens a room, the other comes by its
+  // link, and both see the same battle, on the server's turns.
+  await serving;
+  const people = [];
+
+  const arrive = async (address) => {
+    const person = await (await browser.newContext()).newPage();
+    person.on('pageerror', (error) => errors.push(error.message));
+    await person.goto(address, { waitUntil: 'networkidle' });
+    people.push(person);
+    return person;
+  };
+
+  const host = await arrive(`${url}?server=ws://127.0.0.1:${NET_PORT}/net`);
+  await host.getByRole('button', { name: /Гра через мережу/ }).click();
+  await host.getByRole('button', { name: 'Створити бій' }).click();
+  const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
+  const guest = await arrive(invitation.replace(url, `${url}en/`));
+  await guest.getByLabel('Your name').fill('Marquis');
+  await guest.getByRole('button', { name: 'Join' }).click();
+  await host.getByText('Marquis').waitFor();
+  await host.getByRole('button', { name: 'Почати бій' }).click();
+  await Promise.all(people.map((p) => p.waitForFunction(() => window.ns?.world.tick > 5)));
+
+  // Each sends his Priest a step away, by the click that does it.
+  const priests = (person) =>
+    person.evaluate(() => [1, 2].map((id) => [ns.world.priestOf(id).x, ns.world.priestOf(id).y]));
+  const homes = await priests(host);
+  assert.deepEqual(await priests(guest), homes);
+
+  for (const person of people) {
+    // A bare spot of his island two cells or more from him, wherever the map of this seed has one.
+    const spot = await person.evaluate(() => {
+      const { world, ui, camera, cameraTools } = window.ns;
+      const priest = world.priestOf(ui.viewer);
+      ui.selected = priest.id;
+
+      for (let away = 24; away < 200; away += 8) {
+        for (const [dx, dy] of [
+          [0, 1],
+          [1, 0],
+          [-1, 0],
+          [0, -1],
+        ]) {
+          const at = [innerWidth / 2 + dx * away, innerHeight / 2 + dy * away];
+          const cell = cameraTools.cellAt(camera, ...at);
+          const i = cell.y * 256 + cell.x;
+          const far = Math.max(Math.abs(cell.x - priest.x), Math.abs(cell.y - priest.y)) >= 2;
+
+          if (far && world.terrain[i] === 1 && world.owner[i] === ui.viewer && !world.occupant[i]) {
+            return at;
+          }
+        }
+      }
+
+      return null;
+    });
+    assert.ok(spot, 'no room to walk');
+    await person.mouse.click(...spot);
+  }
+
+  await Promise.all(
+    people.map((p) =>
+      p.waitForFunction(
+        (at) =>
+          at.every(
+            ([x, y], i) => ns.world.priestOf(i + 1).x !== x || ns.world.priestOf(i + 1).y !== y,
+          ),
+        homes,
+      ),
+    ),
+  );
+  // Behind another tab there are no frames, and the battle goes on all the same.
+  await guest.evaluate(() => Object.defineProperty(document, 'hidden', { get: () => true }));
+  await Promise.all(people.map((p) => p.waitForFunction(() => window.ns.world.tick > 110)));
+  const hashes = await Promise.all(
+    people.map((p) =>
+      p.evaluate(() => ns.match.export().frames.filter(({ tick }) => tick === 50 || tick === 100)),
+    ),
+  );
+  assert.equal(hashes[0].length, 2);
+  assert.deepEqual(hashes[1], hashes[0]);
+
+  // One leaves, and the other is told and plays on by himself.
+  await guest.close();
+  await host.getByText('Суперник вийшов').waitFor();
+  await host.getByRole('button', { name: 'Воювати далі' }).click();
+  const alone = await host.evaluate(() => ns.world.tick);
+  await host.waitForFunction((tick) => ns.world.tick > tick + 5, alone);
+  await host.close();
+  assert.deepEqual(errors, []);
+
   // Without a network: a browser that has opened the game once starts it with the server gone, in
   // either language, and plays. The last of the test, for it takes the server away.
   const traveller = await browser.newContext();
@@ -480,9 +581,10 @@ try {
   assert.deepEqual(errors, []);
 
   console.log(
-    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay, ten minutes of battle as in Node and a start without a network.',
+    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay, ten minutes of battle as in Node, a battle of two over the network and a start without one.',
   );
 } finally {
   await browser?.close();
   server.kill();
+  battles.kill();
 }

@@ -212,6 +212,7 @@ export class Room {
       member.late ??= now;
 
       if (now - member.late >= PATIENCE_MS) {
+        this.say(id, { t: 'refused', why: 'late' });
         this.leave(id);
       } else {
         late.push(id);

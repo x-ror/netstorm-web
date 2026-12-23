@@ -4,7 +4,8 @@ import type { Atlas } from '../assets.js';
 import type { Level } from '../counter.js';
 import type { Chapter, Encyclopedia, Mission } from '../game-data.js';
 import type { Card, HudActions, HudModel, LogLine, Page } from '../hud-model.js';
-import type { MatchOptions } from '../options.js';
+import type { NetBattle } from '../net.js';
+import type { MatchOptions, PlayableTheme } from '../options.js';
 
 /**
  * What each component takes and what it lets its caller do. Nothing reads the types of a .svelte
@@ -41,6 +42,33 @@ export type IntroProps = {
   onclose(): void;
 };
 
+export type FuriesProps = {
+  /** The name of the choice in its form. */
+  name: string;
+  defs: DefTable;
+  atlas: Atlas;
+  /** Small cards, without the units a Fury is known by. */
+  small?: boolean;
+  value: PlayableTheme;
+};
+
+export type BattleOptionsProps = {
+  options: MatchOptions;
+  fixed?: boolean;
+};
+
+export type LobbyProps = {
+  /** The address of the server of battles between people. */
+  server: string;
+  /** The code of the room the player was invited to, or nothing. */
+  room: string;
+  defs: DefTable;
+  atlas: Atlas;
+  options: MatchOptions;
+  /** The server has started the battle. */
+  onbattle(battle: NetBattle): void;
+};
+
 export type MenuProps = {
   /** The missions with the original's English texts, and with Ukrainian ones. */
   missions: Mission[];
@@ -52,6 +80,10 @@ export type MenuProps = {
   atlas: Atlas;
   initial: MatchOptions;
   onstart: (options: MatchOptions) => void;
+  /** The server of battles between people, if there is one, and the room the player was invited to. */
+  server: string | undefined;
+  room: string;
+  onbattle(options: MatchOptions, battle: NetBattle): void;
   /** Whether the player has turned the sound off. */
   muted: boolean;
   /** The introduction starts or is over: the music of the menu makes room for it. */
