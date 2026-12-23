@@ -386,5 +386,6 @@
   "key_pan": "Move the map",
   "rejected_no_knowledge": "you control no Knowledge of this Fury yet",
   "rejected_one_temple": "you have a Temple already",
+  "rejected_temple_here": "this island has a Temple already",
   "rejected_one_altar": "you have an Altar already"
 }

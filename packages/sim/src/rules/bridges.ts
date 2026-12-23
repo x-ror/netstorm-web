@@ -396,7 +396,7 @@ export function burnBridges(world: World, b: Readonly<Building>, reach: number):
 
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      const far = Math.hypot(x - from.x, y - from.y);
+      const far = Math.sqrt((x - from.x) ** 2 + (y - from.y) ** 2);
       const terrain = world.inside(x, y) ? world.terrain[world.at(x, y)] : Terrain.Sky;
 
       if (!isBridge(terrain) || terrain === Terrain.HardBridge || far > reach + CELL_HALF) {
