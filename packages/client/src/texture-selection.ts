@@ -10,8 +10,42 @@ export const GROUND_TILES = {
   thunder: 'thgrass',
   neutral: 'rgrass',
 } as const;
-/** Frames of each grass set picked for variety; every set has these. */
-export const GROUND_FRAMES = [4, 5, 47, 48, 51, 52, 53, 54] as const;
+/* biome-ignore-start lint/style/noMagicNumbers: the numbers of FUN_004f4380 and of the C library */
+/** The 36 pieces of ground of each grass set, the "core pieces" of isle.type: four pictures of three
+ * cells by three, cut up row by row. */
+const GROUND_FIRST = 47;
+const BLOCK = 3;
+const BLOCKS = 4;
+export const GROUND_FRAMES: readonly number[] = Array.from(
+  { length: BLOCKS * BLOCK * BLOCK },
+  (_, piece) => GROUND_FIRST + piece,
+);
+/** What the pictures are shuffled by: numbers of which no two in a row name the same picture. The
+ * original draws them anew at every start; ours are the first its C library would give. */
+const SHUFFLE: readonly number[] = (() => {
+  const table: number[] = [];
+  let seed = 1;
+
+  for (let i = 0; i < 99; i++) {
+    seed = (Math.imul(seed, 214013) + 2531011) | 0;
+    const drawn = (seed >>> 16) & 0x7fff;
+    table.push(i > 0 && drawn % BLOCKS === table[i - 1]! % BLOCKS ? drawn + 1 : drawn);
+  }
+
+  return table;
+})();
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
+
+/** The piece of ground inside an island at a cell (FUN_004f4380): the map is cut into squares of three
+ * by three cells, and each has one of the four pictures whole, so that the ground runs on from
+ * cell to cell. */
+export function groundFrame(x: number, y: number): number {
+  const column = Math.trunc(x / BLOCK);
+  const row = Math.trunc(y / BLOCK);
+  const drawn = (i: number) => SHUFFLE[i % SHUFFLE.length]!;
+  const picture = (drawn(drawn(row) + drawn(column)) + row) % BLOCKS;
+  return GROUND_FIRST + (picture * BLOCK + (y % BLOCK)) * BLOCK + (x % BLOCK);
+}
 /** Rim tile sets of island ground, by owner's Fury as GROUND_TILES. */
 export const SHORE_TILES = {
   wind: 'wiisle',
