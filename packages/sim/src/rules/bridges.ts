@@ -330,15 +330,34 @@ function jag(world: World, x: number, y: number, side: number): void {
 
   world.wear[i] = WEAR_CRACKED;
 
-  if (links !== NORTH_SOUTH && links !== EAST_WEST) {
-    return;
+  if (links === NORTH_SOUTH || links === EAST_WEST) {
+    letGo(world, x, y, side);
   }
+}
 
-  // A straight cell with nothing on its other side has nothing left to hang on, hard or not.
+/** A straight cell lets go on `side` and becomes an end, unless it is hard. With nothing on its
+ * other side it has nothing left to hang on, hard or not, and falls (FUN_00422910). */
+function letGo(world: World, x: number, y: number, side: number): void {
+  const i = world.at(x, y);
+
   if (!world.joined(x, y, oppositeDir(side))) {
     collapse(world, x, y);
-  } else if (!hard) {
-    world.links[i] = links & ~(1 << side);
+  } else if (world.terrain[i] !== Terrain.HardBridge) {
+    world.links[i] = world.links[i]! & ~(1 << side);
+  }
+}
+
+/** A blast from the cell `from` reaches the bridge cell at (x, y) with its rim: a straight cell
+ * lets go on the side of the blast and has four steps of wear left; corners and the like hold. */
+export function breakEnd(world: World, x: number, y: number, from: { x: number; y: number }): void {
+  const i = world.at(x, y);
+  const links = world.links[i];
+
+  if (links === NORTH_SOUTH || links === EAST_WEST) {
+    const upDown = from.y <= y ? NORTH : SOUTH;
+    const sideways = from.x > x ? EAST : WEST;
+    world.wear[i] = WEAR_CRACKED;
+    letGo(world, x, y, links === NORTH_SOUTH ? upDown : sideways);
   }
 }
 
@@ -398,6 +417,11 @@ const MIN_FRAGMENT = 5;
 /** Guard for the walk below: the original has none and relies on bridge not forming rings. */
 const MAX_WALK = 16;
 const CROSS = LINK_ALL;
+// The sides of a cell, in the order of DIRS.
+const NORTH = 0;
+const EAST = 1;
+const SOUTH = 2;
+const WEST = 3;
 // Link masks of the two straight cells, bits as in DIRS.
 const NORTH_SOUTH = 5;
 const EAST_WEST = 10;

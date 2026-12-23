@@ -66,10 +66,20 @@ test('Decimation destroys what stands in range, friend or foe, and spares the ca
   const priest = world.addPriest(2, 50, 47);
   const mine = world.addPriest(1, 49, 47);
   world.terrain[world.at(52, 52)] = Terrain.Bridge;
-  world.terrain[world.at(50, 43)] = Terrain.Bridge;
+  // On the rim, seven cells away: a straight cell running north and south, a cross and a hard cell.
+  const [straight, cross, hard] = [world.at(50, 43), world.at(43, 50), world.at(50, 45)];
+  const northSouth = 5;
+  world.terrain[straight] = Terrain.Bridge;
+  world.links[straight] = northSouth;
+  world.terrain[cross] = Terrain.Bridge;
+  world.terrain[hard] = Terrain.HardBridge;
+  // A diagonal neighbour of the range: its middle is out of the circle though a corner is within.
+  const beside = world.spawnBuilding('sunblocker', 2, 56, 55);
+  const balloon = world.spawnTransport('rainballoon', 1, 53, 53);
   cast();
   run(world, CAST - 1);
   assert.equal(foe.hp, foe.hpMax);
+  const monster = world.spawnFlyer('rainflyer', 2, { kind: 'spot', x: 48, y: 52 });
   run(world, 2);
   assert.ok(!world.entities.has(foe.id) && !world.entities.has(own.id));
   assert.equal(far.hp, far.hpMax);
@@ -79,7 +89,16 @@ test('Decimation destroys what stands in range, friend or foe, and spares the ca
   assert.equal(priest.hp, 1);
   assert.equal(mine.hp, mine.hpMax);
   assert.equal(world.terrain[world.at(52, 52)], Terrain.Sky);
-  assert.equal(world.terrain[world.at(50, 43)], Terrain.CrackedBridge); // on the rim
+  // The straight cell on the rim lets go of the blast and wears; the cross holds, hard bridge too.
+  assert.deepEqual(
+    [world.terrain[straight], world.links[straight], world.wear[straight]],
+    [Terrain.Bridge, 1, 4],
+  );
+  assert.deepEqual([world.terrain[cross], world.wear[cross]], [Terrain.Bridge, 0]);
+  assert.equal(world.terrain[hard], Terrain.HardBridge);
+  assert.equal(beside.hp, beside.hpMax);
+  // An Aerial Transport is within its reach, a flyer is not.
+  assert.ok(!world.entities.has(balloon.id) && world.entities.has(monster.id));
   // The reward is paid for the enemy unit only.
   const reward = Math.floor(defs.get('sunblocker')!.cost / 4);
   assert.equal(world.players.get(1)!.storm, 10_000 - defs.get('bombexplodelarge')!.cost + reward);
@@ -100,11 +119,14 @@ test('Paralysis stops a gun, Invisibility hides its target, and Heal undoes both
 
   const worn = world.spawnBuilding('sunblocker', 1, 48, 56);
   worn.hp = 5;
+  const altar = world.spawnBuilding('altar', 1, 60, 56);
+  world.terrain[world.at(47, 52)] = Terrain.CrackedBridge;
   stunner.spell = 'bombheal';
   stun();
   run(world, 2 * TPS + 1);
   assert.equal(cannon.paralyzed, 0);
   assert.equal(worn.hp, worn.hpMax);
+  assert.equal(world.terrain[world.at(47, 52)], Terrain.CrackedBridge);
   run(world, 5 * TPS);
   assert.ok(target.hp < target.hpMax);
 
@@ -113,6 +135,7 @@ test('Paralysis stops a gun, Invisibility hides its target, and Heal undoes both
   stun();
   run(world, CAST);
   assert.equal(target.invisible, 40 * TPS - 1);
+  assert.ok(altar.invisible > 0);
   const hidden = target.hp;
   run(world, 39 * TPS);
   assert.equal(target.hp, hidden);
@@ -159,6 +182,8 @@ test('Graviton brings down what flies; the Summons Spells call up flyers', () =>
     mine.map((f) => f.kind === 'flyer' && f.type),
     Array(6).fill('windflyer'),
   );
+  // They come up in a ring, not all in one place.
+  assert.equal(new Set(mine.map((f) => 'hx' in f && `${f.hx},${f.hy}`)).size, 6);
 });
 
 test('lightning and falling rock are drawn from the world rng, and Bridge Harden hardens', () => {

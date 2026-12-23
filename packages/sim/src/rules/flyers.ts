@@ -1,6 +1,14 @@
 import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
-import { TPS, WEAR_CRACKED, Terrain, type Building, type Entity, type Flyer } from '../state.js';
+import {
+  TPS,
+  WEAR_CRACKED,
+  Terrain,
+  isBridge,
+  type Building,
+  type Entity,
+  type Flyer,
+} from '../state.js';
 import { damage, targetable } from './combat.js';
 
 // From flyer.cpp of netstorm.game 10.82 and the help.
@@ -218,7 +226,10 @@ function sweep(world: World, f: Flyer): void {
     }
   }
 
-  if (world.terrain[i] === Terrain.Bridge) {
+  // Any bridge cracks under it, hard bridge as well, and has four steps of wear left (FUN_004220a0).
+  const cracked = world.terrain[i] === Terrain.CrackedBridge && world.wear[i] === WEAR_CRACKED;
+
+  if (isBridge(world.terrain[i]) && !cracked) {
     world.terrain[i] = Terrain.CrackedBridge;
     world.wear[i] = WEAR_CRACKED;
     world.invalidateTerrain();

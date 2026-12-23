@@ -8,10 +8,10 @@ import { flies } from '../defs.js';
 import type { WorldView } from '../view.js';
 import {
   DEVASTATION,
+  H,
   TPS,
   Terrain,
   W,
-  WEAR_CRACKED,
   isBridge,
   type Living,
   type Priest,
@@ -19,8 +19,9 @@ import {
 } from '../state.js';
 import { damage } from './combat.js';
 import { BATTLE, feed } from './geysers.js';
-import { collapse } from './bridges.js';
+import { breakEnd, collapse } from './bridges.js';
 import { dropCargo } from './movement.js';
+import { footOf, type Mark } from './reach.js';
 
 const DUST_DEVIL = 'windflyer';
 const MAN_O_WAR = 'rainflyer';
@@ -37,12 +38,18 @@ function near(a: { x: number; y: number }, b: { x: number; y: number }): boolean
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= 1;
 }
 
-/** Squared distance from the caster to the nearest cell of a footprint. Whether the original
- * measures a circle or a square is not established (`?`); the range it draws is a circle. */
-function gap(t: Caster, x: number, y: number, fx = 1, fy = 1): number {
-  const dx = Math.max(x - t.x, 0, t.x - (x + fx - 1));
-  const dy = Math.max(y - t.y, 0, t.y - (y + fy - 1));
+/** Twice the way from the middle of the caster to the middle of a footprint, squared: in whole
+ * numbers, for the middles lie on halves of a cell. */
+function farOff(t: Caster, { x, y, fx = 1, fy = 1 }: Mark): number {
+  const dx = x + x + fx - (t.x + t.x + 1);
+  const dy = y + y + fy - (t.y + t.y + 1);
   return dx * dx + dy * dy;
+}
+
+/** Whether a Spell reaches a footprint (FUN_0041e6f0): middle to middle, in a circle that is half
+ * the footprint's width wider than the range. */
+function reaches(t: Caster, range: number, mark: Mark): boolean {
+  return farOff(t, mark) <= (range + range + (mark.fx ?? 1)) ** 2;
 }
 
 /** "Spells do not affect the caster": everything else in range that is alive and on the map. */
@@ -55,11 +62,8 @@ function around(world: World, t: Caster, range: number): Living[] {
     }
 
     const held = e.kind === 'priest' && (e.state === 'carried' || e.state === 'chained');
-    const [fx, fy] = e.kind === 'building' ? [e.fx, e.fy] : [1, 1];
-    // A transport is reached half its footprint farther (FUN_0041e6f0): an Air Ship's is 4×4.
-    const reach = e.kind === 'transport' ? range + (world.def(e.type).footX - 1) / 2 : range;
 
-    if (!held && gap(t, e.x, e.y, fx, fy) <= reach * reach) {
+    if (!held && reaches(t, range, e.kind === 'transport' ? footOf(world.def(e.type), e) : e)) {
       found.push(e);
     }
   }
@@ -67,14 +71,16 @@ function around(world: World, t: Caster, range: number): Living[] {
   return found;
 }
 
-/** Bridge cells in range, each with its squared distance from the caster. */
-function bridges(world: World, t: Caster, range: number, f: (i: number, far: number) => void) {
+/** Bridge cells in range. */
+function bridges(world: World, t: Caster, range: number, f: (i: number) => void) {
   for (let y = t.y - range; y <= t.y + range; y++) {
     for (let x = t.x - range; x <= t.x + range; x++) {
-      const far = gap(t, x, y);
-
-      if (world.inside(x, y) && far <= range * range && isBridge(world.terrain[world.at(x, y)])) {
-        f(world.at(x, y), far);
+      if (
+        world.inside(x, y)
+        && reaches(t, range, { x, y })
+        && isBridge(world.terrain[world.at(x, y)])
+      ) {
+        f(world.at(x, y));
       }
     }
   }
@@ -96,17 +102,17 @@ function hurt(world: World, t: Caster, e: Living, amount: number): void {
   damage(world, world.hostile(t.owner, e.owner) ? t.owner : 0, e, amount);
 }
 
-/** A whole number from `low` to `high`. Whether the original's ends are both included: `?`. */
-function between(world: World, low: number, high: number): number {
-  return low + world.rng.int(high - low + 1);
+/** A whole number from `low` on, short of `end` (FUN_004642d0). */
+function between(world: World, low: number, end: number): number {
+  return low + world.rng.int(end - low);
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: amounts and odds read from bomb.cpp */
 /** Point Blast, Devastation, Decimation: "destroys anything destructible in its range". */
 const blast: Spell = (world, t, range) => {
   for (const e of around(world, t, range)) {
-    // An allied Priest is spared, and nothing in the air is touched.
-    if (airborne(world, e) || (e.kind === 'priest' && !world.hostile(t.owner, e.owner))) {
+    // An allied Priest is spared, and so are flyers; an Aerial Transport is not.
+    if (e.kind === 'flyer' || (e.kind === 'priest' && !world.hostile(t.owner, e.owner))) {
       continue;
     }
 
@@ -114,19 +120,20 @@ const blast: Spell = (world, t, range) => {
     hurt(world, t, e, vast ? Math.floor(e.hpMax / 3) + 1 : e.hp);
   }
 
-  // Bridge falls, and on the rim of the blast it cracks. Hard bridge is taken to stand, and the
-  // cell under the caster too (`?`).
-  const inner = (range - 1) * (range - 1);
-  bridges(world, t, range, (i, far) => {
-    if (far === 0 || world.terrain[i] === Terrain.HardBridge) {
+  // Bridge falls, and on the rim of the blast a straight cell is left a jagged end. Hard bridge
+  // stands. The code would drop the cell under the caster too; here it stays, for "Spells do not
+  // affect the caster".
+  bridges(world, t, range, (i) => {
+    const [x, y] = [i % W, Math.floor(i / W)];
+
+    if ((x === t.x && y === t.y) || world.terrain[i] === Terrain.HardBridge) {
       return;
     }
 
-    if (far <= inner || world.terrain[i] === Terrain.CrackedBridge) {
-      collapse(world, i % W, Math.floor(i / W));
+    if (reaches(t, range - 1, { x, y })) {
+      collapse(world, x, y);
     } else {
-      world.terrain[i] = Terrain.CrackedBridge;
-      world.wear[i] = WEAR_CRACKED;
+      breakEnd(world, x, y, t);
     }
   });
 };
@@ -136,14 +143,15 @@ const graviton: Spell = (world, t, range) => {
   for (const e of around(world, t, range).filter((a) => airborne(world, a))) {
     hurt(world, t, e, 2000);
 
-    // The Dust Devil has no hit points; that it is blown out as well is assumed (`?`).
+    // The Dust Devil has no hit points and is simply gone.
     if (e.kind === 'flyer' && world.def(e.type).hp === 0) {
       e.life = 0;
     }
   }
 };
 
-/** Bridge Harden: "makes bridges indestructible in its range". For how long is not read (`?`). */
+/** Bridge Harden: "makes bridges indestructible in its range", for good: the code gives a cell the
+ * hard frame of its shape and no timer. */
 const harden: Spell = (world, t, range) => {
   bridges(world, t, range, (i) => {
     world.terrain[i] = Terrain.HardBridge;
@@ -151,8 +159,8 @@ const harden: Spell = (world, t, range) => {
   });
 };
 
-/** Heal: whoever's it is. The code restores all hit points where the help says "some" (`?`). It
- * "also heals Paralysis, and ... negates Invisibility". */
+/** Heal: whoever's it is. The code restores all hit points where the help says "some". It "also
+ * heals Paralysis, and ... negates Invisibility". Cracked bridge stays cracked. */
 const heal: Spell = (world, t, range) => {
   for (const e of around(world, t, range)) {
     if (e.kind !== 'building' || (e.rising === 0 && e.regrow === 0)) {
@@ -162,19 +170,15 @@ const heal: Spell = (world, t, range) => {
     e.paralyzed = 0;
     e.invisible = 0;
   }
-
-  bridges(world, t, range, (i) => {
-    if (world.terrain[i] === Terrain.CrackedBridge) {
-      world.terrain[i] = Terrain.Bridge;
-      world.wear[i] = 0;
-    }
-  });
 };
 
-/** Invisibility and Paralysis last the `effecttime` of their type: 40 s and 120 s. */
+/** Invisibility and Paralysis last the `effecttime` of their type: 40 s and 120 s. An Altar too
+ * goes out of sight, a Temple or a Workshop does not. */
 const invisibility: Spell = (world, t, range) => {
-  for (const e of around(world, t, range).filter((a) => emplacedOrMoving(world, a))) {
-    e.invisible = world.def(t.spell!).effectTime * TPS;
+  for (const e of around(world, t, range)) {
+    if (e.kind !== 'building' || !VAST.has(world.def(e.type).cls)) {
+      e.invisible = world.def(t.spell!).effectTime * TPS;
+    }
   }
 };
 
@@ -220,9 +224,9 @@ const treason: Spell = (world, t, range) => {
   });
 };
 
-/** What lightning and falling rock strike: buildings and whatever walks. */
+/** What lightning and falling rock strike: everything but flyers. Aerial Transports are struck. */
 function struck(world: World, t: Caster, range: number): Living[] {
-  return around(world, t, range).filter((e) => !airborne(world, e));
+  return around(world, t, range).filter((e) => e.kind !== 'flyer');
 }
 
 /** Thunderstorm: 500 to everything in range. */
@@ -232,37 +236,67 @@ const thunderstorm: Spell = (world, t, range) => {
   }
 };
 
-/** A run of `tries` chances out of `odds[1]`, each a hit of `low` to `high`, until it is dead. */
+/** A run of fewer than `tries` throws, each with `odds` to hit, until it is dead. */
 function pelt(
   world: World,
   t: Caster,
   range: number,
   tries: number,
   odds: readonly [number, number],
-  [low, high]: readonly [number, number],
+  [low, end]: readonly [number, number],
 ): void {
   for (const e of struck(world, t, range)) {
     for (let n = between(world, 1, tries); n > 0 && e.hp > 0; n--) {
       if (world.rng.int(odds[1]) < odds[0]) {
-        hurt(world, t, e, between(world, low, high));
+        hurt(world, t, e, between(world, low, end));
       }
     }
   }
 }
 
-/** Thunder Strike: one to five bolts at each unit, half of them hitting for 100 to 500. */
-const thunderStrike: Spell = (world, t, range) => pelt(world, t, range, 5, [2, 4], [100, 500]);
-/** Bombardment: "a random amount of damage to everything": up to fifty rocks at each unit, two in
- * three of them hitting for 20 to 50. */
-const bombardment: Spell = (world, t, range) => pelt(world, t, range, 50, [2, 3], [20, 50]);
+/** Thunder Strike: one to four bolts at each unit, two in three hitting for 100 to 499. */
+const thunderStrike: Spell = (world, t, range) => pelt(world, t, range, 5, [2, 3], [100, 500]);
+/** Bombardment: "a random amount of damage to everything": up to 49 rocks at each unit, every other
+ * one hitting for 20 to 49. */
+const bombardment: Spell = (world, t, range) => pelt(world, t, range, 50, [1, 2], [20, 50]);
+
+/** Where the flyers of a Summons Spell appear, by how many come: a ring as many cells wide each way
+ * as there are of them (FUN_0041e200), here on whole cells. */
+const RINGS: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
+  1: [[1, 0]],
+  2: [
+    [-2, 0],
+    [2, 0],
+  ],
+  3: [
+    [-2, 3],
+    [-2, -3],
+    [3, 0],
+  ],
+  4: [
+    [0, 4],
+    [-4, 0],
+    [0, -4],
+    [4, 0],
+  ],
+  6: [
+    [3, 5],
+    [-3, 5],
+    [-6, 0],
+    [-3, -5],
+    [3, -5],
+    [6, 0],
+  ],
+};
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
-/** The Summons Spells call up as many flyers as `spawns` of their type says. They rise over the
- * caster here; the original sets them in a ring around it. */
+/** The Summons Spells call up as many flyers as `spawns` of their type says. */
 function summon(type: string): Spell {
   return (world, t) => {
-    for (let n = world.def(t.spell!).spawns; n > 0; n--) {
-      world.spawnFlyer(type, t.owner, t);
+    for (const [dx, dy] of RINGS[world.def(t.spell!).spawns] ?? []) {
+      const x = Math.min(Math.max(t.x + dx, 0), W - 1);
+      const y = Math.min(Math.max(t.y + dy, 0), H - 1);
+      world.spawnFlyer(type, t.owner, { kind: 'spot', x, y });
     }
   };
 }
@@ -367,7 +401,7 @@ export function takeSpell(
 }
 
 /** "It can cast the Spell an unlimited number of times, provided the player has sufficient Storm
- * Power." The Storm Power is taken when the order is given (`?`). */
+ * Power." The Storm Power is taken when the order is given (FUN_0041eb90). */
 export function castSpell(
   world: World,
   c: Extract<Command, { t: 'castSpell' }>,

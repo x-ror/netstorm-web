@@ -1030,6 +1030,7 @@ test('a Dust Devil hurts what it passes over, cracks bridge and cannot be shot d
     world.terrain[world.at(x, 41)] = 2;
   }
 
+  world.terrain[world.at(36, 41)] = 4; // hard bridge is not spared
   const maker = world.spawnBuilding('windaviary', 1, 20, 40);
   const tower = world.spawnBuilding('sunblocker', 2, 45, 40);
   const thrower = world.spawnBuilding('sunarcher', 2, 50, 40);
@@ -1037,7 +1038,10 @@ test('a Dust Devil hurts what it passes over, cracks bridge and cannot be shot d
   const devil = flyerOf(world, maker)!;
   run(world, 12);
   assert.ok(tower.hp < tower.hpMax);
-  assert.equal(world.terrain[world.at(35, 41)], 3);
+  assert.deepEqual(
+    [35, 36].map((x) => world.terrain[world.at(x, 41)]),
+    [3, 3],
+  );
   assert.equal(devil.hp, devil.hpMax);
   assert.equal(thrower.target, null);
   // It lives 30 s less the 2 s it spins up, and the base makes another.
