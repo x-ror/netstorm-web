@@ -483,7 +483,8 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
     id: integer(value.id, 'player.id', 1, MAX_PLAYERS),
     name: text(value.name, 'player.name'),
     theme: choice(value.theme, ['sun', 'wind', 'rain', 'thunder'], 'player.theme'),
-    storm: finite(value.storm, 'player.storm'),
+    // Below nothing after an Upgrade that a computer's side pays for twice (`tickUpgrade`).
+    storm: finite(value.storm, 'player.storm', -Number.MAX_SAFE_INTEGER),
     tech,
     hand: list(value.hand, 'player.hand').map((rawPiece) => {
       const entry = record(rawPiece, 'hand piece');
