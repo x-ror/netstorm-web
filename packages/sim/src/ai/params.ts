@@ -146,7 +146,8 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     wreckChance: 5,
     sacrifices: false,
   },
-  duke: { ...CAMPAIGN, moveSeconds: 3, sacrifices: false },
+  // The fourth transport is what sets him over the Countess: with three they were even.
+  duke: { ...CAMPAIGN, moveSeconds: 3, maxTransports: 4, sacrifices: false },
   prince: SHREWD,
   queen: { ...SHREWD, actionsPerMove: 6, maxTransports: 5, wreckChance: 40 },
   king: { ...SHREWD, moveSeconds: 2, actionsPerMove: 7, maxTransports: 5, wreckChance: 80 },
