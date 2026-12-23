@@ -3,7 +3,8 @@
 
 A .fort file is a header and a run of streams, each a 16-bit length (itself included) and data.
 Stream 0 holds the objects that stand on no island ("Chaff"), stream 2 the 20 island descriptions
-of six bytes ("Territory"), streams 11 to 30 the objects of each of those islands. An object stream
+of six bytes ("Territory"), stream 3 the table of types the file was saved with ("TypeNames"),
+streams 11 to 30 the objects of each of those islands. An object stream
 is a version byte and then, for every chunk in turn, 'c', a 16-bit count and that many records.
 Chaff lists all 256 chunks row by row, an island stream only the chunks of its island. A record is
 the cell in the chunk (x in the high half of the byte), the type, and bytes the type's flags call
@@ -19,7 +20,8 @@ import pathlib
 import struct
 import sys
 
-# Type names in the order of the game's type table; a type id in a map is the index plus 70.
+# Type names in the order of the game's type table, from id 70 up. A map has the ids of the game that
+# saved it, and later ones put types in between: see `saved_types`.
 NAMES = (
     "dude sunArcher sunAviary sunFlyer banner windBattery rainBattery thunderBattery sunBlocker "
     "thunderBlocker blankMissile bolt bridge sunDisc emptyGeyser sunFactory windFactory "
@@ -33,7 +35,7 @@ NAMES = (
     "windBlocker rainAviary rainFlyer rainFence rainBalloon rainBlocker thunderArcher "
     "thunderFence growingRainBlocker platform player mog nugget bridgeConnector rainWalker "
     "noIsland priest windWhirl thunderaviary RUIN Monument sunBattery lightning anim "
-    "challengeIsland fakeThreeByThreeSurface sunFlyerBomb altar dais rune forceField "
+    "challengeIsland fakeThreeByThreeSurffake sunFlyerBomb altar dais rune forceField "
     "bombSpecialOne daisExtraFrames fenceShield bombTwister bombIITwister bombIIITwister "
     "GravitationEffect bombGraviton HealEffect MeteorEffect BOMBmeteor bombIMano bombIIMano "
     "bombIIIMano bombLightingZap bombLightingwave"
@@ -62,9 +64,10 @@ FIXED = {
     "windVortex": (4, 0), "rainVortex": (4, 0), "thunderVortex": (4, 0),
     # A Workshop: its Level from 0, the owner, and how many Knowledges it holds (none in any map).
     "sunFactory": (3, 1), "windFactory": (3, 1), "rainFactory": (3, 1), "thunderFactory": (3, 1),
-    "buried": (1, None), "anim": (2, None),
+    "buried": (1, None),
 }
 TERRITORY = 2
+TYPE_NAMES = 3
 FIRST_ISLAND_STREAM = 11
 ISLANDS = 20
 PLACED = 1
@@ -72,9 +75,24 @@ RESERVE = 2
 SIDE = 16
 
 
+def name_hash(name: str) -> int:
+    """The number a saved map knows a type by: its letters summed as little-endian words."""
+    return sum(ord(c) << 8 * (i % 4) for i, c in enumerate(name)) & 0xFFFFFFFF
+
+
+def saved_types(stream: bytes) -> list[str]:
+    """The names behind the ids of one file, from its "TypeNames" (FUN_004f0710, FUN_004f0860): a
+    count and the hash of every type's name in the order of ids. A hash of no type known now is a
+    type since renamed, which kept its place."""
+    known = {name_hash(name): name for name in NAMES}
+    hashes = struct.unpack_from(f"<{stream[0]}I", stream, 1)[FIRST_TYPE:]
+    return [known.get(h, NAMES[i] if i < len(NAMES) else "") for i, h in enumerate(hashes)]
+
+
 class Types:
     def __init__(self, units: list[dict]) -> None:
         self.flags = {u["id"].lower(): {f.lower() for f in u.get("flags", [])} for u in units}
+        self.names = NAMES
 
     def read(self, data: bytes, at: int) -> tuple[dict | None, int]:
         """One record at `at`: what it describes, and where the next one starts."""
@@ -87,7 +105,7 @@ class Types:
         if kind in (0, ISLAND):
             return None, at + 3
 
-        name = NAMES[kind - FIRST_TYPE]
+        name = self.names[kind - FIRST_TYPE]
         rest = at + 2
         item = {**where, "type": name, "owner": 0, "frame": 0}
 
@@ -101,7 +119,7 @@ class Types:
                 item["frame"] = data[rest]
 
             if name == "buried":
-                item["type"] = NAMES[data[rest] - FIRST_TYPE]  # an Obelisk: the Spell it holds
+                item["type"] = self.names[data[rest] - FIRST_TYPE]  # an Obelisk: the Spell it holds
 
             return item, rest + length
 
@@ -173,6 +191,7 @@ def objects(types: Types, stream: bytes, chunks: list[tuple[int, int]]) -> list[
 
 def read_map(types: Types, data: bytes) -> dict:
     parts = streams(data)
+    types.names = saved_types(parts[TYPE_NAMES])
     everything = objects(types, parts[0], [(n % SIDE, n // SIDE) for n in range(SIDE * SIDE)])
     islands = []
 
@@ -203,7 +222,8 @@ def read_map(types: Types, data: bytes) -> dict:
         elif item["type"] == "noIsland":
             out["ground"].append([x, y, owner])
         else:
-            out["units"].append([item["type"].lower(), owner, x, y, item["frame"]])
+            kind = "altar" if item["type"] == "dais" else item["type"].lower()
+            out["units"].append([kind, owner, x, y, item["frame"]])
 
     return out
 

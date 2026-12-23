@@ -29,6 +29,7 @@ import { hitBox, inArc, inCircle, inLine, nearness } from '../rules/reach.js';
 import {
   centreOf,
   DIRS,
+  GOLEM,
   H,
   isBridge,
   isGround,
@@ -231,7 +232,6 @@ const ICE_TOWER_LEAST = 600;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 const ALTAR = 'altar';
-const GOLEM = 'sunwalker';
 const ICE_TOWER = 'rainblocker';
 const FACINGS: readonly Facing[] = [0, 1, 2, MAX_FACING as Facing];
 /** The ways a straight cell of bridge leads, by the sides it joins on: north and south, or east and
@@ -281,12 +281,14 @@ export function originalMove(
   }
 
   // One of these makes the move (FUN_00410d90); each is tried only if those before it did nothing.
-  const done =
-    buyTransport(turn)
-    || stockWorkshop(turn)
-    || priestTurn(turn)
-    || layUnit(turn)
-    || layBridge(turn);
+  // The first two take the whole of it: the clock starts again before the transports' turn comes
+  // (FUN_0040e000), so they wait. A place for a unit or a bridge takes the original many frames to
+  // find, and the transports get their orders meanwhile.
+  if (buyTransport(turn) || stockWorkshop(turn)) {
+    return turn.commands;
+  }
+
+  const done = priestTurn(turn) || layUnit(turn) || layBridge(turn);
 
   if (!done) {
     turn.say('nothing to do');

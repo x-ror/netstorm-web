@@ -65,6 +65,35 @@ test('an Outpost takes a neutral island, takes crystals, and the most Outposts d
   assert.equal(world.owner[world.at(60, 15)], 1);
 });
 
+test('an Outpost processes crystals without a Temple, and a dry geyser sends on by the way', () => {
+  const world = new World(defs, 1);
+  world.addPlayer(1, 'Blue', 'wind', 0, []);
+  world.addIsland(10, 10, 50, 40, 1);
+  const golem = world.spawnTransport('sunwalker', 1, 16, 14);
+  const dry = world.addGeyser(20, 14, 200);
+  // Two more, the first of them the nearer as the crow flies, but round a wall of sky.
+  const far = world.addGeyser(22, 40, 1000);
+  const near = world.addGeyser(48, 14, 1000);
+
+  for (let x = 10; x < 52; x++) {
+    world.terrain[world.at(x, 30)] = Terrain.Sky;
+  }
+
+  world.invalidateTerrain();
+  const order = { t: 'collect', player: 1, transport: golem.id, geyser: dry.id } as const;
+  assert.equal(world.apply(order), 'no temple');
+  world.spawnBuilding('outpost', 1, 12, 18);
+  assert.equal(world.apply(order), null);
+
+  for (let i = 0; i < 60 * TPS && golem.target !== near.id; i++) {
+    world.step();
+    assert.notEqual(golem.target, far.id);
+  }
+
+  assert.equal(world.players.get(1)!.storm, 200);
+  assert.equal(golem.target, near.id);
+});
+
 test('a Temple counts as one Outpost when an island is shared out', () => {
   const world = new World(defs, 1);
   world.addPlayer(1, 'Blue', 'wind', 0, []);

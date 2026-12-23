@@ -1488,10 +1488,10 @@ export function createWorldRenderer(
    * site. When it combines with the proper Energy the unit will be created on the spot." As a unit
    * is laid, one bolt of the Energy it takes (type Manabolt, 18 cells a second) flies straight to
    * the site from the nearest Temple or Generator that powers it and waits there; the Stream, one
-   * streak, sets off from the Workshop that makes the unit (the Temple, for a Golem) along the way
-   * a transport would walk, found once, so a bridge that falls meanwhile does not turn it. When it
-   * comes, the unit forms (`streamWay`, `workTicks`; so on the recording of a Sun Cannon). How the
-   * streak is drawn is ours (`?`).
+   * streak, sets off from the Workshop that makes the unit (the Temple, for a Golem) or from a
+   * nearer Outpost, along the way a transport would walk, found once, so a bridge that falls
+   * meanwhile does not turn it. When it comes, the unit forms (`streamWay`, `workTicks`; so on the
+   * recording of a Sun Cannon). How the streak is drawn is ours (`?`).
    */
   const bolts: {
     sprite: Sprite;

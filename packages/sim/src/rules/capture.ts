@@ -15,6 +15,7 @@ import {
   RUNE_PLACES,
   RUNE_SIGN,
   RUNE_STAIRS,
+  GOLEM,
   TPS,
   Terrain,
   W,
@@ -36,18 +37,17 @@ const STEPS = [
   [0, -1],
 ] as const;
 
-/** The cells of island ground joined to a player's Temple: his home island, the one the original
- * keeps from battle to battle (`?` that it is this ground). */
+/** The cells of a player's home island, "the only island that will persist from battle to battle". */
 export function homeIsland(world: WorldView, player: number): Set<number> {
-  const temple = world.templeOf(player);
+  const first = world.players.get(player)?.home ?? null;
   const home = new Set<number>();
 
-  if (!temple) {
+  if (first === null) {
     return home;
   }
 
-  const queue = [world.at(temple.x, temple.y)];
-  home.add(queue[0]!);
+  const queue = [first];
+  home.add(first);
 
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
     const [x, y] = [next % W, Math.floor(next / W)];
@@ -70,7 +70,6 @@ export function homeIsland(world: WorldView, player: number): Set<number> {
 }
 
 /** The Golem, known from the start, is never a gift. */
-const GOLEM = 'sunwalker';
 
 /**
  * The units a Sacrifice on the Altar may grant (FUN_00505fe0): of all four Furies, whoever is
@@ -188,9 +187,13 @@ function freeCellNear(world: World, x: number, y: number): [number, number] {
   throw new Error(`No free cell near ${x},${y}`);
 }
 
-/** "The Priest will be fully healed and un-paralyzed when released by the Transport." */
+/** "The Priest will be fully healed and un-paralyzed when released by the Transport." He stands
+ * where he was held, or on the free cell nearest to it. */
 export function releasePriest(world: World, p: Priest, x: number, y: number): void {
-  const [fx, fy] = freeCellNear(world, x, y);
+  setFree(world, p, freeCellNear(world, x, y));
+}
+
+function setFree(world: World, p: Priest, [x, y]: readonly [number, number]): void {
   p.state = 'normal';
   p.hp = p.hpMax;
   p.carriedBy = null;
@@ -199,8 +202,8 @@ export function releasePriest(world: World, p: Priest, x: number, y: number): vo
   p.runeTimer = 0;
   p.path = [];
   p.move = 0;
-  p.x = fx;
-  p.y = fy;
+  p.x = x;
+  p.y = y;
   world.emit({ what: 'released', who: p.owner, data: { priest: p.id } });
 }
 
@@ -366,12 +369,13 @@ export function arriveAtAltar(world: World, t: Transport): void {
   stepAside(world, t);
 }
 
-/** Cells a carrier goes off the Altar once it has been there. */
+/** Cells one goes off the Altar once he has been there. */
 const ASIDE = 5;
 
-/** A carrier does not stay on the Altar, whether it left its captive there or not: it goes five
- * cells off, up, down, left or right as the way is and chance has it (FUN_0042b1e0). */
-function stepAside(world: World, t: Transport): void {
+/** A carrier does not stay on the Altar, whether it left its captive there or not, nor does a
+ * captive who got free: they go five cells off, up, down, left or right as the way is and chance
+ * has it (FUN_0042b1e0). */
+function stepAside(world: World, t: Transport | Priest): void {
   const first = world.rng.int(DIRS.length);
 
   for (let i = 0; i < DIRS.length; i++) {
@@ -466,20 +470,31 @@ export function tickRitual(world: World, p: Priest): void {
     // "If he is rendered immobile during the Sacrifice the Spell will be broken and the enemy
     // Priest will escape."
     if (p.runes > 0 || p.runeTimer > 0) {
-      releasePriest(world, p, p.x, p.y);
+      // The Altar stands: he goes off it from its middle (FUN_00454270).
+      setFree(world, p, [p.x, p.y]);
+      stepAside(world, p);
     }
 
     return;
   }
 
-  // The Sacrifice commences whenever the owner's priest is at the altar; away from it, it pauses.
-  if (tooEarly(world) || !inPlace(world, sacrificer, altar, p.runes) || falling) {
-    return;
-  }
+  // A sign that has begun to grow goes on without the Priest, as any building does (FUN_00453950,
+  // FUN_0044ed50); a call he leaves is to be made again (FUN_00453b70).
+  if (p.runeTimer < signStarts(p.runes)) {
+    const here = !tooEarly(world) && inPlace(world, sacrificer, altar, p.runes);
 
-  if (p.runeTimer <= RUNE_STAIRS) {
-    p.runeTimer = RUNE_STAIRS; // no stairs fall before the first rune
-    world.emit({ what: 'rune call', who: altar.owner, data: { priest: p.id, rune: p.runes } });
+    if (!here) {
+      p.runeTimer = p.runes > 0 ? Math.min(p.runeTimer, RUNE_STAIRS) : 0;
+    }
+
+    if (!here || falling) {
+      return;
+    }
+
+    if (p.runeTimer <= RUNE_STAIRS) {
+      p.runeTimer = RUNE_STAIRS; // no stairs fall before the first rune
+      world.emit({ what: 'rune call', who: altar.owner, data: { priest: p.id, rune: p.runes } });
+    }
   }
 
   if (++p.runeTimer < signStarts(p.runes) + RUNE_SIGN) {

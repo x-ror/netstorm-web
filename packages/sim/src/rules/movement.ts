@@ -13,6 +13,7 @@ import {
   releasePriest,
 } from './capture.js';
 import {
+  GOLEM,
   TPS,
   CRYSTAL_VALUE,
   HEADINGS,
@@ -23,7 +24,6 @@ import {
 } from '../state.js';
 
 // From carrier.cpp of netstorm.game 10.82.
-const GOLEM = 'sunwalker';
 const BULF = 'bulf';
 const CRYSTAL_CRAB = 'rainwalker';
 /** "The Bulf ... carries two Storm Crystals at a time": it takes both from the geyser at once. */
@@ -451,13 +451,18 @@ export function hasRoom(
   return carrier.carrying === null || bulfWithOne(world, carrier);
 }
 
-/** Head for the Temple with the cargo. `target` is kept so the transport returns to the same geyser. */
-function goHome(world: World, t: Carrier): void {
-  // "Transports may return Storm Crystals to the Outpost": it goes to whichever is nearest.
-  const depots = world.templeOf(t.owner) ? world.depotsOf(t.owner) : [];
-  const path = depots.length
+/** The way to where a carrier hands its crystals in: "Transports may return Storm Crystals to the
+ * Outpost", and it goes to whichever is nearest. */
+function wayHome(world: World, t: Carrier): [number, number][] | null {
+  const depots = world.depotsOf(t.owner);
+  return depots.length
     ? world.wayOf(t, (cell) => depots.some((home) => world.adjacentTo(cell[0], cell[1], home)))
     : null;
+}
+
+/** Head for the Temple with the cargo. `target` is kept so the transport returns to the same geyser. */
+function goHome(world: World, t: Carrier): void {
+  const path = wayHome(world, t);
 
   if (!path) {
     stop(t);
@@ -469,9 +474,7 @@ function goHome(world: World, t: Carrier): void {
 }
 
 function deliver(world: World, t: Carrier): void {
-  const home =
-    world.templeOf(t.owner)
-    && world.depotsOf(t.owner).some((depot) => world.adjacentTo(t.x, t.y, depot));
+  const home = world.depotsOf(t.owner).some((depot) => world.adjacentTo(t.x, t.y, depot));
 
   if (t.carrying === null || !home) {
     stop(t);
@@ -517,35 +520,24 @@ function sendToGeyser(world: World, t: Carrier, g: Geyser): boolean {
   return true;
 }
 
-/** Pick the reachable non-depleted geyser closest to the owner's Temple, even in enemy territory. */
+/**
+ * Send a carrier to the non-depleted geyser with the shortest way from where it hands its crystals
+ * in, even in enemy territory: "it will then find the next, closest un-depleted Geyser" (help;
+ * FUN_0042b630, FUN_0042a220).
+ */
 function seekGeyser(world: World, t: Carrier): void {
-  const home = world.templeOf(t.owner);
+  const [x, y] = wayHome(world, t)?.at(-1) ?? [t.x, t.y];
+  const next = [...world.entities.values()].filter(
+    (e): e is Geyser => e.kind === 'geyser' && e.stock > 0,
+  );
+  const nearest = (cell: [number, number]) =>
+    next.find((g) => nextTo(g, { x: cell[0], y: cell[1] }));
+  const way = world.wayOf({ ...t, x, y }, (cell) => nearest(cell) !== undefined);
+  const g = way && nearest(way.at(-1) ?? [x, y]);
 
-  if (!home) {
+  if (!g || !world.depotsOf(t.owner).length || !sendToGeyser(world, t, g)) {
     stop(t);
-    return;
   }
-
-  const hx = home.x + (home.fx >> 1);
-  const hy = home.y + (home.fy >> 1);
-  const distance = (g: Geyser) => Math.abs(g.x - hx) + Math.abs(g.y - hy);
-  const candidates: Geyser[] = [];
-
-  for (const e of world.entities.values()) {
-    if (e.kind === 'geyser' && e.stock > 0) {
-      candidates.push(e);
-    }
-  }
-
-  candidates.sort((a, b) => distance(a) - distance(b) || a.id - b.id);
-
-  for (const g of candidates) {
-    if (sendToGeyser(world, t, g)) {
-      return;
-    }
-  }
-
-  stop(t);
 }
 
 export function dropCargo(world: World, t: Carrier): void {
@@ -666,8 +658,9 @@ export function collect(world: World, c: Extract<Command, { t: 'collect' }>): Co
     return 'bad target';
   }
 
-  // "Without a Temple you can't collect or process Storm Power."
-  if (!world.templeOf(c.player)) {
+  // "Without a Temple you can't collect or process Storm Power", but an Outpost processes it too
+  // (FUN_004296f0).
+  if (!world.depotsOf(c.player).length) {
     return 'no temple';
   }
 
@@ -685,7 +678,7 @@ export function pickupCrystal(
     return 'bad target';
   }
 
-  if (!world.templeOf(c.player)) {
+  if (!world.depotsOf(c.player).length) {
     return 'no temple';
   }
 
