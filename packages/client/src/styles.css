@@ -1349,6 +1349,20 @@ button.unit .cooling + .stamp {
   font-variant-numeric: tabular-nums;
 }
 /* --- the menu of a unit, opened by a right click or a long press */
+/* What a finger does with the thing in hand, clear of the panel on the left and the map's corner. */
+#fingers {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+#fingers button {
+  min-width: 96px;
+  min-height: 48px;
+}
 #context {
   position: fixed;
   z-index: 4;
@@ -1601,6 +1615,18 @@ blockquote footer {
   #minimap {
     bottom: calc(38vh + 20px);
     width: 140px;
+  }
+  /* Beside the map's corner. */
+  #fingers {
+    left: 10px;
+    right: 160px;
+    bottom: calc(38vh + 20px);
+    transform: none;
+  }
+  #fingers button {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
   }
 }
 /* A short window: the left column packs closer so the selected unit's commands stay in view. */

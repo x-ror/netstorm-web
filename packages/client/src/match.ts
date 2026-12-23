@@ -354,6 +354,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     ui,
     {
       setTool,
+      turn: () => controls.turn(),
+      lay: () => controls.lay(),
+      cancel: () => controls.cancel(),
       togglePause,
       toggleSound: () => {
         ui.muted = !ui.muted;

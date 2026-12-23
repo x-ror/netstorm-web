@@ -22,7 +22,7 @@ import { EnergyRings, type EnergySource } from './energy-ring.js';
 import { cursorOf, orderAt, signAt } from './orders.js';
 import { linkedWays, RangeStars, reachOf, spellReach, type Reach } from './range-stars.js';
 import { createPreview, shapeOf } from './placement.js';
-import { anchorFor, entityAt, hasFacing, type Tool, type UiState } from './ui-state.js';
+import { anchorFor, entityAt, fingerOn, hasFacing, type Tool, type UiState } from './ui-state.js';
 
 const ZOOM_IN = 1.1;
 const ZOOM_OUT = 0.9;
@@ -31,6 +31,8 @@ const PAN_SPEED = 480; // CSS pixels per second, independent of OS key repeat
 const CAMERA_MAX_DELTA = 100; // do not replay a stalled navigation gesture
 const MS_PER_SECOND = 1000;
 const DRAG_THRESHOLD = 6; // screen pixels a press may move and still count as a click
+const FINGER = 22; // screen pixels to each side of a touch that it still means
+const HELD_DOWN = 0.33; // of the screen's height: where a thing taken with a finger is first held
 const LONG_PRESS = 500; // milliseconds a finger rests on a unit to open its menu
 const SIGN_TICKS = 5; // what the cursor tells is looked up anew this often
 const CELL_HALF = 0.5;
@@ -128,6 +130,19 @@ export function createControls(options: {
   });
   const abort = new AbortController();
   const signal = abort.signal;
+  // Before anything answers the press: the panels are touched as well as the map.
+  window.addEventListener(
+    'pointerdown',
+    (ev) => {
+      const touch = ev.pointerType === 'touch';
+
+      if (touch !== ui.touch) {
+        ui.touch = touch;
+        changed();
+      }
+    },
+    { signal, capture: true },
+  );
   /** What the cursor was last chosen for. */
   let signed = '';
 
@@ -137,8 +152,22 @@ export function createControls(options: {
     }
 
     ui.tool = ui.watching ? { kind: 'select' } : tool;
+
+    // Taken with a finger, it is held in the open until the map is touched: above the middle, for
+    // on a narrow screen the panel takes the lower part.
+    if (ui.touch && holding() && !inSight(ui.hover)) {
+      ui.hover = cellAt(camera, app.screen.width / 2, app.screen.height * HELD_DOWN);
+    }
+
     changed();
     drawOverlay();
+  }
+
+  /** Whether a cell can be seen: on the screen and under no panel. */
+  function inSight({ x, y }: { x: number; y: number }): boolean {
+    const { sx, sy } = project(x + 1 / 2, y + 1 / 2);
+    const at = camera.toGlobal({ x: sx, y: sy });
+    return document.elementFromPoint(at.x, at.y) === app.canvas;
   }
 
   function own(entity: View | undefined): boolean {
@@ -157,6 +186,63 @@ export function createControls(options: {
 
   function handIndex(tool: Extract<Tool, { kind: 'piece' }>): number {
     return Math.min(tool.hand, world.players.get(ui.viewer)!.hand.length - 1);
+  }
+
+  /** Whether a piece or a unit is in hand, to be laid on the map. */
+  function holding(): boolean {
+    return ui.tool.kind === 'piece' || ui.tool.kind === 'build';
+  }
+
+  /** The cells of what is in hand, where it is held now. */
+  function heldCells(): [number, number][] {
+    const { x, y } = ui.hover;
+
+    if (ui.tool.kind === 'piece') {
+      const piece = world.players.get(ui.viewer)!.hand[handIndex(ui.tool)];
+      return piece
+        ? rotatePiece(PIECES[piece.piece]!, ui.rot).map(([dx, dy]) => [x + dx, y + dy])
+        : [];
+    }
+
+    if (ui.tool.kind !== 'build') {
+      return [];
+    }
+
+    const def = world.def(ui.tool.type);
+    const at = anchorFor(def, x, y);
+    return Array.from({ length: def.footX * def.footY }, (_, i) => [
+      at.x + (i % def.footX),
+      at.y + Math.floor(i / def.footX),
+    ]);
+  }
+
+  function overHeld(clientX: number, clientY: number): boolean {
+    const slack = {
+      x: Math.ceil(FINGER / (TW * camera.scale.x)),
+      y: Math.ceil(FINGER / (TH * camera.scale.y)),
+    };
+    return holding() && fingerOn(heldCells(), cellAt(camera, clientX, clientY), slack);
+  }
+
+  /** Hold what is in hand over a cell. */
+  function hold(cell: { x: number; y: number }): void {
+    if (cell.x !== ui.hover.x || cell.y !== ui.hover.y) {
+      ui.hover = cell;
+      drawOverlay();
+    }
+  }
+
+  /** Turn what is in hand: a gun by its facing, a piece of bridge by its shape. */
+  function turn(): void {
+    if (aiming()) {
+      ui.facing = ((ui.facing + 1) & ROTATION_MASK) as Facing;
+    } else {
+      ui.rot = (ui.rot + 1) & ROTATION_MASK;
+      sounds.play('rotatepiece');
+    }
+
+    changed();
+    drawOverlay();
   }
 
   /** A left click or tap on map cell (x, y). */
@@ -302,9 +388,12 @@ export function createControls(options: {
     cx: number;
     cy: number;
     moved: boolean;
+    /** The finger came down on what is in hand and drags it, not the map: from the cell it was held
+     * over, and the cell under the finger then. */
+    drags: { held: { x: number; y: number }; from: { x: number; y: number } } | null;
   } | null = null;
   let pinch: number | null = null; // distance between two touches
-  let hold: ReturnType<typeof setTimeout> | undefined;
+  let rest: ReturnType<typeof setTimeout> | undefined;
 
   const distance = () => {
     const [a, b] = [...pointers.values()];
@@ -317,7 +406,7 @@ export function createControls(options: {
     (ev) => {
       pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
 
-      clearTimeout(hold);
+      clearTimeout(rest);
 
       if (pointers.size === 2) {
         pinch = distance();
@@ -333,14 +422,19 @@ export function createControls(options: {
         cx: camera.x,
         cy: camera.y,
         moved: false,
+        drags:
+          ev.pointerType === 'touch' && overHeld(ev.clientX, ev.clientY)
+            ? { held: ui.hover, from: cellAt(camera, ev.clientX, ev.clientY) }
+            : null,
       };
 
-      if (ev.pointerType === 'touch') {
-        const held = press;
-        hold = setTimeout(() => {
-          if (press === held && !held.moved) {
+      // A finger may rest on what is in hand before it drags it.
+      if (ev.pointerType === 'touch' && !press.drags) {
+        const pressed = press;
+        rest = setTimeout(() => {
+          if (press === pressed && !pressed.moved) {
             press = null; // the finger lifting later is not a tap
-            secondary(held.x, held.y);
+            secondary(pressed.x, pressed.y);
           }
         }, LONG_PRESS);
       }
@@ -376,18 +470,18 @@ export function createControls(options: {
         // The left mouse button keeps clicking; other buttons and a finger drag the camera.
         const pans = press.button !== 0 || ev.pointerType === 'touch';
 
-        if (pans && press.moved) {
+        if (press.drags && press.moved) {
+          const { held: at, from } = press.drags;
+          const cell = cellAt(camera, ev.clientX, ev.clientY);
+          hold({ x: at.x + cell.x - from.x, y: at.y + cell.y - from.y });
+        } else if (pans && press.moved) {
           moveCamera(camera, press.cx + dx, press.cy + dy);
         }
       }
 
-      if (ev.target === app.canvas) {
-        const cell = cellAt(camera, ev.clientX, ev.clientY);
-
-        if (cell.x !== ui.hover.x || cell.y !== ui.hover.y) {
-          ui.hover = cell;
-          drawOverlay();
-        }
+      // A finger on the way over the map is no cursor.
+      if (ev.target === app.canvas && ev.pointerType !== 'touch') {
+        hold(cellAt(camera, ev.clientX, ev.clientY));
       }
     },
     { signal },
@@ -404,7 +498,7 @@ export function createControls(options: {
       return;
     }
 
-    clearTimeout(hold);
+    clearTimeout(rest);
     const click = !press.moved && ev.type === 'pointerup';
     const button = press.button;
     press = null;
@@ -415,6 +509,19 @@ export function createControls(options: {
 
     if (button === 0) {
       const cell = cellAt(camera, ev.clientX, ev.clientY);
+
+      // With no cursor to aim by, the first touch shows where the thing in hand would lie, and one
+      // on it there lays it.
+      if (ev.pointerType === 'touch' && holding()) {
+        if (overHeld(ev.clientX, ev.clientY)) {
+          primary(ui.hover.x, ui.hover.y);
+        } else {
+          hold(cell);
+        }
+
+        return;
+      }
+
       ui.hover = cell;
       primary(cell.x, cell.y);
     } else if (button === 2) {
@@ -450,7 +557,7 @@ export function createControls(options: {
   app.canvas.addEventListener(
     'pointermove',
     (ev) => {
-      pointer = { x: ev.clientX, y: ev.clientY };
+      pointer = ev.pointerType === 'touch' ? undefined : { x: ev.clientX, y: ev.clientY };
     },
     { signal },
   );
@@ -505,12 +612,7 @@ export function createControls(options: {
     stars.advance(reaches(), deltaMS);
 
     if (pointer) {
-      const cell = cellAt(camera, pointer.x, pointer.y);
-
-      if (cell.x !== ui.hover.x || cell.y !== ui.hover.y) {
-        ui.hover = cell;
-        drawOverlay();
-      }
+      hold(cellAt(camera, pointer.x, pointer.y));
     }
   }
 
@@ -528,11 +630,11 @@ export function createControls(options: {
       if (pan) {
         panKeys.add(ev.key);
         ev.preventDefault();
-      } else if ((key === 'r' || key === 'к') && !aiming()) {
-        ui.rot = (ui.rot + 1) & ROTATION_MASK;
-        sounds.play('rotatepiece');
-      } else if (key === 'r' || key === 'к' || key === 'f' || key === 'а') {
-        // R turns whatever is in hand, a gun as well as a piece; F turns the gun alone.
+      } else if (key === 'r' || key === 'к') {
+        turn();
+        return;
+      } else if (key === 'f' || key === 'а') {
+        // F turns the gun to be laid, whatever is in hand.
         ui.facing = ((ui.facing + 1) & ROTATION_MASK) as Facing;
       } else if (key === 'escape') {
         cancel();
@@ -577,9 +679,7 @@ export function createControls(options: {
 
     if (tool.kind === 'piece') {
       const piece = world.players.get(ui.viewer)!.hand[handIndex(tool)];
-      cells = piece
-        ? rotatePiece(PIECES[piece.piece]!, ui.rot).map(([dx, dy]) => [x + dx, y + dy])
-        : [];
+      cells = heldCells();
       error =
         piece !== undefined
         && world.canDropPiece({ player: ui.viewer, hand: handIndex(tool), x, y, rot: ui.rot })
@@ -791,6 +891,10 @@ export function createControls(options: {
     setTool,
     drawOverlay,
     updateCamera,
+    turn,
+    /** Lay what is in hand where it is held. */
+    lay: () => primary(ui.hover.x, ui.hover.y),
+    cancel,
     dropSelected() {
       if (ui.selected !== null) {
         submit({ t: 'dropCargo', player: ui.viewer, transport: ui.selected });
@@ -829,7 +933,7 @@ export function createControls(options: {
     },
     dispose() {
       cancelCamera();
-      clearTimeout(hold);
+      clearTimeout(rest);
       abort.abort();
     },
   };

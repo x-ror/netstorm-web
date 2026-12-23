@@ -402,6 +402,16 @@
   </div>
 {/if}
 
+{#if model?.inFingers}
+  <div id="fingers" role="toolbar" aria-label={m.fingers()}>
+    {#if model.inFingers.turns}
+      <button onclick={actions.turn}>{m.fingers_turn()}</button>
+    {/if}
+    <button class="primary" onclick={actions.lay}>{m.fingers_lay()}</button>
+    <button onclick={actions.cancel}>{m.fingers_cancel()}</button>
+  </div>
+{/if}
+
 {#if menu && model?.selected}
   {const chosen = $derived(model.selected)}
   {const plain = $derived(chosen.actions.filter((action) => !DESTRUCTIVE.has(action.kind)))}
