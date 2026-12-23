@@ -1,6 +1,8 @@
 name: Check
+# A branch is checked once, by its pull request; main after every merge.
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -26,8 +28,10 @@ jobs:
         if: github.event_name == 'push'
         run: npm run lint:commits -- --last
       - run: npm run check
-      - run: npx playwright install --with-deps chromium firefox webkit
-        # Two or three minutes; a download that hangs is to be started again, not waited for.
-        timeout-minutes: 10
+      - name: Install the browsers
+        # Two or three minutes; a download that hangs is started again, and goes on from what it has.
+        run: |
+          install="npx playwright install --with-deps chromium firefox webkit"
+          timeout 300 $install || timeout 300 $install || timeout 600 $install
       - run: npm run test:browser
       - run: npm run test:engines
