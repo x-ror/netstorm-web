@@ -13,17 +13,19 @@ import {
 export interface Profile {
   known: string[];
   altarLevel: number;
+  /** The Sacrifices made in all, by which a later profile is known from an earlier one. */
+  sacrifices: number;
 }
 
 const STORAGE_KEY = 'netstorm.profile';
-const EMPTY: Profile = { known: [], altarLevel: 1 };
+const EMPTY: Profile = { known: [], altarLevel: 1, sacrifices: 0 };
 
 export function loadProfile(): Profile {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
 
     if (saved && typeof saved === 'object') {
-      const { known, altarLevel } = saved as Partial<Record<keyof Profile, unknown>>;
+      const { known, altarLevel, sacrifices } = saved as Partial<Record<keyof Profile, unknown>>;
       return {
         known: Array.isArray(known) ? known.filter((id) => typeof id === 'string') : [],
         altarLevel:
@@ -32,6 +34,9 @@ export function loadProfile(): Profile {
           && (altarLevel as number) <= MAX_ALTAR_UPGRADES + 1
             ? (altarLevel as number)
             : 1,
+        // A profile of before they were counted has none.
+        sacrifices:
+          Number.isInteger(sacrifices) && (sacrifices as number) >= 0 ? (sacrifices as number) : 0,
       };
     }
   } catch {
@@ -41,13 +46,17 @@ export function loadProfile(): Profile {
   return EMPTY;
 }
 
-/** Keep what the player knows beyond the start of every battle, and his Altar's Level. */
+/** After a Sacrifice, keep what the player knows beyond the start of every battle, and his Altar's
+ * Level. */
 export function saveProfile(player: DeepReadonly<Player>): void {
-  const profile: Profile = {
+  keepProfile({
     known: [...player.tech].filter((id) => !MULTIPLAYER_TECH.includes(id)).sort(),
     altarLevel: player.altarLevel,
-  };
+    sacrifices: loadProfile().sacrifices + 1,
+  });
+}
 
+export function keepProfile(profile: Profile): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch {

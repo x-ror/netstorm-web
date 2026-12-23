@@ -1,12 +1,13 @@
 /** The server of battles between people, by itself: `npm run server`. PORT and HOST change where it
- * listens; SOCKET, the path of a Unix socket, takes the place of both (deploy/battles). */
+ * listens; SOCKET, the path of a Unix socket, takes the place of both (deploy/battles). ACCOUNTS is
+ * the file the accounts are kept in; without it they are gone when the server stops. */
 import { createHash } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { PATH, startServer } from './server.js';
 
 const DEFAULT_PORT = 8787;
 const BUILD_LENGTH = 12;
-const { SOCKET, PORT, HOST } = process.env;
+const { SOCKET, PORT, HOST, ACCOUNTS } = process.env;
 /** The start of the SHA-256 of the file that runs: the deploy looks whether it is the latest. */
 const build = createHash('sha256')
   .update(readFileSync(process.argv[1]!))
@@ -24,6 +25,7 @@ const { port, close } = await startServer({
     : // This machine alone, unless told otherwise.
       { port: Number(PORT ?? DEFAULT_PORT), host: HOST ?? '127.0.0.1' }),
   build,
+  accounts: ACCOUNTS,
 });
 console.log(`Battles on ${SOCKET ?? `port ${port}`}, path ${PATH}, build ${build}`);
 

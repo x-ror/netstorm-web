@@ -75,6 +75,13 @@ export type LobbyProps = {
   onbattle(battle: NetBattle): void;
 };
 
+export type AccountProps = {
+  /** The address of the server that keeps the accounts. */
+  server: string;
+  /** What this browser knows of the player's progress may have changed. */
+  onprogress(): void;
+};
+
 export type MenuProps = {
   /** The missions with the original's English texts, and with Ukrainian ones. */
   missions: Mission[];

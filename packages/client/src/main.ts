@@ -3,6 +3,7 @@ import '@fontsource-variable/golos-text';
 import { loadDefs } from '@netstorm/sim';
 import { loadTextures, type Atlas } from './assets.js';
 import { hotFeet, type Chapter, type Encyclopedia, type Maps, type Mission } from './game-data.js';
+import { loadCode, syncAccount } from './account.js';
 import { showMenu } from './menu.js';
 import { createSounds, type SoundIndex } from './sound.js';
 import { runMatch } from './match.js';
@@ -58,6 +59,12 @@ async function main() {
   const texts = { en: missions, uk: translated };
   const books = { en: encyclopedia, uk: encyclopediaUk };
   const server = serverOf(location, import.meta.env.VITE_NET_SERVER);
+  // What is won goes to the player's account at once, if he has one.
+  const onprogress = () => {
+    if (server && loadCode()) {
+      void syncAccount(server);
+    }
+  };
   // A friend's link leads to his room once; after that battle the menu is the menu again.
   let room = invitedTo(location.search);
   const leaveRoom = () => {
@@ -88,7 +95,7 @@ async function main() {
       leaveRoom();
     }
 
-    const next = await runMatch(game, { ...data, ...told }, options, battle);
+    const next = await runMatch(game, { ...data, ...told, onprogress }, options, battle);
     // "Next Mission" leads straight on to a mission, if the game has it; otherwise to the menu.
     choice = missions.some((mission) => mission.id === next)
       ? { options: { ...options, mission: next! } }

@@ -432,6 +432,10 @@ pre {
 .category:last-child {
   border-bottom: 0;
 }
+/* With a server there are more of them, and the last is still to be seen on a laptop. */
+.categories:has(> :nth-child(6)) > .category {
+  padding-block: 8px;
+}
 .category small {
   color: var(--ink-soft);
   font-size: 14px;

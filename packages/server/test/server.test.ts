@@ -207,11 +207,11 @@ test('a room is gone with the last of its players, and the server tells how many
   const address = await serve(t);
   const health = async () => (await fetch(`http://${address}/health`)).text();
   const { host } = await opened(address);
-  assert.equal(await health(), 'ok, 1 rooms, 1 players\n');
+  assert.equal(await health(), 'ok, 1 rooms, 1 players, 0 accounts\n');
   host.socket.close();
   await host.closed;
 
-  while ((await health()) !== 'ok, 0 rooms, 0 players\n') {
+  while ((await health()) !== 'ok, 0 rooms, 0 players, 0 accounts\n') {
     // The server hears of it a moment later.
   }
 

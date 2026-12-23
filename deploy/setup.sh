@@ -8,7 +8,8 @@
 #   deploy/setup.sh battles user@server
 #                                      the server of battles, built here from the working copy;
 #                                      again whenever the Deploy workflow says it is out of date.
-#                                      Battles being fought are cut short
+#                                      Battles being fought are cut short; the accounts in
+#                                      battles/data stay
 #   deploy/setup.sh edge user@server   the site's address in the Caddy of tavernlab; again
 #                                      after a change of deploy/Caddyfile or the override
 #
@@ -55,7 +56,7 @@ setup_key() {
 
 setup_battles() {
   (cd "$here/.." && npm run --silent build:server)
-  remote 'cd netstorm-site && mkdir -p battles/new battles/app battles/run && cat > battles/new/battles.mjs' \
+  remote 'cd netstorm-site && mkdir -p battles/new battles/app battles/run && mkdir -p -m 700 battles/data && cat > battles/new/battles.mjs' \
     <"$here/../packages/server/dist/battles.mjs"
   remote 'cat > netstorm-site/battles/new/compose.yml' <"$here/battles/compose.yml"
   remote bash -s <<'SERVER'

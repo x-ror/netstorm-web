@@ -28,7 +28,7 @@ export const REPORT_EVERY = 5;
 /** Commands one player may give for one tick; a hand on the mouse never comes near. */
 export const MAX_ORDERS = 32;
 export const MAX_NAME = 24;
-const MAX_KNOWN = 64;
+export const MAX_KNOWN = 64;
 const MAX_WORD = 32;
 const MAX_SETTINGS = 32;
 /** Longer than any key the server gives. */
@@ -112,7 +112,7 @@ export type ServerMessage =
   | { t: 'split'; tick: number }
   | { t: 'refused'; why: Refusal };
 
-function word(value: unknown, label: string, max = MAX_WORD): string {
+export function word(value: unknown, label: string, max = MAX_WORD): string {
   const said = text(value, label);
 
   if (said.length > max) {
@@ -122,7 +122,7 @@ function word(value: unknown, label: string, max = MAX_WORD): string {
   return said;
 }
 
-function short(value: unknown, label: string, max: number): unknown[] {
+export function short(value: unknown, label: string, max: number): unknown[] {
   const items = list(value, label);
 
   if (items.length > max) {

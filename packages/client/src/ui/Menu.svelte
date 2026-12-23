@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { DIFFICULTIES, SIDE_COUNTS, TEAM_MODES } from '@netstorm/sim';
   import type { Mission } from '../game-data.js';
   import {
@@ -13,7 +13,10 @@
     type MatchOptions,
   } from '../options.js';
   import { lineUp } from '../setup.js';
+  import { loadCode, syncAccount } from '../account.js';
+  import { doneMissions } from '../campaign.js';
   import type { MenuProps } from './contracts.js';
+  import Account from './Account.svelte';
   import BattleOptions from './BattleOptions.svelte';
   import Furies from './Furies.svelte';
   import Intro from './Intro.svelte';
@@ -44,6 +47,20 @@
   /** Names a mission file gives where it names no one. */
   const GENERIC_ENEMIES: ReadonlySet<string> = new Set(['player', 'суперник']);
 
+  /** The missions completed, more of them once the account has told of those won elsewhere. */
+  let completed = $state.raw(untrack(() => done));
+
+  function progressed(): void {
+    completed = doneMissions();
+    chooseLevel();
+  }
+
+  onMount(() => {
+    if (server && loadCode()) {
+      void syncAccount(server).then(progressed);
+    }
+  });
+
   let options: MatchOptions = $state(untrack(() => ({ ...initial })));
   // The same missions in the language chosen; a mission keeps its id in both.
   const missions = $derived(options.lang === 'en' ? english : translated);
@@ -59,17 +76,22 @@
   /** A mission can be played once those before it are done, as the original's checklist has
    * it ($Checked=…,{DonePrevious}). */
   function open(entry: { after: readonly string[] }): boolean {
-    return entry.after.every((id) => done.has(id));
+    return entry.after.every((id) => completed.has(id));
   }
 
-  /** At another difficulty, the first mission not yet done that can be played. */
+  /** At another difficulty, or where the mission chosen cannot be played any more, the first one not
+   * yet done that can. */
   function chooseLevel(): void {
     const all = chapters
       .filter((chapter) => chapter.difficulty !== null)
       .flatMap((chapter) => chapter.missions);
-    const next = all.find((entry) => open(entry) && !done.has(entry.id)) ?? all[0];
+    const next = all.find((entry) => open(entry) && !completed.has(entry.id)) ?? all[0];
 
-    if (next && !chapters.some(({ missions: own }) => own.some((e) => e.id === options.mission))) {
+    const chosen = chapters
+      .flatMap((chapter) => chapter.missions)
+      .find((entry) => entry.id === options.mission);
+
+    if (next && !(chosen && open(chosen))) {
       options.mission = next.id;
     }
   }
@@ -79,7 +101,7 @@
   let view: 'briefing' | 'knowledge' = $state('briefing');
   /** The title screen with its categories, or one of them opened. Whoever comes by a friend's link
    * is at the friend's room at once. */
-  let screen: 'main' | 'missions' | 'skirmish' | 'network' | 'settings' = $state(
+  let screen: 'main' | 'missions' | 'skirmish' | 'network' | 'account' | 'settings' = $state(
     untrack(() => (server && room ? 'network' : 'main')),
   );
 
@@ -198,6 +220,9 @@
           >
             {m.menu_network()}<small>{m.menu_network_note()}</small>
           </button>
+          <button type="button" class="category" onclick={() => (screen = 'account')}>
+            {m.menu_account()}<small>{m.menu_account_note()}</small>
+          </button>
         {/if}
         <button type="button" class="category" onclick={() => (screen = 'settings')}>
           {m.menu_settings()}<small>{m.menu_settings_note()}</small>
@@ -222,6 +247,8 @@
               {m.menu_skirmish()}
             {:else if screen === 'network'}
               {m.menu_network()}
+            {:else if screen === 'account'}
+              {m.menu_account()}
             {:else}
               {m.menu_settings()}
             {/if}
@@ -259,7 +286,7 @@
                       bind:group={options.mission}
                     />
                     <b
-                      >{i + 1}. {entry.title}{#if done.has(entry.id)}
+                      >{i + 1}. {entry.title}{#if completed.has(entry.id)}
                         <span class="done" title={m.menu_mission_done()}> ✓</span>
                       {/if}</b
                     >
@@ -370,6 +397,8 @@
             bind:options
             onbattle={(battle) => onbattle(normalizeOptions(options, missions), battle)}
           />
+        {:else if screen === 'account' && server}
+          <Account {server} onprogress={progressed} />
         {:else}
           <div class="settings">
             <h3>{m.menu_language()}</h3>

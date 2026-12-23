@@ -1,19 +1,23 @@
-import { randomInt } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import {
+  parseAccountRequest,
   parseClientMessage,
   PROTOCOL_VERSION,
+  type AccountAnswer,
+  type AccountRequest,
   type ClientMessage,
   type Refusal,
   type ServerMessage,
 } from '@netstorm/net';
+import { Accounts } from './accounts.js';
+import { Meter, Meters } from './allowance.js';
+import { newCode } from './codes.js';
 import { Room } from './room.js';
 
-/** The path of the battles; the rest of the address is free for a site beside them. */
+/** The path of the battles, and of the accounts for who posts to it instead of opening a socket; the
+ * rest of the address is free for a site beside them. */
 export const PATH = '/net';
-/** Letters and digits of a room's code that are not taken for one another. */
-const CODE_SIGNS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const MAX_ROOMS = 200;
 const MAX_SOCKETS = 500;
@@ -23,9 +27,14 @@ const MAX_MESSAGE = 16_384;
 /** Unsent bytes at which a player who no longer reads is let go. */
 const MAX_UNSENT = 1_048_576;
 /** Messages a player may send in a second, and at once after a silence. */
-const RATE = 60;
-const BURST = 120;
-const MS_PER_SECOND = 1000;
+const MESSAGES = { burst: 120, rate: 60 };
+/** What may be asked of the accounts from one address, and how many of them made: one in ten
+ * minutes, after the first few. */
+const QUESTIONS = { burst: 30, rate: 1 };
+const SECONDS_PER_ACCOUNT = 600;
+const NEW_ACCOUNTS = { burst: 8, rate: 1 / SECONDS_PER_ACCOUNT };
+/** Milliseconds in which a question has to be asked. */
+const ASKING_MS = 10_000;
 /** How often the battles look at the clock: a small part of a turn. */
 const PULSE_MS = 20;
 /** A player who does not answer one ping by the next is gone. */
@@ -34,7 +43,10 @@ const PING_MS = 10_000;
 const LOBBY_MS = 1_800_000;
 const CLOSE_REFUSED = 4000;
 const HTTP_OK = 200;
+const HTTP_BAD = 400;
 const HTTP_NOT_FOUND = 404;
+const HTTP_BUSY = 429;
+const HTTP_BROKEN = 500;
 
 export interface ServerOptions {
   /** Where to listen: a port of a machine, or the path of a socket that a proxy beside it reads. */
@@ -46,6 +58,8 @@ export interface ServerOptions {
   /** Milliseconds of a turn, for tests that are in a hurry. */
   turnMs?: number;
   pulseMs?: number;
+  /** The file of the accounts; without one they last as long as the server runs. */
+  accounts?: string;
 }
 
 export interface RunningServer {
@@ -61,9 +75,34 @@ interface Player {
   room: Room | null;
   id: number;
   alive: boolean;
-  /** Messages it may still send now, and when that was reckoned. */
-  allowance: number;
-  at: number;
+  /** The messages it may still send. */
+  meter: Meter;
+}
+
+/** Who is asking. On a socket there is only the proxy, which tells whom it speaks for; from anyone
+ * else the header is a stranger's word. */
+function addressOf(request: IncomingMessage): string {
+  const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',');
+  return request.socket.remoteAddress ?? forwarded.at(-1)!.trim();
+}
+
+/** What a request brings, if it is not too long. */
+async function bodyOf(request: IncomingMessage): Promise<string> {
+  const parts: Buffer[] = [];
+  let length = 0;
+
+  // Who has said too much is still told so: the line is not to be cut under the answer.
+  for await (const part of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
+    length += part.length;
+
+    if (length > MAX_MESSAGE) {
+      throw new TypeError('Too long');
+    }
+
+    parts.push(part);
+  }
+
+  return Buffer.concat(parts).toString();
 }
 
 /** Serve battles until closed. */
@@ -73,12 +112,74 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     { room: Room; rules: number; opened: number; seated: Map<number, Player> }
   >();
   const players = new Set<Player>();
+  const accounts = new Accounts(options.accounts);
+  const questions = new Meters(QUESTIONS);
+  const openings = new Meters(NEW_ACCOUNTS);
 
-  const http = createServer((request, response) => {
+  const answerTo = (asked: AccountRequest, address: string): AccountAnswer => {
+    switch (asked.t) {
+      case 'new': {
+        const code = openings.take(address) ? accounts.open(asked.progress) : null;
+        return code ? { t: 'made', code, progress: asked.progress } : { t: 'refused', why: 'busy' };
+      }
+
+      case 'sync': {
+        const progress = accounts.sync(asked.code, asked.progress);
+        return progress ? { t: 'synced', progress } : { t: 'refused', why: 'unknown' };
+      }
+
+      case 'forget':
+        return accounts.forget(asked.code) ? { t: 'forgotten' } : { t: 'refused', why: 'unknown' };
+    }
+  };
+
+  /** Answer a question about an account. */
+  const attend = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const tell = (status: number, answer: AccountAnswer): void => {
+      response.writeHead(status, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        // Any page may ask: it takes the code, and no browser adds that by itself.
+        'Access-Control-Allow-Origin': '*',
+        // What is left unread of a question is not to be taken for the next one.
+        ...(status === HTTP_OK ? {} : { Connection: 'close' }),
+      });
+      response.end(JSON.stringify(answer));
+    };
+    const address = addressOf(request);
+
+    if (!questions.take(address)) {
+      return tell(HTTP_BUSY, { t: 'refused', why: 'busy' });
+    }
+
+    try {
+      const asked = parseAccountRequest(JSON.parse(await bodyOf(request)));
+      tell(HTTP_OK, answerTo(asked, address));
+    } catch (error) {
+      if (error instanceof TypeError || error instanceof SyntaxError) {
+        return tell(HTTP_BAD, { t: 'refused', why: 'bad message' });
+      }
+
+      if (request.destroyed) {
+        return; // gone before he had asked
+      }
+
+      // The accounts may be out of order; the battles go on.
+      console.error(error);
+      tell(HTTP_BROKEN, { t: 'refused', why: 'busy' });
+    }
+  };
+
+  const http = createServer({ requestTimeout: ASKING_MS }, (request, response) => {
+    if (request.method === 'POST' && request.url === PATH) {
+      void attend(request, response);
+      return;
+    }
+
     // For whoever watches over the server, and for the deploy, which compares the versions; there
     // are no pages here.
     const answers: Record<string, string> = {
-      '/health': `ok, ${rooms.size} rooms, ${players.size} players\n`,
+      '/health': `ok, ${rooms.size} rooms, ${players.size} players, ${accounts.size} accounts\n`,
       [PATH]: `protocol ${PROTOCOL_VERSION}, build ${options.build ?? 'none'}\n`,
     };
     const answer = Object.hasOwn(answers, request.url ?? '') ? answers[request.url!] : undefined;
@@ -100,14 +201,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     socket.close(CLOSE_REFUSED, why);
   };
 
-  const newCode = (): string => {
+  const newRoom = (): string => {
     let code: string;
 
     do {
-      code = Array.from(
-        { length: CODE_LENGTH },
-        () => CODE_SIGNS[randomInt(CODE_SIGNS.length)],
-      ).join('');
+      code = newCode(CODE_LENGTH);
     } while (rooms.has(code));
 
     return code;
@@ -126,7 +224,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         return refuse(player.socket, 'busy');
       }
 
-      code = newCode();
+      code = newRoom();
       const seated = new Map<number, Player>();
       const room = new Room(code, message.settings, { turnMs: options.turnMs }, (id, said) => {
         const socket = seated.get(id)?.socket;
@@ -224,15 +322,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
   };
 
-  /** Whether a player keeps within the messages he may send. */
-  const withinRate = (player: Player): boolean => {
-    const now = performance.now();
-    const earned = ((now - player.at) / MS_PER_SECOND) * RATE;
-    player.allowance = Math.min(BURST, player.allowance + earned) - 1;
-    player.at = now;
-    return player.allowance >= 0;
-  };
-
   /** He is out of his room: at his own wish for good, otherwise his line is lost. */
   const leave = (player: Player, wished = false): void => {
     const { room } = player;
@@ -256,18 +345,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   };
 
   sockets.on('connection', (socket, request) => {
-    // On a socket there is only the proxy, which tells whom it speaks for; from anyone else the
-    // header is a stranger's word.
-    const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',');
-    const address = request.socket.remoteAddress ?? forwarded.at(-1)!.trim();
+    const address = addressOf(request);
     const player: Player = {
       socket,
       address,
       room: null,
       id: 0,
       alive: true,
-      allowance: BURST,
-      at: performance.now(),
+      meter: new Meter(MESSAGES),
     };
 
     const neighbours = [...players].filter((other) => other.address === address).length;
@@ -282,7 +367,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
     socket.on('message', (data: RawData, binary: boolean) => {
       try {
-        if (binary || !withinRate(player)) {
+        if (binary || !player.meter.take()) {
           throw new TypeError('Not a message, or too many');
         }
 
@@ -349,7 +434,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
 
       sockets.close();
-      await new Promise((resolve) => http.close(resolve));
+      await new Promise((resolve) => {
+        http.close(resolve);
+        http.closeAllConnections();
+      });
+      await accounts.close();
     },
   };
 }
