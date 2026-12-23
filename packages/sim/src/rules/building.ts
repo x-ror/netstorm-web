@@ -74,7 +74,7 @@ export function canBuild(
 ): CommandError | null {
   const player = world.players.get(command.player);
 
-  if (!player || !player.alive) {
+  if (!player) {
     return 'no player';
   }
 

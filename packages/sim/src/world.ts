@@ -616,7 +616,7 @@ export class World {
   }
 
   canDropPiece(command: PieceCommand): CommandError | null {
-    if (!this.players.get(command.player)?.alive) {
+    if (!this.players.has(command.player)) {
       return 'no player';
     }
 
@@ -648,7 +648,7 @@ export class World {
   apply(c: Command): CommandError | null {
     const pl = this.players.get(c.player);
 
-    if (!pl || !pl.alive) {
+    if (!pl) {
       return 'no player';
     }
 

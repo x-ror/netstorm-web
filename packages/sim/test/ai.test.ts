@@ -116,11 +116,17 @@ test('the AI wins against an idle player, and its recorded commands replay exact
   assert.equal(replayed.winner, 2);
 });
 
-test('the AI has nothing to do for a missing or beaten player', () => {
+test('the AI has nothing to do for a missing player, and plays on without its Priest', () => {
   const world = mk();
   assert.deepEqual(aiMove(world.view(), { player: 5 }), []);
   world.players.get(2)!.alive = false;
-  assert.deepEqual(aiMove(world.view(), { player: 2 }), []);
+  world.entities.delete(world.priestOf(2)!.id);
+
+  for (const original of [false, true]) {
+    const orders = aiMove(world.view(), { player: 2, original }, createAiMemory());
+    assert.ok(orders.length > 0, `original: ${original}`);
+    assert.ok(orders.every((c) => c.t !== 'movePriest'));
+  }
 });
 
 test('an AI move reads the world without changing it', () => {

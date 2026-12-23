@@ -1013,6 +1013,26 @@ test('Temple makes Golems and a Workshop of their Fury makes other transports', 
   assert.equal(w.apply({ ...golem, x: 48, y: 46 }), 'no temple');
 });
 
+test('a side whose Priest was sacrificed plays on without him', () => {
+  const w = createSkirmish(defs, 1, players, [[80, 40]]);
+  const p = w.players.get(1)!;
+  p.alive = false;
+  p.income = 8;
+  p.storm = 1000;
+  w.entities.delete(w.priestOf(1)!.id);
+
+  for (let i = 0; i < TPS; i++) {
+    w.step();
+  }
+
+  assert.equal(p.storm, 1008);
+  assert.ok(p.hand.length > 0);
+  assert.equal(w.apply({ t: 'build', player: 1, type: 'sunwalker', x: 47, y: 46 }), null);
+  // What only a Priest builds is out of its reach.
+  p.storm = 5000;
+  assert.notEqual(w.canBuild({ player: 1, type: 'sunfactory', x: 34, y: 36 }), null);
+});
+
 test('a Workshop makes what is in its Production Slots, two and one more for each Upgrade', () => {
   const w = createSkirmish(defs, 1, players, [[80, 40]]);
   const p = w.players.get(1)!;

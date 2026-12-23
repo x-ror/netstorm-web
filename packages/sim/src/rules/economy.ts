@@ -103,10 +103,6 @@ function nextPiece(world: World, player: Player): number {
 }
 
 export function tickPlayer(world: World, player: Player): void {
-  if (!player.alive) {
-    return;
-  }
-
   // "aiMoneyRechargeRate = 8 // One sun cannon per minute": Storm Power a second, until the side
   // has INCOME_ROOM more than the dearest thing it knows costs (FUN_0040b6f0).
   if (player.ai || player.income > 0) {

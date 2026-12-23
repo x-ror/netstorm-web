@@ -171,7 +171,7 @@ function aiMoveOn(
   const me = options.player;
   const player = world.players.get(me);
 
-  if (!player?.alive || world.winner !== null) {
+  if (!player || world.winner !== null) {
     return [];
   }
 
