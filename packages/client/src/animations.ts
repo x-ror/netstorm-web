@@ -57,6 +57,8 @@ export interface Scene {
   guns: Map<number, Gun>;
   /** When each Whirlibase was last seen busy with a launch: its dome stays open after it. */
   launches: Map<number, number>;
+  /** When the captive of each Altar struggles: see `struggleOf`. */
+  struggles: Map<number, Struggle>;
 }
 
 /** What a gun was seen to do, so that its turns and shots play over the ticks after them. */
@@ -156,6 +158,7 @@ interface Turn {
 /** The Crossbow's five frames to each of its twenty bearings (guns.ts `CROSSBOW_BEARINGS`), and
  * the frame of a bearing by ticks since a shot. */
 const CROSSBOW = { shot: 5, reload: [4, 3, 2, 2, 1, 1] } as const;
+export const CROSSBOW_SLOTS = CROSSBOW.shot;
 /** The frames of a Sacrifice in the Altar type, after the horns and the struggling captive, 0.12 s
  * each; the first is over at once (dais.cpp, FUN_00455fd0). */
 export const SACRIFICE = { first: 15, frames: 74, frame: 0.12 } as const;
@@ -272,8 +275,13 @@ const SIGN = {
 /** An Altar's Upgrade: 45 frames of 0.12 s from Level 1 to 2 (type DaisExtraFrames, slots 0 to
  * 44), and from 2 to 3 (45 to 89); the horns are hidden meanwhile (dais.cpp, FUN_00454140). */
 const ALTAR_UPGRADE = { frames: 45, frame: 0.12 } as const;
-const HORNS = { empty: 0, struggle: 1, frames: 13 } as const;
-const CHANT = { first: 77, frames: 18 } as const;
+const HORNS = { empty: 0, struggle: 1, frames: 13, frame: 0.08 } as const;
+/** The captive struggles once 3 s after he is chained and then every 3 to 5 s, two times in five
+ * with the frames run backwards (dais.cpp, FUN_004546e0, FUN_00455fd0). */
+const STRUGGLE = { every: 3, spread: 2, backwards: 0.4 } as const;
+/** A chant runs through the frames of its rune and then again from the fifth on, 0.08 s each, with
+ * a beam to be heard at the fifteenth (Priest.cpp, FUN_004bd360). */
+const CHANT = { first: 77, frames: 18, again: 4, beam: 14, frame: 0.08 } as const;
 /** The golden ring round a floating Priest: a turn of 30 frames in 2.43 s in the recorded game. */
 const FORCE_FIELD = { frames: 30, frame: 0.08 } as const;
 /** The Priest's twelve frames of floating, after his 65 slots of walking. The original turns to them
@@ -290,7 +298,7 @@ export const MANA_BOLTS: Readonly<Record<string, number>> = {
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** Whether a Priest hangs in his force field: struck down, or with no ground under him. */
-function floating(priest: DeepReadonly<Priest>, world: WorldView): boolean {
+export function floating(priest: DeepReadonly<Priest>, world: WorldView): boolean {
   const hanging = world.terrain[world.at(priest.x, priest.y)] === Terrain.Sky;
   return priest.state === 'down' || (priest.state === 'normal' && hanging);
 }
@@ -895,11 +903,82 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
 
   // In his place at the Altar the Priest calls the Fury of the rune and chants while its sign grows.
   if (ritual) {
-    return [type, CHANT.first + ritual.runes * CHANT.frames + (tick % CHANT.frames)];
+    return [type, CHANT.first + ritual.runes * CHANT.frames + chantFrame(ritual.runeTimer)];
   }
 
   const stood = headings.get(entity.id);
   return [type, stood === undefined ? walker.idle : walker.groups[stood]! * walker.frames];
+}
+
+/** The frame of a chant by the clock of its rune. */
+function chantFrame(runeTimer: number): number {
+  const frame = Math.floor((runeTimer - RUNE_STAIRS) / (CHANT.frame * TPS));
+  return frame < CHANT.frames
+    ? frame
+    : CHANT.again + ((frame - CHANT.again) % (CHANT.frames - CHANT.again));
+}
+
+/** Whether a Priest at his chant comes on this tick to the frame its beam is heard at. */
+export function chantBeams(priest: DeepReadonly<Priest>, world: WorldView): boolean {
+  const ritual = priest.path.length ? undefined : ritualOf(world, priest);
+  return (
+    !!ritual
+    && chantFrame(ritual.runeTimer) >= CHANT.beam
+    && chantFrame(ritual.runeTimer - 1) < CHANT.beam
+  );
+}
+
+/** A struggle of an Altar's captive: when it began, which way its frames run, and when the next is
+ * due. */
+export interface Struggle {
+  start: number;
+  backwards: boolean;
+  next: number;
+}
+
+/** The last struggle of the captive between the horns of an Altar; undefined with none there, or
+ * with the Furies at him. */
+export function struggleOf(
+  struggles: Map<number, Struggle>,
+  altar: DeepReadonly<Building>,
+  tick: number,
+  world: WorldView,
+  random: () => number = Math.random,
+): Struggle | undefined {
+  const held = captiveOf(world, altar.id);
+
+  if (!held || altar.upgrading > 0 || sacrificeStep(altar, held) !== null) {
+    struggles.delete(altar.id);
+    return undefined;
+  }
+
+  let struggle = struggles.get(altar.id);
+
+  if (!struggle) {
+    struggle = { start: -Infinity, backwards: false, next: tick + STRUGGLE.every * TPS };
+    struggles.set(altar.id, struggle);
+  } else if (tick >= struggle.next) {
+    struggle.start = tick;
+    struggle.backwards = random() < STRUGGLE.backwards;
+    struggle.next = tick + Math.round((STRUGGLE.every + STRUGGLE.spread * random()) * TPS);
+  }
+
+  return struggle;
+}
+
+/** The slot of the horns and the captive between them: still on the first frame but as he struggles. */
+function hornsSlot(struggle: Struggle | undefined, tick: number): number {
+  if (!struggle) {
+    return HORNS.empty;
+  }
+
+  const frame = Math.floor((tick - struggle.start) / (HORNS.frame * TPS));
+
+  if (frame >= HORNS.frames) {
+    return HORNS.struggle;
+  }
+
+  return HORNS.struggle + (struggle.backwards ? HORNS.frames - 1 - frame : frame);
 }
 
 /** The captive whose rune a Priest is warding right now, from his place at the Altar. */
@@ -938,6 +1017,7 @@ export function overlayOf(
   tick: number,
   world: WorldView,
   guns: Map<number, Gun> = new Map(),
+  struggles: Map<number, Struggle> = new Map(),
 ): Slot | null {
   // "A thin force field will form around him, keeping him alive": the game sets a ForceField on
   // a Priest the moment he is struck down (Priest.cpp of netstorm.game 10.82).
@@ -980,7 +1060,7 @@ export function overlayOf(
       return ['altar', SACRIFICE.first + Math.min(step + 1, SACRIFICE.frames - 1)];
     }
 
-    return ['altar', held ? HORNS.struggle + (tick % HORNS.frames) : HORNS.empty];
+    return ['altar', hornsSlot(struggleOf(struggles, entity, tick, world), tick)];
   }
 
   // The arm: through the spin of its spring, then where the spin left it. On its base frame, as

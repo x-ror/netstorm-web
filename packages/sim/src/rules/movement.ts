@@ -240,6 +240,7 @@ function steal(world: World, crab: Transport): void {
 
     victim.path = [];
     stop(victim);
+    world.emit({ what: 'stolen', who: crab.owner, data: { crab: crab.id } });
     return;
   }
 }

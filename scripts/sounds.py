@@ -29,8 +29,10 @@ KEYS = {
     "moveSound": "move",
     "buildDoneSound": "built",
 }
-# Sounds the client plays for events of the battle; which the original plays when is not read,
-# the names are matched to the events by what they say.
+# Sounds the code of netstorm.game gives a unit that its .type file does not name: the Disc Thrower
+# as it lets go of its disc (FUN_0047cfb0).
+BY_CODE = {"sunArcher": {"fireSound": "saFired"}}
+# Sounds the client plays for events of the battle, as the code of netstorm.game does.
 EVENTS = [
     "explosion", "bridgeFall", "bridgecrack", "buildDone", "dropPiece", "rotatePiece", "select",
     "thunderCrack", "iceCannonImpact1", "iceCannonImpact2", "iceCannonImpact3", "iceCannonImpact4",
@@ -50,6 +52,15 @@ EVENTS = [
     "influenceIcon",
     # The Priest calling the Fury of a rune (the table at 0x5fc89c, FUN_00453b70).
     "forWind2", "forSun2", "forRain2", "forThunder2", "forStorm2",
+    # A Thunder Cannon at its charge, the arm of a Disc Thrower, a Crossbow turning (GunAnim.cpp).
+    "thunderCannonGrowl", "thunderCannonRoar", "saSprung", "saRachet", "sunDiscThrowerWhoosh",
+    *[f"sunDiscThrowerRatchet0{n}" for n in range(1, 10)],
+    # The captive on the Altar as he struggles (dais.cpp, the table at 0x5fc8d8).
+    *[f"chainRattle{n}" for n in range(23, 28)], *[f"priestStruggleFade0{n}" for n in range(1, 4)],
+    # A Priest struck down, the hum of his force field, the beam of his chant (Priest.cpp).
+    "priestFall", "priestForceField", "beamOver03",
+    # A unit lost, a Crystal Crab's theft, a piece or a unit taken in hand, a button.
+    "unitLost", "crabSteal", "getPiece", "button",
     # Word from another player: Storm Power sent, a wish to declare a Draw (0x5107a0).
     "newWarnMessage",
 ]
@@ -93,7 +104,8 @@ def main() -> None:
     by_unit: dict[str, dict[str, str]] = {}
 
     for unit in json.loads(units.read_text()):
-        sounds = {what: use(unit[key]) for key, what in KEYS.items() if unit.get(key)}
+        named = {**unit, **BY_CODE.get(unit["id"], {})}
+        sounds = {what: use(named[key]) for key, what in KEYS.items() if named.get(key)}
         sounds = {what: name for what, name in sounds.items() if name}
 
         if sounds:

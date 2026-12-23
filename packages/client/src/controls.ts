@@ -153,6 +153,10 @@ export function createControls(options: {
 
     ui.tool = ui.watching ? { kind: 'select' } : tool;
 
+    if (holding()) {
+      sounds.play('getpiece');
+    }
+
     // Taken with a finger, it is held in the open until the map is touched: above the middle, for
     // on a narrow screen the panel takes the lower part.
     if (ui.touch && holding() && !inSight(ui.hover)) {

@@ -876,6 +876,10 @@ test('a Crystal Crab robs an enemy transport on its cell, but not a fellow Crab'
   assert.equal(golem.carrying, null);
   assert.deepEqual([golem.goal, golem.path.length], ['idle', 0]);
   assert.equal(crabs[0]!.goal, 'home');
+  assert.deepEqual(
+    world.drainEvents().flatMap((e) => (e.what === 'stolen' ? [e.data.crab] : [])),
+    [crabs[0]!.id, crabs[1]!.id],
+  );
   // A Crab carries one crystal, so the Bulf keeps the other of its two.
   const kept = world.entities.get(bulf.carrying!)!;
   const taken = world.entities.get(crabs[1]!.carrying!)!;

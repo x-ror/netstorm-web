@@ -67,13 +67,17 @@ import {
   flyerSlot,
   heading,
   launchSound,
+  struggleOf,
   clockSlots,
   overlayOf,
   shadowOf,
   shotFrame,
   signOn,
   slotOf,
+  type Gun,
+  type Struggle,
 } from '../src/animations.js';
+import { noisesOf } from '../src/noises.js';
 import { altitude, bodyUp, hang, overhead, shade, spread } from '../src/flight.js';
 import { FAST, Growth } from '../src/growth.js';
 import { boltLines, makeBolt } from '../src/lightning.js';
@@ -738,6 +742,7 @@ test('the picture of a standing building is the whole of it, never a piece to la
     states: new VisualStates(),
     guns: new Map(),
     launches: new Map<number, number>(),
+    struggles: new Map(),
   };
 
   for (const [type, levels] of [
@@ -867,6 +872,7 @@ test('animated entities show a slot of their type for the tick', () => {
     states: new VisualStates(),
     guns: new Map(),
     launches: new Map<number, number>(),
+    struggles: new Map(),
   };
   const golem = world.spawnTransport('sunwalker', ME, 40, 40);
   // Standing, the Golem shows the default frame of its file; walking east, the frames of group C.
@@ -1063,19 +1069,16 @@ test('animated entities show a slot of their type for the tick', () => {
     [slotOf(altar, 5, headings), overlayOf(altar, 5, world.view())],
     [
       ['dais', 15],
-      ['altar', 6],
+      ['altar', 1],
     ],
   );
   // The third rune: the stairs of the second fall in 1 s while the Priest walks to his place; there
   // he calls the Fury for 1.9 s, and then the sign grows for 10 s while he chants.
-  const chanting = ['priest', 77 + 2 * 18 + 5];
+  const chant = () => slotOf(world.priestOf(ME)!, 5, headings)![1] - (77 + 2 * 18);
   const warding = (ticks: number) => {
     captive.runeTimer = ticks;
-    return [
-      signOn(altar, world.view()),
-      slotOf(altar, 5, headings)![1],
-      slotOf(world.priestOf(ME)!, 5, headings)![1] === chanting[1],
-    ];
+    const frame = chant();
+    return [signOn(altar, world.view()), slotOf(altar, 5, headings)![1], frame >= 0 && frame < 18];
   };
   const sign = { slot: ['rune', 2], at: [-11, -1] };
   const warder = world.priestOf(ME)!;
@@ -1087,7 +1090,22 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.deepEqual(warding(28), [null, 25, true]);
   assert.deepEqual(warding(29), [{ ...sign, share: 0 }, 25, true]);
   assert.deepEqual(warding(79), [{ ...sign, share: 0.5 }, 25, true]);
-  assert.deepEqual(slotOf(warder, 5, headings), chanting);
+  // The chant runs through its 18 frames of 0.08 s, and then from the fifth on; a beam is heard at
+  // the fifteenth, every time.
+  assert.deepEqual(
+    [11, 14, 18, 24, 25, 26].map((ticks) => {
+      captive.runeTimer = ticks;
+      return chant();
+    }),
+    [1, 5, 10, 17, 4, 6],
+  );
+  assert.deepEqual(
+    Array.from({ length: 50 }, (_, i) => i + 11).filter((ticks) => {
+      captive.runeTimer = ticks;
+      return noisesOf(warder, 5, world.view(), new Map(), new Map()).includes('beamover03');
+    }),
+    [22, 33, 44, 55],
+  );
   // Away from the Altar he does not chant, and the sign waits for him half grown.
   warder.x = altar.x - 3;
   assert.deepEqual(warding(79), [{ ...sign, share: 0.5 }, 25, false]);
@@ -1267,6 +1285,81 @@ test('a cell of bridge shows the frame of the sides it joins on', () => {
   );
   // Bridge laid without a piece joins on every side.
   assert.equal(bridgeSlot(0, 'whole', 1), 0);
+});
+
+test('the captive struggles now and then, and the guns are heard to charge and to spin', () => {
+  const world = skirmish();
+  const view = world.view();
+  const altar = world.spawnBuilding('altar', ME, 100, 100);
+  const captive = world.priestOf(ENEMY)!;
+  const struggles = new Map<number, Struggle>();
+  let chance = 0.9;
+  const show = (tick: number) => {
+    struggleOf(struggles, altar, tick, view, () => chance);
+    return overlayOf(altar, tick, view, new Map(), struggles)![1];
+  };
+  assert.equal(show(0), 0);
+  captive.state = 'chained';
+  captive.chainedAt = altar.id;
+  // Still for 3 s, then forward through 13 frames of 0.08 s, and still again.
+  assert.deepEqual([0, 29, 30, 31, 35, 39, 40, 41, 50].map(show), [1, 1, 1, 2, 7, 12, 13, 1, 1]);
+  // The next is due 3 to 5 s after that began; two in five run backward.
+  assert.equal(struggles.get(altar.id)!.next, 30 + 48);
+  chance = 0;
+  assert.deepEqual([77, 78, 79, 88, 89].map(show), [1, 13, 12, 1, 1]);
+  const heard = (tick: number) => noisesOf(altar, tick, view, new Map(), struggles);
+  assert.equal(heard(107).length, 0);
+  assert.match(heard(108).join(' '), /^chainrattle2[3-7] prieststrugglefade0[1-3]$/);
+  // The Furies at him, or gone: no struggle.
+  captive.chainedAt = null;
+  assert.equal(show(200), 0);
+  assert.equal(struggles.size, 0);
+
+  // A Thunder Cannon growls 1 s into its charge and roars at 3 s, half a second before the shot.
+  const cannon = world.spawnBuilding('thundercannon', ME, 50, 80);
+  const gun: Gun = {
+    tick: 0,
+    cooldown: 0,
+    barrel: -1,
+    fired: 100,
+    turn: null,
+    spin: null,
+  };
+  const over = (b: typeof cannon, from: number, until: number) =>
+    Array.from({ length: until - from }, (_, i) => from + i).flatMap((tick) =>
+      noisesOf(b, tick, view, new Map([[b.id, gun]]), struggles).map((name) => [tick, name]),
+    );
+  assert.deepEqual(over(cannon, 90, 200), [
+    [110, 'thundercannongrowl'],
+    [130, 'thundercannonroar'],
+  ]);
+
+  // A Disc Thrower's arm whooshes round, faster and faster, until its spring is let go; the disc
+  // leaves after that.
+  const thrower = world.spawnBuilding('sunarcher', ME, 50, 70);
+  const spin = discSpin(ARM_BUILT, 90);
+  gun.spin = { from: ARM_BUILT, bearing: 90, start: 0, throw: spin.throw * 10, end: spin.end * 10 };
+  const spun = over(thrower, 0, 200);
+  const sprung = spun.filter(([, name]) => name === 'sasprung');
+  assert.equal(sprung.length, 1);
+  assert.ok(Number(sprung[0]![0]) < gun.spin.throw);
+  const before = spun.filter(([tick]) => tick! < sprung[0]![0]!);
+  assert.deepEqual(new Set(before.map(([, name]) => name)), new Set(['sundiscthrowerwhoosh']));
+  assert.ok(before.length >= 3);
+
+  // Every sound named here is shipped.
+  const { files } = read('../packages/client/public/data/sounds') as SoundIndex;
+
+  for (const name of [
+    ...Array.from({ length: 5 }, (_, i) => `chainrattle${23 + i}`),
+    ...Array.from({ length: 3 }, (_, i) => `prieststrugglefade0${1 + i}`),
+    ...Array.from({ length: 9 }, (_, i) => `sundiscthrowerratchet0${1 + i}`),
+    ...['thundercannongrowl', 'thundercannonroar', 'sasprung', 'sarachet', 'beamover03'],
+    ...['sundiscthrowerwhoosh', 'priestfall', 'priestforcefield', 'unitlost', 'crabsteal'],
+    ...['getpiece', 'button', 'safired'],
+  ]) {
+    assert.ok(files[name], name);
+  }
 });
 
 test('units sound as their .type files say, and every sound named is shipped', () => {
@@ -1660,6 +1753,7 @@ test('a Whirlibase lights its windows, opens under the Whirligig and closes behi
     states: new VisualStates(),
     guns: new Map(),
     launches: new Map<number, number>(),
+    struggles: new Map(),
   };
   const base = world.spawnBuilding('sunaviary', ME, 60, 60);
   const show = (tick: number, cooldown: number) => {
@@ -1707,6 +1801,7 @@ test('a Crab steps only as it goes, side on along a row and tall along a column'
     states: new VisualStates(),
     guns: new Map(),
     launches: new Map<number, number>(),
+    struggles: new Map(),
   };
   const crab = world.spawnTransport('rainwalker', ME, 41, 41);
   assert.deepEqual(
@@ -1737,6 +1832,7 @@ test('an Ice Tower grows back through its pictures, all but the first', () => {
     states: new VisualStates(),
     guns: new Map(),
     launches: new Map<number, number>(),
+    struggles: new Map(),
   };
   const tower = world.spawnBuilding('rainblocker', ME, 60, 60);
   assert.deepEqual(slotOf(tower, 0, scene), ['rainblocker', 0]);
@@ -1757,6 +1853,7 @@ test('an Altar shows the ring of its Level, and its Upgrade with the horns hidde
     states: new VisualStates(),
     guns: new Map(),
     launches: new Map<number, number>(),
+    struggles: new Map(),
   };
   const altar = world.buildingsOf(ME).find((b) => b.type === 'altar')!;
   altar.upgrades = 1;

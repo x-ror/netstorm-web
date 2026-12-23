@@ -20,6 +20,8 @@ type Payloads = {
   reward: { id: number; amount: number };
   salvaged: { id: number; type: string; refund: number };
   delivered: { transport: number };
+  /** A Crystal Crab took what an enemy's transport or Priest carried. */
+  stolen: { crab: number };
   spell: { transport: number; spell: string };
   cast: { transport: number; spell: string };
   captured: { priest: number };

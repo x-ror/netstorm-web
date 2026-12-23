@@ -128,6 +128,7 @@ export function describeEvent(
     case 'bridge':
     case 'islet fell':
     case 'shattered':
+    case 'stolen':
     // The original says nothing of a new geyser.
     case 'geyser':
       return null;
