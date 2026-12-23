@@ -35,6 +35,7 @@
     type PlayableTheme,
   } from '../options.js';
   import type { MenuProps } from './contracts.js';
+  import Intro from './Intro.svelte';
   import UnitIcon from './UnitIcon.svelte';
   import { knowledgeOf } from '../knowledge.js';
   import { unitName } from '../messages.js';
@@ -49,6 +50,8 @@
     defs,
     atlas,
     initial,
+    muted,
+    onmovie,
     onstart,
   }: MenuProps = $props();
 
@@ -105,6 +108,14 @@
   let view: 'briefing' | 'knowledge' = $state('briefing');
   /** The title screen with its three categories, or one of them opened. */
   let screen: 'main' | 'missions' | 'skirmish' | 'settings' = $state('main');
+
+  /** The introduction of the original plays over the title screen. */
+  let movie = $state(false);
+
+  function showMovie(playing: boolean): void {
+    movie = playing;
+    onmovie(playing);
+  }
 
   /** Escape goes back from a category to the title screen. */
   function back(event: KeyboardEvent): void {
@@ -191,7 +202,13 @@
         <button type="button" class="category" onclick={() => (screen = 'settings')}>
           {m.menu_settings()}<small>{m.menu_settings_note()}</small>
         </button>
+        <button type="button" class="category" onclick={() => showMovie(true)}>
+          {m.menu_intro()}<small>{m.menu_intro_note()}</small>
+        </button>
       </nav>
+      {#if movie}
+        <Intro lang={options.lang} {muted} onclose={() => showMovie(false)} />
+      {/if}
     {:else}
       <section class="plate page page-{screen}">
         <header class="page-bar">

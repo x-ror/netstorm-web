@@ -51,8 +51,12 @@ async function main() {
   const books = { en: encyclopedia, uk: encyclopediaUk };
   // The menus play ser22.mus over and over, as the original's do (FUN_00480850).
   const menuOf = () => {
-    data.sounds.music('ser22', true);
-    return showMenu(menu, texts, { en: campaign, uk: campaignUk }, data.defs, data.atlas);
+    const play = () => data.sounds.music('ser22', true);
+    play();
+    return showMenu(menu, texts, { en: campaign, uk: campaignUk }, data.defs, data.atlas, {
+      muted: data.sounds.muted,
+      onmovie: (playing) => (playing ? data.sounds.music(null) : play()),
+    });
   };
   let options = await menuOf();
 

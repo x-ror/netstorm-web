@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto';
 
 /** Characters of a SHA-256 that name the contents of a file. */
 const HASH = 16;
-/** Not kept: the music, which is most of the build and which the game plays without, and what is
- * for other sites. */
-const LEFT_OUT = /^(music\/|social\/|google|robots\.txt|sitemap\.xml)/;
+/** Not kept: the music and the introduction, which are most of the build and which the game plays
+ * without, and what is for other sites. */
+const LEFT_OUT = /^(music\/|movie\/|social\/|google|robots\.txt|sitemap\.xml)/;
 
 /** The service worker of a build, from the names of its files and its code without the list. */
 export function workerOf(

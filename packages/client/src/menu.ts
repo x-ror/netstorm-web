@@ -15,6 +15,7 @@ export function showMenu(
   campaign: Record<'uk' | 'en', Chapter[]>,
   defs: DefTable,
   atlas: Atlas,
+  sound: Pick<MenuProps, 'muted' | 'onmovie'>,
 ): Promise<MatchOptions> {
   root.hidden = false;
   const initial = loadOptions(texts.en, document.documentElement.lang);
@@ -31,6 +32,7 @@ export function showMenu(
         defs,
         atlas,
         initial,
+        ...sound,
         onstart: (options: MatchOptions) => {
           saveOptions(options);
           void unmount(menu);

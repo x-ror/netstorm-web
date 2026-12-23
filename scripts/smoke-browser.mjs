@@ -443,6 +443,23 @@ try {
   }, record);
   assert.deepEqual(played, { hash: record.frames.at(-1).hash, tick: record.frames.at(-1).tick });
 
+  // The introduction plays over the title screen, or says why not where a browser has no codec for
+  // it, and Escape leaves it.
+  const viewer = await browser.newPage();
+  viewer.on('pageerror', (error) => errors.push(error.message));
+  await viewer.goto(url, { waitUntil: 'networkidle' });
+  await viewer.getByRole('button', { name: /Вступ/ }).click();
+  await viewer.waitForFunction(() => {
+    const video = document.querySelector('.intro video');
+    return video
+      ? video.currentTime > 0 && video.textTracks.length === 2
+      : !!document.querySelector('.intro p');
+  });
+  await viewer.keyboard.press('Escape');
+  await viewer.locator('.intro').waitFor({ state: 'detached' });
+  await viewer.close();
+  assert.deepEqual(errors, []);
+
   // Without a network: a browser that has opened the game once starts it with the server gone, in
   // either language, and plays. The last of the test, for it takes the server away.
   const traveller = await browser.newContext();
