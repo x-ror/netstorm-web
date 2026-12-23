@@ -5,6 +5,7 @@
  *   npm run ai:arena                               # emperor vs emperor, seeds 1 2 3, 20 minutes
  *   SEEDS=7 IDLE=1 MINUTES=30 npm run ai:arena     # an emperor against a side that does nothing
  *   LEVELS=knight,prince npm run ai:arena              # side 1 a knight, side 2 a prince
+ *   SPELLS=obelisks npm run ai:arena                   # with the Spells option of the menu
  */
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -20,6 +21,7 @@ import {
   HANDOUTS,
   generateMap,
   loadDefs,
+  SPELL_OPTIONS,
   TPS,
   type Command,
   type Difficulty,
@@ -37,6 +39,7 @@ const seeds = (process.env.SEEDS ?? '1,2,3').split(',').map(Number);
 const minutes = Number(process.env.MINUTES ?? 20);
 const levels = (process.env.LEVELS ?? 'emperor,emperor').split(',') as Difficulty[];
 const idle = process.env.IDLE === '1';
+const spells = SPELL_OPTIONS.find((s) => s === process.env.SPELLS) ?? 'none';
 
 // Several seeds run as one process each, on their own cores; each prints its match whole.
 if (seeds.length > 1) {
@@ -91,7 +94,7 @@ for (const seed of seeds) {
       ],
       ai: !(idle && id === 2),
     }),
-    { multiplayer: {} },
+    { multiplayer: { spells } },
   );
   const memories = new Map(SIDES.map((p) => [p, createAiMemory(seed + p)]));
   const stats = Object.fromEntries(
@@ -110,6 +113,9 @@ for (const seed of seeds) {
         ritual: 0,
         away: 0,
         built: {} as Record<string, number>,
+        /** Spells cast, and the enemy's units that fell the moment they went off. */
+        cast: {} as Record<string, number>,
+        struck: 0,
       },
     ]),
   );
@@ -147,7 +153,15 @@ for (const seed of seeds) {
 
     world.step(commands);
 
-    for (const event of world.drainEvents()) {
+    const events = world.drainEvents();
+
+    for (const event of events) {
+      if (event.what === 'cast') {
+        const s = stats[event.who]!;
+        s.cast[event.data.spell] = (s.cast[event.data.spell] ?? 0) + 1;
+        s.struck += events.filter((e) => e.what === 'destroyed' && e.who !== event.who).length;
+      }
+
       if (event.what === 'rejected') {
         stats[event.who]!.rejected++;
       } else if ((event.what === 'destroyed' || event.what === 'dissolved') && event.who in stats) {

@@ -5,7 +5,7 @@
 import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import { flies } from '../defs.js';
-import type { WorldView } from '../view.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import {
   DEVASTATION,
   H,
@@ -40,7 +40,7 @@ function near(a: { x: number; y: number }, b: { x: number; y: number }): boolean
 
 /** Twice the way from the middle of the caster to the middle of a footprint, squared: in whole
  * numbers, for the middles lie on halves of a cell. */
-function farOff(t: Caster, { x, y, fx = 1, fy = 1 }: Mark): number {
+function farOff(t: { x: number; y: number }, { x, y, fx = 1, fy = 1 }: Mark): number {
   const dx = x + x + fx - (t.x + t.x + 1);
   const dy = y + y + fy - (t.y + t.y + 1);
   return dx * dx + dy * dy;
@@ -48,7 +48,7 @@ function farOff(t: Caster, { x, y, fx = 1, fy = 1 }: Mark): number {
 
 /** Whether a Spell reaches a footprint (FUN_0041e6f0): middle to middle, in a circle that is half
  * the footprint's width wider than the range. */
-function reaches(t: Caster, range: number, mark: Mark): boolean {
+export function reaches(t: { x: number; y: number }, range: number, mark: Mark): boolean {
   return farOff(t, mark) <= (range + range + (mark.fx ?? 1)) ** 2;
 }
 
@@ -91,7 +91,7 @@ function airborne(world: World, e: Living): boolean {
 }
 
 /** A building that is not a Temple, a Workshop or an Altar, and anything that moves. */
-function emplacedOrMoving(world: World, e: Living): boolean {
+export function emplacedOrMoving(world: WorldView, e: DeepReadonly<Living>): boolean {
   return e.kind !== 'building' || !NOT_EMPLACED.has(world.def(e.type).cls);
 }
 
@@ -106,6 +106,10 @@ function between(world: World, low: number, end: number): number {
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: amounts and odds read from bomb.cpp */
+/** Hit points a blast takes: all there are, but a third of a Temple's or a Workshop's. */
+const blown = (world: WorldView, e: DeepReadonly<Living>): number =>
+  e.kind === 'building' && VAST.has(world.def(e.type).cls) ? Math.floor(e.hpMax / 3) + 1 : e.hp;
+
 /** Point Blast, Devastation, Decimation: "destroys anything destructible in its range". */
 const blast: Spell = (world, t, range) => {
   for (const e of around(world, t, range)) {
@@ -114,8 +118,7 @@ const blast: Spell = (world, t, range) => {
       continue;
     }
 
-    const vast = e.kind === 'building' && VAST.has(world.def(e.type).cls);
-    hurt(world, t, e, vast ? Math.floor(e.hpMax / 3) + 1 : e.hp);
+    hurt(world, t, e, blown(world, e));
   }
 
   // Bridge falls, and on the rim of the blast a straight cell is left a jagged end. Hard bridge
@@ -234,36 +237,57 @@ function struck(world: World, t: Caster, range: number): Living[] {
   return around(world, t, range).filter((e) => e.kind !== 'flyer');
 }
 
+const THUNDERSTORM = 500;
+
 /** Thunderstorm: 500 to everything in range. */
 const thunderstorm: Spell = (world, t, range) => {
   for (const e of struck(world, t, range)) {
-    hurt(world, t, e, 500);
+    hurt(world, t, e, THUNDERSTORM);
   }
 };
 
-/** A run of fewer than `tries` throws, each with `odds` to hit, until it is dead. */
-function pelt(
-  world: World,
-  t: Caster,
-  range: number,
-  tries: number,
-  odds: readonly [number, number],
-  [low, end]: readonly [number, number],
-): void {
-  for (const e of struck(world, t, range)) {
-    for (let n = between(world, 1, tries); n > 0 && e.hp > 0; n--) {
-      if (world.rng.int(odds[1]) < odds[0]) {
-        hurt(world, t, e, between(world, low, end));
-      }
-    }
-  }
+/** Fewer than `tries` throws at each unit, each with `odds` to hit for `low` on, short of `end`. */
+interface Hail {
+  readonly tries: number;
+  readonly odds: readonly [number, number];
+  readonly low: number;
+  readonly end: number;
 }
 
 /** Thunder Strike: one to four bolts at each unit, two in three hitting for 100 to 499. */
-const thunderStrike: Spell = (world, t, range) => pelt(world, t, range, 5, [2, 3], [100, 500]);
+const BOLTS: Hail = { tries: 5, odds: [2, 3], low: 100, end: 500 };
 /** Bombardment: "a random amount of damage to everything": up to 49 rocks at each unit, every other
  * one hitting for 20 to 49. */
-const bombardment: Spell = (world, t, range) => pelt(world, t, range, 50, [1, 2], [20, 50]);
+const ROCKS: Hail = { tries: 50, odds: [1, 2], low: 20, end: 50 };
+
+/** Throws at every unit in range, one after another until it is dead. */
+function pelt({ tries, odds, low, end }: Hail): Spell {
+  return (world, t, range) => {
+    for (const e of struck(world, t, range)) {
+      for (let n = between(world, 1, tries); n > 0 && e.hp > 0; n--) {
+        if (world.rng.int(odds[1]) < odds[0]) {
+          hurt(world, t, e, between(world, low, end));
+        }
+      }
+    }
+  };
+}
+
+/** What a hail takes off a unit on the average. */
+const mean = ({ tries, odds, low, end }: Hail): number =>
+  (tries / 2) * (odds[0] / odds[1]) * ((low + end - 1) / 2);
+
+/** What a Spell that strikes takes off a unit in its range on the average, by its id. */
+const STRIKES: Readonly<Record<string, number>> = {
+  bomblightingwave: THUNDERSTORM,
+  bomblightingzap: mean(BOLTS),
+  bombmeteor: mean(ROCKS),
+};
+
+/** The hit points an attack Spell may be expected to take off a unit in its range. */
+export function expectedDamage(world: WorldView, spell: string, e: DeepReadonly<Living>): number {
+  return e.kind === 'flyer' ? 0 : (STRIKES[spell] ?? blown(world, e));
+}
 
 /** Where the flyers of a Summons Spell appear, by how many come: a ring as many cells wide each way
  * as there are of them (FUN_0041e200), here on whole cells. */
@@ -319,8 +343,8 @@ const SPELLS: Readonly<Record<string, Spell>> = {
   bombparalyze: paralysis,
   bombtreason: treason,
   bomblightingwave: thunderstorm,
-  bomblightingzap: thunderStrike,
-  bombmeteor: bombardment,
+  bomblightingzap: pelt(BOLTS),
+  bombmeteor: pelt(ROCKS),
   bombtwister: summon(DUST_DEVIL),
   bombiitwister: summon(DUST_DEVIL),
   bombiiitwister: summon(DUST_DEVIL),
