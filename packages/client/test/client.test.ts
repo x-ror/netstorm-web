@@ -86,7 +86,14 @@ import { evened, loudness, sideOf, unitSound, type SoundIndex } from '../src/sou
 import { Counter } from '../src/counter.js';
 import { glassPixels } from '../src/glass.js';
 import { createHotkeys, hotkeyOf, knowledgeTable } from '../src/hotkeys.js';
-import { anchorFor, createUiState, entityAt, placeable, type Tool } from '../src/ui-state.js';
+import {
+  anchorFor,
+  createUiState,
+  entityAt,
+  fingerOn,
+  placeable,
+  type Tool,
+} from '../src/ui-state.js';
 import { describeEvent } from '../src/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { hudModel, iconOf } from '../src/hud-model.js';
@@ -1967,4 +1974,33 @@ test('the jump keys go through the units and remember the last ones', () => {
   assert.equal(press('KeyQ'), false);
   assert.equal(press('F2'), true);
   assert.equal(ui.seeThrough, true);
+});
+
+test('a finger lays, turns and puts away what is in hand by buttons of its own', () => {
+  const world = createMatchWorld(defs, maps, missions, DEFAULT_OPTIONS);
+  const ui = createUiState(ME);
+  const shown = () => hudModel(world.view(), ME, ui, { atlases: [], frames: {} });
+
+  ui.tool = { kind: 'build', type: 'suncannon' };
+  assert.equal(shown().inFingers, null, 'a mouse has its keys');
+  ui.touch = true;
+  assert.deepEqual(shown().inFingers, { turns: true });
+  ui.tool = { kind: 'build', type: 'sunwalker' };
+  assert.deepEqual(shown().inFingers, { turns: false });
+  ui.tool = { kind: 'piece', hand: 0 };
+  assert.deepEqual(shown().inFingers, { turns: true });
+  ui.tool = { kind: 'select' };
+  assert.equal(shown().inFingers, null);
+});
+
+test('a touch means what is in hand on its cells and a finger beside them', () => {
+  const cells: [number, number][] = [
+    [10, 10],
+    [11, 10],
+  ];
+  const slack = { x: 1, y: 2 };
+  assert.ok(fingerOn(cells, { x: 12, y: 12 }, slack));
+  assert.ok(!fingerOn(cells, { x: 13, y: 10 }, slack));
+  assert.ok(!fingerOn(cells, { x: 10, y: 13 }, slack));
+  assert.ok(!fingerOn([], { x: 10, y: 10 }, slack), 'an empty hand is nowhere');
 });

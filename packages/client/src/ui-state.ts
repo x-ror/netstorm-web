@@ -26,6 +26,8 @@ export interface UiState {
   facing: Facing;
   selected: number | null;
   hover: { x: number; y: number };
+  /** The player's last press was a finger's: there is no cursor to aim with, nor keys to turn by. */
+  touch: boolean;
   paused: boolean;
   /** Sound is off. */
   muted: boolean;
@@ -50,6 +52,7 @@ export function createUiState(viewer = 1): UiState {
     facing: 1,
     selected: null,
     hover: { x: 0, y: 0 },
+    touch: false,
     paused: false,
     muted: false,
     viewer,
@@ -90,6 +93,16 @@ export function hasFacing(def: Readonly<UnitDef>): boolean {
 /** Top-left cell of a footprint centred on the cursor. */
 export function anchorFor(def: Readonly<UnitDef>, x: number, y: number): { x: number; y: number } {
   return { x: x - Math.floor((def.footX - 1) / 2), y: y - Math.floor((def.footY - 1) / 2) };
+}
+
+/** Whether a finger put down on a cell means what is held over `cells`: on one of them, or no
+ * further beside than a finger is wide, `slack` cells. */
+export function fingerOn(
+  cells: readonly (readonly [number, number])[],
+  { x, y }: { x: number; y: number },
+  slack: { x: number; y: number },
+): boolean {
+  return cells.some(([cx, cy]) => Math.abs(cx - x) <= slack.x && Math.abs(cy - y) <= slack.y);
 }
 
 type View = DeepReadonly<Entity>;

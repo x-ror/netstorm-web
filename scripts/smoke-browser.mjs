@@ -322,6 +322,61 @@ try {
   await english.close();
   assert.deepEqual(errors, []);
 
+  // A tablet: a finger tries a place, turns the piece, lays it and puts the next one away.
+  const tablet = await browser.newPage({
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  tablet.on('pageerror', (error) => errors.push(error.message));
+  await tablet.goto(url, { waitUntil: 'networkidle' });
+  await tablet.getByRole('button', { name: /Сутичка/ }).tap();
+  await tablet.getByRole('button', { name: 'Почати' }).tap();
+  await tablet.waitForFunction(() => window.ns?.world.players.get(1).hand.length > 0);
+  const place = await tablet.evaluate(() => {
+    const { world, camera } = window.ns;
+    const temple = world.templeOf(1);
+
+    for (let i = 0; i < 80 * 80; i++) {
+      const x = temple.x - 40 + (i % 80);
+      const y = temple.y - 40 + Math.floor(i / 80);
+
+      for (let rot = 0; rot < 4; rot++) {
+        if (world.canDropPiece({ player: 1, hand: 0, x, y, rot }) === null) {
+          camera.position.set(
+            600 - (x + 0.5) * 16 * camera.scale.x,
+            380 - (y + 0.5) * 11 * camera.scale.y,
+          );
+          return { x, y, rot };
+        }
+      }
+    }
+  });
+  const held = () => tablet.evaluate(() => ({ ...window.ns.ui.hover, rot: window.ns.ui.rot }));
+  const bridges = () =>
+    tablet.evaluate(
+      () => window.ns.world.terrain.filter((cell) => cell === 2 || cell === 3).length,
+    );
+  await tablet.locator('#hand button').first().tap();
+  await tablet.touchscreen.tap(600, 380);
+  assert.deepEqual(await held(), { x: place.x, y: place.y, rot: 0 });
+  assert.equal(await bridges(), 0, 'the first touch only tries the place');
+
+  for (let i = 0; i < place.rot; i++) {
+    await tablet.getByRole('button', { name: 'Повернути' }).tap();
+  }
+
+  assert.deepEqual(await held(), place);
+  await tablet.touchscreen.tap(600, 380);
+  await tablet.waitForFunction(() =>
+    window.ns.world.terrain.some((cell) => cell === 2 || cell === 3),
+  );
+  await tablet.getByRole('button', { name: 'Скасувати' }).tap();
+  await tablet.waitForFunction(() => window.ns.ui.tool.kind === 'select');
+  await tablet.locator('#fingers').waitFor({ state: 'detached' });
+  await tablet.close();
+  assert.deepEqual(errors, []);
+
   // Actual emulated DPRs and each discrete physical-pixel zoom level, with reduced motion.
   for (const deviceScaleFactor of [1, 1.5, 2]) {
     const pixelPage = await browser.newPage({

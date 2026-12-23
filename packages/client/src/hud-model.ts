@@ -57,6 +57,8 @@ export interface HudModel {
   hasWorkshop: boolean;
   units: UnitCard[];
   tool: Tool['kind'];
+  /** What is in hand is laid with a finger: buttons turn it, lay it and put it away. */
+  inFingers: { turns: boolean } | null;
   selected: Selected | null;
   /** What the tool in hand does, shown when nothing is selected. */
   hint: string;
@@ -175,6 +177,10 @@ function giftWindow(world: WorldView, me: number, ui: UiState): GiftWindow | nul
 /** What the panels ask of the match. */
 export interface HudActions {
   setTool(tool: Tool): void;
+  /** Turn, lay or put away what is in hand, for a finger that has no keys. */
+  turn(): void;
+  lay(): void;
+  cancel(): void;
   togglePause(): void;
   toggleSound(): void;
   /** Open the card of the keys, or put it away. */
@@ -365,6 +371,7 @@ export function hudModel(
     hasWorkshop: world.buildingsOf(me).some((b) => world.defs.get(b.type)?.cls === 'Production'),
     units: unitCards(world, me, ui),
     tool: ui.tool.kind,
+    inFingers: inFingers(world, ui),
     selected: selected(world, me, ui),
     hint: ui.watching ? m.hud_watching_hint() : hint(world, ui),
     watching: ui.watching,
@@ -889,7 +896,19 @@ function combat(
   }
 }
 
+function inFingers(world: WorldView, { touch, tool }: UiState): HudModel['inFingers'] {
+  if (!touch || (tool.kind !== 'piece' && tool.kind !== 'build')) {
+    return null;
+  }
+
+  return { turns: tool.kind === 'piece' || hasFacing(world.def(tool.type)) };
+}
+
 function hint(world: WorldView, ui: UiState): string {
+  if (inFingers(world, ui)) {
+    return m.hint_fingers();
+  }
+
   switch (ui.tool.kind) {
     case 'piece':
       return m.hint_piece();
@@ -902,7 +921,7 @@ function hint(world: WorldView, ui: UiState): string {
     case 'salvage':
       return m.hint_salvage();
     case 'select':
-      return m.hint_select();
+      return ui.touch ? m.hint_select_fingers() : m.hint_select();
   }
 }
 
