@@ -62,6 +62,7 @@ export {
   giftsOf,
   holdsCaptive,
   homeIsland,
+  knowsAll,
   sacrificing,
 } from './rules/capture.js';
 export { barriers, type Barrier } from './rules/fences.js';

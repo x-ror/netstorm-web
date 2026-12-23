@@ -41,6 +41,8 @@ export interface UiState {
   watching: boolean;
   /** The window of a Sacrifice's gift, open on the player's Altar until a tick. */
   gift: { altar: number; until: number } | null;
+  /** The player's Rank, counted from 1. */
+  rank: number;
   /** "Hide buildings so you can see behind them" (F2). */
   seeThrough: boolean;
   /** "Toggle island colors and unit flags" (F7): the flags in place of the coloured rims. */
@@ -64,6 +66,7 @@ export function createUiState(viewer = 1): UiState {
     viewer,
     watching: false,
     gift: null,
+    rank: 1,
     seeThrough: false,
     banners: false,
     denied: new Set(),

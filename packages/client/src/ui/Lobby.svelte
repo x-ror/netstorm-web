@@ -19,7 +19,7 @@
     TEAM_LABELS,
   } from '../options.js';
   import { COLOUR_NAMES, colourOf, cssColour, sideName } from '../owner-colours.js';
-  import { loadProfile } from '../profile.js';
+  import { loadProfile, standingOf, standingText } from '../profile.js';
   import { netLineUp } from '../setup.js';
   import { m } from '../paraglide/messages.js';
   import BattleOptions from './BattleOptions.svelte';
@@ -86,14 +86,21 @@
   );
 
   const kit = (): Kit => {
-    const { known, altarLevel } = loadProfile();
+    const { rank, known, altarLevel } = loadProfile();
     return {
       name: name.trim() || m.net_name_default(),
       theme: options.theme,
       known,
       altarLevel,
+      rank,
     };
   };
+
+  /** The Rank and Level beside a player's name, as the original writes them: 1.43. */
+  function standing(id: number): string {
+    const seat = room?.seats.find((taken) => taken.id === id);
+    return seat ? standingOf(defs, seat) : '';
+  }
 
   /** What a player is in the room, beside his name. */
   function rolesOf({ id, theme, computer }: (typeof entrants)[number]): string {
@@ -208,6 +215,9 @@
         />
       </label>
     </div>
+    {#if !room}
+      <p class="muted">{standingText(defs)}</p>
+    {/if}
     {#if room}
       <h3>{m.net_players()}</h3>
       <div class="menu-form">
@@ -255,7 +265,12 @@
             <li class={{ empty: !entrant }}>
               <i style:background={cssColour(id)}></i>
               {#if entrant}
-                <b>{sideName(entrant)}</b>
+                <b>
+                  {#if !entrant.computer}
+                    <span class="muted">{standing(id)}</span>
+                  {/if}
+                  {sideName(entrant)}
+                </b>
                 <small>{rolesOf(entrant)}</small>
               {:else}
                 <button

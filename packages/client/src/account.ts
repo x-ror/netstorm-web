@@ -49,9 +49,9 @@ export function progressHere(): Progress {
   return { ...NOTHING, done: [...doneMissions()].sort(), ...loadProfile() };
 }
 
-function keepHere({ done, known, altarLevel, sacrifices }: Progress): void {
+function keepHere({ done, ...profile }: Progress): void {
   keepDone(done);
-  keepProfile({ known, altarLevel, sacrifices });
+  keepProfile(profile);
 }
 
 /** Ask the server of battles, which hears of accounts at the same address; null: no answer. */

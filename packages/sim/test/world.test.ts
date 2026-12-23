@@ -31,9 +31,12 @@ import {
   RUNE_SIGN,
   RUNE_STAIRS,
   signStarts,
+  GIFT_RANK,
   GIFT_STORM,
   GIFT_UPGRADE,
   giftsOf,
+  knowsAll,
+  MULTIPLAYER_TECH,
   energyGivers,
   energyIcons,
   energyNeed,
@@ -1538,6 +1541,43 @@ test('nothing stops a Sacrifice once the last rune is warded, and the Altar blow
   w.step();
   assert.ok(!w.entities.has(red.id) && !w.entities.has(altar.id));
   assert.equal(w.winner, 1);
+});
+
+test('he who knows all is offered a new Rank for a gift, and starts anew with the Sun', () => {
+  const w = mk();
+  w.multiplayer = true;
+  const me = w.players.get(1)!;
+  const altar = w.buildingsOf(1).find((b) => b.type === 'altar')!;
+  const gift = (what: string) =>
+    w.apply({ t: 'altarGift', player: 1, altar: altar.id, gift: what });
+  const all = [0, 1, 2].flatMap((upgrades) => giftsOf(w, { upgrades }));
+  me.tech = new Set([...MULTIPLAYER_TECH, ...all]);
+  // "Whilst advancing to level 43": what the Furies grant adds up to that, with the 1 to start from.
+  const granted = all.filter((id) => !MULTIPLAYER_TECH.includes(id));
+  assert.equal(granted.length, 22);
+  assert.equal(
+    granted.reduce((sum, id) => sum + w.defs.get(id)!.level, 1),
+    43,
+  );
+
+  me.tech.delete('windarcher');
+  assert.equal(knowsAll(w, 1), false);
+  assert.equal(gift(GIFT_RANK), 'no knowledge');
+  assert.equal(gift(GIFT_UPGRADE), null);
+  me.tech.add('windarcher');
+  assert.equal(knowsAll(w, 1), true);
+  assert.equal(gift(GIFT_UPGRADE), 'fully upgraded', 'the Rank is in its place');
+  assert.equal(gift(GIFT_RANK), null);
+
+  const sun = w.spawnBuilding('sunfactory', 1, 43, 41);
+  sun.slots = ['suncannon', 'sunaviary'];
+  const { storm } = me;
+  assert.equal(sacrifice(w, altar), GIFT_RANK);
+  assert.deepEqual([...me.tech].sort(), [...MULTIPLAYER_TECH].sort());
+  assert.deepEqual(sun.slots, ['suncannon']);
+  assert.ok(me.storm < storm + 5000, 'no Storm Power besides');
+  assert.ok(!w.entities.has(altar.id), 'the Altar is consumed');
+  assert.equal(me.altarLevel, 1);
 });
 
 test('a Sacrifice grants a unit of the Altar’s Level of any Fury, or 5000 Storm Power', () => {

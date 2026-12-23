@@ -67,6 +67,18 @@ export const OUTPOST = 'outpost';
 export const GOLEM = 'sunwalker';
 /** The Devastation a Priest prays for (help 1015); multiplayer only in the original. */
 export const DEVASTATION = 'bombspecialone';
+/** What a player knows at the start of a multiplayer battle before what the Furies have granted
+ * him (FUN_004be9e0): the Golem, Disc Thrower, Sun Cannon, Stone Tower and Sun Generator. And the
+ * Outpost and the Devastation he may pray for, which no Knowledge gates. */
+export const MULTIPLAYER_TECH: readonly string[] = [
+  'sunwalker',
+  'sunarcher',
+  'suncannon',
+  'sunblocker',
+  'sunbattery',
+  OUTPOST,
+  DEVASTATION,
+];
 /** "On a new, Level I Workshop you'll have two Production Slots" (help 1521). */
 export const WORKSHOP_SLOTS = 2;
 /** "You get one additional slot each time you Upgrade a Workshop"; "you may only Upgrade each
@@ -80,6 +92,8 @@ export const MAX_ALTAR_UPGRADES = 2;
  * back on after 15 s, and the Altar's Upgrade (tell `SacrificeMenu`, dais.cpp). */
 export const GIFT_STORM = 'storm';
 export const GIFT_UPGRADE = 'upgrade';
+/** "ADVANCE TO RANK n!!", in place of the Upgrade for him who knows all there is (FUN_00506210). */
+export const GIFT_RANK = 'rank';
 /** Storm Power of the gift, and of every Sacrifice in the campaign (`_DAT_005ac410`). */
 export const SACRIFICE_STORM = 5000;
 /** The Altar's Upgrade plays 45 frames of 0.12 s (dais.cpp, FUN_00455b40). */

@@ -6,9 +6,11 @@ import type { DeepReadonly, WorldView } from '../view.js';
 import {
   ALTAR_UPGRADE_SECONDS,
   DIRS,
+  GIFT_RANK,
   GIFT_STORM,
   GIFT_UPGRADE,
   MAX_ALTAR_UPGRADES,
+  MULTIPLAYER_TECH,
   SACRIFICE_STORM,
   SACRIFICE_TICKS,
   RUNES,
@@ -23,6 +25,7 @@ import {
   isGround,
   signStarts,
   type Building,
+  type Player,
   type Priest,
   type Transport,
 } from '../state.js';
@@ -83,11 +86,29 @@ export function giftsOf(world: WorldView, altar: { upgrades: number }): string[]
     .map((def) => def.id);
 }
 
+/** Whether a player knows every unit the Furies can grant, at any Level of the Altar: then a
+ * Sacrifice offers him a new Rank in place of the Altar's Upgrade. */
+export function knowsAll(world: WorldView, player: number): boolean {
+  const tech = world.players.get(player)?.tech;
+
+  for (let upgrades = 0; upgrades <= MAX_ALTAR_UPGRADES; upgrades++) {
+    if (!tech || giftsOf(world, { upgrades }).some((unit) => !tech.has(unit))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 /** Why an Altar cannot take the gift asked, or null. "You will only be able to Upgrade an Altar on
  * your home island" (WarnCantUpgradeAltarOffHomeIsland), and to Level 3 at most. */
 function altarGiftError(world: World, altar: Building, gift: string): CommandError | null {
   if (gift === GIFT_STORM) {
     return null;
+  }
+
+  if (gift === GIFT_RANK) {
+    return knowsAll(world, altar.owner) ? null : 'no knowledge';
   }
 
   if (gift !== GIFT_UPGRADE) {
@@ -98,7 +119,7 @@ function altarGiftError(world: World, altar: Building, gift: string): CommandErr
     return world.players.get(altar.owner)!.tech.has(gift) ? 'already known' : null;
   }
 
-  if (altar.upgrades >= MAX_ALTAR_UPGRADES) {
+  if (altar.upgrades >= MAX_ALTAR_UPGRADES || knowsAll(world, altar.owner)) {
     return 'fully upgraded';
   }
 
@@ -521,6 +542,17 @@ function beginSacrifice(world: World, altar: Building): void {
   }
 }
 
+/** "The Furies destroy your Knowledge and grant you the Sun Disc Thrower and Sun Cannon again" (tell
+ * `NewRank`; FUN_0045cc60). That the Slots of what he no longer knows are free again is ours (`?`).
+ * The Rank itself is his own, outside of any battle. */
+function startAnew(world: World, player: Player): void {
+  player.tech = new Set(MULTIPLAYER_TECH);
+
+  for (const b of world.buildingsOf(player.id)) {
+    b.slots = b.slots.filter((unit) => player.tech.has(unit));
+  }
+}
+
 /** The captive is gone, and the Altar with him unless it was Upgraded. The original blanks the Altar
  * here too, and hands the gift over as it clears the site 3 s later. */
 export function completeSacrifice(world: World, altar: Building): void {
@@ -535,8 +567,8 @@ export function completeSacrifice(world: World, altar: Building): void {
   loser.alive = false;
   world.entities.delete(victim.id);
   // The gift of the window (FUN_004554d0, FUN_00453f80): a unit known from now on, 5000 Storm
-  // Power, or the Altar's Upgrade, which keeps it. Every gift but the Upgrade consumes the Altar
-  // and takes the Level kept between battles back to 1.
+  // Power, a new Rank, or the Altar's Upgrade, which keeps it. Every gift but the Upgrade consumes
+  // the Altar and takes the Level kept between battles back to 1.
   const sacrificer = world.players.get(by)!;
   const { gift } = altar;
   world.emit({
@@ -547,6 +579,8 @@ export function completeSacrifice(world: World, altar: Building): void {
 
   if (gift === GIFT_STORM) {
     earn(sacrificer, SACRIFICE_STORM);
+  } else if (gift === GIFT_RANK) {
+    startAnew(world, sacrificer);
   } else if (gift !== GIFT_UPGRADE) {
     sacrificer.tech.add(gift);
   }

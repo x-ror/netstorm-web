@@ -103,19 +103,6 @@ const DEFAULT_STORM = 2000; // starting Storm Power
 const DEFAULT_PLACEMENT: GeyserPlacement = 'balanced';
 const DEFAULT_INTERVAL = 60;
 
-/** What a player knows at the start of a multiplayer battle before what the Furies have granted
- * him (FUN_004be9e0): the Golem, Disc Thrower, Sun Cannon, Stone Tower and Sun Generator. And the
- * Outpost and the Devastation he may pray for, which no Knowledge gates. */
-export const MULTIPLAYER_TECH: readonly string[] = [
-  'sunwalker',
-  'sunarcher',
-  'suncannon',
-  'sunblocker',
-  'sunbattery',
-  OUTPOST,
-  DEVASTATION,
-];
-
 /**
  * What a computer player knows in a multiplayer battle: one of these alignments, drawn at random
  * (FUN_00405d00, "%s of Summer" and so on). A draw past the fifteen gives the Sun one.

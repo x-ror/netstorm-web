@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import {
   joined,
@@ -7,7 +8,7 @@ import {
   type AccountRequest,
   type Progress,
 } from '@netstorm/net';
-import type { Player } from '@netstorm/sim';
+import { GIFT_RANK, loadDefs, type Player } from '@netstorm/sim';
 import {
   createAccount,
   deleteAccount,
@@ -18,11 +19,19 @@ import {
 } from '../src/account.js';
 import { markDone } from '../src/campaign.js';
 import { codeOf } from '../src/net.js';
-import { keepProfile, loadProfile, saveProfile } from '../src/profile.js';
+import { keepProfile, loadProfile, saveProfile, standingOf } from '../src/profile.js';
 
+const units = JSON.parse(
+  readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8'),
+) as { id: string }[];
+const defs = loadDefs(units);
 const SERVER = 'wss://battles.example/net';
 const CODE = 'ABCD-EFGH-JKLM-NPQR';
 const NOTHING: Progress = { done: [], rank: 0, known: [], sacrifices: 0, altarLevel: 1 };
+
+/** A player as a Sacrifice leaves him, with these units known. */
+const knowing = (...tech: string[]) =>
+  ({ tech: new Set(tech), altarLevel: 1 }) as unknown as Player;
 
 /** A server of one account, and what it was asked. */
 let account: Progress | null;
@@ -73,7 +82,7 @@ beforeEach(() => {
 
 test('what was won before the account goes with the player to another browser and back', async () => {
   markDone('WarBegins');
-  keepProfile({ known: ['golem'], altarLevel: 2, sacrifices: 3 });
+  keepProfile({ rank: 0, known: ['golem'], altarLevel: 2, sacrifices: 3 });
   assert.equal(await createAccount(SERVER), 'done');
   assert.equal(loadCode(), CODE);
   const here = globalThis.localStorage;
@@ -96,13 +105,39 @@ test('what was won before the account goes with the player to another browser an
 });
 
 test('the gift of a Sacrifice costs the Altar its Level in the account too', async () => {
-  keepProfile({ known: [], altarLevel: 3, sacrifices: 2 });
+  keepProfile({ rank: 1, known: [], altarLevel: 3, sacrifices: 2 });
   await createAccount(SERVER);
-  saveProfile({ tech: new Set(['sunwalker', 'windaviary']), altarLevel: 1 } as unknown as Player);
+  saveProfile(knowing('sunwalker', 'windaviary'), 'windaviary');
   assert.equal(await syncAccount(SERVER), 'done');
-  const spent = { known: ['windaviary'], altarLevel: 1, sacrifices: 3 };
+  const spent = { rank: 1, known: ['windaviary'], altarLevel: 1, sacrifices: 3 };
   assert.deepEqual(loadProfile(), spent);
   assert.deepEqual(account, { ...NOTHING, ...spent });
+});
+
+test('a new Rank takes the Knowledge of the one before, in the account and other browsers too', async () => {
+  keepProfile({ rank: 0, known: ['windaviary', 'bulf'], altarLevel: 1, sacrifices: 40 });
+  await createAccount(SERVER);
+  const other = globalThis.localStorage;
+  newBrowser();
+  await syncAccount(SERVER, CODE);
+  saveProfile(knowing('sunwalker', 'suncannon'), GIFT_RANK);
+  const anew = { rank: 1, known: [], altarLevel: 1, sacrifices: 41 };
+  assert.deepEqual(loadProfile(), anew);
+  await syncAccount(SERVER);
+  Object.assign(globalThis, { localStorage: other });
+  await syncAccount(SERVER);
+  assert.deepEqual(loadProfile(), anew);
+});
+
+test('a player’s Rank and Level are told as the original does: 1.43', () => {
+  // Those with a bit in the original's core data, which are the units the Furies grant.
+  const all = units.filter((unit) => 'techBit' in unit);
+  assert.equal(standingOf(defs, { rank: 0, known: [], altarLevel: 1 }), '1.1');
+  assert.equal(standingOf(defs, { rank: 0, known: ['windaviary'], altarLevel: 2 }), '1.5');
+  assert.equal(
+    standingOf(defs, { rank: 1, known: all.map(({ id }) => id.toLowerCase()), altarLevel: 1 }),
+    '2.43',
+  );
 });
 
 test('without the server, or without the account, the progress here stays as it is', async () => {
@@ -140,7 +175,7 @@ test('what is won while the server is asked is not lost', async () => {
 test('signed out, the browser is a new player’s and the account has it all', async () => {
   await createAccount(SERVER);
   markDone('noose');
-  keepProfile({ known: ['golem'], altarLevel: 3, sacrifices: 2 });
+  keepProfile({ rank: 0, known: ['golem'], altarLevel: 3, sacrifices: 2 });
   assert.equal(await leaveAccount(SERVER), 'done');
   assert.equal(loadCode(), '');
   assert.deepEqual(progressHere(), NOTHING);
@@ -170,5 +205,5 @@ test('a deleted account leaves the progress in the browser, in this one and in o
   assert.equal(await leaveAccount(SERVER), 'done');
   assert.equal(loadCode(), '');
   assert.deepEqual(progressHere().done, ['noose']);
-  assert.deepEqual(loadProfile(), { known: [], altarLevel: 1, sacrifices: 0 });
+  assert.deepEqual(loadProfile(), { rank: 0, known: [], altarLevel: 1, sacrifices: 0 });
 });

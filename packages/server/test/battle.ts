@@ -30,6 +30,7 @@ export const kitOf = (name: string, theme: Kit['theme']): Kit => ({
   theme,
   known: [],
   altarLevel: 1,
+  rank: 0,
 });
 
 /** The battle every player builds for himself from what the server told him. */

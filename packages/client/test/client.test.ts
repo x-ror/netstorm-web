@@ -8,6 +8,7 @@ import {
   createAiMemory,
   discSpin,
   DRAW,
+  giftsOf,
   HANDOUTS,
   homeIsland,
   loadDefs,
@@ -495,6 +496,16 @@ test('the log speaks of the local player and hides the enemy routine', () => {
     })?.text,
     'Знищено у ворога: Сонячна гармата',
   );
+  const sacrifice = (who: number, victim: number, me = ME) =>
+    describeEvent(view, me, {
+      tick: 1,
+      what: 'sacrifice',
+      who,
+      data: { victim, altar: 9, gift: 'storm' },
+    });
+  assert.match(sacrifice(ME, ENEMY)!.text, /^Ви принесли в жертву жерця/);
+  assert.match(sacrifice(ENEMY, ME)!.text, /^Вашого жерця принесено в жертву/);
+  assert.match(sacrifice(ENEMY, ME, 3)!.text, /у жертву принесено жерця/);
 });
 
 test('the interface has every message in English too, and speaks it once chosen', () => {
@@ -2011,6 +2022,22 @@ test('the gift window of a Sacrifice offers the units of the Altar’s Level of 
   assert.ok(gift.furies[3]!.units.some((u) => u.id === 'suncannon' && u.known));
   assert.equal(gift.chosen, 'storm');
   assert.equal(gift.seconds, 15);
+  assert.deepEqual([gift.upgrade.gift, gift.upgrade.open], ['upgrade', true]);
+  // He who knows all there is may advance to the next Rank instead.
+  const me = world.players.get(ME)!;
+  const known = [...me.tech];
+  const all = [0, 1, 2].flatMap((upgrades) => giftsOf(world, { upgrades }));
+  all.forEach((id) => me.tech.add(id));
+  ui.rank = 3;
+  const { upgrade } = hudModel(world.view(), ME, ui, atlas).gift!;
+  assert.deepEqual([upgrade.gift, upgrade.open], ['rank', true]);
+  assert.match(upgrade.label, /4/);
+  ui.selected = altar.id;
+  const offered = hudModel(world.view(), ME, ui, atlas).selected!.actions.flatMap((action) =>
+    action.kind === 'gift' ? action.gift : [],
+  );
+  assert.deepEqual(offered, ['rank']);
+  me.tech = new Set(known);
   // It closes by itself when its time is up.
   ui.gift.until = world.tick;
   assert.equal(hudModel(world.view(), ME, ui, atlas).gift, null);
@@ -2234,6 +2261,7 @@ test('people of one team are allies, whichever seats they take', () => {
     theme: 'wind' as const,
     known: [],
     altarLevel: 1,
+    rank: 0,
   }));
   const allies = (gameType: 'free' | 'teams' | 'hunted') => {
     const options = normalizeOptions({ seed: 77, mapSize: 8, gameType }, []);
@@ -2254,6 +2282,7 @@ test('people against the computer: each faces one of the rank chosen, named by i
     theme: 'wind' as const,
     known: [],
     altarLevel: 1,
+    rank: 0,
   }));
   const options = normalizeOptions({ seed: 77, gameType: 'vsai', difficulty: 'immortal' }, []);
   const world = createNetWorld(defs, seats, JSON.parse(JSON.stringify(settingsOf(options))));

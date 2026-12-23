@@ -563,7 +563,7 @@ pre {
   z-index: 1;
   margin-top: auto;
 }
-.lobby p {
+.skirmish .column > p {
   margin: 0;
 }
 .lobby .menu-form label:last-child:nth-child(odd) {

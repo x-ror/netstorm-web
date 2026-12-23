@@ -100,6 +100,15 @@ export function unitName(id: string, original: string): string {
 
 export type Tone = 'good' | 'bad' | 'info';
 
+/** What is said of a Sacrifice to him who made it, to him whose Priest it was, and to the rest. */
+function sacrificeLine(mine: boolean, own: boolean) {
+  if (mine) {
+    return m.event_you_sacrifice;
+  }
+
+  return own ? m.event_own_sacrificed : m.event_sacrifice;
+}
+
 /**
  * A log line for an event the local player should hear about, or null for noise such as the
  * enemy's routine actions. Unit names come from the definitions, so they stay in English as in
@@ -209,7 +218,13 @@ export function describeEvent(
       };
     case 'sacrifice':
       return {
-        text: m.event_sacrifice({ player: player(event.who), victim: player(event.data.victim) }),
+        text: sacrificeLine(
+          mine,
+          event.data.victim === me,
+        )({
+          player: player(event.who),
+          victim: player(event.data.victim),
+        }),
         tone: mine ? 'good' : 'bad',
       };
     case 'victory':

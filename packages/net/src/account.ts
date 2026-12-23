@@ -4,11 +4,10 @@
  * server makes up and tells once; whoever has the code has the account.
  */
 import { choice, integer, keys, MAX_ALTAR_UPGRADES, record } from '@netstorm/sim';
-import { MAX_KNOWN, short, word } from './protocol.js';
+import { MAX_KNOWN, MAX_RANK, short, word } from './protocol.js';
 
 /** More than the campaign has missions, at every difficulty. */
 const MAX_DONE = 256;
-const MAX_RANK = 999;
 const MAX_SACRIFICES = 1_000_000;
 /** Longer than any code the server gives, with whatever is typed between its letters. */
 const MAX_CODE = 64;

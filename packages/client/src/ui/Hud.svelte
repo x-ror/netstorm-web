@@ -507,9 +507,9 @@
       </div>
       <div class="gift-more">
         <button
-          class={{ chosen: gift.chosen === 'upgrade' }}
+          class={{ chosen: gift.chosen === gift.upgrade.gift }}
           disabled={!gift.upgrade.open}
-          onclick={() => actions.gift('upgrade')}
+          onclick={() => actions.gift(gift.upgrade.gift)}
         >
           {gift.upgrade.label}
         </button>
