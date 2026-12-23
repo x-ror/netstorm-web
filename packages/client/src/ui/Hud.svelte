@@ -47,6 +47,21 @@
   let about = $state(false);
   let menuBox: HTMLElement | undefined = $state();
 
+  /** Bring the side watched into view where the names of all do not fit. */
+  function intoView(button: HTMLElement): void {
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /** Look through the side after the one watched. */
+  function nextSide(): void {
+    const sides = model?.sides ?? [];
+    const next = sides[(sides.findIndex(({ on }) => on) + 1) % sides.length];
+
+    if (next) {
+      actions.view(next.id);
+    }
+  }
+
   /** Draw the panels anew from the world as it is now. */
   export function update(next: HudModel): void {
     model = next;
@@ -216,11 +231,18 @@
             aria-pressed={side.on}
             title="{side.name} (Tab)"
             onclick={() => actions.view(side.id)}
+            {@attach side.on && intoView}
           >
             {side.name}
           </button>
         {/each}
       </span>
+      <!-- On a narrow screen: the side watched alone, and a tap goes on to the next. -->
+      <button class="next-side" title="{m.hud_watching()} (Tab)" onclick={nextSide}>
+        {#each model.sides.filter(({ on }) => on) as side (side.id)}
+          <span>{side.name}</span><b>{side.id}</b>
+        {/each}
+      </button>
     {/if}
     {#if model.aiLog}
       <button class="ai-log" title={m.hud_ai_log_hint()} onclick={actions.copyAiLog}>
