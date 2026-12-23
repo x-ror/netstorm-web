@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  battleSquare,
+  battleField,
   createMission,
   generateMap,
   homeChunk,
   homeIsland,
   loadDefs,
   MAP_DENSITIES,
+  MAP_MODES,
   MAP_SIZES,
   Terrain,
   W,
@@ -36,7 +37,7 @@ function worldOf(seed: number, options: Parameters<typeof generateMap>[1]) {
 test('the homes stand in a ring, players 1 and 2 at its opposite ends', () => {
   // The chunks FUN_00435fe0 gives on a Large map.
   assert.deepEqual(
-    [1, 2, 3, 4, 5, 6, 7, 8].map((id) => homeChunk(id, 5)),
+    [1, 2, 3, 4, 5, 6, 7, 8].map((id) => homeChunk(id, { size: 5 })),
     [
       [7, 12],
       [7, 2],
@@ -48,7 +49,7 @@ test('the homes stand in a ring, players 1 and 2 at its opposite ends', () => {
       [12, 2],
     ],
   );
-  assert.deepEqual(battleSquare(5), { x0: 64, y0: 64, x1: 192, y1: 192 });
+  assert.deepEqual(battleField({ size: 5 }), { x0: 64, y0: 64, x1: 192, y1: 192 });
 });
 
 test('every side of up to eight gets a home of its own with its Temple and Priest', () => {
@@ -83,7 +84,7 @@ test('the ground between the homes covers what Map Density asks for, in many isl
     const { coverage } = map.archipelago!;
     // Two draws of half the range each, the odd per cent lost.
     assert.ok(coverage >= least - 1 && coverage <= most);
-    const { x0, y0, x1, y1 } = battleSquare(5);
+    const { x0, y0, x1, y1 } = battleField({ size: 5 });
     let ground = 0;
 
     for (let y = y0; y < y1; y++) {
@@ -103,4 +104,116 @@ test('the same seed gives the same map', () => {
   assert.deepEqual(generateMap(42, { sides }), generateMap(42, { sides }));
   assert.notDeepEqual(generateMap(43, { sides }), generateMap(42, { sides }));
   assert.equal(worldOf(42, { sides }).world.hash(), worldOf(42, { sides }).world.hash());
+});
+
+/** Cells of ground in a rectangle of the map. */
+function groundIn(world: ReturnType<typeof worldOf>['world'], x0: number, x1: number) {
+  let ground = 0;
+
+  for (const [cell, terrain] of world.terrain.entries()) {
+    const x = cell % W;
+    const land = terrain === Terrain.Island || terrain === Terrain.EdgeFarm;
+    ground += land && x >= x0 && x < x1 ? 1 : 0;
+  }
+
+  return ground;
+}
+
+test('Single Island leaves the homes alone in the sky', () => {
+  const { world } = worldOf(3, { mode: 'single', sides: sidesOf(2) });
+  const homes = [1, 2].map((id) => [...homeIsland(world, id)]);
+  const lone = [...world.terrain.entries()].filter(
+    ([cell, terrain]) => terrain === Terrain.Island && !homes.some((home) => home.includes(cell)),
+  );
+  // What else there is are the islets of the geysers, nine cells each.
+  const geysers = [...world.entities.values()].filter(({ kind }) => kind === 'geyser').length;
+  assert.ok(geysers > 0);
+  assert.equal(lone.length, 9 * geysers);
+});
+
+test('in a Duel the homes are two chunks from the middle, and no geyser comes up by them', () => {
+  const chunks = (size: number) => [1, 2].map((id) => homeChunk(id, { size, mode: 'duel' }));
+  assert.deepEqual(chunks(3), [
+    [7, 9],
+    [7, 5],
+  ]);
+  assert.deepEqual(chunks(6), chunks(3));
+  assert.deepEqual(battleField({ size: 5, mode: 'duel' }), battleField({ size: 5 }));
+  const { world } = worldOf(5, { mode: 'duel', sides: sidesOf(2) });
+  assert.ok(world.geysers.duel);
+  // The Storm Power of a long battle, of which geysers come up one after another.
+  const before = new Set(world.entities.keys());
+  world.geysers.pool.fill(20 * world.geyserStock);
+
+  for (let i = 0; i < 40; i++) {
+    world.geysers.next = world.tick;
+    world.step([]);
+  }
+
+  const made = [...world.entities.values()].filter((e) => e.kind === 'geyser' && !before.has(e.id));
+  assert.ok(made.length > 20, `${made.length} geysers`);
+
+  for (const id of [1, 2]) {
+    const home = [...homeIsland(world, id)].filter((cell) => world.owner[cell] === id);
+    const xs = home.map((cell) => cell % W);
+    const ys = home.map((cell) => Math.floor(cell / W));
+
+    for (const { x, y } of made) {
+      const clear =
+        x < Math.min(...xs) || x > Math.max(...xs) || y < Math.min(...ys) || y > Math.max(...ys);
+      assert.ok(clear, `a geyser on the home of ${id}`);
+    }
+  }
+});
+
+test('a Wide Divide is ground from the west edge of the map to the east', () => {
+  assert.deepEqual(battleField({ size: 5, mode: 'divide' }), { x0: 16, y0: 64, x1: 240, y1: 192 });
+  const sides = sidesOf(2);
+  const wide = worldOf(9, { mode: 'divide', density: 'low', sides });
+  const usual = worldOf(9, { density: 'low', sides });
+  assert.equal(usual.map.archipelago!.coverage < 24, true);
+  assert.equal(wide.map.archipelago!.coverage, 24);
+  assert.equal(groundIn(usual.world, 0, 60), 0);
+  assert.ok(groundIn(wide.world, 0, 60) > 1000);
+  assert.ok(groundIn(wide.world, 196, W) > 1000);
+});
+
+test('a home has as many Edge Farms on any map, 20 to a chunk drawn', () => {
+  const farmsOf = (options: Omit<Parameters<typeof generateMap>[1], 'sides'>) => {
+    const { map, world } = worldOf(7, { ...options, sides: sidesOf(2) });
+    return map.islands.map(([, cx, cy]) => {
+      const x0 = cx * 16;
+      const y0 = cy * 16;
+      const inside = (cell: number) => {
+        const x = (cell % W) - x0;
+        const y = Math.floor(cell / W) - y0;
+        return x >= 0 && x < 32 && y >= 0 && y < 32;
+      };
+      return [...world.terrain.entries()].filter(
+        ([cell, terrain]) => terrain === Terrain.EdgeFarm && inside(cell),
+      ).length;
+    });
+  };
+  const usual = farmsOf({ density: 'low' });
+  // Four chunks a home; a farm that falls on an inside corner is counted and does not grow.
+  assert.ok(
+    usual.every((farms) => farms > 60 && farms <= 80),
+    String(usual),
+  );
+  assert.deepEqual(farmsOf({ density: 'extreme' }), usual);
+  assert.deepEqual(farmsOf({ mode: 'single' }), usual);
+});
+
+test('homes never touch, whatever the mode and however many there are', () => {
+  for (const mode of MAP_MODES) {
+    for (const [seed, size] of MAP_SIZES.entries()) {
+      const { world } = worldOf(seed + 20, { mode, size, sides: sidesOf(8) });
+
+      for (const id of world.players.keys()) {
+        const home = [...homeIsland(world, id)];
+        assert.ok(home.length > 400 && home.length < 1100, `${mode}: home of ${home.length} cells`);
+        assert.ok(home.every((cell) => [0, id].includes(world.owner[cell]!)));
+      }
+    }
+  }
 });

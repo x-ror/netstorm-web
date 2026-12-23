@@ -1,5 +1,5 @@
 /**
- * The map of a multiplayer battle, "Archipelago" of the Map Mode option, as the original makes it
+ * The map of a multiplayer battle, in each of the four of the Map Mode option, as the original makes it
  * (terrainBuilder.cpp and ChunkMap.cpp of netstorm.game 10.82: FUN_004f5c80, FUN_00435fe0). The
  * homes stand in a ring, one for each of up to eight players; ground strewn over the square between
  * them grows until it covers the share of it that Map Density asks for. See "Карта мультиплеєра"
@@ -16,6 +16,8 @@ export interface Archipelago {
   coverage: number;
   /** What the ground and its Edge Farms are drawn from. */
   seed: number;
+  /** "Map Mode"; left out, the traditional map. */
+  mode?: MapMode;
 }
 
 export interface Rect {
@@ -24,6 +26,14 @@ export interface Rect {
   x1: number;
   y1: number;
 }
+
+/**
+ * "Map Mode" (DAT_00619a6e). `archipelago`: islands strewn between the homes. `single`: none, only
+ * the homes. `duel`: the homes are close together in the middle of the archipelago. `divide`, "Wide
+ * Divide": the archipelago reaches from the west edge of the map to the east, and there is more of it.
+ */
+export const MAP_MODES = ['archipelago', 'single', 'duel', 'divide'] as const;
+export type MapMode = (typeof MAP_MODES)[number];
 
 /* biome-ignore-start lint/style/noMagicNumbers: the constants of the original's generator */
 /** "Map Size": Small, Medium, Large, Extra Large (FUN_0041ada0). */
@@ -45,6 +55,17 @@ export const HOME_SHAPE = 7;
 /** The chunks 7 and 8 of the map are the middle; a home is so many chunks off to its side. */
 const MIDDLE = 7;
 const MIDDLE_END = 9;
+/** Chunks from the middle to a home of a Duel, whatever the Map Size (FUN_00435fe0). Those of
+ * players 5 to 8 are put one farther, as they would touch the rest (invented: there they are no
+ * farther, but each island is known by a number of its own). */
+const DUEL_SIZE = 2;
+const DUEL_CORNER = 3;
+/** Chunks the ground of a Wide Divide reaches west and east of the middle, and the least per cent of
+ * ground there for each chunk it reaches north and south (0x4f5d65). */
+const DIVIDE_WIDTH = 6;
+const DIVIDE_COVERAGE = 8;
+/** Chunks on a side of a home, which itself is outside of the field. */
+const HOME_CHUNKS = 2;
 /** Where each player's home is, clockwise from the north: players 1 and 2 face each other, and so
  * do 3 and 4, 5 and 6, 7 and 8 (the table at 0x5fb70c). */
 const HOME_DIRECTIONS = [4, 0, 6, 2, 7, 3, 5, 1];
@@ -65,22 +86,40 @@ const LONELY = 4;
 const SHORE = 2;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
+type Layout = Pick<Archipelago, 'size' | 'mode'>;
+
 /** The top left chunk of a player's home. */
-export function homeChunk(player: number, size: number): [cx: number, cy: number] {
+export function homeChunk(player: number, { size, mode }: Layout): [cx: number, cy: number] {
   const [dx, dy] = AROUND[HOME_DIRECTIONS[player - 1]!]!;
-  return [MIDDLE + dx * size, MIDDLE + dy * size];
+  const duel = dx && dy ? DUEL_CORNER : DUEL_SIZE;
+  const away = mode === 'duel' ? duel : size;
+  return [MIDDLE + dx * away, MIDDLE + dy * away];
 }
 
-/** The square between the homes, in cells: the ground is strewn over it, and the battle's geysers
+/** Chunks the field reaches beyond the four in the middle, west and east, north and south
+ * (DAT_0060f5a0, DAT_0060f5a4). In a `single` map the original leaves them as the battle before had
+ * them; here they go by the Map Size as ever (invented). */
+export function reachOf({ size, mode }: Layout): [x: number, y: number] {
+  const reach = size - HOME_CHUNKS;
+  return [mode === 'divide' ? DIVIDE_WIDTH : reach, reach];
+}
+
+/** The field between the homes, in cells: the ground is strewn over it, and the battle's geysers
  * and Obelisks come up in it (FUN_004a9170). */
-export function battleSquare(size: number): Rect {
-  const from = (MIDDLE_END - size) * CHUNK;
-  const to = (MIDDLE + size) * CHUNK;
-  return { x0: from, y0: from, x1: to, y1: to };
+export function battleField(map: Layout): Rect {
+  const [x, y] = reachOf(map);
+  return {
+    x0: (MIDDLE - x) * CHUNK,
+    y0: (MIDDLE - y) * CHUNK,
+    x1: (MIDDLE_END + x) * CHUNK,
+    y1: (MIDDLE_END + y) * CHUNK,
+  };
 }
 
-/** Chunks on a side of that square. */
-export const squareChunks = (size: number): number => MIDDLE + size - (MIDDLE_END - size);
+/** The per cent of ground on a map for which so much was drawn. */
+export function coverageOf(map: Layout, drawn: number): number {
+  return map.mode === 'divide' ? Math.max(drawn, reachOf(map)[1] * DIVIDE_COVERAGE) : drawn;
+}
 
 /** The cells of a zone of a rectangle cut four by four, numbered from 1 by rows (FUN_004a92c0). */
 export function zoneOf(rect: Rect, zone: number): Rect {
@@ -103,12 +142,16 @@ export function zoneOf(rect: Rect, zone: number): Rect {
 export function strewIslands(
   ground: Int16Array,
   homes: readonly IslandSpec[],
-  { size, coverage, seed }: Archipelago,
+  map: Archipelago,
 ): number {
-  const square = battleSquare(size);
+  if (map.mode === 'single') {
+    return homes.length;
+  }
+
+  const square = battleField(map);
   const land = new Uint8Array(W * H);
-  seedGround(land, square, size, seed);
-  growGround(land, square, coverage, seed);
+  seedGround(land, square, map);
+  growGround(land, square, map);
 
   for (const home of homes) {
     clearHome(land, home);
@@ -129,31 +172,33 @@ export function strewIslands(
 }
 
 /** Seeds of ground, as many in each zone (FUN_004f5a40). */
-function seedGround(land: Uint8Array, square: Rect, size: number, seed: number): void {
-  const rng = { s: Math.imul(seed, SEEDS_SALT) };
+function seedGround(land: Uint8Array, square: Rect, map: Archipelago): void {
+  const rng = { s: Math.imul(map.seed, SEEDS_SALT) };
   const zones = GRID * GRID;
+  const [across, down] = reachOf(map);
 
-  for (let left = Math.trunc((size - 1) ** 2 * SEEDS); left > 0; left -= zones) {
+  for (let left = Math.trunc((across + 1) * (down + 1) * SEEDS); left > 0; left -= zones) {
     for (let zone = 1; zone <= zones; zone++) {
       const { x0, y0, x1, y1 } = zoneOf(square, zone);
-      const x = x0 + SEED_MARGIN + syncRand(rng, x1 - x0 - 2 * SEED_MARGIN);
-      const y = y0 + SEED_MARGIN + syncRand(rng, y1 - y0 - 2 * SEED_MARGIN);
-      land[y * W + x] = 1;
+      const col = x0 + SEED_MARGIN + syncRand(rng, x1 - x0 - 2 * SEED_MARGIN);
+      const row = y0 + SEED_MARGIN + syncRand(rng, y1 - y0 - 2 * SEED_MARGIN);
+      land[row * W + col] = 1;
     }
   }
 }
 
 /** Growth: a random cell that is ground covers the square of cells about it (FUN_004f47c0). */
-function growGround(land: Uint8Array, square: Rect, coverage: number, seed: number): void {
+function growGround(land: Uint8Array, square: Rect, { coverage, seed }: Archipelago): void {
   const rng = { s: Math.imul(seed, GROWTH_SALT) };
-  const side = square.x1 - square.x0;
+  const width = square.x1 - square.x0;
+  const height = square.y1 - square.y0;
   // biome-ignore lint/style/noMagicNumbers: per cent
-  let left = Math.min(MOST, Math.trunc((side * side * coverage) / 100));
+  let left = Math.min(MOST, Math.trunc((width * height * coverage) / 100));
   let tries = TRIES;
 
   while (left > 0 && tries-- > 0) {
-    const x = square.x0 + syncRand(rng, side - 1);
-    const y = square.y0 + syncRand(rng, side - 1);
+    const x = square.x0 + syncRand(rng, width - 1);
+    const y = square.y0 + syncRand(rng, height - 1);
     syncRand(rng, 1);
 
     if (!land[y * W + x]) {

@@ -144,8 +144,8 @@ const battleOf = (options: MatchOptions) => ({
 
 /** A battle on a map made up from its seed as a multiplayer battle's is, with its geysers. */
 function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[]): World {
-  const { mapSize: size, mapDensity: density } = options;
-  const made = generateMap(options.seed, { size, density, sides });
+  const { mapSize: size, mapDensity: density, mapMode: mode } = options;
+  const made = generateMap(options.seed, { size, density, mode, sides });
   return createMission(defs, options.seed, made, (id) => sides.find((side) => side.id === id)!, {
     ...battleOf(options),
     generatorRange: options.generatorRange,

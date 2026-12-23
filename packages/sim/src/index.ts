@@ -6,12 +6,14 @@ export * from './scenario.js';
 export { createMission, type MissionMap, type MissionPlayer } from './mission.js';
 export { growIslands, islandChunks, type IslandSpec } from './terrain.js';
 export {
-  battleSquare,
+  battleField,
   homeChunk,
   MAP_DENSITIES,
+  MAP_MODES,
   MAP_SIZES,
   type Archipelago,
   type MapDensity,
+  type MapMode,
 } from './archipelago.js';
 export {
   DEFAULT_MAP_DENSITY,

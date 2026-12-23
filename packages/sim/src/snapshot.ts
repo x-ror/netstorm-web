@@ -40,8 +40,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 52;
-export const RULES_VERSION = 114;
+export const SNAPSHOT_VERSION = 53;
+export const RULES_VERSION = 115;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -592,6 +592,7 @@ function parseGeysers(raw: unknown): GeyserState {
       'made',
       'seed',
       'due',
+      'duel',
       'field',
     ],
     'geysers',
@@ -614,6 +615,7 @@ function parseGeysers(raw: unknown): GeyserState {
     made: integer(value.made, 'geysers.made'),
     seed: integer(value.seed, 'geysers.seed', 0, MAX_UINT32),
     due: integer(value.due, 'geysers.due'),
+    duel: boolean(value.duel, 'geysers.duel'),
     field: parseField(value.field),
   };
 }

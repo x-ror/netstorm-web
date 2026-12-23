@@ -7,6 +7,7 @@
  *   LEVELS=knight,prince npm run ai:arena              # side 1 a knight, side 2 a prince
  *   SPELLS=obelisks npm run ai:arena                   # with the Spells option of the menu
  *   SIZE=3 DENSITY=low npm run ai:arena                # Map Size (3 to 6) and Map Density
+ *   MAP=duel npm run ai:arena                          # Map Mode: single, duel or divide
  *   SIDES=6 TEAMS=teams npm run ai:arena               # 2 to 8 sides: free, teams or hunted
  */
 import { execFile } from 'node:child_process';
@@ -26,6 +27,7 @@ import {
   generateMap,
   loadDefs,
   MAP_DENSITIES,
+  MAP_MODES,
   MAP_SIZES,
   SPELL_OPTIONS,
   TEAM_MODES,
@@ -47,6 +49,7 @@ const levels = (process.env.LEVELS ?? 'emperor,emperor').split(',') as Difficult
 const idle = process.env.IDLE === '1';
 const size = MAP_SIZES.find((s) => s === Number(process.env.SIZE));
 const density = MAP_DENSITIES.find((d) => d === process.env.DENSITY);
+const mapMode = MAP_MODES.find((id) => id === process.env.MAP);
 const mode = TEAM_MODES.find((t) => t === process.env.TEAMS) ?? 'free';
 const places = battleSides(Number(process.env.SIDES ?? 2), mode);
 const SIDES = places.map(({ id }) => id);
@@ -84,6 +87,7 @@ for (const seed of seeds) {
   const map = generateMap(seed, {
     size,
     density,
+    mode: mapMode,
     sides: SIDES.map((id) => ({ id, theme: themeOf(id) })),
   });
   // A skirmish as the menu makes one: a multiplayer battle's geysers and start, each computer

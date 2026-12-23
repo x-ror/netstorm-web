@@ -9,6 +9,7 @@
     GEYSER_STOCKS,
     KILL_REWARDS,
     MAP_DENSITIES,
+    MAP_MODES,
     MAP_SIZES,
     SPELL_OPTIONS,
     STARTING_GEYSERS,
@@ -19,6 +20,8 @@
     GENERATOR_RANGE_LABELS,
     GEYSER_PLACEMENT_LABELS,
     MAP_DENSITY_LABELS,
+    MAP_MODE_LABELS,
+    MAP_MODE_NOTES,
     MAP_SIZE_LABELS,
     MAX_SEED,
     MAX_STORM,
@@ -37,6 +40,17 @@
 
 <fieldset class="menu-form" disabled={fixed}>
   <label>
+    {m.menu_map_mode()}
+    <select name="mapMode" bind:value={options.mapMode}>
+      {#each MAP_MODES as id (id)}
+        <option value={id}>
+          {MAP_MODE_LABELS[id]()}
+        </option>
+      {/each}
+    </select>
+    <small>{MAP_MODE_NOTES[options.mapMode]()}</small>
+  </label>
+  <label>
     {m.menu_map_size()}
     <select name="mapSize" bind:value={options.mapSize}>
       {#each MAP_SIZES as size, i (size)}
@@ -48,7 +62,11 @@
   </label>
   <label>
     {m.menu_map_density()}
-    <select name="mapDensity" bind:value={options.mapDensity}>
+    <select
+      name="mapDensity"
+      bind:value={options.mapDensity}
+      disabled={options.mapMode === 'single'}
+    >
       {#each MAP_DENSITIES as id (id)}
         <option value={id}>
           {MAP_DENSITY_LABELS[id]()}
