@@ -225,7 +225,6 @@ function aiMoveOn(
     commands: [],
     threat: threatMap(world, me, seen),
     weight: params.threatWeight,
-    fleeing: false,
     ritual: false,
     params,
     guns: enemyGuns(world, me, seen),
@@ -259,8 +258,6 @@ function aiMoveOn(
       + `losses: ${pressure.losses}, enemy ground ${pressure.approach ?? 'none'} cells near of `
       + `${ALARM_DISTANCE}); geysers reached: ${geysers.length}; transports: ${transports.length}`,
   );
-  shelter(world, move);
-  because('the Priest stands under enemy guns: he walks out of their reach');
   // With a captive chained on the own Altar, or carried toward it, the Priest is for the ritual
   // alone: nothing is raised by him meanwhile, nor does he go collecting.
   move.ritual = captiveComing(world, me);
@@ -463,7 +460,7 @@ function aiMoveOn(
     because('an enemy Priest is down: the nearest transports carry him off');
   }
 
-  const ward = move.fleeing ? null : wardSpot(world, me, move.threat);
+  const ward = wardSpot(world, me, move.threat);
 
   if (ward) {
     move.commands.push({ t: 'movePriest', player: me, ...ward });
@@ -798,8 +795,6 @@ interface Move {
   threat: ThreatMap;
   /** How much a cell under fire lengthens a bridge for the level played. */
   weight: number;
-  /** The Priest is sent out of the enemy's fire this move, and is free for nothing else. */
-  fleeing: boolean;
   /** A captive is on the way to the Altar or chained on it: the Priest is for the ritual alone. */
   ritual: boolean;
   params: Readonly<AiParams>;
@@ -840,30 +835,6 @@ function noticed(
   }
 
   return (b) => world.tick - memory.firstSeen.get(b.id)! >= reactionSeconds * TPS;
-}
-
-/** "Lest the Priest fall": in a skirmish, standing under the enemy's guns, he walks to the nearest
- * cell out of their reach, and does nothing else this move. */
-function shelter(world: WorldView, move: Move): void {
-  const priest = move.params.priestFlees ? world.priestOf(move.me) : undefined;
-
-  if (!priest || priest.state !== 'normal' || move.threat[world.at(priest.x, priest.y)] === 0) {
-    return;
-  }
-
-  const safe = world.findPath(
-    move.me,
-    priest.x,
-    priest.y,
-    ([x, y]) =>
-      move.threat[world.at(x, y)] === 0 && !world.occupant[world.at(x, y)] && !world.priestAt(x, y),
-  );
-  const end = safe?.at(-1);
-
-  if (end) {
-    move.fleeing = true;
-    move.commands.push({ t: 'movePriest', player: move.me, x: end[0], y: end[1] });
-  }
 }
 
 type Head = { x: number; y: number; need: number };
@@ -1183,11 +1154,12 @@ function priestCollect(
   return true;
 }
 
-/** Whether the Priest is on his way to a site, or is sent to one this move. */
+/** Whether the Priest is on his way to a site, or is sent to one this move. Fire on him does not
+ * count: the original's opponent sends him to build, to collect, to a captive and home, and never
+ * out of the reach of guns (FUN_0040d840, FUN_0040e000). */
 function priestBusy(world: WorldView, move: Move): boolean {
   return (
-    move.fleeing
-    || world.buildingsOf(move.me).some((b) => b.builder !== null)
+    world.buildingsOf(move.me).some((b) => b.builder !== null)
     || move.commands.some(
       (c) => c.t === 'build' && PRIEST_BUILT.has(world.defs.get(c.type)?.cls ?? ''),
     )

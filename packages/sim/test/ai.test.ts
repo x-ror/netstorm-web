@@ -5,6 +5,8 @@ import {
   aiMove,
   createAiMemory,
   createSkirmish,
+  DIFFICULTIES,
+  DIFFICULTY,
   H,
   HANDOUTS,
   loadDefs,
@@ -500,29 +502,43 @@ test('with the geysers it is asked for, the AI bridges to the enemy, unless told
   assert.ok(!lays({ geysers: 0, attack: false }));
 });
 
-test("in a skirmish the Priest walks out of the enemy guns' reach, in a mission he stands", () => {
+test("under the enemy's guns the Priest of every rank stands, and builds nothing there", () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 5000;
   const priest = world.priestOf(2)!;
   // A Disc Thrower of the idle side right beside him: his cell is in its square.
   world.spawnBuilding('sunarcher', 1, priest.x + 2, priest.y + 2);
-  const orders = aiMove(world.view(), { player: 2, difficulty: 'duke' });
-  const walk = orders.find((c) => c.t === 'movePriest');
-  assert.ok(walk && walk.t === 'movePriest');
-  assert.equal(threatMap(world.view(), 2)[world.at(walk.x, walk.y)], 0);
-  assert.ok(!orders.some((c) => c.t === 'build' && c.type === 'altar'));
-  // As the original's: with nothing but a Sun Cannon to fell him he could not be had otherwise.
-  assert.ok(!aiMove(world.view(), { player: 2 }).some((c) => c.t === 'movePriest'));
-  // Easy takes three moves to notice a gun; with a memory, the first move still sees nothing.
+  assert.ok(threatMap(world.view(), 2)[world.at(priest.x, priest.y)]! > 0);
+
+  // As the original's, in a mission and in a skirmish: one who steps aside could not be brought
+  // down with nothing but a Sun Cannon.
+  for (const difficulty of [undefined, ...DIFFICULTIES]) {
+    const orders = aiMove(world.view(), { player: 2, ...(difficulty && { difficulty }) });
+    assert.ok(!orders.some((c) => c.t === 'movePriest'), difficulty ?? 'a mission');
+    assert.ok(!orders.some((c) => c.t === 'build' && c.type === 'altar'), difficulty);
+  }
+});
+
+test('the Knight takes three moves to notice a gun, the Prince none', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 5000;
+  const priest = world.priestOf(2)!;
+  const gun = world.spawnBuilding('sunarcher', 1, priest.x + 2, priest.y + 2);
+  /** Whether a move lays a unit within the gun's 8 cells, as it does only while not aware of it. */
+  const unaware = (difficulty: Difficulty, memory = createAiMemory()) =>
+    aiMove(world.view(), { player: 2, difficulty }, memory).some(
+      (c) => c.t === 'build' && Math.hypot(c.x - gun.x, c.y - gun.y) <= 8,
+    );
   const memory = createAiMemory();
-  const easy = aiMove(world.view(), { player: 2, difficulty: 'knight' }, memory);
-  assert.ok(!easy.some((c) => c.t === 'movePriest'));
-  world.step([]);
-  assert.ok(
-    aiMove(world.view(), { player: 2, difficulty: 'prince' }, memory).some(
-      (c) => c.t === 'movePriest',
-    ),
-  );
+  assert.ok(!unaware('prince'));
+  assert.ok(unaware('knight', memory));
+  const { reactionMoves, moveSeconds } = DIFFICULTY.knight;
+
+  for (let i = 0; i < reactionMoves * moveSeconds * TPS; i++) {
+    world.step();
+  }
+
+  assert.ok(!unaware('knight', memory));
 });
 
 test("the threat map covers a cannon's line and a Disc Thrower's circle, not an invisible gun", () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORM_TICKS, World, loadDefs, streamWay, TPS, type Flyer } from '../src/index.js';
+import { FORM_TICKS, Terrain, World, loadDefs, streamWay, TPS, type Flyer } from '../src/index.js';
 import { ARM_BUILT, SUN_CANNON_RAISED, discSpin, sunCannonTurn } from '../src/rules/guns.js';
 
 import { REGROW_TICKS, shotInterval } from '../src/rules/combat.js';
@@ -813,9 +813,13 @@ test('the Stream comes from the Temple when no way leads to the Workshop, and la
     temple.y + temple.fy / 2,
   ]);
   assert.equal(streamWay(world, world.spawnBuilding('sunblocker', 1, 25, 10)), null);
-  const order = { t: 'build', player: 1, type: 'sunblocker', x: 30, y: 15 } as const;
+  // Off a bridge of the player's own that leads nowhere.
+  world.terrain[world.at(30, 27)] = Terrain.Bridge;
+  world.owner[world.at(30, 27)] = 1;
+  world.invalidateTerrain();
+  const order = { t: 'build', player: 1, type: 'sunblocker', x: 31, y: 26 } as const;
   assert.equal(world.apply(order), null);
-  const lost = world.buildingsOf(1).find((b) => b.x === 30)!;
+  const lost = world.buildingsOf(1).find((b) => b.x === 31)!;
   assert.equal(lost.rising, 5 * TPS + FORM_TICKS);
 });
 
@@ -847,6 +851,7 @@ test('the Priest walks to an Altar he was told to build, and only then it rises'
   const world = mk();
   world.addPlayer(1, 'Blue', 'wind', 5000, []);
   world.addIsland(0, 0, 100, 100, 1);
+  world.spawnBuilding('windvortex', 1, 10, 10);
   const priest = world.addPriest(1, 30, 33);
   const altar = { t: 'build', player: 1, type: 'altar' } as const;
   priest.state = 'down';
@@ -854,7 +859,7 @@ test('the Priest walks to an Altar he was told to build, and only then it rises'
   priest.state = 'normal';
   assert.equal(world.apply({ ...altar, x: 50, y: 30 }), null);
   assert.equal(world.players.get(1)!.storm, 4500);
-  const site = world.buildingsOf(1)[0]!;
+  const site = world.buildingsOf(1).find((b) => b.type === 'altar')!;
   world.step();
   assert.deepEqual([site.hp, site.rising, priest.goal], [1, 10 * TPS, 'build']);
 
@@ -889,14 +894,15 @@ test('a site the Priest does not reach is taken away and paid back', () => {
   const world = mk();
   world.addPlayer(1, 'Blue', 'wind', 5000, []);
   world.addIsland(0, 0, 100, 100, 1);
+  world.spawnBuilding('windvortex', 1, 10, 10);
   const priest = world.addPriest(1, 30, 33);
   assert.equal(world.apply({ t: 'build', player: 1, type: 'altar', x: 50, y: 30 }), null);
   world.step();
-  assert.equal(world.buildingsOf(1).length, 1);
+  assert.equal(world.buildingsOf(1).length, 2);
   // Sent elsewhere, he gives the building up.
   assert.equal(world.apply({ t: 'movePriest', player: 1, x: 30, y: 40 }), null);
   world.step();
-  assert.equal(world.buildingsOf(1).length, 0);
+  assert.equal(world.buildingsOf(1).length, 1);
   assert.equal(world.players.get(1)!.storm, 5000);
   // Struck down on the way, he does too.
   world.players.get(1)!.refresh = [];
@@ -905,7 +911,7 @@ test('a site the Priest does not reach is taken away and paid back', () => {
   priest.hp = 10;
   world.step();
   world.step();
-  assert.equal(world.buildingsOf(1).length, 0);
+  assert.equal(world.buildingsOf(1).length, 1);
   assert.equal(world.players.get(1)!.storm, 5000);
 });
 
