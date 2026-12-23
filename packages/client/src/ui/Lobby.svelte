@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { DIFFICULTIES, GAME_TYPES, RULES_VERSION, seatApart, teamOf } from '@netstorm/sim';
+  import {
+    DIFFICULTIES,
+    GAME_TYPES,
+    hasComputers,
+    RULES_VERSION,
+    seatApart,
+    teamOf,
+  } from '@netstorm/sim';
   import {
     MAX_NAME,
     MAX_PLAYERS,
@@ -88,7 +95,7 @@
   const kit = (): Kit => {
     const { rank, known, altarLevel } = loadProfile();
     return {
-      name: name.trim() || m.net_name_default(),
+      name: name.trim(), // without one he goes by the colour of his side
       theme: options.theme,
       known,
       altarLevel,
@@ -209,7 +216,7 @@
           type="text"
           maxlength={MAX_NAME}
           autocomplete="nickname"
-          placeholder={m.net_name_default()}
+          placeholder={m.net_name_none()}
           disabled={link !== null}
           bind:value={name}
         />
@@ -236,7 +243,7 @@
             {/each}
           </select>
         </label>
-        {#if battle.gameType === 'vsai'}
+        {#if hasComputers(battle.gameType)}
           <label>
             {m.menu_ai_difficulty()}
             <select
@@ -317,9 +324,9 @@
       {/if}
       <h3>{m.menu_battle_options()}</h3>
       {#if host}
-        <BattleOptions bind:options />
+        <BattleOptions bind:options shared />
       {:else}
-        <BattleOptions options={theirs} fixed />
+        <BattleOptions options={theirs} fixed shared />
       {/if}
     {:else}
       <h3>{m.net_new()}</h3>

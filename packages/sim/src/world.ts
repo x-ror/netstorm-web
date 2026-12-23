@@ -46,6 +46,7 @@ import {
 import { tickTransport, collect, moveTransport, pickupCrystal, unload } from './rules/movement.js';
 import { tickPriest, movePriest } from './rules/priest.js';
 import { altarGift, capturePriest } from './rules/capture.js';
+import { alliance } from './rules/alliance.js';
 import { declareDraw, presence, tickDraw } from './rules/draw.js';
 import { castSpell, liftVeils, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
 import { Pathfinder, airPath } from './spatial/pathfinding.js';
@@ -169,6 +170,9 @@ export class World {
   /** The Resource Injections and Injection Value options; the campaign has none. */
   /** "Allow Sending Money": whether the sides may send Storm Power to each other. */
   sending = false;
+  /** "Alliances" and "Alliances Breakable": whether the players may make and break them. */
+  alliances = false;
+  breakable = false;
   injections: Injections = { interval: 0, value: INJECTION_VALUES[0] };
 
   constructor(
@@ -197,6 +201,8 @@ export class World {
     world.geysers = snapshot.geysers;
     world.injections = snapshot.injections;
     world.sending = snapshot.sending;
+    world.alliances = snapshot.alliances;
+    world.breakable = snapshot.breakable;
     unpackGrid(snapshot.terrain, world.terrain);
     unpackGrid(snapshot.owner, world.owner);
     unpackGrid(snapshot.links, world.links);
@@ -271,6 +277,8 @@ export class World {
       geysers: structuredClone(this.geysers),
       injections: { ...this.injections },
       sending: this.sending,
+      alliances: this.alliances,
+      breakable: this.breakable,
     };
   }
 
@@ -306,6 +314,7 @@ export class World {
       clocks: [],
       alive: true,
       allies: [...allies].sort((a, b) => a - b),
+      asks: [],
       income,
       advantage: advantage && { ...advantage },
       altarLevel,
@@ -731,6 +740,8 @@ export class World {
         return declareDraw(this, c);
       case 'sendStorm':
         return sendStorm(this, c);
+      case 'alliance':
+        return alliance(this, c);
       case 'presence':
         return presence(this, c);
       case 'dropCargo':

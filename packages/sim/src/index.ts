@@ -27,6 +27,7 @@ export {
   battleSides,
   contenders,
   GAME_TYPES,
+  hasComputers,
   opposite,
   seatApart,
   SIDE_COUNTS,

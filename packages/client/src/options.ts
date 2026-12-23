@@ -85,7 +85,11 @@ export interface MatchOptions {
   injections: number;
   injection: number;
   /** "Allow Sending Money" of a skirmish: Storm Power from one side to another. */
-  sending: Sending;
+  sending: Allowed;
+  /** "Alliances" and "Alliances Breakable" of a battle over the network: whether its people may
+   * make them, and break them again. */
+  alliances: Allowed;
+  breakable: Allowed;
   /** "Generator Range" of a skirmish: cells a Temple's or Generator's Energy reaches. */
   generatorRange: number;
   /** The difficulty of the campaign: which of each chapter's three files is played. */
@@ -106,8 +110,9 @@ export interface MatchOptions {
   lang: 'uk' | 'en';
 }
 
-export const SENDING = ['yes', 'no'] as const;
-export type Sending = (typeof SENDING)[number];
+/** The values of an option that allows something. */
+export const ALLOWED = ['yes', 'no'] as const;
+export type Allowed = (typeof ALLOWED)[number];
 
 export const PLAYABLE_THEMES: readonly PlayableTheme[] = ['wind', 'rain', 'thunder'];
 export const FURY_LABELS: Record<PlayableTheme, () => string> = {
@@ -127,6 +132,7 @@ export const TEAM_LABELS: Record<GameType, () => string> = {
   teams: m.menu_teams_two,
   hunted: m.menu_teams_hunted,
   vsai: m.menu_teams_vsai,
+  compass: m.menu_teams_compass,
 };
 /** Small, Medium, Large, Extra Large. */
 export const MAP_MODE_LABELS: Record<MapMode, () => string> = {
@@ -256,6 +262,8 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   injections: 0,
   injection: INJECTION_VALUES[0],
   sending: 'yes',
+  alliances: 'yes',
+  breakable: 'no',
   spells: 'none',
   campaignLevel: 'normal',
   generatorRange: 30,
@@ -300,7 +308,9 @@ export function normalizeOptions(
     geyserRespawn: oneOf(GEYSER_RESPAWNS, Number(raw.geyserRespawn), d.geyserRespawn),
     injections: oneOf(INJECTION_INTERVALS, Number(raw.injections), d.injections),
     injection: oneOf(INJECTION_VALUES, Number(raw.injection), d.injection),
-    sending: SENDING.find((id) => id === raw.sending) ?? d.sending,
+    sending: ALLOWED.find((id) => id === raw.sending) ?? d.sending,
+    alliances: ALLOWED.find((id) => id === raw.alliances) ?? d.alliances,
+    breakable: ALLOWED.find((id) => id === raw.breakable) ?? d.breakable,
     spells: SPELL_OPTIONS.find((id) => id === raw.spells) ?? d.spells,
     campaignLevel: CAMPAIGN_LEVELS.find((id) => id === raw.campaignLevel) ?? d.campaignLevel,
     generatorRange: oneOf(GENERATOR_RANGES, Number(raw.generatorRange), d.generatorRange),
@@ -333,6 +343,8 @@ const BATTLE_OPTIONS = [
   'injections',
   'injection',
   'sending',
+  'alliances',
+  'breakable',
   'spells',
   'generatorRange',
   'bridges',

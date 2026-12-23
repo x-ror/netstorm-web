@@ -403,6 +403,8 @@ export interface Player {
   alive: boolean;
   /** Players this one is allied with. Two sides are allies when either names the other. */
   allies: number[];
+  /** Players he has asked for an alliance who have not answered yet. */
+  asks: number[];
   /** Storm Power the side is given every second while it has less than INCOME_ROOM above the price
    * of the dearest thing it knows: `aiMoneyRechargeRate` of a mission, or the rank of a computer
    * side. */

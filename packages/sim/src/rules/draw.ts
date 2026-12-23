@@ -46,6 +46,7 @@ export function presence(world: World, c: Extract<Command, { t: 'presence' }>): 
   const player = world.players.get(c.player)!;
   player.absent = c.absent;
   player.draw = c.absent ? 0 : player.draw;
+  player.asks = c.absent ? [] : player.asks;
   return null;
 }
 

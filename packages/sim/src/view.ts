@@ -39,6 +39,8 @@ export interface WorldView {
   readonly geysers: DeepReadonly<GeyserState>;
   readonly injections: Readonly<Injections>;
   readonly sending: boolean;
+  readonly alliances: boolean;
+  readonly breakable: boolean;
   readonly terrain: ArrayLike<number>;
   readonly owner: ArrayLike<number>;
   readonly links: ArrayLike<number>;

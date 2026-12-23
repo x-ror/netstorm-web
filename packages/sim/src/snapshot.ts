@@ -51,8 +51,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 59;
-export const RULES_VERSION = 124;
+export const SNAPSHOT_VERSION = 60;
+export const RULES_VERSION = 125;
 /** An island's number is a byte. */
 const MAX_ISLES = 0xff;
 
@@ -83,6 +83,8 @@ export interface WorldSnapshot {
   geysers: GeyserState;
   injections: Injections;
   sending: boolean;
+  alliances: boolean;
+  breakable: boolean;
   terrain: Runs;
   owner: Runs;
   links: Runs;
@@ -505,6 +507,7 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
       'clocks',
       'alive',
       'allies',
+      'asks',
       'income',
       'advantage',
       'altarLevel',
@@ -553,6 +556,9 @@ function parsePlayer(raw: unknown): SnapshotPlayer {
     alive: boolean(value.alive, 'player.alive'),
     allies: list(value.allies, 'player.allies').map((ally) =>
       integer(ally, 'player.ally', 1, MAX_PLAYERS),
+    ),
+    asks: list(value.asks, 'player.asks').map((asked) =>
+      integer(asked, 'player.asked', 1, MAX_PLAYERS),
     ),
     income: finite(value.income, 'player.income'),
     advantage: value.advantage === null ? null : parseAdvantage(value.advantage),
@@ -713,6 +719,8 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
       'geysers',
       'injections',
       'sending',
+      'alliances',
+      'breakable',
       'terrain',
       'owner',
       'links',
@@ -768,6 +776,8 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
     geysers: parseGeysers(value.geysers),
     injections: parseInjections(value.injections),
     sending: boolean(value.sending, 'snapshot.sending'),
+    alliances: boolean(value.alliances, 'snapshot.alliances'),
+    breakable: boolean(value.breakable, 'snapshot.breakable'),
     terrain: grid(value.terrain, 'terrain', Terrain.EdgeFarm),
     owner: grid(value.owner, 'owner', MAX_PLAYERS),
     links: grid(value.links, 'links', LINK_ALL),

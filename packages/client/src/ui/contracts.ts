@@ -61,6 +61,7 @@ export type FuriesProps = {
 export type BattleOptionsProps = {
   options: MatchOptions;
   fixed?: boolean;
+  shared?: boolean;
 };
 
 export type LobbyProps = {

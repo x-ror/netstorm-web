@@ -925,6 +925,9 @@ export function createControls(options: {
     sendStorm(to: number, amount: number) {
       submit({ t: 'sendStorm', player: ui.viewer, to, amount });
     },
+    alliance(to: number, wish: boolean) {
+      submit({ t: 'alliance', player: ui.viewer, to, wish });
+    },
     salvageSelected() {
       salvage(ui.selected === null ? undefined : world.entities.get(ui.selected));
     },

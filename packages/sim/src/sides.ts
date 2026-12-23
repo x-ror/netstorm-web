@@ -21,11 +21,12 @@ export const SIDE_COUNTS: readonly number[] = Array.from(
 /**
  * The sides of the two teams in the order they are filled. One of each is "1 vs 1" (FUN_00483110),
  * two "2 vs 2", "Red+Purple vs Blue+Yellow" (FUN_004831e0), three "3 vs 3", "North vs South"
- * (FUN_00483250). The fourth pair, the west and the east, is what is left (invented).
+ * (FUN_00483250). The west goes with the north and the east with the south where people of both
+ * sides have computers opposite them (0x4e8970).
  */
 const TEAMS = [
-  [1, 6, 7, 3],
-  [2, 5, 8, 4],
+  [1, 6, 7, 4],
+  [2, 5, 8, 3],
 ] as const;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
@@ -35,13 +36,13 @@ export interface Side {
   team: number;
 }
 
-/** The team of a side: 0 is that of the first. */
-export function teamOf(id: number, mode: TeamMode): number {
+/** The team of a side by its place alone: 0 is that of the first. */
+export function teamOf(id: number, mode: Exclude<GameType, 'vsai'>): number {
   if (mode === 'free') {
     return id - 1;
   }
 
-  const own: readonly number[] = mode === 'teams' ? TEAMS[0] : [1];
+  const own: readonly number[] = mode === 'hunted' ? [1] : TEAMS[0];
   return own.includes(id) ? 0 : 1;
 }
 
@@ -62,9 +63,15 @@ export function battleSides(count: number, mode: TeamMode): Side[] {
   return seated([...own.slice(0, friends), ...foes]);
 }
 
-/** The game types of a battle between people: the same, and "Humans vs AI" ("vsai"). */
-export const GAME_TYPES = [...TEAM_MODES, 'vsai'] as const;
+/** The game types of a battle between people: the same, and the two of "AI Opponents": "Humans vs
+ * AI" ("vsai") and "North vs South", where people and computers fight side by side. */
+export const GAME_TYPES = [...TEAM_MODES, 'vsai', 'compass'] as const;
 export type GameType = (typeof GAME_TYPES)[number];
+
+/** Whether each player has a computer opposite him, unless another player is there. */
+export function hasComputers(type: GameType): type is 'vsai' | 'compass' {
+  return type === 'vsai' || type === 'compass';
+}
 
 /** The side whose home is directly opposite (FUN_00404360). */
 export function opposite(id: number): number {
@@ -79,20 +86,24 @@ export interface Contender extends Side {
 /**
  * Who fights in a battle of the people who have taken these sides, in the order of their numbers.
  * Against the computer all of them are allies, and "each player will have an AI enemy appear
- * directly opposite them" (help); one who has another player there has none (0x4e8905).
+ * directly opposite them" (help); one who has another player there has none (0x4e8905). In "North vs
+ * South" those computers are as many, and the teams go by the place.
  */
 export function contenders(people: readonly number[], type: GameType): Contender[] {
-  const seated =
-    type === 'vsai'
-      ? [
-          ...people.map((id) => ({ id, team: 0, computer: false })),
-          ...people
-            .map(opposite)
-            .filter((id) => !people.includes(id))
-            .map((id) => ({ id, team: 1, computer: true })),
-        ]
-      : people.map((id) => ({ id, team: teamOf(id, type), computer: false }));
-  return seated.sort((a, b) => a.id - b.id);
+  const computers = hasComputers(type)
+    ? people.map(opposite).filter((id) => !people.includes(id))
+    : [];
+  const team = (id: number, computer: boolean): number => {
+    if (type === 'vsai') {
+      return computer ? 1 : 0;
+    }
+
+    return teamOf(id, type);
+  };
+  return [
+    ...people.map((id) => ({ id, team: team(id, false), computer: false })),
+    ...computers.map((id) => ({ id, team: team(id, true), computer: true })),
+  ].sort((a, b) => a.id - b.id);
 }
 
 /**
