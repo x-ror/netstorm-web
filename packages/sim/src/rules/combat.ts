@@ -1,5 +1,6 @@
 import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
+import { dissolveAlong } from './acid.js';
 import { shakeBridges, squareAbout } from './bridges.js';
 import { tickUpgrade, workTicks } from './building.js';
 import { sacrificing } from './capture.js';
@@ -25,15 +26,7 @@ import {
   sunCannonTurn,
 } from './guns.js';
 import { hitBox, inArc, inCircle, inLine, isHeld, markOf, nearness } from './reach.js';
-import {
-  ACID_BARRICADE,
-  ARC_SPIRE,
-  band,
-  barriersOf,
-  fieldStop,
-  line,
-  overlaps,
-} from './fences.js';
+import { ACID_BARRICADE, ARC_SPIRE, band, barriersOf, fieldStop, overlaps } from './fences.js';
 import {
   Terrain,
   TPS,
@@ -46,6 +39,7 @@ import {
   W,
   type Living,
   type Shot,
+  type Transport,
 } from '../state.js';
 
 const PER_CENT = 100;
@@ -222,7 +216,8 @@ export function tickBuilding(world: World, b: Building): void {
   const amount = airborne(world, target) && def.airDamage ? def.airDamage : usual;
   b.cooldown = interval;
   // A shot into a hostile force field flies to the field and is spent there.
-  const field = fieldStop(world, b, target);
+  // Lightning is no missile and does not ask for one (FUN_0047c130 does, when it throws).
+  const field = LIGHTNING.has(b.type) ? null : fieldStop(world, b, target);
   const [x, y] = field ?? [target.x, target.y];
   const leave = world.tick + release;
   const shot: Shot = {
@@ -436,17 +431,16 @@ function ricochet(world: World, b: Building, target: Entity): Living | null {
 /* biome-ignore-start lint/style/noMagicNumbers: timings and amounts read from the original */
 /** Seconds between the pulses of an Arc Spire and between the checks of an Acid Barricade. */
 const FENCE_SECONDS: Readonly<Record<string, number>> = { [ARC_SPIRE]: 1, [ACID_BARRICADE]: 0.2 };
-/** What the acid deals to a Priest, whom it cannot dissolve. */
-const ACID_ON_PRIEST = 1000;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
-/** "Arc Spires deal twice as much damage to large structures": Temples, workshops and altars. */
+/** "Arc Spires deal twice as much damage to large structures": Temples, Workshops, Outposts and
+ * Altars (FUN_004b3700). */
 const LARGE: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
 
 /**
  * A fence post does nothing alone. Joined to another, an Arc Spire sends a pulse once a second
  * that deals its damage rate to every enemy unit in the band between the two, and an Acid
- * Barricade dissolves every enemy unit on the line between them. The Sun Barricade's force field
- * only stops shots, see `fieldStop`.
+ * Barricade dissolves enemy units on the line between them, see `acid.ts`. The Sun Barricade's
+ * force field only stops shots, see `fieldStop`.
  */
 function tickFence(world: World, b: Building, def: UnitDef): void {
   const seconds = FENCE_SECONDS[b.type];
@@ -463,39 +457,21 @@ function tickFence(world: World, b: Building, def: UnitDef): void {
   b.cooldown = Math.round(seconds * TPS) - 1;
 
   for (const barrier of barriersOf(world, b)) {
-    const reach = b.type === ARC_SPIRE ? band(barrier) : line(barrier);
+    if (b.type === ACID_BARRICADE) {
+      dissolveAlong(world, b, barrier);
+      continue;
+    }
+
+    const reach = band(barrier);
 
     for (const entity of world.entities.values()) {
-      if (airborne(world, entity)) {
-        // The pulse passes under air units; the acid "dissolves every enemy unit", Dust Devils too.
-        const dissolves =
-          b.type === ACID_BARRICADE
-          && targetable(world, b, entity)
-          && overlaps(entity, band(barrier));
-
-        if (dissolves && 'hp' in entity) {
-          entity.hp = 0;
-        }
-      } else if (targetable(world, b, entity) && overlaps(entity, reach)) {
-        damage(world, b.owner, entity, fenceDamage(world, b, def, entity, seconds), b);
+      // The pulse passes under air units.
+      if (!airborne(world, entity) && targetable(world, b, entity) && overlaps(entity, reach)) {
+        const large = entity.kind === 'building' && LARGE.has(world.def(entity.type).cls);
+        damage(world, b.owner, entity, def.dps * seconds * (large ? 2 : 1), b);
       }
     }
   }
-}
-
-function fenceDamage(
-  world: World,
-  b: Building,
-  def: UnitDef,
-  entity: Entity,
-  seconds: number,
-): number {
-  if (b.type === ACID_BARRICADE) {
-    return entity.kind === 'priest' || !('hp' in entity) ? ACID_ON_PRIEST : entity.hp;
-  }
-
-  const large = entity.kind === 'building' && LARGE.has(world.def(entity.type).cls);
-  return def.dps * seconds * (large ? 2 : 1);
 }
 
 // From the unit classes of netstorm.game 10.82.
@@ -825,20 +801,20 @@ export function damage(
     entity.killer = by;
   }
 
-  // "When you destroy an enemy unit you get 25% of its Storm Power value." A priest is never
-  // destroyed by units, and only the shot that brings the unit down is paid.
-  // Nor is anything paid for an Ice Tower, which grows back.
-  if (
-    entity.kind === 'priest'
-    || entity.kind === 'flyer'
-    || before <= 0
-    || entity.hp > 0
-    || (entity.kind === 'building' && entity.type === ICE_TOWER)
-  ) {
+  // A priest is never destroyed by units, and only the shot that brings the unit down is paid.
+  if (entity.kind !== 'priest' && entity.kind !== 'flyer' && before > 0 && entity.hp <= 0) {
+    payFor(world, by, entity);
+  }
+}
+
+/** "When you destroy an enemy unit you get 25% of its Storm Power value": pay a player for one.
+ * Nothing is paid for an Ice Tower, even one dissolved for good, and what the killer is not paid
+ * goes to new geysers (FUN_00458270). */
+export function payFor(world: World, by: number, entity: Building | Transport): void {
+  if (entity.type === ICE_TOWER) {
     return;
   }
 
-  // What the killer is not paid goes to new geysers (FUN_00458270).
   const value = unitValue(world, entity);
   const player = world.players.get(by);
   const amountPaid = player ? Math.floor((value * world.killReward) / PER_CENT) : 0;

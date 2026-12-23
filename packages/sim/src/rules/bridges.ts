@@ -255,6 +255,7 @@ export function dropPiece(
 
 /** How far from the middle cell of a lost building bridge is shaken (FUN_004578b0). */
 const SHAKEN = 2;
+const CELL_HALF = 0.5;
 
 /**
  * "When a unit explodes cracked bridge nearby will also crumble. Normal bridge that was adjacent to
@@ -361,6 +362,33 @@ function letGo(world: World, x: number, y: number, side: number): void {
   } else if (world.terrain[i] !== Terrain.HardBridge) {
     world.links[i] = world.links[i]! & ~(1 << side);
   }
+}
+
+/** A Meltdown burns through the bridge round a Generator: what is not hard falls within `reach` less
+ * half a cell of its middle, and half a cell past it a straight cell lets go of the side of the
+ * blast (FUN_0041ef80). */
+export function burnBridges(world: World, b: Readonly<Building>, reach: number): void {
+  const from = { x: b.x + (b.fx - 1) / 2, y: b.y + (b.fy - 1) / 2 };
+  const { x0, y0, x1, y1 } = squareAbout(b, reach);
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const far = Math.hypot(x - from.x, y - from.y);
+      const terrain = world.inside(x, y) ? world.terrain[world.at(x, y)] : Terrain.Sky;
+
+      if (!isBridge(terrain) || terrain === Terrain.HardBridge || far > reach + CELL_HALF) {
+        continue;
+      }
+
+      if (far <= reach - CELL_HALF) {
+        collapse(world, x, y);
+      } else {
+        breakEnd(world, x, y, from);
+      }
+    }
+  }
+
+  world.invalidateTerrain();
 }
 
 /** A blast from the cell `from` reaches the bridge cell at (x, y) with its rim: a straight cell

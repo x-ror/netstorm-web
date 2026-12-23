@@ -150,7 +150,7 @@ for (const seed of seeds) {
     for (const event of world.drainEvents()) {
       if (event.what === 'rejected') {
         stats[event.who]!.rejected++;
-      } else if (event.what === 'destroyed' && event.who in stats) {
+      } else if ((event.what === 'destroyed' || event.what === 'dissolved') && event.who in stats) {
         stats[event.who]!.lost++;
       }
     }

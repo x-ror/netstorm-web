@@ -12,6 +12,8 @@ type Payloads = {
   produce: { workshop: number; type: string };
   upgrade: { workshop: number; level: number };
   destroyed: { id: number; type: string };
+  /** An Acid Barricade dissolved a unit; `from` and `to` are its posts. */
+  dissolved: { id: number; type: string; from: number; to: number };
   /** An Ice Tower was destroyed; it stands on as a stump and grows back. */
   shattered: { id: number };
   reward: { id: number; amount: number };
