@@ -126,7 +126,7 @@
   "menu_level": "level {level}",
   "menu_start": "Start battle",
   "net_name": "Your name",
-  "net_name_default": "Player",
+  "net_name_none": "The colour of your side",
   "net_new": "New battle",
   "net_new_note": "You will get a code and a link for your friends, and choose the battle options. There are eight seats.",
   "net_open": "Create battle",

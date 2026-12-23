@@ -95,7 +95,7 @@
   const kit = (): Kit => {
     const { rank, known, altarLevel } = loadProfile();
     return {
-      name: name.trim() || m.net_name_default(),
+      name: name.trim(), // without one he goes by the colour of his side
       theme: options.theme,
       known,
       altarLevel,
@@ -216,7 +216,7 @@
           type="text"
           maxlength={MAX_NAME}
           autocomplete="nickname"
-          placeholder={m.net_name_default()}
+          placeholder={m.net_name_none()}
           disabled={link !== null}
           bind:value={name}
         />
