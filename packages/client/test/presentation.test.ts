@@ -329,7 +329,6 @@ test('missiles sample fractional positions, land once, initialize frame zero and
         y: target.y,
         leave: world.tick,
         land: world.tick + 2,
-        amount: 1,
         blocked: false,
         ricochet: false,
       });
@@ -424,7 +423,6 @@ test('shots keep recorded target coordinates and survive removal in their launch
     y: 40,
     leave: world.tick,
     land: world.tick + 2,
-    amount: 1,
     blocked: false,
     ricochet: false,
   });

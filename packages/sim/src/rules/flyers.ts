@@ -117,17 +117,22 @@ function reach(world: World, f: Flyer): number {
   return (world.def(f.type).range + EXTRA_RANGE) * FLYER_SCALE;
 }
 
+/** Whether as many flyers as may be are after the target and nearer to it than this one: the nearer
+ * comer takes the place of one still on its way (FUN_0046b660, FUN_0046b7c0). */
 function crowded(world: World, f: Flyer, target: Entity): boolean {
-  const most = target.kind === 'building' ? ATTACKERS_ON_BUILDING : ATTACKERS_ON_UNIT;
-  let others = 0;
+  const single = target.kind !== 'building' || (target.fx === 1 && target.fy === 1);
+  const most = single ? ATTACKERS_ON_UNIT : ATTACKERS_ON_BUILDING;
+  const at = middle(target);
+  const mine = distance(middle(f), at);
+  let nearer = 0;
 
   for (const e of world.entities.values()) {
-    if (e.kind === 'flyer' && e !== f && e.target === target.id) {
-      others++;
+    if (e.kind === 'flyer' && e.target === target.id && distance(middle(e), at) < mine) {
+      nearer++;
     }
   }
 
-  return others >= most;
+  return nearer >= most;
 }
 
 function prey(world: World, f: Flyer, e: Entity): boolean {
@@ -184,7 +189,12 @@ function fly(world: World, f: Flyer, to: Point): boolean {
   return left <= step;
 }
 
-/** A hit of a flyer carries its damage rate times the time since its last one, as a gun's does. */
+function strikeTicks(type: string): number {
+  return Math.round(STRIKE_SECONDS[type]! * TPS) - 1;
+}
+
+/** A hit of a flyer carries its damage rate times the time since its last one, as a gun's does, or
+ * since it came up to its target (FUN_0046cda0): the first is due a whole interval after that. */
 function strike(world: World, f: Flyer, target: Entity): void {
   if (f.cooldown > 0) {
     f.cooldown--;
@@ -192,9 +202,8 @@ function strike(world: World, f: Flyer, target: Entity): void {
   }
 
   const def = world.def(f.type);
-  const seconds = STRIKE_SECONDS[f.type]!;
-  f.cooldown = Math.round(seconds * TPS) - 1;
-  damage(world, f.owner, target, def.dps * seconds, undefined, true);
+  f.cooldown = strikeTicks(f.type);
+  damage(world, f.owner, target, def.dps * STRIKE_SECONDS[f.type]!, undefined, true);
 
   // "If it kills something other than a shooter the Storm Power released nourishes the Man o' War."
   const shooter = target.kind === 'building' && world.def(target.type).dps > 0;
@@ -277,7 +286,7 @@ function turnBack(f: Flyer): void {
 function chase(world: World, f: Flyer): Entity | undefined {
   const held = f.target === null ? undefined : world.entities.get(f.target);
 
-  if (held && prey(world, f, held) && !('hp' in held && held.hp <= 0)) {
+  if (held && prey(world, f, held) && !('hp' in held && held.hp <= 0) && !crowded(world, f, held)) {
     return held;
   }
 
@@ -340,5 +349,7 @@ export function tickFlyer(world: World, f: Flyer): void {
     sweep(world, f);
   } else if (target && there) {
     strike(world, f, target);
+  } else if (target) {
+    f.cooldown = strikeTicks(f.type);
   }
 }

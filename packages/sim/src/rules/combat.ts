@@ -25,8 +25,17 @@ import {
   discSpin,
   sunCannonTurn,
 } from './guns.js';
-import { hitBox, inArc, inCircle, inLine, isHeld, markOf, nearness } from './reach.js';
-import { ACID_BARRICADE, ARC_SPIRE, band, barriersOf, fieldStop, overlaps } from './fences.js';
+import { skims } from './movement.js';
+import { footOf, hitBox, inArc, inCircle, inLine, isHeld, markOf, nearness } from './reach.js';
+import {
+  ACID_BARRICADE,
+  ARC_SPIRE,
+  band,
+  barriersOf,
+  fieldStop,
+  liesBetween,
+  overlaps,
+} from './fences.js';
 import {
   Terrain,
   TPS,
@@ -69,8 +78,12 @@ const FIRE_SECONDS: Readonly<Record<string, number>> = {
  * FUN_00481d00, state 1): in ticks, the least wait and how many lengths it can have. */
 const SEARCH_LEAST = Math.round(0.4 * TPS);
 const SEARCH_SPREAD = Math.round(0.2 * TPS) + 1;
-/** Share of its damage rate an anti-air gun deals with one hit, whatever the time between hits. */
-const FLAT_SHOT_SHARE = 0.6;
+/** A missile that has no gun behind it any more deals this share of the Ice Cannon's damage rate,
+ * whichever gun fired it, and so does a ricochet (Missile.cpp). */
+const STRAY_SHARE = 0.6;
+/** After half a minute without a hit the next one deals no more than three seconds' worth. */
+const LONG_SILENCE = 30;
+const AFTER_SILENCE = 3;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** Ticks between shots: the fire animation plus delayBetweenShots, which the original reads as
@@ -87,7 +100,7 @@ function selfAiming(def: UnitDef): boolean {
 
 export function tickBuilding(world: World, b: Building): void {
   if (b.regrow > 0) {
-    regrow(b);
+    regrow(world, b);
     return;
   }
 
@@ -144,9 +157,8 @@ export function tickBuilding(world: World, b: Building): void {
   let target = lockedTarget(world, b, def);
 
   if (!target) {
-    // A new target is a new fire animation: the time between hits, and a burst, start over.
+    // A new target is a new fire animation, and a burst starts over.
     b.target = null;
-    b.lastShot = -1;
 
     if (b.burst < 0) {
       b.cooldown = 0;
@@ -168,6 +180,7 @@ export function tickBuilding(world: World, b: Building): void {
     }
 
     b.target = target.id;
+    b.lastHit = world.tick;
   }
 
   // The Sun Cannon turns before it fires: its barrel goes down, round and up again, 0.2 s a frame.
@@ -204,16 +217,7 @@ export function tickBuilding(world: World, b: Building): void {
     return;
   }
 
-  // "Damage" in the unit data is the average per second. In the original a hit from an archer or a
-  // cannon deals that rate times the time since the gun's previous hit at its target, so one shot
-  // carries a whole interval of it, and the first after an Ice Cannon's rest the rest as well. The
-  // first at a target carries one interval. Other groups deal a fixed share of the rate a hit.
   const { interval, release } = cycleOf(b, def, target);
-  const since = b.lastShot < 0 ? interval : world.tick - b.lastShot;
-  b.lastShot = world.tick;
-  const usual = def.group === 'anti-air' ? def.dps * FLAT_SHOT_SHARE : (def.dps * since) / TPS;
-  // "Crucial for defense against air attack": the Disc Thrower's data sets its hit on air units.
-  const amount = airborne(world, target) && def.airDamage ? def.airDamage : usual;
   b.cooldown = interval;
   // A shot into a hostile force field flies to the field and is spent there.
   // Lightning is no missile and does not ask for one (FUN_0047c130 does, when it throws).
@@ -225,7 +229,6 @@ export function tickBuilding(world: World, b: Building): void {
     target: target.id,
     x,
     y,
-    amount,
     leave,
     land: leave + missileTicks(b, field ? { kind: 'cell', x, y } : target),
     blocked: field !== null,
@@ -312,10 +315,33 @@ export function landShots(world: World): void {
   world.shots.length = kept;
 }
 
+/**
+ * "Damage" in the unit data is the average per second: a hit deals that rate times the time since
+ * the gun's missile before it landed, whether that one hit or missed, or since the gun took up its
+ * target (FUN_00516ea0, FUN_00480e50; seen in the game: a Thunder Cannon's first hit, 5.5 s after
+ * the start, 220, and each one after 145 or 150). So the first hit of a gun is mostly a weak one,
+ * and the first after an Ice Cannon's rest carries the rest as well. On air units the Disc Thrower
+ * has a rate of its own: "crucial for defense against air attack".
+ */
+function hitOf(world: World, shot: Shot, target: Entity | undefined): number {
+  const def = world.def(shot.gun.type);
+  const air = target !== undefined && airborne(world, target) && def.airDamage > 0;
+  const gun = shot.ricochet ? undefined : world.entities.get(shot.gun.id);
+
+  if (gun?.kind !== 'building') {
+    return air ? def.airDamage : world.def(ICE_CANNON).dps * STRAY_SHARE;
+  }
+
+  const seconds = (world.tick - gun.lastHit) / TPS;
+  gun.lastHit = world.tick;
+  return (air ? def.airDamage : def.dps) * (seconds > LONG_SILENCE ? AFTER_SILENCE : seconds);
+}
+
 /** A missile reaches its target: it hits it if the target can still be hit. */
 function land(world: World, shot: Shot): void {
-  const { gun, amount } = shot;
+  const { gun } = shot;
   const target = world.entities.get(shot.target);
+  const amount = hitOf(world, shot, target);
 
   // A shot into a hostile force field is spent on it.
   if (shot.blocked) {
@@ -329,6 +355,7 @@ function land(world: World, shot: Shot): void {
     !target
     || !('hp' in target)
     || target.hp <= 0
+    || amount < 1
     || (!shot.ricochet && !targetable(world, gun, target))
   ) {
     return;
@@ -352,7 +379,6 @@ function land(world: World, shot: Shot): void {
       target: other.id,
       x: other.x,
       y: other.y,
-      amount: world.def(ICE_CANNON).dps * FLAT_SHOT_SHARE,
       leave: world.tick,
       land: world.tick + RICOCHET_TICKS,
       blocked: false,
@@ -517,6 +543,10 @@ function construct(world: World, b: Building): void {
   const total = workTicks(world.def(b.type));
   b.hp = Math.max(1, Math.floor((b.hpMax * (total - b.rising)) / total));
 
+  if (b.rising === 0) {
+    drawFire(world, b);
+  }
+
   if (b.rising === 0 && holdsIsland(world, b)) {
     const { cls, theme } = world.def(b.type);
 
@@ -554,13 +584,71 @@ function abandon(world: World, b: Building): void {
   world.emit({ what: 'salvaged', who: b.owner, data: { id: b.id, type: b.type, refund } });
 }
 
-function regrow(b: Building): void {
+function regrow(world: World, b: Building): void {
   b.regrow--;
 
   if (b.regrow === 0) {
     b.hp = b.hpMax;
     b.killer = 0;
+    drawFire(world, b);
   }
+}
+
+/**
+ * "Certain defensive units, like Towers, can be interposed to force the attacker to choose a new
+ * target": the moment a Tower or a Bulwark is done, every gun that was firing past it turns to it
+ * (FUN_0047ff70, FUN_00481b40). An archer does if the straight way to its target leads over the
+ * Tower, a cannon if the Tower stands in its line, and either only if the Tower is the nearer.
+ * Nothing else makes a gun leave a target it can still hit. The Vander Tower fires at the air alone.
+ */
+function drawFire(world: World, tower: Building): void {
+  if (world.def(tower.type).group !== 'blocker') {
+    return;
+  }
+
+  for (const gun of world.entities.values()) {
+    if (gun.kind !== 'building' || gun.target === null || !targetable(world, gun, tower)) {
+      continue;
+    }
+
+    const def = world.def(gun.type);
+    const target = world.entities.get(gun.target);
+
+    if (target && passes(world, gun, def, target, tower)) {
+      gun.target = tower.id;
+      gun.lastHit = world.tick;
+      gun.burst = 0;
+    }
+  }
+}
+
+/** Whether a gun fires past a Tower at something farther off. */
+function passes(
+  world: World,
+  gun: Building,
+  def: UnitDef,
+  target: Entity,
+  tower: Building,
+): boolean {
+  const [gx, gy] = centre2(gun);
+  const [tx, ty] = centre2(tower);
+  const far = ((tx - gx) * (tx - gx) + (ty - gy) * (ty - gy)) / CENTRE_SCALE;
+  const box = hitBox(defOf(world, target), target);
+
+  if (def.group === 'cannon') {
+    return (
+      far < nearness(def, gun.x, gun.y, box, true)
+      && inLine(def, gun.x, gun.y, gun.facing, tower, hitBox(world.def(tower.type), tower))
+    );
+  }
+
+  return (
+    def.group === 'archer'
+    && far < nearness(def, gun.x, gun.y, box, target.kind === 'flyer')
+    && inRadius(world, gun, def, tower)
+    && aimsAt(world, gun, tower)
+    && liesBetween(gun, target, tower)
+  );
 }
 
 /** Whether a gun that faces a side when laid turns to another later: the Sun Cannon alone. */
@@ -589,12 +677,15 @@ function alongAcross(from: Entity, to: Entity, facing: Facing): [number, number]
   return [(tx - fx) * dx + (ty - fy) * dy, (tx - fx) * dy - (ty - fy) * dx];
 }
 
-/** Whether this gun aims at such a target at all, wherever it stands. */
+/** The squares of doubled lengths are four times the squares. */
+const CENTRE_SCALE = 4;
+
 /** Flyers and Aerial Transports: what only archers and anti-air guns can hit. */
 function airborne(world: World, e: Entity): boolean {
   return 'type' in e && flies(world.def(e.type));
 }
 
+/** Whether this gun aims at such a target at all, wherever it stands. */
 function aimsAt(world: World, b: Building, target: Entity): boolean {
   // The Vander Tower shoots at flyers only, and nothing can shoot down a Dust Devil. The Crossbow
   // shoots into its arc at both: "Crossbows can once again target air units" (DevLog 10.81 V1).
@@ -835,7 +926,11 @@ function lockedTarget(world: World, b: Building, def: UnitDef): Entity | null {
   }
 
   if (def.group === 'cannon') {
-    return lineTarget(world, b, def, b.facing)?.entity === target ? target : null;
+    return targetable(world, b, target)
+      && inSights(world, b, def, b.facing, target)
+      && !hiddenBefore(world, b, def, b.facing, target)
+      ? target
+      : null;
   }
 
   return targetable(world, b, target) && inRadius(world, b, def, target) && aimsAt(world, b, target)
@@ -881,6 +976,8 @@ export function targetable(world: World, b: { owner: number }, target: Entity): 
       return (
         world.hostile(b.owner, target.owner)
         && target.invisible === 0
+        // "Knocked out": a Priest beaten down to his last point is left alone till he has more.
+        && target.hp > 1
         && (target.state === 'normal' || target.state === 'down')
       );
     case 'transport':
@@ -909,7 +1006,52 @@ function defOf(world: World, e: Entity): UnitDef {
   return world.def('type' in e ? e.type : 'priest');
 }
 
-/** The nearest enemy on a cannon's line; an enemy building in the way stops the shot. */
+/** Whether a cannon that faces this way hits a target where it is. */
+function inSights(
+  world: World,
+  b: Building,
+  def: UnitDef,
+  facing: Facing,
+  target: Entity,
+): boolean {
+  if (airborne(world, target) && (target.kind !== 'transport' || !skims(world, target))) {
+    return false;
+  }
+
+  const type = defOf(world, target);
+  return inLine(def, b.x, b.y, facing, footOf(type, target), hitBox(type, target));
+}
+
+/** Whether an unseen Tower stands nearer than the target: "invisible blockers will still block".
+ * Nothing else stops a shot: a cannon fires over whatever it does not aim at (Missile.cpp). */
+function hiddenBefore(
+  world: World,
+  b: Building,
+  def: UnitDef,
+  facing: Facing,
+  target: Entity,
+): boolean {
+  const far = nearness(def, b.x, b.y, hitBox(defOf(world, target), target), true);
+
+  for (const e of world.entities.values()) {
+    if (
+      e.kind === 'building'
+      && e.invisible > 0
+      && e.rising === 0
+      && e.regrow === 0
+      && world.def(e.type).group === 'blocker'
+      && world.hostile(b.owner, e.owner)
+      && inSights(world, b, def, facing, e)
+      && nearness(def, b.x, b.y, hitBox(world.def(e.type), e), true) < far
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** The nearest enemy on a cannon's line, if no unseen Tower blocks the way to it. */
 function lineTarget(
   world: World,
   b: Building,
@@ -920,20 +1062,11 @@ function lineTarget(
   let far = Infinity;
 
   for (const e of world.entities.values()) {
-    // An enemy building stops the shot even when it cannot be targeted: "invisible blockers will
-    // still block". Own and allied buildings are fired over.
-    if (e.kind === 'building' ? !world.hostile(b.owner, e.owner) : !targetable(world, b, e)) {
+    if (!targetable(world, b, e) || !inSights(world, b, def, facing, e)) {
       continue;
     }
 
-    const type = defOf(world, e);
-    const box = hitBox(type, e);
-
-    if (flies(type) || !inLine(def, b.x, b.y, facing, e, box)) {
-      continue;
-    }
-
-    const near = nearness(def, b.x, b.y, box, false);
+    const near = nearness(def, b.x, b.y, hitBox(defOf(world, e), e), false);
 
     if (near < far) {
       best = e;
@@ -941,7 +1074,7 @@ function lineTarget(
     }
   }
 
-  return best && targetable(world, b, best) ? { entity: best, far } : null;
+  return best && !hiddenBefore(world, b, def, facing, best) ? { entity: best, far } : null;
 }
 
 /** The closest enemy within reach all around, a flyer before anything else. */

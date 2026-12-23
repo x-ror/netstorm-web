@@ -170,6 +170,18 @@ export const DIRS: ReadonlyArray<readonly [number, number]> = [
   [-1, 0],
 ];
 
+/** The eight ways a walker goes, clockwise from north. */
+export const HEADINGS: ReadonlyArray<readonly [number, number]> = [
+  [0, -1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [-1, -1],
+];
+
 /** The middle cell of a building's footprint. */
 export function centreOf(b: Pick<Building, 'x' | 'y' | 'fx' | 'fy'>): [number, number] {
   return [b.x + (b.fx >> 1), b.y + (b.fy >> 1)];
@@ -403,9 +415,9 @@ export interface Building {
   /** The slot of a Sun Cannon's barrel or of a Disc Thrower's arm, or the bearing of a Crossbow,
    * which its turns and spins start from; -1 as it was built. Unused by the other buildings. */
   barrel: number;
-  /** The tick of the shot before, at the target it has now; -1 for none. A hit of an archer or a
-   * cannon carries its damage rate times the time since then. */
-  lastShot: number;
+  /** The tick its last missile landed on, or it took up its target on: a hit deals its damage rate
+   * times the time since then. */
+  lastHit: number;
   /** An Ice Cannon's burst: ticks of firing left, or -1 while it rests; 0 out of a fight. */
   burst: number;
   /** Player whose damage brought the building down, 0 until then; its explosion is his too. */
@@ -457,6 +469,8 @@ export interface Transport {
   casting: number;
   /** Ticks until it is made, as of a building: it takes orders, but stands until then. */
   rising: number;
+  /** The way it last went, an index of HEADINGS; null until it has gone anywhere. */
+  heading: number | null;
   /** An Aerial Transport in the air, between its take-off and its landing. */
   aloft: boolean;
   /** Ticks of an Aerial Transport's take-off or landing left; 0 for every other. */
@@ -581,7 +595,6 @@ export interface Shot {
    * force field crosses its way. */
   x: number;
   y: number;
-  amount: number;
   /** Tick the missile leaves the gun on: later than the shot for a Thunder Cannon, which charges
    * first, and a Disc Thrower, whose arm spins first. */
   leave: number;

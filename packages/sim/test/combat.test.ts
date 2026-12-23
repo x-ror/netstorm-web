@@ -251,7 +251,11 @@ test('shooters fire separate shots, lock on the closest target and the Sun Canno
   assert.equal(far.hp, far.hpMax);
   land(world);
   assert.equal(world.tick, fired + 10);
-  assert.equal(far.hp, far.hpMax - 16 * 5);
+  // The first hit carries the time since the cannon took up its target: 2.2 s of turning and 1 s of
+  // flight.
+  const first = Math.round(16 * 3.2);
+  assert.ok(Math.abs(far.hpMax - far.hp - first) <= 1);
+  far.hp = far.hpMax - 16 * 5;
 
   while (world.tick < fired + interval - 1) {
     world.step();
@@ -265,13 +269,24 @@ test('shooters fire separate shots, lock on the closest target and the Sun Canno
   assert.equal(far.hp, far.hpMax - 2 * 16 * 5);
   assert.equal(near.hp, near.hpMax);
   assert.equal(sun.target, far.id);
-  // A tower interposed in the line of fire, closer than anything else, takes over as the target.
+  // A walker that steps into the line of fire does not.
+  const walker = world.spawnTransport('sunwalker', 2, 141, 114);
+  world.step();
+  assert.equal(sun.target, far.id);
+  world.entities.delete(walker.id);
+  // "Certain defensive units, like Towers, can be interposed to force the attacker to choose a new
+  // target": one built in the line of fire takes over the moment it is done.
   const tower = world.spawnBuilding('sunblocker', 2, 140, 110);
+  tower.rising = 2;
+  world.step();
+  assert.equal(sun.target, far.id);
+  world.step();
+  assert.equal(sun.target, tower.id);
   sun.cooldown = 0;
   world.step();
   land(world);
   assert.equal(sun.target, tower.id);
-  assert.equal(tower.hp, tower.hpMax - 16 * 5);
+  assert.ok(tower.hp < tower.hpMax);
   // Once the target is destroyed the cannon picks the closest one, in any of its four directions.
   tower.hp = 0;
   far.hp = 0;
@@ -280,6 +295,62 @@ test('shooters fire separate shots, lock on the closest target and the Sun Canno
   world.step();
   assert.equal(sun.target, near.id);
   assert.equal(sun.facing, 1);
+});
+
+test('a Tower done between an archer and its target draws the fire, one beside the way does not', () => {
+  const world = mk();
+  world.addIsland(0, 0, 100, 100, 2);
+  const thrower = world.spawnBuilding('sunarcher', 1, 40, 40);
+  const base = world.spawnBuilding('sunbattery', 2, 48, 40);
+  world.step();
+  assert.equal(thrower.target, base.id);
+  const beside = world.spawnBuilding('sunblocker', 2, 40, 44);
+  beside.rising = 1;
+  world.step();
+  assert.equal(thrower.target, base.id);
+  const between = world.spawnBuilding('rainblocker', 2, 44, 40);
+  between.rising = 1;
+  world.step();
+  assert.equal(thrower.target, between.id);
+  // Destroyed, the Ice Tower lets the shots through; grown back, it draws them again.
+  world.entities.delete(beside.id);
+  between.hp = 0;
+  world.step();
+  assert.ok(between.regrow > 0);
+  thrower.cooldown = 0;
+  world.step();
+  assert.equal(thrower.target, base.id);
+  between.regrow = 1;
+  world.step();
+  assert.equal(thrower.target, between.id);
+});
+
+test('a cannon fires over an enemy building that is still going up, and over an Ice Tower that is down', () => {
+  for (const state of ['rising', 'regrow'] as const) {
+    const world = mk();
+    world.addIsland(0, 0, 100, 100, 2);
+    const gun = world.spawnBuilding('raincannon', 1, 40, 40, 1);
+    world.spawnBuilding('rainblocker', 2, 45, 40)[state] = 100;
+    const behind = world.spawnBuilding('sunblocker', 2, 50, 40);
+    world.step();
+    assert.equal(gun.target, behind.id, state);
+  }
+});
+
+test('a Priest beaten down to his last point is left alone', () => {
+  const world = mk();
+  world.addIsland(0, 0, 100, 100, 2);
+  world.addPlayer(2, 'Red', 'rain', 0, []);
+  const gun = aimed(world.spawnBuilding('suncannon', 1, 40, 39, 1));
+  const priest = world.addPriest(2, 50, 39);
+  priest.state = 'down';
+  priest.hp = 1;
+  world.step();
+  assert.equal(gun.target, null);
+  priest.hp = 2;
+  gun.cooldown = 0;
+  world.step();
+  assert.equal(gun.target, priest.id);
 });
 
 test('a cannon fires over its own buildings; an enemy one stops the shot even unseen', () => {
@@ -332,8 +403,34 @@ test('a missile lands after its flight, survives a save and outlives its gun', (
   land(world);
   land(copy);
   assert.equal(world.shots.length, 0);
-  assert.equal(tower.hpMax - tower.hp, 16 * 5);
+  // With its gun gone a missile deals 0.6 of the Ice Cannon's rate, whichever gun fired it.
+  assert.equal(tower.hpMax - tower.hp, 0.6 * 20);
   assert.equal(copy.hash(), world.hash());
+});
+
+test('a hit deals the damage rate times the time since the missile before it landed', () => {
+  const world = mk();
+  world.addIsland(0, 0, 100, 100, 2);
+  world.spawnBuilding('thundercannon', 1, 40, 40, 1);
+  const tower = world.spawnBuilding('sunblocker', 2, 60, 38);
+  const falls: number[] = [];
+  const times: number[] = [];
+
+  while (falls.length < 4) {
+    const before = tower.hp;
+    world.step();
+
+    if (tower.hp < before) {
+      falls.push(before - tower.hp);
+      times.push(world.tick);
+    }
+  }
+
+  // As seen in the game: the first hit counts from the moment the cannon took up its target, with
+  // the 3.5 s it charges and the flight in it, and each one after from the hit before.
+  assert.equal(falls[0], 40 * ((times[0]! - 1) / TPS));
+  assert.ok(falls[0]! > 40 * 4);
+  assert.deepEqual(falls.slice(1), [144, 144, 144]);
 });
 
 test('destroying an enemy unit pays a quarter of its cost, once, to the shooter', () => {
@@ -345,7 +442,7 @@ test('destroying an enemy unit pays a quarter of its cost, once, to the shooter'
   aimed(world.spawnBuilding('suncannon', 1, 100, 120, 1));
   aimed(world.spawnBuilding('suncannon', 1, 116, 130, 0));
   const victim = world.spawnBuilding('sunarcher', 2, 116, 120);
-  victim.hp = 60;
+  victim.hp = 6;
   world.step();
   land(world);
   assert.equal(victim.hp, 0);
@@ -416,7 +513,7 @@ test('shot timing follows the fire animations of the original', () => {
   world.spawnBuilding('thundercannon', 1, 48, 41, 1); // it fires two rows over its footprint
   world.step();
   land(world);
-  assert.equal(tower.hpMax - tower.hp, 144);
+  assert.ok(tower.hp < tower.hpMax);
   // The Vander Tower shoots at flyers only: a unit on the ground beside it is left alone.
   const other = mk();
   other.addIsland(0, 0, 100, 100, 2);
@@ -1018,7 +1115,7 @@ test('a Whirlibase sends up a Whirligig that bombs buildings, never transports, 
   world.step();
   const gig = flyerOf(world, base)!;
   // Twenty cells at two cells a second, then a bomb every two seconds for thirty hit points.
-  run(world, 11);
+  run(world, 13);
   assert.equal(gig.target, tower.id);
   assert.equal(tower.hpMax - tower.hp, 30);
   run(world, 2);
@@ -1027,7 +1124,7 @@ test('a Whirlibase sends up a Whirligig that bombs buildings, never transports, 
   assert.equal(far.hp, far.hpMax);
   // After 75 s in the air it flies home, where it is made whole in six seconds and takes off
   // again. On the way home it has no time left: never less than none, which a snapshot would refuse.
-  run(world, 63);
+  run(world, 61);
   run(world, 1);
   assert.deepEqual([gig.returning, gig.life], [true, 0]);
   gig.hp = 1;
@@ -1082,6 +1179,21 @@ test('no more than three flyers take one building, and one a transport', () => {
   assert.equal(targets.filter((id) => id === golem.id).length, 1);
   assert.equal(targets.filter((id) => id === tower.id).length, 3);
   assert.equal(targets.filter((id) => id === null).length, 2);
+});
+
+test('a flyer nearer to a full target takes it from one still on its way', () => {
+  const world = mk();
+  world.addIsland(0, 0, 120, 100, 2);
+  const golem = world.spawnTransport('sunwalker', 2, 40, 40);
+  const hover = (x: number) => world.spawnFlyer('rainflyer', 1, { kind: 'spot', x, y: 40 });
+  const far = hover(30);
+  world.step();
+  assert.equal(far.target, golem.id);
+  const near = hover(37);
+  world.step();
+  assert.equal(near.target, golem.id);
+  world.step();
+  assert.equal(far.target, null);
 });
 
 test('a Dust Devil hurts what it passes over, cracks bridge and cannot be shot down', () => {
@@ -1147,13 +1259,22 @@ test('anti-air: the Vander Tower, the Disc Thrower and the Crossbow hit flyers, 
   assert.equal(gig.hp, gig.hpMax);
   const thrower = world.spawnBuilding('sunarcher', 2, 34, 44);
   thrower.cooldown = 0;
+  // Its disc would bring the Whirligig down at once.
+  gig.hpMax = 1000;
+  gig.hp = gig.hpMax;
   world.step();
+  const taken = world.tick;
   land(world);
-  assert.equal(gig.hpMax - gig.hp, 24);
+  // The Disc Thrower deals 24 a second to air units, the spin of its arm included.
+  assert.ok(Math.abs(gig.hpMax - gig.hp - (24 * (world.tick - taken)) / TPS) < 0.001);
+  world.entities.delete(thrower.id);
+  const hurt = gig.hpMax - gig.hp;
   const vander = world.spawnBuilding('thunderarcher', 2, 34, 36);
   world.step();
   assert.equal(vander.target, gig.id);
-  assert.equal(gig.hpMax - gig.hp, 24 + 21);
+  assert.equal(gig.hpMax - gig.hp, hurt);
+  run(world, 1);
+  assert.ok(Math.abs(gig.hpMax - gig.hp - hurt - 35) < 0.001);
   const crossbow = world.spawnBuilding('windarcher', 2, 30, 49, 0);
   world.step();
   assert.equal(crossbow.target, gig.id);
@@ -1213,21 +1334,38 @@ test('an Aerial Transport flies over the sky to a geyser and back', () => {
   }
 });
 
-test('only archers and anti-air guns can hit an Aerial Transport', () => {
+test('a cannon hits an Aerial Transport that stands, and none in flight; archers hit both', () => {
   const world = mk();
   world.addIsland(0, 0, 120, 100, 2);
-  const balloon = world.spawnTransport('sunballoon', 1, 50, 40);
-  aimed(world.spawnBuilding('suncannon', 2, 40, 39, 1));
+  const balloon = world.spawnTransport('sunballoon', 1, 48, 39);
+  balloon.aloft = true;
+  balloon.path = Array.from({ length: 8 }, (_, i) => [49 + i, 39]);
+  const cannon = aimed(world.spawnBuilding('suncannon', 2, 40, 39, 1));
   world.spawnBuilding('thunderfence', 2, 30, 39);
   world.spawnBuilding('thunderfence', 2, 60, 39);
-  run(world, 6);
+  run(world, 3);
   assert.equal(balloon.hp, balloon.hpMax);
-  world.spawnBuilding('thunderarcher', 2, 54, 44);
+  const vander = world.spawnBuilding('thunderarcher', 2, 54, 44);
   world.step();
-  assert.equal(balloon.hpMax - balloon.hp, 21);
-  const crossbow = world.spawnBuilding('windarcher', 2, 50, 46, 0);
+  assert.equal(vander.target, balloon.id);
+  const crossbow = world.spawnBuilding('windarcher', 2, 53, 46, 0);
   world.step();
   assert.equal(crossbow.target, balloon.id);
+  assert.equal(cannon.target, null);
+  // It has eleven of its forty-four to go, and is out of reach of the cannon till they are done.
+  balloon.hp = balloon.hpMax;
+  balloon.path = [];
+  balloon.aloft = false;
+  balloon.climbing = 6;
+  world.entities.delete(crossbow.id);
+  world.entities.delete(vander.id);
+  cannon.cooldown = 0;
+  world.step();
+  assert.equal(balloon.climbing, 5);
+  assert.equal(cannon.target, null);
+  cannon.cooldown = 0;
+  world.step();
+  assert.equal(cannon.target, balloon.id);
 });
 
 test('half the shots at a Cloud Floater miss, and it mends while it carries a crystal', () => {
@@ -1235,10 +1373,11 @@ test('half the shots at a Cloud Floater miss, and it mends while it carries a cr
   world.addIsland(0, 0, 120, 100, 2);
   const cloud = world.spawnTransport('rainballoon', 1, 50, 40);
   world.spawnBuilding('thunderarcher', 2, 54, 44);
+  cloud.hp = 1000;
   run(world, 10);
-  // Ten shots of 21, and neither all nor none of them land.
-  const hits = (cloud.hpMax - cloud.hp) / 21;
-  assert.ok(Number.isInteger(hits) && hits > 0 && hits < 10, `${hits} hits`);
+  // A strike of 35 each second, and neither all nor none of them land.
+  const hits = (1000 - cloud.hp) / 35;
+  assert.ok(Number.isInteger(hits) && hits > 0 && hits < 9, `${hits} hits`);
   const fresh = world.spawnTransport('rainballoon', 1, 10, 10);
   fresh.hp = 100;
   fresh.carrying = world.spawnCrystal(fresh, 200).id;
@@ -1497,13 +1636,17 @@ test('an Ice Cannon fires seventeen shots in four seconds, rests six, and the ne
   const fired: number[] = [];
   const amounts: number[] = [];
 
-  for (let i = 0; i < 11 * TPS; i++) {
+  for (let i = 0; i < 12 * TPS; i++) {
+    const before = target.hp;
     world.step();
+
+    if (target.hp < before) {
+      amounts.push(before - target.hp);
+    }
 
     for (const shot of world.shots) {
       if (!shot.ricochet && !fired.includes(shot.leave)) {
         fired.push(shot.leave);
-        amounts.push(shot.amount);
       }
     }
   }

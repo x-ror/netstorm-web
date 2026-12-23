@@ -132,6 +132,16 @@ function middle(e: Entity): Point {
   return [e.x + e.x + width, e.y + e.y + height]; // doubled, to stay in whole numbers
 }
 
+/** Whether the straight way from a gun to its target leads over a building's footprint: over one of
+ * its two diagonals, as the original asks (FUN_0041d080). */
+export function liesBetween(gun: Entity, target: Entity, building: Building): boolean {
+  const a = middle(gun);
+  const b = middle(target);
+  const { x, y, fx, fy } = building;
+  const [west, north, east, south] = [x + x, y + y, x + x + fx + fx, y + y + fy + fy];
+  return crosses(a, b, [west, north], [east, south]) || crosses(a, b, [west, south], [east, north]);
+}
+
 /**
  * "The Barricade keeps out enemy fire ... but lets your own Shooters fire right through": the cell
  * where the straight way from a shooter to its target first crosses the force field of somebody

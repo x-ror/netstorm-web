@@ -110,7 +110,9 @@ const UNIT_FIELDS = [
   'hpPerSec',
   'foot_x',
   'foot_y',
+  'height',
   'speed',
+  'turningSpeed',
   'group',
   'delayBetweenShots',
   'lifeSpan',
@@ -118,6 +120,7 @@ const UNIT_FIELDS = [
   'useairdamage',
   'airdamage',
   'casttime',
+  'praytime',
   'effecttime',
   'spawns',
 ] as const;
