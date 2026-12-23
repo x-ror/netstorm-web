@@ -34,6 +34,7 @@ import {
   GIFT_STORM,
   GIFT_UPGRADE,
   giftsOf,
+  energyGivers,
   energyIcons,
   energyNeed,
   siteFaults,
@@ -506,6 +507,21 @@ test('energy comes from Temples and Generators near the site, letter by letter',
   assert.equal(energyNeed(w.def('windaviary')), 'wws');
   assert.equal(energyNeed(w.def('outpost')), 's');
   assert.equal(energyNeed(w.def('altar')), '');
+});
+
+test('a unit takes each Energy from the nearest Temples and Generators, whatever their Fury', () => {
+  const w = mk();
+  const temple = w.templeOf(1)!;
+  const givers = (type: string, x: number, y: number) =>
+    energyGivers(w.view(), 1, w.def(type), x, y).map((b) => b.id);
+  // Beside the Temple, which gives two: a Devil Maker (`wws`) lacks the third.
+  assert.deepEqual(givers('windaviary', 32, 34), [temple.id, temple.id]);
+  const near = w.spawnBuilding('sunbattery', 1, 40, 34);
+  assert.deepEqual(givers('windaviary', 38, 34), [near.id, temple.id, temple.id]);
+  // No more than the unit needs, and none for what the Priest builds or out of all reach.
+  assert.deepEqual(givers('suncannon', 38, 34), [near.id]);
+  assert.deepEqual(givers('altar', 38, 34), []);
+  assert.deepEqual(givers('suncannon', 100, 100), []);
 });
 
 test('the picture under the cursor is told which Energy is lacking and which cells are at fault', () => {

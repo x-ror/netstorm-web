@@ -26,6 +26,7 @@ import {
   streamWay,
   workTicks,
   flies,
+  energyGivers,
   footOf,
 } from '@netstorm/sim';
 import {
@@ -228,6 +229,8 @@ const SHADOW_ALPHA = 0.4; // the ground under a shadow keeps 0.6 of its brightne
 const MAX_SPARK_STEP = 5;
 const RAISE_SOUNDS = 9;
 const VANDER_BOLT_LIFT = 76;
+/** Pixels between the bolts of Energy that wait by a unit (0x5fc818). */
+const BOLT_STEP = 16;
 /** The disc's frame: the default of sundisc.type. */
 const DISC_FRAME = 1;
 /** Guns that strike at once, with no missile in the air. */
@@ -1500,12 +1503,14 @@ export function createWorldRenderer(
   /**
    * "When a Workshop creates a unit, a Storm Power Stream streaks from the Workshop to the build
    * site. When it combines with the proper Energy the unit will be created on the spot." As a unit
-   * is laid, one bolt of the Energy it takes (type Manabolt, 18 cells a second) flies straight to
-   * the site from the nearest Temple or Generator that powers it and waits there; the Stream, one
-   * streak, sets off from the Workshop that makes the unit (the Temple, for a Golem) or from a
-   * nearer Outpost, along the way a transport would walk, found once, so a bridge that falls
-   * meanwhile does not turn it. When it comes, the unit forms (`streamWay`, `workTicks`; so on the
-   * recording of a Sun Cannon). How the streak is drawn is ours (`?`).
+   * is laid, a bolt for each Energy it takes (type Manabolt, 18 cells a second, in the colour of the
+   * Fury that gives it) flies straight to the site from the nearest Temples and Generators that
+   * power it, two from one Temple if it comes to that (FUN_0044d910), and waits by the unit's upper
+   * left corner till it is made (0x46a5b0); the Stream, one streak, sets off from the Workshop that
+   * makes the unit (the Temple, for a Golem) or from a nearer Outpost, along the way a transport
+   * would walk, found once, so a bridge that falls meanwhile does not turn it. When it comes, the
+   * unit forms (`streamWay`, `workTicks`; so on the recording of a Sun Cannon). How the streak is
+   * drawn is ours (`?`).
    */
   const bolts: {
     sprite: Sprite;
@@ -1514,6 +1519,9 @@ export function createWorldRenderer(
     start: number;
     ticks: number;
     site: number;
+    /** Where it waits once it is there. */
+    rest: Point;
+    there: boolean;
   }[] = [];
   /** The stream to each building site: its way in screen points with the cells walked to each. */
   const streams = new Map<number, Stream>();
@@ -1600,11 +1608,13 @@ export function createWorldRenderer(
       streams.set(unit.id, streamAlong(way ?? []));
       const foot = footOf(def, unit);
       const site = { x: foot.x + def.footX / 2, y: foot.y + def.footY / 2 };
-      const source = energySource(unit.owner, site);
 
-      // What the Priest builds takes no Energy, nor does a unit of the first Level.
-      if (source && way && def.level > 0) {
-        bolt(source, site, world.defs.get(source.type)?.theme ?? 'sun', unit.id);
+      // What the Priest builds takes no Energy.
+      if (way) {
+        for (const [i, giver] of energyGivers(world, unit.owner, def, foot.x, foot.y).entries()) {
+          // The unit's own point is the corner of its last cell.
+          bolt(giver, site, unit.id, boltRest(foot.x + def.footX - 1, foot.y + def.footY - 1, i));
+        }
       }
     }
 
@@ -1627,31 +1637,18 @@ export function createWorldRenderer(
     }
   }
 
-  /** The nearest of the player's finished Temples and Generators whose circle covers the spot. */
-  function energySource(player: number, spot: Point): DeepReadonly<Building> | undefined {
-    let best: DeepReadonly<Building> | undefined;
-    let bestFar = world.energyRange;
-
-    for (const e of world.buildingsOf(player)) {
-      const def = world.defs.get(e.type);
-      const far = Math.hypot(e.x + e.fx / 2 - spot.x, e.y + e.fy / 2 - spot.y);
-
-      if (
-        def
-        && (def.cls === 'Energy' || def.group === 'battery')
-        && e.rising === 0
-        && far <= bestFar
-      ) {
-        best = e;
-        bestFar = far;
-      }
-    }
-
-    return best;
+  /** Where the right edge of the i-th bolt stands by a unit: one above another a step to the left,
+   * and the third to their right. */
+  function boltRest(x: number, y: number, i: number): Point {
+    const { sx, sy } = project(x, y);
+    return i === 2
+      ? { x: sx, y: sy - BOLT_STEP }
+      : { x: sx - BOLT_STEP, y: sy - (i + 1) * BOLT_STEP };
   }
 
-  /** One Manabolt of a Fury from a building to the middle of a site, in cells. */
-  function bolt(from: DeepReadonly<Building>, to: Point, fury: string, site: number): void {
+  /** One Manabolt from a building to the middle of a site, in cells. */
+  function bolt(from: DeepReadonly<Building>, to: Point, site: number, rest: Point): void {
+    const fury = world.def(from.type).theme ?? 'sun';
     const texture = textures.get(`slot:manabolt:${MANA_BOLTS[fury]}`);
     const spot = texture && hotSpots.get(texture);
 
@@ -1673,7 +1670,10 @@ export function createWorldRenderer(
       start: world.tick,
       ticks,
       site,
+      rest: { x: rest.x - (1 - spot.x) * texture.width, y: rest.y },
+      there: false,
     });
+    sounds.play('influenceicon', { x: a.sx, y: a.sy });
   }
 
   /** A stream that sets off now along a way in cells. */
@@ -2655,6 +2655,19 @@ export function createWorldRenderer(
           effect.from.x + (effect.to.x - effect.from.x) * done,
           effect.from.y + (effect.to.y - effect.from.y) * done,
         );
+      }
+
+      for (const effect of bolts) {
+        if (presentationTick < effect.start + effect.ticks) {
+          continue;
+        }
+
+        effect.sprite.position.copyFrom(effect.rest);
+
+        if (!effect.there) {
+          effect.there = true;
+          sounds.play('suncannonraiselower5', effect.rest);
+        }
       }
 
       for (const batch of streamBatches) {

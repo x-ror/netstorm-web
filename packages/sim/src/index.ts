@@ -39,6 +39,7 @@ export {
   canMake,
   canProduce,
   canUpgrade,
+  energyGivers,
   energyIcons,
   energyNeed,
   makerError,
