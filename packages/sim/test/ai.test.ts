@@ -321,7 +321,7 @@ test('the AI answers enemy air with anti-air guns, and does not buy them otherwi
 });
 
 test('the AI fetches a Spell it can walk to, casts it at the enemy, and raises an Outpost', () => {
-  const world = mk();
+  const world = equipWorkshops(mk()); // nothing of theirs left for the Priest to raise first
   const ai = world.players.get(2)!;
   ai.storm = 5000;
   const golem = [...world.entities.values()].find((e) => e.kind === 'transport' && e.owner === 2)!;
@@ -624,6 +624,48 @@ test('hoarded Storm Power buys several shooters a move, each of another type', (
   );
   assert.equal(new Set(hard).size, hard.length);
   assert.ok(guns('knight').length <= 2);
+});
+
+test('however rich, a side that sacrifices leaves ground by its Temple for the Altar', () => {
+  const world = equipWorkshops(mk());
+  world.apply({
+    t: 'salvage',
+    player: 2,
+    target: world.buildingsOf(2).find((b) => b.type === 'altar')!.id,
+  });
+  const own = world.priestOf(2)!;
+  const memory = createAiMemory();
+  const move = () => aiMove(world.view(), { player: 2, difficulty: 'emperor' }, memory);
+
+  // Its Priest is down, so nothing of his is raised, and it can only lay guns: about the whole island.
+  for (let i = 0; i < 90; i++) {
+    own.state = 'down';
+    world.players.get(2)!.storm = 50_000;
+    world.step(move());
+
+    for (let tick = 1; tick < 2 * TPS; tick++) {
+      world.step();
+    }
+  }
+
+  assert.ok(world.buildingsOf(2).filter((b) => defs.get(b.type)!.dps > 0).length > 20);
+  own.state = 'normal';
+  own.hp = own.hpMax;
+  let raised = false;
+
+  // Not at the first move for sure: a flyer to fetch him with may be laid on that ground, and leave.
+  for (let i = 0; i < 5 && !raised; i++) {
+    world.priestOf(1)!.state = 'down';
+    const commands = move();
+    raised = commands.some((c) => c.t === 'build' && c.type === 'altar');
+    world.step(commands);
+
+    for (let tick = 1; tick < 2 * TPS; tick++) {
+      world.step();
+    }
+  }
+
+  assert.ok(raised);
 });
 
 test("transports follow the geysers in reach: one each and a spare, within the level's most", () => {
@@ -1745,7 +1787,7 @@ test('a transport on its way to a geyser turns for another when guns on the way 
 });
 
 test('the Outpost goes forward on the unowned ground, but not past the middle to the enemy', () => {
-  const world = mk();
+  const world = equipWorkshops(mk()); // nothing of theirs left for the Priest to raise first
   const player = world.players.get(2)!;
   player.tech.add('outpost');
   player.storm = 5000;
@@ -1777,6 +1819,64 @@ test('the Outpost goes forward on the unowned ground, but not past the middle to
 
   const under = site();
   assert.ok(!under || under.x > 160, 'the Priest is not sent under the guns');
+});
+
+test('the Priest is not called off to an Outpost from the Workshop he is raising', () => {
+  const world = mk();
+  const player = world.players.get(2)!;
+  player.tech = new Set(['sunwalker', 'sunarcher', 'outpost']);
+  player.storm = 5000;
+  world.addIsland(161, 82, 12, 12, 0);
+  world.invalidateTerrain();
+  const orders = () =>
+    aiMove(world.view(), { player: 2, difficulty: 'prince' }).flatMap((c) =>
+      c.t === 'build' && ['sunfactory', 'outpost'].includes(c.type) ? [c] : [],
+    );
+  const first = orders();
+  assert.deepEqual(
+    first.map(({ type }) => type),
+    ['sunfactory'],
+  );
+  world.step(first);
+  const workshop = world.buildingsOf(2).find((b) => b.type === 'sunfactory')!;
+  assert.notEqual(workshop.builder, null);
+  assert.deepEqual(orders(), []);
+
+  while (workshop.builder !== null || workshop.rising > 0) {
+    world.step();
+  }
+
+  assert.deepEqual(
+    orders().map(({ type }) => type),
+    ['outpost'],
+  );
+});
+
+test('with nowhere to stand for the next Workshop, the one there is Upgraded', () => {
+  const world = mk();
+  const player = world.players.get(2)!;
+  player.tech = new Set(['sunarcher', 'suncannon', 'windarcher', 'sunbattery']);
+  player.storm = 20_000;
+  world.spawnBuilding('sunfactory', 2, 141, 83).slots.push('sunarcher', 'sunbattery');
+  world.addIsland(161, 82, 10, 16, 2);
+  world.invalidateTerrain();
+  const orders = () => aiMove(world.view(), { player: 2, difficulty: 'prince' });
+  const upgrades = () => orders().some((c) => c.t === 'upgradeWorkshop');
+  // While there is room, the Storm Power is for the Workshop of the other Fury.
+  assert.ok(orders().some((c) => c.t === 'build' && c.type === 'windfactory'));
+  assert.ok(!upgrades());
+
+  // Guns four cells apart leave no ground of a Workshop's size.
+  for (let y = 82; y < 98; y += 4) {
+    for (let x = 140; x < 171; x += 4) {
+      if (world.canBuild({ player: 2, type: 'sunarcher', x, y }) !== 'blocked') {
+        world.spawnBuilding('sunarcher', 2, x, y);
+      }
+    }
+  }
+
+  assert.ok(!orders().some((c) => c.t === 'build' && c.type === 'windfactory'));
+  assert.ok(upgrades());
 });
 
 test('the AI brings a bridge to its Priest once the one behind him is gone', () => {

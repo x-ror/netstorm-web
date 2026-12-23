@@ -39,7 +39,14 @@ import {
   CRYSTAL_VALUE,
 } from './state.js';
 import { joins } from './rules/bridges.js';
-import { canMake, energyIcons, refundOf, takesSlot } from './rules/building.js';
+import {
+  canMake,
+  energyIcons,
+  refundOf,
+  siteError,
+  takesSlot,
+  TRANSPORTS,
+} from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
@@ -201,6 +208,7 @@ function aiMoveOn(
     me,
     budget: player.storm,
     planned: new Set(),
+    kept: new Set(),
     laid: new Set(),
     commands: [],
     threat: threatMap(world, me, seen),
@@ -213,6 +221,9 @@ function aiMoveOn(
     energized: false,
     usedHands: new Set(),
   };
+
+  keepGround(world, move, captures && sacrifices);
+
   const transports = owned<Transport>(world, me, 'transport');
   // Ground the transports can walk to now; joining anything else is what a bridge is for.
   const home = homeOf(world, me);
@@ -781,6 +792,8 @@ interface Move {
   budget: number;
   /** Cells taken by the piece and units already chosen this move. */
   planned: Set<number>;
+  /** Cells by the Temple left free for the Altar and the Workshop it has yet to raise. */
+  kept: Set<number>;
   /** Types laid this move: a second of the same would find the type refreshing. */
   laid: Set<string>;
   commands: Command[];
@@ -1085,6 +1098,46 @@ function buildAltar(world: WorldView, move: Move): void {
   place(world, move, def, home ? centre(home) : priest, undefined, ALTAR_RADIUS);
 }
 
+/**
+ * The ground nearest the Temple for what the Priest is yet to raise: the Altar, on a side that
+ * sacrifices, and the next Workshop. Guns and Generators stay off it: a rich side fills its whole
+ * island with them, and is left with no Altar for the Priest it has caught, or with the guns of
+ * its first Workshop alone.
+ */
+function keepGround(world: WorldView, move: Move, sacrifices: boolean): void {
+  const home = homeOf(world, move.me);
+  const altar = world.defs.get(ALTAR);
+  const mine = world.buildingsOf(move.me);
+
+  if (!home) {
+    return;
+  }
+
+  for (const def of [
+    sacrifices && !mine.some((b) => b.type === ALTAR) ? altar : undefined,
+    missingWorkshop(world, move.me, true),
+  ]) {
+    const cells = (x: number, y: number) =>
+      Array.from({ length: def!.footX * def!.footY }, (_, i) =>
+        world.at(x + (i % def!.footX), y + Math.floor(i / def!.footX)),
+      );
+    const site =
+      def
+      && nearby(centre(home), ALTAR_RADIUS).find(
+        ([x, y]) =>
+          world.inside(x, y)
+          && move.threat[world.at(x, y)] === 0
+          && siteError(world, move.me, def, x, y) === null
+          && clearOfBridges(world, def, x, y, move)
+          && !cells(x, y).some((cell) => move.kept.has(cell)),
+      );
+
+    for (const cell of site ? cells(...site) : []) {
+      move.kept.add(cell);
+    }
+  }
+}
+
 /** Cells from his Temple within which the Priest collects while there are transports, and to which
  * he comes back (invented). */
 const PRIEST_ROAM = 40;
@@ -1222,6 +1275,29 @@ function slotRank(def: Readonly<UnitDef>): number {
   return def.group === 'aviary' ? FIGHTS : FIGHTS + 1;
 }
 
+/** What the AI knows that goes into a slot and that it lays: a slot given to a blocker is lost. */
+function slotted(world: WorldView, me: number, wings: boolean): Readonly<UnitDef>[] {
+  return [...world.players.get(me)!.tech]
+    .map((id) => world.defs.get(id))
+    .filter(
+      (def): def is Readonly<UnitDef> => def !== undefined && takesSlot(def) && useful(def, wings),
+    );
+}
+
+/** The next Workshop to raise: of a Fury the AI knows units of. A Generator alone is no Knowledge
+ * of its Fury, and the Sun's Workshop makes it as well. */
+function missingWorkshop(
+  world: WorldView,
+  me: number,
+  wings: boolean,
+): Readonly<UnitDef> | undefined {
+  const units = slotted(world, me, wings).filter((def) => def.group !== 'battery');
+  return [...new Set(units.map((def) => def.theme ?? 'sun'))]
+    .sort()
+    .map((fury) => world.defs.get(`${fury}factory`))
+    .find((def) => def && !world.buildingsOf(me).some((b) => b.type === def.id));
+}
+
 /**
  * Workshops: the Priest raises one near the Temple for a Fury the AI knows units of but has no
  * Workshop for, the free slots are filled with what no Workshop makes yet, and a Workshop whose
@@ -1229,29 +1305,20 @@ function slotRank(def: Readonly<UnitDef>): number {
  * is worth a slot too; the Workshop `taken` has had its order in this move.
  */
 function equip(world: WorldView, move: Move, wings: boolean, taken: number | null): void {
-  const player = world.players.get(move.me)!;
   const mine = world.buildingsOf(move.me);
-  // Only what it lays goes into a slot: a slot given to a blocker is a slot lost.
-  const known = [...player.tech]
-    .map((id) => world.defs.get(id))
-    .filter(
-      (def): def is Readonly<UnitDef> => def !== undefined && takesSlot(def) && useful(def, wings),
-    );
+  const known = slotted(world, move.me, wings);
   const workshops = mine.filter((b) => world.def(b.type).cls === 'Production');
-  // A Generator alone is no Knowledge of its Fury, and the Sun's Workshop makes it as well.
-  const units = known.filter((def) => def.group !== 'battery');
-  const missing = [...new Set(units.map((def) => def.theme ?? 'sun'))]
-    .sort()
-    .map((fury) => world.defs.get(`${fury}factory`))
-    .find((def) => def && !workshops.some((b) => b.type === def.id));
+  const missing = missingWorkshop(world, move.me, wings);
   const priest = world.priestOf(move.me);
   const home = homeOf(world, move.me);
 
   // A Workshop is worth raising when there is Storm Power left for the cheapest unit it is for:
   // a Workshop with nothing to make from it would only stand there.
-  const cheapest = units
-    .filter((def) => (def.theme ?? 'sun') === (missing?.theme ?? 'sun'))
+  const cheapest = known
+    .filter((def) => def.group !== 'battery' && (def.theme ?? 'sun') === (missing?.theme ?? 'sun'))
     .reduce((least, def) => Math.min(least, def.cost), Infinity);
+
+  let noRoom = false;
 
   if (
     missing
@@ -1260,12 +1327,20 @@ function equip(world: WorldView, move: Move, wings: boolean, taken: number | nul
     && !move.ritual
     && move.budget >= missing.cost + cheapest
   ) {
-    place(world, move, missing, home ? centre(home) : priest, undefined, ALTAR_RADIUS);
+    const { placed } = place(
+      world,
+      move,
+      missing,
+      home ? centre(home) : priest,
+      undefined,
+      ALTAR_RADIUS,
+    );
+    noRoom = !placed;
   }
 
   const made = new Set(workshops.flatMap((b) => b.slots));
-  // Storm Power goes to a missing Workshop before any Upgrade.
-  let upgraded = missing !== undefined || workshops.some((b) => b.rising > 0);
+  // Storm Power goes to a missing Workshop before any Upgrade, unless it has nowhere to stand.
+  let upgraded = (missing !== undefined && !noRoom) || workshops.some((b) => b.rising > 0);
 
   for (const b of workshops) {
     if (b.rising > 0 || b.id === taken) {
@@ -1524,6 +1599,8 @@ function buildOutpost(world: WorldView, move: Move, reached: Uint8Array | null):
     || !reached
     || !world.players.get(move.me)!.tech.has(OUTPOST)
     || move.ritual
+    // Called off to it, he would leave what he is raising: a Workshop begun is a Workshop lost.
+    || priestBusy(world, move)
     || move.budget < def.cost + TRANSPORT_SAVINGS
     || mine.some((b) => b.type === OUTPOST && b.rising > 0)
   ) {
@@ -3348,7 +3425,7 @@ function anyFit(
     for (const [x, y] of nearby(head, UNIT_RADIUS)) {
       if (
         reachesAny(def, x, y, marks) !== false
-        && clearOfBridges(world, def, x, y, move.planned)
+        && clearOfBridges(world, def, x, y, move)
         && room.has(world.canBuild({ player: move.me, type: def.id, x, y }))
       ) {
         return true;
@@ -4307,7 +4384,7 @@ function lay(world: WorldView, move: Move, def: Readonly<UnitDef>, x: number, y:
     def.cost > move.budget
     || move.laid.has(def.id)
     || world.canBuild(command) !== null
-    || !clearOfBridges(world, def, x, y, move.planned)
+    || !clearOfBridges(world, def, x, y, move)
   ) {
     return false;
   }
@@ -4444,7 +4521,7 @@ function place(
   for (const [x, y] of ordered) {
     // The Priest is not sent to raise anything under the enemy's guns.
     if (
-      !clearOfBridges(world, def, x, y, move.planned)
+      !clearOfBridges(world, def, x, y, move)
       || (byPriest && world.inside(x, y) && move.threat[world.at(x, y)]! > 0)
     ) {
       continue;
@@ -4494,8 +4571,13 @@ function clearOfBridges(
   def: Readonly<UnitDef>,
   x0: number,
   y0: number,
-  planned: ReadonlySet<number>,
+  move: Move,
 ): boolean {
+  // The ground is kept for what the Priest raises, and a transport walks off where it is laid.
+  const keeps = !PRIEST_BUILT.has(def.cls) && !TRANSPORTS.has(def.cls);
+  const planned = {
+    has: (cell: number) => move.planned.has(cell) || (keeps && move.kept.has(cell)),
+  };
   let sky = 0;
   let nearBridge = false;
 
