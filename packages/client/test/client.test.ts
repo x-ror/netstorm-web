@@ -781,6 +781,69 @@ test('the picture of a standing building is the whole of it, never a piece to la
   }
 });
 
+test('a gun is drawn whole at every moment of a fight, whichever way it aims', () => {
+  const manifest = read('../packages/client/public/data/sprites') as Record<
+    string,
+    Record<string, Record<string, string>>
+  >;
+  const sizes = new Map<string, number>();
+  const areaOf = (slot: readonly [string, number]): number => {
+    const key = slot.join(':');
+    const path = manifest[slot[0]]?.['@']?.[slot[1]];
+    assert.ok(path, `no picture of ${key}`);
+
+    if (!sizes.has(key)) {
+      const file = readFileSync(new URL(`../public/${path.split('#')[0]}`, import.meta.url));
+      sizes.set(key, file.readUInt32BE(16) * file.readUInt32BE(20));
+    }
+
+    return sizes.get(key)!;
+  };
+  const guns = ['suncannon', 'thundercannon', 'raincannon', 'windarcher', 'sunarcher'];
+
+  for (const type of [...guns, 'thunderarcher', 'sunaviary', 'windaviary', 'rainaviary']) {
+    for (let way = 0; way < 20; way++) {
+      const world = skirmish();
+      const facing = (way % 4) as 0 | 1 | 2 | 3;
+      const gun = world.spawnBuilding(type, ME, 60, 60, facing);
+      // A Crossbow reaches 30° to each side of the way it faces.
+      const angle = ((facing * 90 + (Math.floor(way / 4) - 2) * 13) * Math.PI) / 180;
+      const foe = world.spawnBuilding(
+        'sunblocker',
+        ENEMY,
+        60 + (type === 'windarcher' ? Math.round(9 * Math.sin(angle)) : [0, 8, 0, -8][facing]!),
+        60 - (type === 'windarcher' ? Math.round(9 * Math.cos(angle)) : [8, 0, -8, 0][facing]!),
+      );
+      foe.hp = foe.hpMax;
+      const scene = {
+        world: world.view(),
+        headings: new Map<number, number>(),
+        aims: new Map<number, number>(),
+        states: new VisualStates(),
+        guns: new Map(),
+        launches: new Map<number, number>(),
+        struggles: new Map(),
+      };
+      const rest = areaOf(slotOf(gun, world.tick, scene)!);
+
+      for (let i = 0; i < 100; i++) {
+        world.step();
+        const slot = slotOf(gun, world.tick, scene)!;
+        assert.ok(areaOf(slot) > rest / 2, `${slot} is a piece of ${type}`);
+        const over = overlayOf(gun, world.tick, world.view(), scene.guns);
+
+        if (over) {
+          areaOf(over);
+        }
+      }
+
+      if (guns.includes(type)) {
+        assert.notEqual(gun.target, null, `${type} ${way} fires at nobody`);
+      }
+    }
+  }
+});
+
 test('every unit that faces a way has a frame for each of the four, in the shipped sprites', () => {
   const manifest = read('../packages/client/public/data/sprites') as Record<
     string,
@@ -965,11 +1028,21 @@ test('animated entities show a slot of their type for the tick', () => {
   assert.deepEqual(slotOf(cannon, 0, headings), ['thundercannon', 9]);
   cannon.target = golem.id;
   cannon.cooldown = 36;
+  // The first six are only the light climbing its neck, over the gun at rest.
   assert.deepEqual(
-    [1, 6, 31, 36, 37].map((tick) => slotOf(cannon, tick, headings)![1]),
-    [10, 11, 16, 17, 9],
+    [1, 6, 26, 31, 36, 37].map((tick) => [
+      slotOf(cannon, tick, headings)![1],
+      overlayOf(cannon, tick, world.view(), headings.guns)?.[1] ?? null,
+    ]),
+    [
+      [9, 10],
+      [9, 11],
+      [9, 15],
+      [16, null],
+      [17, null],
+      [9, null],
+    ],
   );
-  assert.equal(overlayOf(cannon, 37, world.view()), null);
   // A Sun Tower is one picture, a Wind Tower one for each way it faces; both throw their shadows.
   const tower = slotOf(world.spawnBuilding('sunblocker', ME, 70, 60), 1, headings);
   assert.deepEqual(
