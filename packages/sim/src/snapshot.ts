@@ -51,8 +51,10 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 57;
-export const RULES_VERSION = 121;
+export const SNAPSHOT_VERSION = 58;
+export const RULES_VERSION = 122;
+/** An island's number is a byte. */
+const MAX_ISLES = 0xff;
 
 /** A grid of the map, row by row, as runs of one value: value, cells, value, cells… Most of the map is
  * sky, so they are far shorter than its cells written out. */
@@ -83,6 +85,7 @@ export interface WorldSnapshot {
   terrain: Runs;
   owner: Runs;
   links: Runs;
+  isles: Runs;
   wear: Runs;
   /** Bridge cells under Invisibility and the ticks they come back into sight. */
   veils: [number, number][];
@@ -711,6 +714,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
       'terrain',
       'owner',
       'links',
+      'isles',
       'wear',
       'veils',
       'occupant',
@@ -764,6 +768,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
     terrain: grid(value.terrain, 'terrain', Terrain.EdgeFarm),
     owner: grid(value.owner, 'owner', MAX_PLAYERS),
     links: grid(value.links, 'links', LINK_ALL),
+    isles: grid(value.isles, 'isles', MAX_ISLES),
     wear: grid(value.wear, 'wear', WEAR_FULL),
     veils: list(value.veils, 'snapshot.veils').map(parseVeil),
     occupant: grid(value.occupant, 'occupant', MAX_ID),

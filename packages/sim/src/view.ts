@@ -41,6 +41,7 @@ export interface WorldView {
   readonly terrain: ArrayLike<number>;
   readonly owner: ArrayLike<number>;
   readonly links: ArrayLike<number>;
+  readonly isles: ArrayLike<number>;
   readonly wear: ArrayLike<number>;
   /** Bridge cells out of sight under Invisibility, each with the tick it comes back into it. */
   readonly veils: ReadonlyMap<number, number>;

@@ -50,6 +50,7 @@ import { HEADINGS } from '../src/state.js';
 import { damage } from '../src/rules/combat.js';
 import { SUN_CANNON_RAISED } from '../src/rules/guns.js';
 import { growFarms } from '../src/farms.js';
+import { homeIsland, islandAt } from '../src/rules/capture.js';
 import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(
@@ -1334,6 +1335,69 @@ test('a mission is built from its map: islands, bridges, and the units of every 
 
   for (let i = 0; i < 5 * TPS; i++) {
     w.step();
+  }
+});
+
+/** A mission of the campaign as it starts. */
+function campaign(id: string): World {
+  const maps = JSON.parse(
+    readFileSync(new URL('../../../data/maps.json', import.meta.url), 'utf8'),
+  ) as Record<string, MissionMap>;
+  return createMission(defs, 1, maps[id]!, () => ({ name: '', theme: 'sun', storm: 0 }));
+}
+
+test('an island grows its farms where another touches it, and none beyond its own chunks', () => {
+  // Read off the board of the running original, cell by cell.
+  const boards: Record<string, { farms: [number, number][]; ground: [number, number][] }> = {
+    thunderingpower: {
+      farms: [
+        [120, 111],
+        [120, 112],
+        [121, 112],
+        [122, 112],
+      ],
+      ground: [
+        [127, 124],
+        [127, 125],
+        [127, 126],
+      ],
+    },
+    masterofwhirligigs: { farms: [[72, 111]], ground: [[64, 112]] },
+    finalconfrontation: {
+      farms: [[191, 211]],
+      ground: [
+        [150, 179],
+        [151, 179],
+        [190, 210],
+      ],
+    },
+  };
+
+  for (const [id, { farms, ground }] of Object.entries(boards)) {
+    const w = campaign(id);
+
+    for (const [x, y] of farms) {
+      assert.equal(w.terrain[w.at(x, y)], Terrain.EdgeFarm, `${id}: ${x},${y}`);
+    }
+
+    for (const [x, y] of ground) {
+      assert.equal(w.terrain[w.at(x, y)], Terrain.Island, `${id}: ${x},${y}`);
+    }
+  }
+});
+
+test('two islands that touch are still two, before a save and after it', () => {
+  const start = campaign('finalconfrontation');
+
+  for (const w of [start, World.fromSnapshot(start.snapshot())]) {
+    // Bare ground of both, side by side: the west one holds a Temple, the east one is nobody's.
+    const [west, east] = [w.at(191, 212), w.at(192, 212)];
+    assert.equal(w.terrain[west], Terrain.Island);
+    assert.equal(w.terrain[east], Terrain.Island);
+    assert.deepEqual([w.owner[west], w.owner[east]], [4, 0]);
+    assert.ok(!islandAt(w, west).has(east));
+    assert.ok(!islandAt(w, east).has(west));
+    assert.deepEqual(homeIsland(w, 4), islandAt(w, west));
   }
 });
 

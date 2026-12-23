@@ -46,8 +46,18 @@ export function homeIsland(world: WorldView, player: number): Set<number> {
   return first === null ? new Set() : islandAt(world, first);
 }
 
-/** The cells of the island that a cell of it is on. */
-export function islandAt(world: WorldView, first: number): Set<number> {
+/** What tells where an island ends. */
+type Ground = Pick<WorldView, 'at' | 'inside' | 'terrain' | 'isles'>;
+
+/** Whether two cells of ground that touch are of one island. Two islands of the map stay two where
+ * they meet; an islet grown between them is part of either. */
+export function sameIsland(world: Pick<Ground, 'isles'>, a: number, b: number): boolean {
+  return !world.isles[a] || !world.isles[b] || world.isles[a] === world.isles[b];
+}
+
+/** The cells of the island that a cell of it is on, with the islets that have grown on to it; not
+ * those of another island of the map that touches it. */
+export function islandAt(world: Ground, first: number): Set<number> {
   const island = new Set([first]);
   const queue = [first];
 
@@ -61,6 +71,7 @@ export function islandAt(world: WorldView, first: number): Set<number> {
         world.inside(x + dx, y + dy)
         && !island.has(cell)
         && world.terrain[cell] === Terrain.Island
+        && sameIsland(world, first, cell)
       ) {
         island.add(cell);
         queue.push(cell);

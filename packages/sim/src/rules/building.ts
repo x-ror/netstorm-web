@@ -26,7 +26,7 @@ import {
 } from '../state.js';
 import { burnBridges, joins, makersOf, shakeBridges } from './bridges.js';
 import { damage, removeBuilding } from './combat.js';
-import { completeSacrifice, homeIsland, islandAt, sacrificing } from './capture.js';
+import { completeSacrifice, homeIsland, islandAt, sacrificing, sameIsland } from './capture.js';
 import { earn } from './economy.js';
 import { feed, unitValue } from './geysers.js';
 import { removeTransport } from './movement.js';
@@ -699,12 +699,20 @@ function energySources(
   return sources;
 }
 
-/** Whether an island cell is on the rim: one of the eight round it is no island. An Edge Farm grows
- * on the rim, so it is one. */
+/** Whether an island cell is on the rim: one of the eight round it is no ground of the island. An
+ * Edge Farm grows on the rim, so it is one. */
 function isRim(world: WorldView, x: number, y: number): boolean {
   return HEADINGS.some(([dx, dy]) => {
-    const terrain = world.inside(x + dx, y + dy) ? world.terrain[world.at(x + dx, y + dy)] : null;
-    return terrain !== Terrain.Island && terrain !== Terrain.EdgeFarm;
+    if (!world.inside(x + dx, y + dy)) {
+      return true;
+    }
+
+    const next = world.at(x + dx, y + dy);
+    const terrain = world.terrain[next];
+    return (
+      (terrain !== Terrain.Island && terrain !== Terrain.EdgeFarm)
+      || !sameIsland(world, world.at(x, y), next)
+    );
   });
 }
 

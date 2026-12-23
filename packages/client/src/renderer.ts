@@ -32,6 +32,7 @@ import {
   inBlast,
   inMeltdown,
   MELTDOWN_REACH,
+  sameIsland,
 } from '@netstorm/sim';
 import {
   GROUND_FRAMES,
@@ -667,7 +668,7 @@ export function createWorldRenderer(
     for (const [, dx, dy] of SIDES) {
       const i = (y + dy) * W + x + dx;
 
-      if (world.terrain[i] === Terrain.Island) {
+      if (world.terrain[i] === Terrain.Island && sameIsland(world, y * W + x, i)) {
         return world.owner[i]!;
       }
     }
@@ -889,9 +890,11 @@ export function createWorldRenderer(
     for (const [bit, dx, dy] of around) {
       const nx = x + dx;
       const ny = y + dy;
-      const island = nx >= 0 && ny >= 0 && nx < W && ny < H && isLand(world.terrain[ny * W + nx]);
+      const next = ny * W + nx;
+      const island = nx >= 0 && ny >= 0 && nx < W && ny < H && isLand(world.terrain[next]);
 
-      if (!island) {
+      // Another island that touches this one leaves it its rim, as in the original.
+      if (!island || !sameIsland(world, y * W + x, next)) {
         found |= bit;
       }
     }

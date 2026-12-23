@@ -91,7 +91,9 @@
 
 - [x] Опції Resource Injections та Injection Value, розміщення гейзерів Synced і Timed
 
-Опції таблиці оригіналу, яких у нас ще немає (див. «Опції бою» в `game-rules.md`): Knowledge (Shared), Island Dynamics, Living World, Allow Sending Money, Alliances і Alliances Breakable, AI Opponents = North vs South.
+Опції таблиці оригіналу, яких у нас ще немає (див. «Опції бою» в `game-rules.md`): Allow Sending Money, Alliances і Alliances Breakable, AI Opponents = North vs South. Knowledge, Island Dynamics і Living World робити не треба: код 10.82 їх не читає.
+
+Архіпелаг: прибрати дві клітинки неба між домівкою й архіпелагом; ферми архіпелагу оригінал садить першими й на березі будь-якого острова в квадраті, домівок теж (`FUN_00402890`: для острова 0 перевірку острова вимкнено).
 
 ## 0. Інфраструктура
 - [x] CI: GitHub Actions — `npm ci`, `npm run check`, browser smoke
