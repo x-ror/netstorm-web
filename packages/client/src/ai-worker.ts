@@ -36,20 +36,9 @@ const scope = self as unknown as {
   postMessage: (reply: AiReply) => void;
 };
 
-/** The grids come as typed arrays, which the snapshot reader does not take. */
-function lists(handoff: unknown): unknown {
-  const raw = handoff as Record<string, unknown>;
-
-  for (const grid of ['terrain', 'owner', 'links', 'wear', 'occupant']) {
-    raw[grid] = Array.from(raw[grid] as ArrayLike<number>);
-  }
-
-  return raw;
-}
-
 function reply(data: AiRequest): AiReply {
   const start = performance.now();
-  const world = World.fromSnapshot(lists(data.world));
+  const world = World.fromSnapshot(data.world);
   const { player } = data.options;
   const memory = memories.get(player) ?? createAiMemory(data.seed + player);
   memories.set(player, memory);

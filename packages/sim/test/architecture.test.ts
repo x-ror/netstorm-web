@@ -296,6 +296,12 @@ test('malformed snapshots fail explicitly instead of silently normalizing state'
       snapshot.terrain[0] = 6;
     },
     (snapshot) => {
+      snapshot.terrain[1]!--;
+    },
+    (snapshot) => {
+      snapshot.terrain.push(0, 0);
+    },
+    (snapshot) => {
       snapshot.owner[0] = 7;
     },
     (snapshot) => {
@@ -376,11 +382,21 @@ test('recorded commands and exports are detached and replay checkpoints verify c
 
   const exported = recorder.export();
   assert.equal(exported.frames[0]!.commands[0]!.t, 'build');
-  assert.equal(exported.frames.filter((frame) => frame.hash !== null).length, 3);
+  // Only the ticks with something to tell are kept: those of the commands and of the checkpoints.
+  assert.deepEqual(
+    exported.frames.map(({ tick, hash }) => [tick, hash !== null]),
+    [
+      [21, false],
+      [27, false],
+      [70, true],
+      [120, true],
+      [131, true],
+    ],
+  );
   const replayed = playReplay(json(exported));
   assert.equal(replayed.hash(), world.hash());
   exported.frames.length = 0;
-  assert.equal(recorder.export().frames.length, 111);
+  assert.equal(recorder.export().frames.length, 5);
 
   for (let index = 0; index < 100; index++) {
     replayed.step();
