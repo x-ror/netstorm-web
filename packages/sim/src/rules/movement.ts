@@ -324,6 +324,16 @@ function stop(t: Carrier): void {
   t.target = null;
 }
 
+/**
+ * Whether a carrier waits for an order at each end of its way between a geyser and the Temple. Only
+ * a player's own go back and forth by themselves; those of the computer stop with the crystal in
+ * hand, and again once it is handed in (FUN_00404e10 in FUN_0042ba90; seen in Master of
+ * Whirligigs). In a skirmish our own computer plays, whose carriers go on as a player's do.
+ */
+function awaitsOrders(world: World, t: Carrier): boolean {
+  return !world.multiplayer && world.players.get(t.owner)?.ai === true;
+}
+
 function arriveAtGeyser(world: World, t: Carrier): void {
   const g = t.target === null ? undefined : world.entities.get(t.target);
 
@@ -354,7 +364,11 @@ function arriveAtGeyser(world: World, t: Carrier): void {
     t.carrying = world.spawnCrystal(t, value).id;
   }
 
-  goHome(world, t);
+  if (awaitsOrders(world, t)) {
+    stop(t);
+  } else {
+    goHome(world, t);
+  }
 
   if (g.stock <= 0 && onIsland(world, g)) {
     vanish(world, g);
@@ -492,7 +506,7 @@ function deliver(world: World, t: Carrier): void {
   t.carrying = null;
   world.emit({ what: 'delivered', who: t.owner, data: { transport: t.id } });
 
-  if (t.target === null) {
+  if (t.target === null || awaitsOrders(world, t)) {
     stop(t);
     return;
   }
