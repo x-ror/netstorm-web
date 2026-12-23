@@ -1,6 +1,7 @@
 import { UNIT_CLASSES, UNIT_GROUPS, type UnitDef } from './defs.js';
 import type { Advantage, Entity, GeyserState, Player, Shot, SpellOption } from './state.js';
 import {
+  HEADINGS,
   BRIDGE_SETS,
   BRIDGE_SLOTS,
   GENERATOR_RANGES,
@@ -39,8 +40,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 46;
-export const RULES_VERSION = 104;
+export const SNAPSHOT_VERSION = 47;
+export const RULES_VERSION = 105;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -94,6 +95,7 @@ function parseDef(raw: unknown): UnitDef {
       'footY',
       'height',
       'speed',
+      'turning',
       'group',
       'delay',
       'lifeSpan',
@@ -130,6 +132,7 @@ function parseDef(raw: unknown): UnitDef {
     footY: integer(value.footY, 'definition.footY', 0, H),
     height: integer(value.height, 'definition.height', 0, H),
     speed: finite(value.speed, 'definition.speed'),
+    turning: finite(value.turning, 'definition.turning'),
     group: choice(value.group, UNIT_GROUPS, 'definition.group'),
     delay: finite(value.delay, 'definition.delay'),
     lifeSpan: finite(value.lifeSpan, 'definition.lifeSpan'),
@@ -219,7 +222,7 @@ function parseEntity(raw: unknown): Entity {
         'target',
         'cooldown',
         'barrel',
-        'lastShot',
+        'lastHit',
         'burst',
         'killer',
         'islet',
@@ -248,7 +251,7 @@ function parseEntity(raw: unknown): Entity {
       target: nullableId(value.target, 'building.target'),
       cooldown: integer(value.cooldown, 'building.cooldown'),
       barrel: integer(value.barrel, 'building.barrel', -1),
-      lastShot: integer(value.lastShot, 'building.lastShot', -1),
+      lastHit: integer(value.lastHit, 'building.lastHit'),
       burst: integer(value.burst, 'building.burst', -1),
       killer: integer(value.killer, 'building.killer', 0, MAX_PLAYERS),
       islet: boolean(value.islet, 'building.islet'),
@@ -319,6 +322,7 @@ function parseEntity(raw: unknown): Entity {
         'spell',
         'casting',
         'rising',
+        'heading',
         'aloft',
         'climbing',
       ],
@@ -345,6 +349,10 @@ function parseEntity(raw: unknown): Entity {
       spell: value.spell === null ? null : text(value.spell, 'transport.spell'),
       casting: integer(value.casting, 'transport.casting', 0),
       rising: integer(value.rising, 'transport.rising', 0),
+      heading:
+        value.heading === null
+          ? null
+          : integer(value.heading, 'transport.heading', 0, HEADINGS.length - 1),
       aloft: boolean(value.aloft, 'transport.aloft'),
       climbing: integer(value.climbing, 'transport.climbing', 0),
       paralyzed,
@@ -402,11 +410,7 @@ function parseEntity(raw: unknown): Entity {
 
 function parseShot(raw: unknown): Shot {
   const value = record(raw, 'shot');
-  keys(
-    value,
-    ['gun', 'target', 'x', 'y', 'amount', 'leave', 'land', 'blocked', 'ricochet'],
-    'shot',
-  );
+  keys(value, ['gun', 'target', 'x', 'y', 'leave', 'land', 'blocked', 'ricochet'], 'shot');
   const gun = parseEntity(value.gun);
 
   if (gun.kind !== 'building') {
@@ -418,7 +422,6 @@ function parseShot(raw: unknown): Shot {
     target: integer(value.target, 'shot.target', 1, MAX_ID),
     x: integer(value.x, 'shot.x', 0, W - 1),
     y: integer(value.y, 'shot.y', 0, H - 1),
-    amount: finite(value.amount, 'shot.amount'),
     leave: integer(value.leave, 'shot.leave'),
     land: integer(value.land, 'shot.land'),
     blocked: boolean(value.blocked, 'shot.blocked'),

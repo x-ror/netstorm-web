@@ -1065,6 +1065,13 @@ test('units sound as their .type files say, and every sound named is shipped', (
   }
 });
 
+test('the units shipped to the browser are the units of the simulation, field for field', () => {
+  const raw: unknown = JSON.parse(
+    readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8'),
+  );
+  assert.deepEqual(loadDefs(slimUnits(raw)), loadDefs(raw));
+});
+
 test('the hot spot of a unit is read whichever way its .type file spells it', () => {
   const raw = [
     { id: 'rainBattery', hotFootRatioX: 0.5, hotFootRatioY: 0.4 },

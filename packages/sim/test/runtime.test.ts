@@ -196,6 +196,11 @@ test('the clock and a walker tell how far they are between ticks and cells', () 
   const clock = new FixedStepClock(10);
   clock.advance(150, () => {});
   assert.equal(clock.alpha, 0.5);
-  assert.equal(stepShare({ x: 0, y: 0, path: [[1, 0]], move: 50 }), 0.5);
-  assert.equal(stepShare({ x: 0, y: 0, path: [[1, 1]], move: 141 }), 1);
+  const quick = { speed: 2, turning: 90_000 };
+  assert.equal(stepShare({ x: 0, y: 0, path: [[1, 0]], move: 50 }, quick), 0.5);
+  assert.equal(stepShare({ x: 0, y: 0, path: [[1, 1]], move: 141 }, quick), 1);
+  // Going north and turning east at 180 degrees a second takes half a second more: one cell's time.
+  const slow = { speed: 2, turning: 180 };
+  assert.equal(stepShare({ x: 0, y: 0, path: [[1, 0]], move: 50, heading: 0 }, slow), 0.25);
+  assert.equal(stepShare({ x: 0, y: 0, path: [[0, -1]], move: 50, heading: 0 }, slow), 0.5);
 });

@@ -917,7 +917,10 @@ export function createWorldRenderer(
     }
 
     const target = e.target === null ? undefined : world.entities.get(e.target);
-    const [here, there] = [middle(e), target ? middle(target) : flyerSpot(e.hx, e.hy)];
+    const [here, there] = [
+      middle(e, world),
+      target ? middle(target, world) : flyerSpot(e.hx, e.hy),
+    ];
     const left = Math.hypot((there.x - here.x) / TW, (there.y - here.y) / TH);
     return hang(e, hangs.get(e.id), left, world.def(e.type).speed, apart(e));
   }
@@ -955,7 +958,7 @@ export function createWorldRenderer(
 
   /** The middle of a unit's picture: of its body, when it is in the air. */
   function bodyOf(e: DeepReadonly<Entity>): Point {
-    const at = middle(e);
+    const at = middle(e, world);
     const foot = e.kind === 'transport' ? footOf(world.def(e.type), e) : e;
     return {
       x: at.x - ((e.x - foot.x) * TW) / 2,
@@ -1378,7 +1381,7 @@ export function createWorldRenderer(
       const [inX, inY] = bySpot && foot ? (hotFeet.get(kindOf(entity)) ?? [0, 0]) : [0, 0];
       const { sx, sy } = foot
         ? project(foot.x + (bySpot ? foot.w - inX : foot.w / 2), foot.y + foot.h - inY)
-        : unitSpot(entity);
+        : unitSpot(entity, world);
       const [hangX, hangY] = hangs.get(entity.id)!;
       const stands = foot || !bySpot || entity.kind === 'flyer' ? NOWHERE : standing(entity);
       sprite.position.set(sx + stands.x + hangX * TW, sy + stands.y + hangY * TH);
@@ -1905,8 +1908,8 @@ export function createWorldRenderer(
       // A bomb falls straight down, onto the ground under the bomber's own place over the target.
       const [asideX, asideY] = bomber ? apart(entity) : [0, 0];
       const under = {
-        x: middle(entity).x + asideX * TW,
-        y: middle(entity).y + asideY * TH,
+        x: middle(entity, world).x + asideX * TW,
+        y: middle(entity, world).y + asideY * TH,
       };
       let endpoint = aim ? bodyOf(aim) : placements.get(entity.target ?? -1)?.at;
 
@@ -1926,7 +1929,7 @@ export function createWorldRenderer(
         ?? (bomber
           ? { x: under.x, y: under.y - BOMB_DROP }
           : {
-              x: middle(entity).x,
+              x: middle(entity, world).x,
               y: (from?.y ?? previous!.at.y) - (from?.height ?? previous!.height) * TRACER_LIFT,
             });
       // The shot this gun fired this tick: its copy of the gun has the cooldown it has now. A Sun
@@ -1960,7 +1963,7 @@ export function createWorldRenderer(
         );
         const point = project(px, py);
         // At something in the air it goes up to it.
-        const up = target && !shot.blocked ? middle(target).y - bodyOf(target).y : 0;
+        const up = target && !shot.blocked ? middle(target, world).y - bodyOf(target).y : 0;
         endpoint = { x: point.sx, y: point.sy - up };
       }
 
@@ -2164,7 +2167,7 @@ export function createWorldRenderer(
     const unit = world.entities.get(id);
 
     if (unit && !hiddenFrom(unit, viewer())) {
-      const { sx, sy } = unitSpot(unit);
+      const { sx, sy } = unitSpot(unit, world);
       const top = strikeG.toLocal({ x: 0, y: 0 }).y;
       beam(
         { x: sx, y: Math.min(top, sy - SKY_BOLT) },
@@ -2668,9 +2671,9 @@ export function createWorldRenderer(
 }
 
 /** The middle of what an entity stands on, in screen pixels. */
-function middle(entity: DeepReadonly<Entity>): Point {
+function middle(entity: DeepReadonly<Entity>, world: WorldView): Point {
   const foot = footprintOf(entity);
-  const at = foot ? project(foot.x + foot.w / 2, foot.y + foot.h / 2) : unitSpot(entity);
+  const at = foot ? project(foot.x + foot.w / 2, foot.y + foot.h / 2) : unitSpot(entity, world);
   return { x: at.sx, y: at.sy };
 }
 
@@ -2681,7 +2684,7 @@ function flyerSpot(px: number, py: number): Point {
 }
 
 /** Where a unit of one cell is drawn: a flyer at its exact place, the rest mid-cell. */
-function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number } {
+function unitSpot(entity: DeepReadonly<Entity>, world: WorldView): { sx: number; sy: number } {
   if (entity.kind === 'flyer') {
     const { x, y } = flyerSpot(entity.px, entity.py);
     return { sx: x, sy: y };
@@ -2689,7 +2692,10 @@ function unitSpot(entity: DeepReadonly<Entity>): { sx: number; sy: number } {
 
   // A walker is drawn on its way to the next cell of its path, as far as its move has come.
   const [nx, ny] = ('path' in entity && entity.path[0]) || [entity.x, entity.y];
-  const share = 'path' in entity ? stepShare(entity) : 0;
+  const share =
+    'path' in entity
+      ? stepShare(entity, world.def(entity.kind === 'transport' ? entity.type : 'priest'))
+      : 0;
   return project(
     entity.x + (nx - entity.x) * share + CELL_CENTER,
     entity.y + (ny - entity.y) * share + CELL_CENTER,

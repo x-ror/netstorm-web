@@ -57,11 +57,12 @@ export interface UnitDef {
   footY: number;
   height: number; // rows over the footprint in which a gun still hits it (rules/reach.ts)
   speed: number; // cells per second (transports)
+  turning: number; // degrees per second (transports)
   group: UnitGroup;
   delay: number; // delayBetweenShots (s)
   lifeSpan: number; // s, aerial attackers
   airRange: number; // cells, reach against air units; 0 = the same as `range`
-  airDamage: number; // damage of one hit on an air unit; 0 = the usual damage
+  airDamage: number; // damage per second to air units; 0 = the same as `dps`
   /** May be laid in open sky off the end of a bridge, on an islet of its own (`createsisland`).
    * Temples, Workshops and Altars may not: they need the ground of an island. */
   createsIsland: boolean;
@@ -133,6 +134,7 @@ export function loadDefs(raw: unknown): DefTable {
       footY: deep(num(r.foot_y, 1)),
       height: num(r.height),
       speed: num(r.speed),
+      turning: num(r.turningSpeed),
       group: oneOf(r.group, UNIT_GROUPS, 'group'),
       delay: num(r.delayBetweenShots),
       lifeSpan: num(r.lifeSpan),

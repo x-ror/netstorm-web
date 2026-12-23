@@ -291,3 +291,28 @@ test('in multiplayer an idle computer Priest prays for the Devastation', () => {
   world.multiplayer = false;
   assert.ok(!aiMove(world, { player: 1, collect: false }).some((c) => c.t === 'pray'));
 });
+
+test('a Bulf and a Sail Skater lose time at a turn, the others none', () => {
+  const ticks = (type: string, path: [number, number][]) => {
+    const world = mk();
+    world.addIsland(0, 0, 60, 60, 1);
+    const walker = world.spawnTransport(type, 1, 30, 30);
+    walker.path = path;
+
+    while (walker.path.length > 0) {
+      world.step();
+    }
+
+    return world.tick;
+  };
+  const straight = (): [number, number][] => [1, 2, 3, 4, 5, 6].map((i) => [30 + i, 30]);
+  const bent = (): [number, number][] => [
+    ...[1, 2, 3].map((i): [number, number] => [30 + i, 30]),
+    ...[1, 2, 3].map((i): [number, number] => [33, 30 + i]),
+  ];
+  const lost = (type: string) => ticks(type, bent()) - ticks(type, straight());
+  // A right angle at 180 degrees a second, and at 360.
+  assert.ok(Math.abs(lost('bulf') - TPS / 2) <= 1);
+  assert.ok(Math.abs(lost('windwalker') - TPS / 4) <= 1);
+  assert.equal(lost('sunwalker'), 0);
+});

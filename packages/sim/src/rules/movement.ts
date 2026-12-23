@@ -1,7 +1,7 @@
 import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import type { DeepReadonly, WorldView } from '../view.js';
-import { flies } from '../defs.js';
+import { flies, type UnitDef } from '../defs.js';
 import { arriveAtObelisk, cast, loseSpell } from './spells.js';
 import { earn } from './economy.js';
 import {
@@ -12,7 +12,15 @@ import {
   holdsCaptive,
   releasePriest,
 } from './capture.js';
-import { TPS, CRYSTAL_VALUE, Terrain, type Transport, type Priest, type Geyser } from '../state.js';
+import {
+  TPS,
+  CRYSTAL_VALUE,
+  HEADINGS,
+  Terrain,
+  type Transport,
+  type Priest,
+  type Geyser,
+} from '../state.js';
 
 // From carrier.cpp of netstorm.game 10.82.
 const GOLEM = 'sunwalker';
@@ -25,22 +33,55 @@ const BULF_CRYSTALS = 2;
 type Carrier = Transport | Priest;
 
 const MOVE_SCALE = 100; // fixed-point progress needed to enter the next cell
-// A diagonal step is longer by the square root of two, so speed in cells per second stays the same.
-// Whether the original slows diagonal steps this way is not established.
+// A diagonal step is longer by the square root of two, so speed in cells per second stays the same
+// (FUN_004aceb0).
 const DIAGONAL_SCALE = 141;
+/** Degrees between two headings next to each other. */
+const HEADING_DEGREES = 45;
 
-/** What stepCost reads: where a walker stands and the cells ahead of it. */
-type Walker = Pick<Transport, 'x' | 'y'> & { readonly path: readonly (readonly number[])[] };
+/** What stepCost reads: where a walker stands, the cells ahead of it and the way it last went. */
+type Walker = Pick<Transport, 'x' | 'y'> & {
+  readonly path: readonly (readonly number[])[];
+  readonly heading?: number | null;
+};
+type Gait = Readonly<Pick<UnitDef, 'speed' | 'turning'>>;
 
-/** Progress needed to step from where the unit stands to the next cell of its path. */
-function stepCost(e: Walker): number {
+/** The heading of the walker's next step, or null at the end of its path. */
+function nextHeading(e: Walker): number | null {
   const next = e.path[0];
-  return next && next[0] !== e.x && next[1] !== e.y ? DIAGONAL_SCALE : MOVE_SCALE;
+
+  if (!next) {
+    return null;
+  }
+
+  const [dx, dy] = [Math.sign(next[0]! - e.x), Math.sign(next[1]! - e.y)];
+  const heading = HEADINGS.findIndex(([hx, hy]) => hx === dx && hy === dy);
+  return heading < 0 ? null : heading;
+}
+
+/**
+ * Progress needed to step from where the unit stands to the next cell of its path. A step takes its
+ * length at the unit's speed and, on top of that, the turn to it at its `turningSpeed`
+ * (FUN_004aceb0): half a second to a right angle for a Bulf, a quarter for a Sail Skater, and
+ * nothing to speak of for the rest.
+ */
+function stepCost(e: Walker, def: Gait): number {
+  const next = e.path[0];
+  const length = next && next[0] !== e.x && next[1] !== e.y ? DIAGONAL_SCALE : MOVE_SCALE;
+  const heading = nextHeading(e);
+
+  if (heading === null || (e.heading ?? null) === null || !def.turning) {
+    return length;
+  }
+
+  const apart = Math.abs(heading - e.heading!);
+  const turn = Math.min(apart, HEADINGS.length - apart) * HEADING_DEGREES;
+  return length + Math.round((turn * def.speed * MOVE_SCALE) / def.turning);
 }
 
 /** How far a walker has come towards the next cell of its path, 0 to 1; for drawing. */
-export function stepShare(e: Walker & { readonly move: number }): number {
-  return Math.min(1, e.move / stepCost(e));
+export function stepShare(e: Walker & { readonly move: number }, def: Gait): number {
+  return Math.min(1, e.move / stepCost(e, def));
 }
 
 export function advance(world: World, e: Transport | Priest, speed: number): boolean {
@@ -50,8 +91,15 @@ export function advance(world: World, e: Transport | Priest, speed: number): boo
 
   e.move += Math.round((speed * MOVE_SCALE) / TPS);
 
-  while (e.path.length && e.move >= stepCost(e)) {
-    e.move -= stepCost(e);
+  const gait = world.def(e.kind === 'transport' ? e.type : 'priest');
+
+  while (e.path.length && e.move >= stepCost(e, gait)) {
+    e.move -= stepCost(e, gait);
+
+    if (e.kind === 'transport') {
+      e.heading = nextHeading(e);
+    }
+
     const [x, y] = e.path.shift()!;
 
     // A priest stops rather than step onto a geyser, an Obelisk or another priest.
@@ -88,6 +136,21 @@ export function advance(world: World, e: Transport | Priest, speed: number): boo
 /** Cells an Aerial Transport rises before it flies and sinks before it lands: an altitude of 44 at
  * 11 a cell (BalloonProcess, FUN_004acce0). Every trip ends landed. */
 const CLIMB_CELLS = 4;
+/** A cannon still hits an Aerial Transport that is no more than ten up (FUN_004811e0): one that
+ * stands, or is in the first or the last of the eleven steps it rises by. */
+const CANNON_CEILING = 10;
+const CLIMB_STEP = 11;
+
+function climbTicks(speed: number): number {
+  return Math.max(1, Math.round((CLIMB_CELLS / speed) * TPS));
+}
+
+/** Whether an Aerial Transport is so low that a cannon can hit it. */
+export function skims(world: WorldView, t: DeepReadonly<Transport>): boolean {
+  const total = climbTicks(world.def(t.type).speed);
+  const risen = t.aloft ? total - t.climbing : t.climbing;
+  return risen * CLIMB_CELLS * CLIMB_STEP <= CANNON_CEILING * total;
+}
 
 /** An Aerial Transport's take-off and landing, `CLIMB_CELLS / speed` seconds each; true while it
  * keeps it from flying on or from what it came for. */
@@ -102,7 +165,7 @@ function climb(t: Transport, speed: number): boolean {
   }
 
   t.aloft = !t.aloft;
-  t.climbing = Math.max(1, Math.round((CLIMB_CELLS / speed) * TPS));
+  t.climbing = climbTicks(speed);
   t.climbing--;
   return true;
 }

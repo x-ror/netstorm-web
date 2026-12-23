@@ -230,9 +230,10 @@ test('cannon destroys an enemy transport in its line of fire; blocker shields it
   aimed(w.spawnBuilding('suncannon', 1, 48, 39, 1)); // facing east, muzzle at x=51
   const victim = w.spawnTransport('sunwalker', 2, 60, 40); // hp 50, in line (row 40 = centre of the 3×3 footprint)
 
-  for (let i = 0; i < 4 * TPS; i++) {
+  // 16 a second, a missile every five: the first hit is a weak one, the second kills.
+  for (let i = 0; i < 6 * TPS; i++) {
     w.step();
-  } // 16 dps → dead in ~3.2 s
+  }
 
   assert.ok(!w.entities.has(victim.id));
   const victim2 = w.spawnTransport('sunwalker', 2, 60, 40);

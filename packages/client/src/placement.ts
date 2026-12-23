@@ -187,6 +187,7 @@ function standIn(
       spell: null,
       casting: 0,
       rising: 0,
+      heading: null,
       aloft: false,
       climbing: 0,
     };
@@ -200,7 +201,7 @@ function standIn(
     facing,
     cooldown: 0,
     barrel: -1,
-    lastShot: -1,
+    lastHit: 0,
     burst: 0,
     killer: 0,
     islet: false,

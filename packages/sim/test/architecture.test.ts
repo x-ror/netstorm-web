@@ -36,11 +36,11 @@ const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 test('authoritative hashes stay stable at reference ticks', () => {
   const world = mk();
   const hashes = new Map([
-    [1, 4028848254],
-    [60, 2373314826],
-    [101, 24809156],
-    [200, 2641694793],
-    [400, 444193310],
+    [1, 620539533],
+    [60, 3382053353],
+    [101, 117236236],
+    [200, 3776640125],
+    [400, 2689482682],
   ]);
 
   for (let index = 0; index < 400; index++) {
@@ -173,8 +173,8 @@ test('snapshot continuation preserves movement and crystal ownership through del
     assert.equal(restored.hash(), world.hash());
   }
 
-  // Five round trips: the transport keeps mining without further commands.
-  assert.equal(world.players.get(1)!.storm, 3000);
+  // Four round trips: the transport keeps mining without further commands.
+  assert.equal(world.players.get(1)!.storm, 2800);
 });
 
 /** A world where Blue's transport has chained Red's priest on Blue's altar. */
