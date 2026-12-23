@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { aiMove, loadDefs, World } from '../src/index.js';
+import { aiMove, loadDefs, TPS, World } from '../src/index.js';
 import { castingSpot, prayerFor, worthCasting } from '../src/ai/spells.js';
 import { prayable } from '../src/rules/spells.js';
 
@@ -96,6 +96,29 @@ test('what a Spell spares does not count against it', () => {
   assert.ok(worth('bombtreason'));
   [17, 20, 23].forEach((y) => world.spawnBuilding('suncannon', 2, 63, y));
   assert.ok(worth('bombtreason'));
+});
+
+test('a Heal is taken to the own Priest who lies with no Temple to get him up', () => {
+  const { world, golem, order } = mk('bombheal');
+  world.entities.delete(world.templeOf(2)!.id);
+  const priest = world.priestOf(2)!;
+  [priest.x, priest.y] = [70, 20];
+  assert.equal(order(), undefined, 'he is whole');
+  priest.hp = 1;
+  world.step();
+  assert.equal(priest.state, 'down');
+  const go = order();
+  assert.ok(go?.t === 'moveTransport' && go.x > 60, JSON.stringify(go));
+  [golem.x, golem.y] = [go.x, go.y];
+  const cast = order();
+  assert.ok(cast?.t === 'castSpell');
+  world.step([cast]);
+
+  for (let i = 0; i < 5 * TPS; i++) {
+    world.step();
+  }
+
+  assert.equal(priest.state, 'normal');
 });
 
 test('a Priest prays for what would help him where he stands, or keeps flyers ready', () => {

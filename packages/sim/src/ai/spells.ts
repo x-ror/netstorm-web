@@ -42,7 +42,11 @@ type Toll = (world: WorldView, e: View<Living>, spell: string) => number;
 const strike: Toll = (world, e, spell) =>
   priceOf(world, e) * Math.min(1, expectedDamage(world, spell, e) / e.hp);
 const down: Toll = (world, e) => (airborne(world, e) ? priceOf(world, e) : 0);
-const heal: Toll = (world, e) => (-priceOf(world, e) * (1 - e.hp / e.hpMax)) / OWN_LOSS;
+/** A Priest struck down gets up from it, which without a Temple nothing else does for him. */
+const heal: Toll = (world, e) =>
+  (e.kind === 'priest' && e.state === 'down'
+    ? -PRIEST_WORTH
+    : -priceOf(world, e) * (1 - e.hp / e.hpMax)) / OWN_LOSS;
 const still: Toll = (world, e) => (emplacedOrMoving(world, e) ? priceOf(world, e) * STILL : 0);
 const turn: Toll = (world, e) =>
   e.kind !== 'priest' && emplacedOrMoving(world, e) ? priceOf(world, e) * TURNED : 0;
