@@ -12,7 +12,7 @@ import {
   type AiOptions,
   type Command,
   type Transport,
-  type World,
+  World,
 } from '../src/index.js';
 
 const defs = loadDefs(
@@ -54,6 +54,8 @@ test('a mission takes the price of an Upgrade from its computer side twice, from
     world.step();
     assert.equal(workshop.upgrades, 1);
     assert.equal(side.storm, 1000 - times * 800);
+    // The computer gets the world as a snapshot, in debt or not.
+    assert.equal(World.fromSnapshot(world.snapshot()).players.get(ME)!.storm, side.storm);
   }
 });
 

@@ -6,6 +6,7 @@
 import {
   aiMove,
   createAiMemory,
+  TPS,
   World,
   type AiMemory,
   type AiOptions,
@@ -46,7 +47,7 @@ function lists(handoff: unknown): unknown {
   return raw;
 }
 
-scope.addEventListener('message', ({ data }) => {
+function reply(data: AiRequest): AiReply {
   const start = performance.now();
   const world = World.fromSnapshot(lists(data.world));
   const { player } = data.options;
@@ -56,5 +57,18 @@ scope.addEventListener('message', ({ data }) => {
   const commands = aiMove(world.view(), data.options, memory, (line) => lines.push(line));
   const { wakeAt } = memory;
   const ms = performance.now() - start;
-  scope.postMessage({ due: data.due, player, commands, wakeAt, lines, ms });
+  return { due: data.due, player, commands, wakeAt, lines, ms };
+}
+
+scope.addEventListener('message', ({ data }) => {
+  try {
+    scope.postMessage(reply(data));
+  } catch (error) {
+    // The match waits for every move it has asked for: a side that fails passes, and is asked again
+    // a second later, or the battle would stand still for good.
+    console.error(error);
+    const { due, options } = data;
+    const wakeAt = due + TPS;
+    scope.postMessage({ due, player: options.player, commands: [], wakeAt, lines: [], ms: 0 });
+  }
 });
