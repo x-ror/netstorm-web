@@ -1,0 +1,8 @@
+# netstorm-web: goes to ~/tavernlab-site/compose.override.yml, which Docker Compose adds to the
+# compose.yml beside it. The deploys of tavernlab rewrite compose.yml and .env, not this file.
+services:
+  site:
+    command: [caddy, run, --config, /etc/caddy-netstorm/Caddyfile, --adapter, caddyfile]
+    volumes:
+      - ../netstorm-site/edge:/etc/caddy-netstorm:ro
+      - ../netstorm-site/www:/srv-netstorm:ro

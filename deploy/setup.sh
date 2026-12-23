@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Connects a server to .github/workflows/deploy.yml. See docs/deploy.md.
+#
+#   deploy/setup.sh key user@server    a new SSH key for the workflow, which can only write
+#                                      to ~/netstorm-site/www; replaces the earlier one
+#   deploy/setup.sh edge user@server   the site's address in the Caddy of tavernlab; again
+#                                      after a change of deploy/Caddyfile or the override
+#
+# `SSH="ssh -i key"` picks the key you log in with.
+set -euo pipefail
+usage='usage: deploy/setup.sh key|edge user@server'
+step=${1:?$usage}
+host=${2:?$usage}
+here=$(cd "$(dirname "$0")" && pwd)
+read -ra ssh_cmd <<<"${SSH:-ssh}"
+remote() { "${ssh_cmd[@]}" "$host" "$@"; }
+
+setup_key() {
+  local name=netstorm-web-github-actions environment=hetzner address=${host#*@} known repo
+  known=$(ssh-keygen -F "$address" | grep -v '^#' | awk -v h="$address" '{print h, $2, $3}')
+  [ -n "$known" ] || { echo "log in to $address over ssh once: its key is not in known_hosts" >&2; exit 1; }
+  remote 'command -v rrsync >/dev/null && mkdir -p netstorm-site/www'
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  ssh-keygen -q -t ed25519 -N '' -C "$name" -f "$tmp/key"
+  # Only the line of this name is replaced; the other keys stay as they are.
+  { printf 'restrict,command="rrsync -wo -munge netstorm-site/www" '; cat "$tmp/key.pub"; } |
+    remote "set -e; umask 077; f=.ssh/authorized_keys; cp \$f \$f.before-netstorm
+      { grep -v ' $name\$' \$f || true; cat; } > \$f.new; mv \$f.new \$f"
+
+  # The key is in an environment that only main can use.
+  repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+  gh api -X PUT "repos/$repo/environments/$environment" --silent --input - <<<'{
+    "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
+  }'
+  gh api "repos/$repo/environments/$environment/deployment-branch-policies" \
+    --jq '.branch_policies[].name' | grep -qx main ||
+    gh api -X POST "repos/$repo/environments/$environment/deployment-branch-policies" \
+      --silent -f name=main
+  gh secret set DEPLOY_SSH_KEY --env $environment <"$tmp/key"
+  gh variable set DEPLOY_KNOWN_HOSTS --env $environment --body "$known"
+  gh variable set DEPLOY_HOST --env $environment --body "$host"
+  echo "done: the next push to main uploads to $host"
+}
+
+setup_edge() {
+  remote 'mkdir -p netstorm-site/edge netstorm-site/www && cat > netstorm-site/edge/Caddyfile.new' \
+    <"$here/Caddyfile"
+  remote 'cat > netstorm-site/edge/compose.override.yml' <"$here/compose.override.yml"
+  remote bash -s <<'SERVER'
+set -euo pipefail
+edge=$HOME/netstorm-site/edge
+cd ~/tavernlab-site
+override=compose.override.yml
+if [ -e $override ] && ! grep -q netstorm-web $override; then
+  echo "~/tavernlab-site/$override is there and is not ours: join the two by hand" >&2
+  exit 1
+fi
+
+# In a container of its own first: a mistake here would stop the other site too.
+image=$(docker compose ps site --format '{{.Image}}')
+address=$(sed -n 's/^SITE_ADDRESS=//p' .env)
+mkdir -p "$edge/check"
+cp "$edge/Caddyfile.new" "$edge/check/Caddyfile"
+docker run --rm --network none -e "SITE_ADDRESS=$address" \
+  -v "$edge/check:/etc/caddy-netstorm:ro" "$image" \
+  caddy validate --config /etc/caddy-netstorm/Caddyfile --adapter caddyfile </dev/null
+
+rm -rf "$edge/before" && mkdir "$edge/before"
+[ ! -e $override ] || cp $override "$edge/before/"
+[ ! -e "$edge/Caddyfile" ] || cp "$edge/Caddyfile" "$edge/before/"
+mv "$edge/Caddyfile.new" "$edge/Caddyfile"
+mv "$edge/compose.override.yml" $override
+rm -r "$edge/check"
+
+case $address in
+  '' | :*) url=http://localhost ;;
+  *) url=https://$address ;;
+esac
+restart() { docker compose up -d --no-deps --force-recreate site </dev/null; }
+answers() { curl -sf -o /dev/null --max-time 5 --retry 10 --retry-delay 2 --retry-all-errors "$url/"; }
+
+if restart && answers; then
+  echo "ok: $url answers as before"
+  exit
+fi
+
+echo "$url does not answer: putting everything back" >&2
+docker compose logs --tail 20 site >&2
+rm $override
+[ ! -e "$edge/before/$override" ] || cp "$edge/before/$override" .
+[ ! -e "$edge/before/Caddyfile" ] || cp "$edge/before/Caddyfile" "$edge/"
+restart
+exit 1
+SERVER
+}
+
+case $step in
+  key) setup_key ;;
+  edge) setup_edge ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
