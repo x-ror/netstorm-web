@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -81,6 +81,14 @@ try {
       errors.push(`${response.status()} ${response.url()}`);
     }
   });
+  // A player who has done the campaign: every mission is open to play.
+  const missions = JSON.parse(
+    readFileSync(new URL('../data/missions.json', import.meta.url), 'utf8'),
+  );
+  await page.addInitScript(
+    (done) => localStorage.setItem('netstorm.campaign', done),
+    JSON.stringify(missions.map(({ file }) => file)),
+  );
   await page.goto(url, { waitUntil: 'networkidle' });
   // Every page of the menu opens: the campaign's with its missions, the skirmish's with the ranks.
   await page.getByRole('button', { name: /Місії/ }).click();
@@ -254,6 +262,24 @@ try {
   await page.getByRole('button', { name: 'Меню' }).click();
   await page.getByRole('button', { name: /Сутичка/ }).waitFor();
   assert.equal(await page.evaluate(() => window.ns), undefined);
+
+  // The objectives of a mission, read in battle; the Knowledge opened from there leads back to
+  // them, the battle waiting.
+  await page.getByRole('button', { name: /Місії/ }).click();
+  await page.locator('input[name=mission][value="breakingthrough"]').check({ force: true });
+  await page.getByRole('button', { name: 'Почати' }).click();
+  await page.waitForFunction(() => window.ns?.world.tick > 0);
+  await page.keyboard.press('F8');
+  const briefing = page.locator('#overlay');
+  await briefing.getByRole('button', { name: 'Далі' }).click();
+  await briefing.getByRole('button', { name: 'База знань' }).click();
+  await briefing.getByRole('dialog', { name: 'База знань' }).getByText('Крижана вежа').waitFor();
+  const readAt = await page.evaluate(() => window.ns.world.tick);
+  await page.keyboard.press('Escape');
+  await briefing.getByRole('button', { name: 'Грати' }).waitFor();
+  assert.equal(await page.evaluate(() => window.ns.world.tick), readAt);
+  await briefing.getByRole('button', { name: 'Грати' }).click();
+  await page.waitForFunction((tick) => window.ns.world.tick > tick, readAt);
   assert.deepEqual(errors, []);
 
   // Actual emulated DPRs and each discrete physical-pixel zoom level, with reduced motion.
