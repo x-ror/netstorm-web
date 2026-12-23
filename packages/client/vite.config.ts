@@ -193,7 +193,7 @@ function pages(): Plugin {
         readdirSync(new URL(`./public/${folder}`, import.meta.url)).map((f) => `${folder}/${f}`),
       );
 
-      for (const fileName of ['favicon.ico', 'manifest.json', ...drawn]) {
+      for (const fileName of ['favicon.ico', 'manifest.json', GOOGLE, ...drawn]) {
         const source = readFileSync(new URL(`./public/${fileName}`, import.meta.url));
         this.emitFile({ type: 'asset', fileName, source });
       }
@@ -201,6 +201,8 @@ function pages(): Plugin {
   };
 }
 
+/** Proves to Google Search Console whose the site is; it is asked for again from time to time. */
+const GOOGLE = 'google8b3f0c63605c66b2.html';
 const SKY = 'sprites/sky.png';
 const TITLE = 'sprites/title.webp';
 
