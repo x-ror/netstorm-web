@@ -8,6 +8,7 @@
     type SelectedAction,
   } from '../hud-model.js';
   import type { Level } from '../counter.js';
+  import type { Article } from '../game-data.js';
   import type { HudProps } from './contracts.js';
   import Glyph from './Glyph.svelte';
   import Planks from './Planks.svelte';
@@ -34,6 +35,8 @@
   let log: LogLine[] = $state.raw([]);
   let page: Page | null = $state.raw(null);
   let card: Card | null = $state.raw(null);
+  /** The unit of the Knowledge card whose article is read. */
+  let reading: { id: string; name: string } | null = $state.raw(null);
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
   let menu: { x: number; y: number } | null = $state.raw(null);
   let about = $state(false);
@@ -55,7 +58,7 @@
   }
 
   export function showPage(next: Page): void {
-    card = null;
+    closeCard();
     page = next;
   }
 
@@ -64,11 +67,24 @@
   }
 
   export function toggleCard(next: Card): void {
+    reading = null;
     card = card?.kind === next.kind ? null : next;
   }
 
-  function closeCard(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape') {
+  function closeCard(): void {
+    reading = null;
+    card = null;
+  }
+
+  /** Escape leaves the article first, then the card. */
+  function leaveCard(ev: KeyboardEvent): void {
+    if (ev.key !== 'Escape') {
+      return;
+    }
+
+    if (reading) {
+      reading = null;
+    } else {
       card = null;
     }
   }
@@ -427,15 +443,7 @@
           <p class={{ muted: fact.muted }}>{fact.text}</p>
         {/each}
         {#if article}
-          <blockquote>
-            <p>{article.quote}</p>
-            {#if article.by}
-              <footer>{article.by}</footer>
-            {/if}
-          </blockquote>
-          {#each article.text as paragraph, i (i)}
-            <p>{paragraph}</p>
-          {/each}
+          {@render told(article)}
         {/if}
       </div>
     {/if}
@@ -492,7 +500,19 @@
   </div>
 {/if}
 
-<svelte:window onkeydown={closeCard} />
+<svelte:window onkeydown={leaveCard} />
+
+{#snippet told(article: Article)}
+  <blockquote>
+    <p>{article.quote}</p>
+    {#if article.by}
+      <footer>{article.by}</footer>
+    {/if}
+  </blockquote>
+  {#each article.text as paragraph, i (i)}
+    <p>{paragraph}</p>
+  {/each}
+{/snippet}
 
 {#if card}
   <div id="overlay">
@@ -509,21 +529,36 @@
             <dd>{row.what}</dd>
           {/each}
         </dl>
+      {:else if reading}
+        <h2>
+          <UnitIcon {atlas} type={reading.id} name={reading.name} size={PORTRAIT} />
+          {reading.name}
+        </h2>
+        <div class="article" tabindex="-1">
+          {@render told(encyclopedia[reading.id]!)}
+        </div>
       {:else}
         <h2>{m.menu_knowledge()}</h2>
         {#each card.rows as row (row.fury)}
           <div class="known-row theme-{row.fury}">
             <b>{row.name}</b>
             {#each row.units as unit (unit.id)}
-              <span class={{ unknown: !unit.known }}>
+              <button
+                class={{ unknown: !unit.known }}
+                disabled={!encyclopedia[unit.id]}
+                onclick={() => (reading = unit)}
+              >
                 <UnitIcon {atlas} type={unit.id} name={unit.name} size={CARD_ICON} />
                 <small>{unit.name}</small>
-              </span>
+              </button>
             {/each}
           </div>
         {/each}
       {/if}
-      <button class="primary" onclick={() => (card = null)}>{m.page_continue()}</button>
+      {#if reading}
+        <button class="primary" onclick={() => (reading = null)}>← {m.menu_back()}</button>
+      {/if}
+      <button class={{ primary: !reading }} onclick={closeCard}>{m.page_continue()}</button>
     </div>
   </div>
 {/if}

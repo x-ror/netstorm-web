@@ -241,11 +241,21 @@ pre {
   align-items: center;
   margin: 0 0 8px;
 }
-.known-row span:not(.icon) {
+.menu-card .known-row button {
   display: grid;
   justify-items: center;
+  align-content: start;
   gap: 2px;
+  margin: 0;
+  padding: 4px 2px;
+  border-color: transparent;
+  background: none;
+  color: inherit;
   text-align: center;
+}
+.menu-card .known-row button:is(:hover, :focus-visible) {
+  border-color: var(--rule);
+  background: var(--paper-hi);
 }
 .known-row small {
   font-size: 11px;
@@ -1427,15 +1437,39 @@ button.unit .cooling + .stamp {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-#context blockquote {
+/* The article of a unit, opened from the Knowledge card. */
+.menu-card.known h2:has(.icon) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.article {
+  max-width: 62ch;
+  max-height: min(56vh, 460px);
+  margin-bottom: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.5;
+}
+.article p {
+  margin: 0 0 10px;
+  white-space: pre-line;
+}
+.article blockquote p {
+  margin: 0;
+}
+blockquote {
   margin: 4px 0 2px;
   padding-left: 10px;
   border-left: 2px solid var(--rule);
 }
-#context blockquote p {
+blockquote p {
   font-style: italic;
 }
-#context blockquote footer {
+.article blockquote {
+  margin: 0 0 12px;
+}
+blockquote footer {
   margin-top: 3px;
   color: var(--ink-soft);
   font-size: 11.5px;
