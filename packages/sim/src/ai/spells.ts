@@ -5,8 +5,8 @@
  */
 import { flies, type UnitDef } from '../defs.js';
 import { isHeld, markOf } from '../rules/reach.js';
-import { emplacedOrMoving, expectedDamage, reaches } from '../rules/spells.js';
-import { H, W, type Living } from '../state.js';
+import { emplacedOrMoving, expectedDamage, reaches, spares } from '../rules/spells.js';
+import { DEVASTATION, H, W, type Living } from '../state.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 
 type View<T> = DeepReadonly<T>;
@@ -95,7 +95,7 @@ function* counted(world: WorldView, me: number, caster: number, spell: string) {
 
     const foe = world.hostile(me, e.owner);
 
-    if (foe ? e.invisible > 0 : toll === summon) {
+    if (foe ? e.invisible > 0 : toll === summon || spares(spell, me, e)) {
       continue;
     }
 
@@ -109,6 +109,22 @@ function* counted(world: WorldView, me: number, caster: number, spell: string) {
 
 const least = (def: Readonly<UnitDef>): number => (TOLLS[def.id] === summon ? 1 : def.cost);
 
+/** What a Spell is worth where its caster stands, over the least it is cast for. */
+function gain(
+  world: WorldView,
+  me: number,
+  caster: Cell & { id: number },
+  def: Readonly<UnitDef>,
+): number {
+  let sum = 0;
+
+  for (const { mark, worth } of counted(world, me, caster.id, def.id)) {
+    sum += reaches(caster, def.range, mark) ? worth : 0;
+  }
+
+  return sum - least(def);
+}
+
 /** Whether a Spell is worth its price where its caster stands. */
 export function worthCasting(
   world: WorldView,
@@ -116,13 +132,46 @@ export function worthCasting(
   caster: Cell & { id: number },
   def: Readonly<UnitDef>,
 ): boolean {
-  let sum = 0;
+  return gain(world, me, caster, def) >= 0;
+}
 
-  for (const { mark, worth } of counted(world, me, caster.id, def.id)) {
-    sum += reaches(caster, def.range, mark) ? worth : 0;
+/** The part of its Storm Power a side lays by for a Spell it has no use for yet. */
+const KEPT_READY = 0.5;
+
+/**
+ * The Spell a Priest prays for. He casts it where he stands, so it is the one that would gain most
+ * there now, a wounded side's Heal as well as an enemy's end. With nothing to gain he keeps one
+ * ready: the Devastation where that is offered, else the most flyers he can well afford, for they
+ * find their prey a long way off.
+ */
+export function prayerFor(
+  world: WorldView,
+  me: number,
+  priest: Cell & { id: number },
+  offered: readonly string[],
+  storm: number,
+): string | null {
+  const defs = offered.filter(hasUse).map((id) => world.def(id));
+  let best: string | null = null;
+  let most = 0;
+
+  for (const def of defs) {
+    const gained = TOLLS[def.id] === summon ? 0 : gain(world, me, priest, def);
+
+    if (def.cost <= storm && gained > most) {
+      best = def.id;
+      most = gained;
+    }
   }
 
-  return sum >= least(def);
+  if (best !== null || offered.includes(DEVASTATION)) {
+    return best ?? DEVASTATION;
+  }
+
+  const ready = defs
+    .filter((def) => TOLLS[def.id] === summon && def.cost <= storm * KEPT_READY)
+    .sort((a, b) => b.spawns - a.spawns || a.cost - b.cost || (a.id < b.id ? -1 : 1));
+  return ready[0]?.id ?? null;
 }
 
 const worths = new Int32Array(W * H);

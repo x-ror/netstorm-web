@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aiMove, loadDefs, World } from '../src/index.js';
-import { castingSpot, worthCasting } from '../src/ai/spells.js';
+import { castingSpot, prayerFor, worthCasting } from '../src/ai/spells.js';
+import { prayable } from '../src/rules/spells.js';
 
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
@@ -76,4 +77,41 @@ test('a Spell is not carried where its bearer would not live to cast it', () => 
   golem.hpMax = 100_000;
   golem.hp = golem.hpMax;
   assert.equal(order()?.t, 'moveTransport');
+});
+
+test('what a Spell spares does not count against it', () => {
+  const { world } = mk('bombexplodelarge');
+  const near = { id: 0, x: 62, y: 20 };
+  [17, 20, 23].forEach((y) => world.spawnBuilding('sunblocker', 1, 60, y));
+  const worth = (spell: string) => worthCasting(world.view(), 2, near, world.def(spell));
+  assert.ok(worth('bombexplodelarge'));
+  // Its own Priest stands by: a blast leaves him be, falling rock does not.
+  const priest = world.priestOf(2)!;
+  [priest.x, priest.y] = [64, 20];
+  assert.ok(worth('bombexplodelarge'));
+  world.spawnBuilding('sunblocker', 1, 56, 20);
+  assert.ok(!worth('bombmeteor'));
+  // Treason takes nothing from who casts it.
+  [14, 17, 20, 23, 26].forEach((y) => world.spawnBuilding('suncannon', 1, 66, y));
+  assert.ok(worth('bombtreason'));
+  [17, 20, 23].forEach((y) => world.spawnBuilding('suncannon', 2, 63, y));
+  assert.ok(worth('bombtreason'));
+});
+
+test('a Priest prays for what would help him where he stands, or keeps flyers ready', () => {
+  const { world } = mk('bombexplodelarge');
+  world.multiplayer = true;
+  const priest = world.priestOf(2)!;
+  const choice = (storm: number) =>
+    prayerFor(world.view(), 2, priest, prayable(world.view()), storm);
+  assert.equal(choice(5000), 'bombspecialone', 'the Devastation, where nothing else is offered');
+  world.spells = 'prayer';
+  assert.equal(choice(5000), 'bombiiitwister');
+  assert.equal(choice(1200), 'bombtwister');
+  assert.equal(choice(500), null, 'nothing he could well afford');
+  // His Temple is hurt.
+  const temple = world.templeOf(2)!;
+  temple.hp = Math.floor(temple.hpMax / 4);
+  [priest.x, priest.y] = [temple.x + 4, temple.y + 4];
+  assert.equal(choice(5000), 'bombheal');
 });
