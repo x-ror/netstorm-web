@@ -481,8 +481,13 @@ try {
   await serving;
   const people = [];
 
-  const arrive = async (address) => {
+  const arrive = async (address, prepare) => {
     const person = await (await browser.newContext()).newPage();
+
+    if (prepare) {
+      await person.addInitScript(prepare);
+    }
+
     person.on('pageerror', (error) => errors.push(error.message));
     await person.goto(address, { waitUntil: 'networkidle' });
     people.push(person);
@@ -495,7 +500,17 @@ try {
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
   await host.locator('select[name=netTeams]').selectOption('vsai');
   await host.locator('select[name=netDifficulty]').selectOption('immortal');
-  const guest = await arrive(invitation.replace(url, `${url}en/`));
+  // The guest's computer thinks slowly once: one answer comes later than the others will wait.
+  const guest = await arrive(invitation.replace(url, `${url}en/`), () => {
+    const listen = Worker.prototype.addEventListener;
+    Worker.prototype.addEventListener = function (type, heed, ...rest) {
+      const late = (event) => {
+        setTimeout(() => heed.call(this, event), window.slowFor ?? 0);
+        window.slowFor = 0;
+      };
+      return listen.call(this, type, type === 'message' ? late : heed, ...rest);
+    };
+  });
   await guest.getByLabel('Your name').fill('Marquis');
   await guest.getByRole('button', { name: 'Join' }).click();
   await host.getByText('Marquis').waitFor();
@@ -557,8 +572,13 @@ try {
       ),
     ),
   );
-  // Behind another tab there are no frames, and the battle goes on all the same.
-  await guest.evaluate(() => Object.defineProperty(document, 'hidden', { get: () => true }));
+  // Behind another tab there are no frames, and the battle goes on all the same, even after it has
+  // had to wait for that player.
+  await guest.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { get: () => true });
+    window.slowFor = 5000;
+  });
+  await host.getByText('Чекаємо, доки наздожене').waitFor();
   await Promise.all(people.map((p) => p.waitForFunction(() => window.ns.world.tick > 110)));
   const hashes = await Promise.all(
     people.map((p) =>

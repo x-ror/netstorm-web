@@ -261,6 +261,7 @@ export async function runMatch(
     wakes.set(reply.player, Math.max(reply.wakeAt, reply.due + 1));
     reply.lines.forEach(explain);
     perf?.record('ai', reply.ms);
+    catchUp();
   });
   /** Whether a side is to be asked for a move on this tick. A side of a mission keeps its own clock,
    * as the original's does; the sides of a skirmish take turns on successive ticks, so that no
@@ -972,21 +973,28 @@ export async function runMatch(
   const hearLine = (heard: Heard): void => {
     if (heard.t === 'turn') {
       lockstep.receive(heard.tick, heard.commands);
-
-      // Behind another tab nothing is drawn and no frame comes, but the others fight on.
-      if (document.hidden) {
-        while (link && stepOnce()) {
-          // Every turn there is.
-        }
-
-        renderer.sync();
-        conclude();
-        heed();
-      }
+      catchUp();
     } else {
       notices.push({ tick: lockstep.latest, heard });
     }
   };
+
+  /** Behind another tab nothing is drawn and no frame comes, but the others fight on: take every step
+   * there is. Whatever a step may wait for has to call this when it comes, a turn and a move of the
+   * computer alike: the server sends no more turns to one who is far behind. */
+  function catchUp(): void {
+    if (!link || !document.hidden) {
+      return;
+    }
+
+    while (link && stepOnce()) {
+      // Every step there is.
+    }
+
+    renderer.sync();
+    conclude();
+    heed();
+  }
 
   /** The battle is the player's own from here on: it steps by itself, and can be paused. */
   function unlink(): void {
