@@ -11,6 +11,7 @@ import {
   type DeepReadonly,
   type Entity,
   type Event,
+  islandAt,
   type Priest,
   Terrain,
   TPS,
@@ -50,6 +51,7 @@ export type TutorialWorld = Pick<
   | 'entities'
   | 'defs'
   | 'terrain'
+  | 'isles'
   | 'attachedGround'
   | 'priestOf'
   | 'at'
@@ -410,24 +412,17 @@ export class Tutorial {
   #islandOfEnemy(): Set<number> {
     const { world } = this;
     const cells = new Set<number>();
-    const open = this.#enemies().flatMap((id) => {
-      const priest = this.world.priestOf(id);
-      return priest ? [[priest.x, priest.y] as const] : [];
-    });
 
-    for (let cell = open.pop(); cell; cell = open.pop()) {
-      const [x, y] = cell;
+    for (const id of this.#enemies()) {
+      const priest = world.priestOf(id);
 
-      if (!world.inside(x, y) || world.terrain[world.at(x, y)] !== Terrain.Island) {
+      if (!priest || world.terrain[world.at(priest.x, priest.y)] !== Terrain.Island) {
         continue;
       }
 
-      if (cells.has(world.at(x, y))) {
-        continue;
+      for (const cell of islandAt(world, world.at(priest.x, priest.y))) {
+        cells.add(cell);
       }
-
-      cells.add(world.at(x, y));
-      open.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
     }
 
     return cells;

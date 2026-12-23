@@ -21,7 +21,7 @@ import {
   takesSlot,
   energyNeed,
 } from '../rules/building.js';
-import { atAltar, captiveOf, holdsCaptive } from '../rules/capture.js';
+import { atAltar, captiveOf, holdsCaptive, islandAt } from '../rules/capture.js';
 import { facesWhenLaid, turns } from '../rules/combat.js';
 import { awaitsEnemy, dearestKnown, handSize } from '../rules/economy.js';
 import { huntRadius } from '../rules/flyers.js';
@@ -723,24 +723,14 @@ function homeOf(turn: Turn): Rect | null {
 
 function islandAbout(world: WorldView, from: Cell): Rect {
   const rect = { x0: from.x, y0: from.y, x1: from.x, y1: from.y };
-  const seen = new Set([world.at(from.x, from.y)]);
 
-  for (const i of seen) {
+  for (const i of islandAt(world, world.at(from.x, from.y))) {
     const x = i % W;
     const y = Math.floor(i / W);
     rect.x0 = Math.min(rect.x0, x);
     rect.y0 = Math.min(rect.y0, y);
     rect.x1 = Math.max(rect.x1, x);
     rect.y1 = Math.max(rect.y1, y);
-
-    for (const [dx, dy] of DIRS) {
-      if (
-        world.inside(x + dx, y + dy)
-        && world.terrain[world.at(x + dx, y + dy)] === Terrain.Island
-      ) {
-        seen.add(world.at(x + dx, y + dy));
-      }
-    }
   }
 
   return rect;

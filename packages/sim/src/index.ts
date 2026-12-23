@@ -62,8 +62,10 @@ export {
   giftsOf,
   holdsCaptive,
   homeIsland,
+  islandAt,
   knowsAll,
   sacrificing,
+  sameIsland,
 } from './rules/capture.js';
 export { barriers, type Barrier } from './rules/fences.js';
 export { FLYER_SCALE, fuelOf, refuelling } from './rules/flyers.js';

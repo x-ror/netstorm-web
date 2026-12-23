@@ -113,6 +113,9 @@ export class World {
   /** Sides each bridge cell joins on (bits as in DIRS). 0 on bridge means it was laid without a
    * piece and joins on every side. */
   readonly links = new Uint8Array(W * H);
+  /** The island each cell of a map's islands is of, from 1; 0 for all other ground. Two islands
+   * that touch are still two (the island id of the original's `isle` objects). */
+  readonly isles = new Uint8Array(W * H);
   /** Time a bridge cell has left, 1 to 7, once it has begun to wear; 0 while it has not. */
   readonly wear = new Uint8Array(W * H);
   /** Bridge cells out of sight under Invisibility, each with the tick it comes back into it. */
@@ -194,6 +197,7 @@ export class World {
     unpackGrid(snapshot.terrain, world.terrain);
     unpackGrid(snapshot.owner, world.owner);
     unpackGrid(snapshot.links, world.links);
+    unpackGrid(snapshot.isles, world.isles);
     unpackGrid(snapshot.wear, world.wear);
     unpackGrid(snapshot.occupant, world.occupant);
 
@@ -231,6 +235,7 @@ export class World {
       terrain: packGrid(this.terrain),
       owner: packGrid(this.owner),
       links: packGrid(this.links),
+      isles: packGrid(this.isles),
       wear: packGrid(this.wear),
       veils: [...this.veils],
       occupant: packGrid(this.occupant),
