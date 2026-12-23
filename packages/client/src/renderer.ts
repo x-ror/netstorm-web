@@ -70,7 +70,7 @@ import {
 } from './effects.js';
 import { hotSpots } from './assets.js';
 import type { UiState } from './ui-state.js';
-import { paintOf } from './owner-colours.js';
+import { colourOf, paintOf } from './owner-colours.js';
 import { unitSound, type Sounds } from './sound.js';
 import { easeOut, hiddenFrom, PresentationTime, progress, VisualStates } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
@@ -590,17 +590,15 @@ export function createWorldRenderer(
     return found;
   }
 
-  /** A rim or bridge frame in the colour of its owner's side: blue for the player and his allies,
-   * red for the enemy, as saved for nobody (owner-colours.ts). While flags are up, no rim has an
-   * owner's colour; the rails of the bridges keep theirs (seen in the game under F7). */
+  /** A rim or bridge frame in the colour of its owner, as saved for nobody (owner-colours.ts). While
+   * flags are up, no rim has an owner's colour; the rails of the bridges keep theirs (seen in the
+   * game under F7). */
   function painted(key: string, owner: number): Texture | undefined {
     if (owner === 0 || (look.banners && paintOf(key) === 'rim')) {
       return textures.get(key);
     }
 
-    return (
-      textures.get(`${key}:${world.hostile(viewer(), owner) ? 'red' : 'blue'}`) ?? textures.get(key)
-    );
+    return textures.get(`${key}:${colourOf(owner)}`) ?? textures.get(key);
   }
 
   /** The owner of the island an Edge Farm grows on: "the alignment of that Temple grows into the

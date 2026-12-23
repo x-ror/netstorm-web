@@ -3,20 +3,17 @@ import { H, Terrain, W, type WorldView } from '@netstorm/sim';
 import { project, TH, TW } from './projection.js';
 import { centerOnScreenPoint, viewCorners } from './camera.js';
 import { hiddenFrom } from './presentation.js';
+import { colourOf, MAP_COLOURS, SIDE_COLOURS } from './owner-colours.js';
 
 /** Minimap pixels per screen pixel of the map at 1×. */
 const SCALE = 0.05;
 const RGBA = 4;
 const OPAQUE = 255;
 const DOT = 2;
-const COLOR = {
-  bridge: 0x8a8f99,
-  crackedBridge: 0x5a5148,
-  hardBridge: 0xb9c2d0,
-  own: 0x5c7a3a,
-  enemy: 0x7a3a3a,
-  neutral: 0x6b5a3a,
-} as const;
+/** Land of nobody and geysers, as the original has them. */
+const NEUTRAL = 0x3f5828;
+const GEYSER = '#a0972b';
+const VIEW = '#ffffff';
 const SKY = [0, 0, 0, 0] as const;
 const BYTE = 8;
 const BYTE_MASK = 0xff;
@@ -26,18 +23,18 @@ function rgba(hex: number): number[] {
   return [hex >> (BYTE * 2), hex >> BYTE, hex].map((c) => c & BYTE_MASK).concat(OPAQUE);
 }
 
-const PIXELS = Object.fromEntries(
-  Object.entries(COLOR).map(([name, hex]) => [name, rgba(hex)]),
-) as Record<keyof typeof COLOR, number[]>;
-const DOT_COLOR = {
-  own: '#9fe870',
-  enemy: '#ff6b6b',
-  geyser: '#66ccff',
-  neutral: '#ffd166',
-  view: '#ffffff',
-} as const;
+const NOBODY = rgba(NEUTRAL);
+const PIXELS = SIDE_COLOURS.map((colour) => rgba(MAP_COLOURS[colour]));
 
-/** The whole map in the same projection, scaled down. A click or drag moves the camera. */
+/** What a side's land, bridges and units are on the minimap. */
+const pixelOf = (owner: number) => PIXELS[SIDE_COLOURS.indexOf(colourOf(owner))]!;
+const dotOf = (owner: number) =>
+  `rgb(${pixelOf(owner)
+    .slice(0, RGBA - 1)
+    .join(' ')})`;
+
+/** The whole map in the same projection, scaled down: land, bridges and units in the colour of their
+ * owner. A click or drag moves the camera. */
 export function createMinimap(
   canvas: HTMLCanvasElement,
   world: WorldView,
@@ -62,25 +59,13 @@ export function createMinimap(
 
   function paintCells(): void {
     for (let i = 0; i < W * H; i++) {
-      const terrain = world.terrain[i];
-      const owner = world.owner[i];
-      let color: readonly number[] = SKY;
-
-      if (terrain === Terrain.HardBridge) {
-        color = PIXELS.hardBridge;
-      } else if (terrain === Terrain.Bridge) {
-        color = PIXELS.bridge;
-      } else if (terrain === Terrain.CrackedBridge) {
-        color = PIXELS.crackedBridge;
-      } else if (terrain === Terrain.Island) {
-        if (owner === viewer()) {
-          color = PIXELS.own;
-        } else {
-          color = owner ? PIXELS.enemy : PIXELS.neutral;
-        }
-      }
-
-      image.data.set(color, i * RGBA);
+      const terrain = world.terrain[i]!;
+      const owner = world.owner[i]!;
+      const land = owner ? pixelOf(owner) : NOBODY;
+      image.data.set(
+        terrain === Terrain.Sky || terrain === Terrain.EdgeFarm ? SKY : land,
+        i * RGBA,
+      );
     }
 
     cellCtx.putImageData(image, 0, 0);
@@ -104,19 +89,13 @@ export function createMinimap(
         continue;
       }
 
-      let color: string = DOT_COLOR.geyser;
-
-      if ('owner' in entity) {
-        color = entity.owner === viewer() ? DOT_COLOR.own : DOT_COLOR.enemy;
-      }
-
       const { sx, sy } = project(entity.x, entity.y);
       const [mx, my] = toMinimap(sx, sy);
-      ctx.fillStyle = color;
+      ctx.fillStyle = 'owner' in entity ? dotOf(entity.owner) : GEYSER;
       ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, DOT, DOT);
     }
 
-    ctx.strokeStyle = DOT_COLOR.view;
+    ctx.strokeStyle = VIEW;
     ctx.lineWidth = 1;
     ctx.beginPath();
 

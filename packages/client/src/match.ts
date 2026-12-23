@@ -34,7 +34,8 @@ import { createControls } from './controls.js';
 import { createHotkeys, keyList } from './hotkeys.js';
 import { knowledgeCard, priestBuilds } from './hud-model.js';
 import { createHud } from './hud.js';
-import type { Atlas } from './assets.js';
+import { paintSides, type Atlas } from './assets.js';
+import { colourOf } from './owner-colours.js';
 import { loudness, sideOf, type Sounds, unitSound } from './sound.js';
 import { createMinimap } from './minimap.js';
 import { describeEvent } from './messages.js';
@@ -174,6 +175,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     new URLSearchParams(location.search).get('perf') === '1'
       ? new PerformanceMonitor(world, app.renderer)
       : undefined;
+  paintSides(data.atlas, data.textures, [...world.players.keys()].map(colourOf));
   const renderer = createWorldRenderer(
     view,
     () => ui.viewer,
