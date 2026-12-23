@@ -35,7 +35,12 @@
   let log: LogLine[] = $state.raw([]);
   let page: Page | null = $state.raw(null);
   let card: Card | null = $state.raw(null);
-  /** The unit of the Knowledge card whose article is read. */
+  /** The encyclopedia's pages about the game as a whole. */
+  const pages = $derived(
+    Object.entries(encyclopedia).flatMap(([id, { title }]) => (title ? [{ id, name: title }] : [])),
+  );
+
+  /** The unit or the page of the Knowledge card whose article is read. */
   let reading: { id: string; name: string } | null = $state.raw(null);
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
   let menu: { x: number; y: number } | null = $state.raw(null);
@@ -503,14 +508,20 @@
 <svelte:window onkeydown={leaveCard} />
 
 {#snippet told(article: Article)}
-  <blockquote>
-    <p>{article.quote}</p>
-    {#if article.by}
-      <footer>{article.by}</footer>
+  {#if article.quote}
+    <blockquote>
+      <p>{article.quote}</p>
+      {#if article.by}
+        <footer>{article.by}</footer>
+      {/if}
+    </blockquote>
+  {/if}
+  {#each article.text as part, i (i)}
+    {#if typeof part === 'string'}
+      <p>{part}</p>
+    {:else}
+      <h3>{part.head}</h3>
     {/if}
-  </blockquote>
-  {#each article.text as paragraph, i (i)}
-    <p>{paragraph}</p>
   {/each}
 {/snippet}
 
@@ -531,7 +542,9 @@
         </dl>
       {:else if reading}
         <h2>
-          <UnitIcon {atlas} type={reading.id} name={reading.name} size={PORTRAIT} />
+          {#if !encyclopedia[reading.id]?.title}
+            <UnitIcon {atlas} type={reading.id} name={reading.name} size={PORTRAIT} />
+          {/if}
           {reading.name}
         </h2>
         <div class="article" tabindex="-1">
@@ -554,6 +567,12 @@
             {/each}
           </div>
         {/each}
+        <h3>{m.hud_how_to_play()}</h3>
+        <div class="pages">
+          {#each pages as { id, name } (id)}
+            <button onclick={() => (reading = { id, name })}>{name}</button>
+          {/each}
+        </div>
       {/if}
       {#if reading}
         <button class="primary" onclick={() => (reading = null)}>← {m.menu_back()}</button>

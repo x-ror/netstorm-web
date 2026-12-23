@@ -9,7 +9,7 @@
       "Use your Altar to Sacrifice captured Priests to the Furies.",
       "Your Priest can build an Altar. Each Altar has five runes - Sun, Wind, Rain, Thunder and Storm - which must be filled in order to complete a Sacrifice. As each rune is filled, one of the supporting bridges leaves the center and when all five are gone, the enemy Priest plunges into the abyss.",
       "In the Campaign when you Sacrifice all the enemy Priests, the mission will usually end successfully.",
-      "In Multiplayer mode Sacrificing has a different meaning. You Sacrifice to get Knowledge from the Furies. In order to get higher level units, you must Upgrade your Altar (by Sacrificing). The Upgraded Altar (there is a level two and a level three Altar) will stay with your island from game to game. (Note that you will not be able to Upgrade an Altar that is not on your home island.) Your Altar's level must match the level of the unit you're trying to get from the Furies.",
+      "In a Skirmish Sacrificing has a different meaning. You Sacrifice to get Knowledge from the Furies. In order to get higher level units, you must Upgrade your Altar (by Sacrificing). The Upgraded Altar (there is a level two and a level three Altar) will stay with your island from game to game. (Note that you will not be able to Upgrade an Altar that is not on your home island.) Your Altar's level must match the level of the unit you're trying to get from the Furies.",
       "Note that when an Altar is destroyed, a captive Priest will go free."
     ]
   },
@@ -36,7 +36,7 @@
       "The Temple is the ultimate center of Energy on each island. Temples take one of three forms: Wind, Rain or Thunder.",
       "As long as your Temple is standing, your Priest will heal during battle. They also confer the following benefits:",
       "1. You may build bridges off of the island containing the Temple.\n2. The island is warded against enemy construction. No enemy may build on it.\n3. Transports may return Storm Crystals to the Temple to turn them to Storm Power.\n4. The island will change to reflect the theme of which ever temple you build.",
-      "These benefits are nearly identical to the Outpost, a key unit in multiplayer play.",
+      "These benefits are nearly identical to the Outpost, a key unit in a Skirmish.",
       "Hit F4 to jump to your Temple during game play."
     ]
   },
@@ -401,7 +401,7 @@
       "A Wind Generator spreads Wind Energy in a radius around it.",
       "Left-click to see the Energy it produces.",
       "You'll need Wind Generators to build Wind-aligned units in battle.",
-      "In Multiplayer mode you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
+      "In a Skirmish you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
     ]
   },
   {
@@ -459,7 +459,7 @@
       "A Thunder Generator spreads Thunder Energy in a radius around it.",
       "Left-click to see the Energy it produces.",
       "You'll need Thunder Generators to build Thunder-aligned units in battle.",
-      "In Multiplayer mode you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
+      "In a Skirmish you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
     ]
   },
   {
@@ -544,7 +544,7 @@
       "A Rain Generator spreads Rain Energy in a radius around it.",
       "Left-click to see the Energy it produces.",
       "You'll need Rain Generators to build Rain-aligned units in battle.",
-      "In Multiplayer mode you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
+      "In a Skirmish you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
     ]
   },
   {
@@ -613,12 +613,220 @@
     "quote": "You can almost feel the power as it takes over the island!",
     "by": "Sar Quinset",
     "text": [
-      "Outposts give you control over an island in Multiplayer play.",
-      "Use your Priest to create Outposts on islands in multiplayer games and take them over. When an Outpost is created you gain four benefits:",
+      "Outposts give you control over an island in a Skirmish.",
+      "Use your Priest to create Outposts on islands in a Skirmish and take them over. When an Outpost is created you gain four benefits:",
       "1. You may build bridges off of the island containing the Outpost.\n2. The island is warded against enemy construction. No enemy may build on it.\n3. Transports may return Storm Crystals to the Outpost to turn them to Storm Power.\n4. Units can be teleported directly from an Outpost, rather than having to travel the entire distance from your Workshops.",
       "The rule for island domination is: The player with the most Outposts on an island dominates. If two players build simultaneously, the island may still remain unowned until one player creates another Outpost there.",
-      "Outposts are only available in multiplayer games.",
+      "Outposts are only available in a Skirmish.",
       "Note: The island you build an outpost on will reflect the theme of your Temple."
+    ]
+  },
+  {
+    "types": [
+      "furies"
+    ],
+    "title": "The Three Furies of Nimbus",
+    "text": [
+      "At the heart of Nimbus a constant storm rages. There the three Furies, Wind, Rain and Thunder, strive in never-ending conflict for control of the world.",
+      "This conflict tears huge chunks of the Hidden Planet up into the sky. Upon these newborn islands live the Nimbians, your people.",
+      "Death and destruction please the Furies. Thus, when you destroy an enemy unit, you are granted one quarter of the Storm Power value of that enemy unit--except for individual Aerial Attackers which do not actually cost any Storm Power to build.",
+      "Even more pleasing to the Furies is the Sacrifice of a Priest. Such Sacrifices cause them to grant the gift of battle Knowledge.",
+      "There is also common Knowledge called \"Sun.\" Sun units can use any type of Energy but are relatively weak.",
+      "Beyond Sun Knowledge each Fury can supply specialized Knowledge. This Knowledge tends to require the Energy of the particular Fury who bestowed it."
+    ]
+  },
+  {
+    "types": [
+      "stormpower"
+    ],
+    "title": "Storm Power",
+    "text": [
+      "Storm Power is like currency: you spend it for every unit you build--except bridges.",
+      "Storm Power is an unstable state of matter between Energy and Time. It is the essence of all that is created or destroyed in Nimbus.",
+      "You can use it to build nearly anything in the world of Nimbus. Remember, though, that everything also requires Energy to build.",
+      "Storm Power appears in the world as Storm Geysers.\nLeft-click on one of your Transports and send it over to a Geyser. The Transport will now automatically circle between the Geyser and your Temple, mining the Storm Power in the form of Storm Crystals, until the Geyser is depleted.\nIt will then, find the next, closest un-depleted Geyser and do the same. Watch your Storm Power crank as your Transports gather the goods!",
+      "The price of a unit is red if you do not have enough Storm Power to build them.",
+      "Destroying enemy units in battle will give you a quarter of their Storm Power value! The rest falls into the war between the Furies below, and eventually it is lofted up again as Storm Geysers."
+    ]
+  },
+  {
+    "types": [
+      "energy"
+    ],
+    "title": "Energy",
+    "text": [
+      "Energy is what helps you build units in battle. There are three types of Energy provided by Temples and Generators: Wind, Rain and Thunder.",
+      {
+        "head": "Building units using Energy"
+      },
+      "Icons next to each thing you build tell you what Energy is needed to complete the structure.",
+      "The icon of a Thunder Cannon tells you that it will need one Thunder Energy - that is, a Thunder Temple or a Thunder Generator must be nearby to satisfy the Cannon's Energy requirement.",
+      "When you see that a unit requires Sun Energy, it means that any sort of Energy will satisfy its requirements.",
+      "For example, a Sun Cannon will accept one of any Energy, be it Rain, Wind, or Thunder.",
+      "Left-click on Temples and Generators to see the Energy they provide."
+    ]
+  },
+  {
+    "types": [
+      "construction"
+    ],
+    "title": "The Priest's Powers of Construction",
+    "text": [
+      "Use your High Priest to build Temples, Workshops, and Altars, and (in a Skirmish) Outposts on any large island--including your own first island. Right-click on him and select the appropriate option. The building will go to your cursor, ready to be placed. (Note that your Priest must be able to walk to the build location.) Once you've placed the building, the Priest will walk to it and begin construction.",
+      "Note that a Priest cannot construct buildings while immobilized.",
+      "Like the Golem, your Priest also serves as a Transport. You can use him to acquire and cast Spells or to transport Storm Crystals. Additionally, the Priest will try to move to a safer location if the bridge underneath him becomes dangerous."
+    ]
+  },
+  {
+    "types": [
+      "knowledge"
+    ],
+    "title": "Knowledge",
+    "quote": "You can read their bleeding guts like a draftsman's blueprint.",
+    "by": "Haldor Hurlmen, Nimbian High Priest and Mechanical Engineer",
+    "text": [
+      "Knowledge gives you the ability to build units in Battle. In a Skirmish, your accumulated Knowledge persists from each battle to the next.",
+      "Once you've acquired Knowledge by Sacrificing High Priests, you can put that Knowledge into production in any Workshop of the appropriate Fury alignment.",
+      "From the outset, you are granted the Knowledge for the Disc Throwers, Sun Cannons, Stone Towers and Sun Generators which you may then put into production with your first Workshop. Everything else will cost you the Sacrifice of some number of Priests.",
+      "Once you've killed some Priests in exchange for the Knowledge you want, that Knowledge will be available to you when you build the appropriate Workshop.",
+      "For instance, I kill three Priests in exchange for the ability to build Thunder Cannons. Now when I build a Thunder Workshop, I can choose to fill one of my slots with Thunder Cannons.",
+      "But if I build a Wind Workshop, I won't be able to build my Thunder Cannons there. Each Workshop can only build the units corresponding to its alignment: Sun units in Sun Workshops, Thunder units in Thunder Workshops, and so on.",
+      "If you have exhausted all of the available slots for a Workshop, it's time to Upgrade, which will increase the number of slots available for additional Knowledge or time to build an additional Workshop."
+    ]
+  },
+  {
+    "types": [
+      "transports"
+    ],
+    "title": "Transports",
+    "text": [
+      "Any cargo-bearing unit, can be Aerial or Ground.",
+      {
+        "head": "Moving the Transport"
+      },
+      "Left-click on a Transport and as you move the cursor around the screen you'll see a cross-hairs any place that's legal to move, and a no-circle any place that's illegal. Left-click someplace legal, and the Transport will move there.",
+      {
+        "head": "Picking up Cargo"
+      },
+      "If you left-click your Transport and then move your cursor over an object that you can pick up, your cursor becomes a hand. If you left-click on that object, your Transport will go pick it up for you.",
+      "You can pick up Storm Crystals, High Priests, and Spells in the form of Obelisks.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time. And a Priest cannot carry another Priest.",
+      {
+        "head": "Dropping Cargo"
+      },
+      "Right-click a cargo-carrying Transport, and choose \"Drop cargo\". This does not apply to Spells, which cannot be dropped.",
+      {
+        "head": "Casting Spells"
+      },
+      "Once a Transport has acquired a Spell, it can cast the Spell an unlimited number of times, provided the player has sufficient Storm Power. The Transport keeps that Spell until the Transport is destroyed, or until it acquires another Spell, supplanting the previous one. Now when you right-click on your Transport, you'll be offered the option to cast the Spell for the indicated amount of Storm Power.",
+      {
+        "head": "General"
+      },
+      "Transports can carry only one Spell at a time.",
+      "Ground Transports will only attract one Aerial Attacker at a time-- Buildings and other units attract three at a time.",
+      "Golem are dumb, and they will walk straight off a bridge if it is broken. All other Transports stop before falling to their deaths.",
+      "If a Priest or a Crystal Crab is standing on a dangerous bridge, it will try to move automatically to a safer position.",
+      "A Rule to Remember:\nYou can't carry your own High Priests in your own Transports."
+    ]
+  },
+  {
+    "types": [
+      "tactics"
+    ],
+    "title": "Tactics in NetStorm",
+    "text": [
+      "It is crucial to understand how your units will fight in battle. Your strategy will depend upon these facts.",
+      "All units will always choose the closest available target. Once locked, they will keep at it until destroyed. Certain defensive units, like Towers, can be interposed to force the attacker to choose a new target. The closest target will be chosen even if it is invulnerable to the attacker!",
+      "When a unit explodes cracked bridge nearby will also crumble. Normal bridge that was adjacent to the unit will crack, or become a jagged end.",
+      "When shooting units explode they also damage every other unit nearby! They may explode from that damage in a chain reaction. Temples also explode in this way.",
+      "Salvaging a unit does not cause such an explosion, but bridge is affected in the same way, as if the unit had exploded.",
+      "You can build units 1) on your home island, 2) on any un-owned island which is connected by bridges to your home island, or 3) off of any bridge that you own.",
+      "When you destroy an enemy unit you get 25% of its Storm Power value. Remember that Whirligigs and Man o' War cost no additional Storm Power to build, and thus return none to you when destroyed. Only their bases will do so.",
+      "When you are targeting an enemy, remember that you must shoot the area where it meets the ground. If your shots are hitting its upper areas, then you're not really shooting it at all.",
+      {
+        "head": "Shooters"
+      },
+      "Shooters in Nimbus automatically target the closest enemy unit so you never have to tell them what to attack.",
+      "Left-click on a Shooter to see its attack range.",
+      "Remember that Shooters that fire in straight lines will target Ground or Aerial Transports but often miss as the Transport passes by."
+    ]
+  },
+  {
+    "types": [
+      "salvage"
+    ],
+    "title": "Salvaging",
+    "text": [
+      "You may Salvage any unit and recoup 25% of the Storm Power you spent to build it.",
+      "If the unit has been damaged, you will recoup less Storm Power. For example, if you build a unit for 400 you can Salvage it for 100. However, if one third of its hit points are gone, you'll only get 66.",
+      "One last thing to know: If the damage goes beyond half of the unit's hit points you will recoup no Storm Power at all.",
+      "Note: Salvaging a unit next to a bridge will make solid bridges crack, and cracked bridges fall."
+    ]
+  },
+  {
+    "types": [
+      "sacrifice"
+    ],
+    "title": "How To Capture and Sacrifice",
+    "quote": "A fevered fear.\nA whetted bone.\nA drop of blood.\nA scream.\nA moan.",
+    "text": [
+      "Capture the High Priest in Battle with one of your Transports, and slaughter him on your Altar in exchange for new Knowledge (in a Skirmish) or to win a mission (in the Campaign).",
+      "Remember: If your Priest is incapacitated or killed he will not be able to perform the Sacrifice!",
+      {
+        "head": "How To Immobilize the Priest"
+      },
+      "Pulverize the enemy Priest with your battle units. When you've reduced him to half of his Hit Points, he'll stop moving, drop anything he's carrying, and a thin force field will form around him, keeping him alive.",
+      "A Priest will not be able to cast a Spell while immobilized nor will he be able to construct buildings.",
+      "Notice that the Priest is constantly regenerating Hit Points, so be sure to keep up a steady barrage or he may regenerate himself enough to flee.",
+      {
+        "head": "How To Bring the Enemy Priest to your Altar"
+      },
+      "Once immobilized, you can send a Transport to pick up the Priest. (Exception: a Priest cannot pick up another Priest.)",
+      "The Priest must be damaged to at least fifty percent, otherwise he will resist being captured.",
+      "When your Transport returns to the Altar, the enemy Priest will be chained in the Sacrificial Circle.",
+      "Note that the Priest draws new life force from whatever Transport is carrying him, and therefore the Priest will be fully healed and un-paralyzed when released by the Transport.",
+      {
+        "head": "How To Send Your Own Priest to the Altar"
+      },
+      "You need a Priest to slaughter a Priest.",
+      "At any time, you may move your Priest to your Altar. If he is ever there at a time when you have an enemy Priest chained in the Sacrificial Circle, the Sacrifice will commence. To move the Priest to the Altar, left-click on him and then left click on the Altar. If an Enemy Priest is bound on the Altar, notice that your cursor appears as a dagger when positioned over the Altar.",
+      "In the Campaign, you Sacrifice a Priest to win. In a Skirmish, you Sacrifice a Priest to gain new Knowledge for your next battle, or to Upgrade your Altar for a chance at even better Knowledge",
+      "In a Skirmish, at the moment the Sacrifice begins, you must choose a gift from the Furies.",
+      "Your gift can be new Knowledge which the Furies will grant you immediately upon completion of the Sacrifice.",
+      "A different gift allows you to Upgrade your Altar. Better Altars grant better Knowledge from the Furies. Note that you will only be able to Upgrade an Altar on your home island, because it is the only island that will persist from battle to battle.",
+      {
+        "head": "How to Perform the Sacrifice"
+      },
+      "Your Priest must ward five runes to complete the Sacrifice. If he is rendered immobile during the Sacrifice the Spell will be broken and the enemy Priest will escape. Likewise, if the Altar takes too much damage the enemy Priest will also escape.",
+      "When the Sacrifice is complete you will be granted your gift: New Knowledge or an Upgraded Altar, as appropriate. When new Knowledge is granted the Altar is consumed. You will need to build a new one to Sacrifice again.",
+      "If you opt for an Upgraded Altar but do not have the chance to use it in this battle, have no fear: this Upgraded Altar will remain on your home island for use in your next battle. Note that you will only be able to Upgrade an Altar on your home island, because it is the only island that will persist from battle to battle.",
+      "Note that when you Sacrifice for Knowledge, it becomes instantly available to you, ready to be put into production by the proper Workshop. Press F6 to Review your new Knowledge.",
+      "If you gain this Knowledge in a Skirmish, it is yours permanently. But in future battles, it will not appear instantly in your Production Window: you will need to put this Knowledge into production in a Workshop in order to make it available."
+    ]
+  },
+  {
+    "types": [
+      "spells"
+    ],
+    "title": "Spells",
+    "quote": "They add a little spice to the carnage.",
+    "by": "Oltor Hammershold, Nimbian battle-cook",
+    "text": [
+      "Transports can acquire and cast Spells that have special effects in the world.",
+      "Spells manifest in the world as Obelisks. Left-click your Transport and then position the cursor over an Obelisk. Left-click again when the hand-cursor appears, and now your Transport will travel to the Obelisk and acquire a Spell. Each transport can possess one Spell. An icon for that Spell will then appear overlaid on the Transport.",
+      "Once a Transport has acquired a Spell, it can cast the Spell an unlimited number of times, provided the player has sufficient Storm Power. The Transport keeps that Spell until destroyed, or until he acquires another Spell--displacing the previous one. Left-click on the Transport to see the range of the Spell. Right-click on the Transport to cast the Spell.",
+      "Once you cast the Spell, your Transport will halt in place until the Spell is cast. This will take a couple of seconds.",
+      "Spells are more common in a Skirmish than in the Campaign.",
+      "Spells do not affect the caster."
+    ]
+  },
+  {
+    "types": [
+      "islands"
+    ],
+    "title": "Neutral Islands",
+    "text": [
+      "Neutral islands appear in a Skirmish only. Board them for additional Storm Power or to endow your Transports with the ability to cast powerful Spells. Spells appear on neutral islands in the form of Obelisks. Neutral Islands can also be claimed as your own with an Outpost."
     ]
   }
 ]

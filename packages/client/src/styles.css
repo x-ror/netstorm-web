@@ -264,6 +264,22 @@ pre {
 .known-row .unknown {
   opacity: 0.6;
 }
+/* The pages about the game as a whole, under the table of the units. */
+.menu-card.known h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.menu-card .pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.menu-card .pages button {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
 .known-row .unknown .icon {
   filter: brightness(0.15);
 }
@@ -1450,6 +1466,9 @@ button.unit .cooling + .stamp {
   overflow-y: auto;
   overscroll-behavior: contain;
   line-height: 1.5;
+}
+.menu-card.known .article h3 {
+  margin: 16px 0 4px;
 }
 .article p {
   margin: 0 0 10px;

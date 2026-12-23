@@ -278,6 +278,10 @@ try {
   await briefing.getByText('спершу вмов кригу танути навспак').waitFor();
   await page.keyboard.press('Escape');
   await briefing.getByRole('button', { name: 'Крижана вежа' }).waitFor();
+  // So does a page about the game, with its headings.
+  await briefing.getByRole('button', { name: 'Тактика' }).click();
+  await briefing.getByRole('heading', { name: 'Стрільці' }).waitFor();
+  await page.keyboard.press('Escape');
   const readAt = await page.evaluate(() => window.ns.world.tick);
   await page.keyboard.press('Escape');
   await briefing.getByRole('button', { name: 'Грати' }).waitFor();
