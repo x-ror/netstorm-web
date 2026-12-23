@@ -120,12 +120,14 @@ export function canBuild(
     return maker;
   }
 
-  if (player.storm < def.cost) {
-    return 'no storm power';
-  }
+  if (!countsForItself(world, player)) {
+    if (player.storm < def.cost) {
+      return 'no storm power';
+    }
 
-  if (player.refresh.some((entry) => entry.type === def.id)) {
-    return 'not ready';
+    if (player.refresh.some((entry) => entry.type === def.id)) {
+      return 'not ready';
+    }
   }
 
   const site = siteError(world, command.player, def, command.x, command.y);
@@ -143,6 +145,16 @@ export function canBuild(
   }
 
   return hasEnergy(world, command.player, def, command.x, command.y) ? null : 'no energy';
+}
+
+/**
+ * Whether the rules leave the price and the clock of a unit to the one who lays it. The original
+ * asks a computer side for neither (FUN_00408740): its AI counts both, but for the flyer that is to
+ * fetch the player's fallen Priest, which it buys into debt (`buyCollector`; seen in The Noose, 300
+ * Storm Power before and -700 after). In a skirmish our own computer plays by a player's rules.
+ */
+function countsForItself(world: WorldView, player: DeepReadonly<Player>): boolean {
+  return !world.multiplayer && player.ai;
 }
 
 /** "Use your High Priest to build Temples, Workshops, and Altars": the building is laid as a site

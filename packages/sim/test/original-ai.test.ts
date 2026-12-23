@@ -127,6 +127,30 @@ test('its transports get no orders on a move that stocks a Workshop or lays a gu
   assert.ok(moves.every((types) => !(types.includes('capturePriest') && types.includes('build'))));
 });
 
+test('it buys a flyer for the fallen Priest into debt, and nothing else', () => {
+  for (const [ai, state, bought] of [
+    [true, 'down', true],
+    [true, 'normal', false],
+    [false, 'down', false],
+  ] as const) {
+    const world = mk();
+    const me = world.players.get(ME)!;
+    me.ai = ai;
+    me.tech = new Set(['sunwalker', 'rainballoon']);
+    me.storm = 300;
+    const shop = world.spawnBuilding('rainfactory', ME, 126, 106);
+    shop.slots = ['rainballoon'];
+    world.spawnBuilding('rainbattery', ME, 134, 114);
+    world.spawnBuilding('rainbattery', ME, 134, 104);
+    const his = world.priestOf(1)!;
+    [his.hp, his.state] = [state === 'down' ? 1 : his.hpMax, state];
+    play(world, 6, { transports: 1 });
+    const flyers = transports(world).filter((t) => t.type === 'rainballoon');
+    assert.equal(flyers.length, bought ? 1 : 0, `${ai} ${state}`);
+    assert.equal(me.storm < 0, bought);
+  }
+});
+
 test('a computer side’s transport stops with its crystal, and again at the Temple', () => {
   for (const [ai, multiplayer, goes] of [
     [true, false, false],
