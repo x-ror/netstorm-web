@@ -61,6 +61,24 @@ export function earn(player: Player, amount: number): void {
   player.storm += Math.trunc(amount * (player.advantage?.gain ?? 1));
 }
 
+/** "Resource Injections - This option allows the furies to send you storm power at discreet
+ * intervals of time" (help 2718): every side of the battle is sent as much, a computer of a high
+ * rank with its share on top, as of all it earns (FUN_004aa060, FUN_00517940). The first comes an
+ * interval after the start. */
+export function inject(world: World): void {
+  const { interval, value } = world.injections;
+
+  if (interval === 0 || world.tick % (interval * TPS) !== 0) {
+    return;
+  }
+
+  for (const player of world.players.values()) {
+    const before = player.storm;
+    earn(player, value);
+    world.emit({ what: 'injection', who: player.id, data: { amount: player.storm - before } });
+  }
+}
+
 /** One piece by weight. The running total is compared with `>=`, as the original does. */
 function drawPiece(world: World): number {
   const weights = BRIDGE_SET_WEIGHTS[world.bridgeSet]!;

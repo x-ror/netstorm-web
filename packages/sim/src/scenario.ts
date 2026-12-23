@@ -13,6 +13,8 @@ import {
   GENERATOR_RANGES,
   GEYSER_INTERVALS,
   GEYSER_PLACEMENTS,
+  INJECTION_INTERVALS,
+  INJECTION_VALUES,
   GEYSER_RESPAWNS,
   GEYSER_STOCK,
   GEYSER_STOCKS,
@@ -61,6 +63,9 @@ export interface MultiplayerOptions {
   respawn?: number;
   /** One of STARTING_GEYSERS. */
   start?: number;
+  /** Seconds, one of INJECTION_INTERVALS, and Storm Power, one of INJECTION_VALUES. */
+  injections?: number;
+  injection?: number;
 }
 
 /** The start of a multiplayer battle: its geysers, and its machinery for new ones. */
@@ -70,6 +75,10 @@ export function startBattle(w: World, options: SkirmishOptions): void {
   if (g) {
     w.multiplayer = true;
     w.spells = SPELL_OPTIONS.find((s) => s === g.spells) ?? 'none';
+    w.injections = {
+      interval: pick(INJECTION_INTERVALS, g.injections, 0),
+      value: pick(INJECTION_VALUES, g.injection, INJECTION_VALUES[0]),
+    };
 
     if (w.spells === 'obelisks') {
       startObelisks(w);

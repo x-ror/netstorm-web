@@ -200,6 +200,22 @@ test('a carrier lays its captive in the centre of the Altar, by its far side, an
   assert.equal(Math.abs(next.golem.x - cx) + Math.abs(next.golem.y - cy), 5);
 });
 
+test('a carrier whose Altar falls on the way goes to its place and stands there with the captive', () => {
+  const world = mk();
+  const altar = world.spawnBuilding('altar', 1, 30, 20);
+  const { golem, red, send } = withCaptive(world, altar.x + 8, altar.y + 8);
+  assert.equal(world.apply(send), null);
+  run(world, TPS);
+  assert.ok(golem.path.length > 0);
+  altar.hp = 0;
+  run(world, 30 * TPS);
+  assert.deepEqual([golem.x, golem.y], [altar.x + 3, altar.y + 3]);
+  assert.deepEqual([golem.goal, golem.carrying, red.state], ['idle', red.id, 'carried']);
+  // Another Altar can be told it.
+  world.spawnBuilding('altar', 1, 20, 25);
+  assert.equal(world.apply(send), null);
+});
+
 test('a captive is chained on an Altar of an ally too, whose Priest sacrifices him', () => {
   const world = mk();
   world.addPlayer(3, 'Friend', 'sun', 0, [], [1]);

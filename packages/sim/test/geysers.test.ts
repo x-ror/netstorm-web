@@ -78,6 +78,68 @@ test('Balanced: a pair of geysers comes up every Geyser Interval while the pool 
   assert.ok(geysersOf(world).length > first);
 });
 
+test('Timed: one geyser comes up every Geyser Interval, whatever the pool holds, off the homes', () => {
+  const world = battle({ placement: 'timed', interval: 30, start: 0 });
+  const before = geysersOf(world).length;
+  assert.equal(world.geysers.loose, 0);
+  run(world, 1);
+  assert.equal(geysersOf(world).length, before + 1);
+  run(world, 30 * TPS);
+  assert.equal(geysersOf(world).length, before + 2);
+  assert.equal(world.geysers.loose, 0);
+  assertWorldInvariants(world);
+});
+
+test('Synced: once the pool holds a geyser for every zone, one comes up in each of the 16', () => {
+  const world = battle({ placement: 'synced', interval: 30, start: 0 });
+  const before = new Set(geysersOf(world).map((g) => g.id));
+  world.geysers.loose = 16 * world.geyserStock - 1;
+  run(world, 1);
+  assert.equal(geysersOf(world).length, before.size);
+  world.geysers.loose = 16 * world.geyserStock;
+  run(world, 30 * TPS);
+  const { x0, y0, x1, y1 } = world.geysers.field;
+  const zones = geysersOf(world)
+    .filter((g) => !before.has(g.id))
+    .map(
+      (g) =>
+        Math.floor(((g.x - x0) * 4) / (x1 - x0)) + 4 * Math.floor(((g.y - y0) * 4) / (y1 - y0)),
+    );
+  assert.ok(zones.length >= 14, `${zones.length}`);
+  assert.equal(new Set(zones).size, zones.length);
+  assert.equal(world.geysers.loose, (16 - zones.length) * world.geyserStock);
+  assertWorldInvariants(world);
+});
+
+test('Resource Injections: the Furies send every side as much, the first after an interval', () => {
+  const world = battle({ placement: 'none', injections: 30, injection: 1000 });
+  world.players.get(2)!.advantage = {
+    gain: 1.5,
+    unitSeconds: 1,
+    pieceSeconds: 1,
+    hand: 6,
+  };
+  run(world, 30 * TPS - 1);
+  assert.equal(world.players.get(1)!.storm, 5000);
+  run(world, 1);
+  assert.equal(world.players.get(1)!.storm, 6000);
+  assert.equal(world.players.get(2)!.storm, 6500);
+  assert.deepEqual(
+    world.events.filter((e) => e.what === 'injection').map((e) => [e.who, e.data.amount]),
+    [
+      [1, 1000],
+      [2, 1500],
+    ],
+  );
+  run(World.fromSnapshot(world.snapshot()), 1);
+  run(world, 30 * TPS);
+  assert.equal(world.players.get(1)!.storm, 7000);
+  // Without the option nothing comes.
+  const plain = battle({ placement: 'none' });
+  run(plain, 60 * TPS);
+  assert.equal(plain.players.get(1)!.storm, 5000);
+});
+
 test('what the killer is not paid, and what Salvage does not return, goes to the pool', () => {
   const world = battle({ placement: 'traditional', respawn: 0.9, start: 0 });
   assert.equal(world.geysers.loose, 0);

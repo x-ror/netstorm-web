@@ -3,6 +3,7 @@ import type {
   Building,
   Entity,
   GeyserState,
+  Injections,
   Player,
   Priest,
   Shot,
@@ -36,6 +37,7 @@ export interface WorldView {
   readonly spells: SpellOption;
   readonly obelisks: { readonly left: number; readonly next: number };
   readonly geysers: DeepReadonly<GeyserState>;
+  readonly injections: Readonly<Injections>;
   readonly terrain: ArrayLike<number>;
   readonly owner: ArrayLike<number>;
   readonly links: ArrayLike<number>;

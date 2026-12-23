@@ -36,6 +36,7 @@ export function hashWorld(world: WorldView, rngState: number, nextId: number): n
   text(world.spells);
   text(JSON.stringify(world.obelisks));
   text(JSON.stringify(world.geysers));
+  text(JSON.stringify(world.injections));
 
   for (let i = 0; i < W * H; i++) {
     byte(world.terrain[i]!);

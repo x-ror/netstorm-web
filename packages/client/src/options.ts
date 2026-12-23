@@ -15,6 +15,8 @@ import {
   GEYSER_STOCK,
   GEYSER_STOCKS,
   HANDOUTS,
+  INJECTION_INTERVALS,
+  INJECTION_VALUES,
   HAND_SIZE,
   SIDE_COUNTS,
   SPELL_OPTIONS,
@@ -79,6 +81,9 @@ export interface MatchOptions {
   geyserPlacement: GeyserPlacement;
   geyserInterval: number;
   geyserRespawn: number;
+  /** "Resource Injections" (seconds, 0 for none) and "Injection Value" of a skirmish. */
+  injections: number;
+  injection: number;
   /** "Generator Range" of a skirmish: cells a Temple's or Generator's Energy reaches. */
   generatorRange: number;
   /** The difficulty of the campaign: which of each chapter's three files is played. */
@@ -214,6 +219,8 @@ export const GEYSER_PLACEMENT_LABELS: Record<GeyserPlacement, () => string> = {
   none: m.menu_none,
   traditional: m.menu_placement_traditional,
   balanced: m.menu_placement_balanced,
+  synced: m.menu_placement_synced,
+  timed: m.menu_placement_timed,
 };
 export const MAX_STORM = 100_000;
 export const MAX_SEED = 0x7fffffff;
@@ -241,6 +248,8 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   geyserPlacement: 'balanced',
   geyserInterval: 60,
   geyserRespawn: 1,
+  injections: 0,
+  injection: INJECTION_VALUES[0],
   spells: 'none',
   campaignLevel: 'normal',
   generatorRange: 30,
@@ -283,6 +292,8 @@ export function normalizeOptions(
       GEYSER_PLACEMENTS.find((id) => id === raw.geyserPlacement) ?? d.geyserPlacement,
     geyserInterval: oneOf(GEYSER_INTERVALS, Number(raw.geyserInterval), d.geyserInterval),
     geyserRespawn: oneOf(GEYSER_RESPAWNS, Number(raw.geyserRespawn), d.geyserRespawn),
+    injections: oneOf(INJECTION_INTERVALS, Number(raw.injections), d.injections),
+    injection: oneOf(INJECTION_VALUES, Number(raw.injection), d.injection),
     spells: SPELL_OPTIONS.find((id) => id === raw.spells) ?? d.spells,
     campaignLevel: CAMPAIGN_LEVELS.find((id) => id === raw.campaignLevel) ?? d.campaignLevel,
     generatorRange: oneOf(GENERATOR_RANGES, Number(raw.generatorRange), d.generatorRange),
@@ -312,6 +323,8 @@ const BATTLE_OPTIONS = [
   'geyserPlacement',
   'geyserInterval',
   'geyserRespawn',
+  'injections',
+  'injection',
   'spells',
   'generatorRange',
   'bridges',

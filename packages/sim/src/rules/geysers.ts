@@ -401,7 +401,7 @@ export function tickGeysers(world: World): void {
 
   g.next = world.tick + g.interval * TPS;
   const money = world.geyserStock;
-  const anywhere = { allow: { island: true, sky: true }, avoid: [] };
+  const anywhere = { allow: { island: true, sky: true }, avoid: [] as Rect[] };
 
   if (g.placement === 'balanced') {
     // In a Duel the homes are kept clear all through the battle (0x4aa384).
@@ -409,13 +409,24 @@ export function tickGeysers(world: World): void {
     return;
   }
 
-  if (g.placement === 'traditional' && (money < g.loose || g.made < g.floor)) {
-    const state = { s: g.seed || BATTLE_SEED };
-
-    if (spawn(world, g.field, state, anywhere, SPOT_TRIES)) {
+  const state = { s: g.seed || BATTLE_SEED };
+  const make = (rect: Rect, spot: Spot) => {
+    if (spawn(world, rect, state, spot, SPOT_TRIES)) {
       g.loose = Math.max(0, g.loose - money);
     }
 
     g.seed = state.s;
+  };
+
+  if (g.placement === 'timed') {
+    // Whether the pool holds anything or not, but never by the homes.
+    make(g.field, { ...anywhere, avoid: clearOfHomes(world) });
+  } else if (g.placement === 'synced' && g.loose >= ZONES * money) {
+    // The pool waits till it holds a geyser for every zone.
+    for (let z = 1; z <= ZONES; z++) {
+      make(zoneOf(g.field, z), anywhere);
+    }
+  } else if (g.placement === 'traditional' && (money < g.loose || g.made < g.floor)) {
+    make(g.field, anywhere);
   }
 }

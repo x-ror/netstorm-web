@@ -89,7 +89,9 @@
 - [x] Свій острівець, відрізаний від Храму, юнітів не тримає (`FUN_00479b80`)
 - [x] ШІ без свого вівтаря везе полоненого на вівтар союзника або до свого Храму й стоїть там
 
-Невідомо (`?`): чи тьмяніють без енергії споруди Жерця; що стає з бранцем, коли Вівтар зникає дорогою; 12 зі 161 клітинки мостів місій торкаються лише ферм.
+- [x] Опції Resource Injections та Injection Value, розміщення гейзерів Synced і Timed
+
+Опції таблиці оригіналу, яких у нас ще немає (див. «Опції бою» в `game-rules.md`): Knowledge (Shared), Island Dynamics, Living World, Allow Sending Money, Alliances і Alliances Breakable, AI Opponents = North vs South.
 
 ## 0. Інфраструктура
 - [x] CI: GitHub Actions — `npm ci`, `npm run check`, browser smoke
