@@ -1052,6 +1052,104 @@ test('a balloon flies round the guns on the straight way to a fallen Priest and 
   assert.equal(balloon.hp, balloon.hpMax);
 });
 
+test('guns about a fallen Priest that would bring down any carrier are shot at first', () => {
+  const world = equipWorkshops(mk());
+  const player = world.players.get(2)!;
+  player.storm = 5000;
+  const priest = world.priestOf(1)!;
+  priest.state = 'down';
+  priest.hp = 1;
+  // Ground of the side's own within reach of his island, and his guns about him.
+  world.addIsland(82, 130, 12, 12, 2);
+  world.addIsland(93, 99, 60, 1, 2);
+  world.addIsland(93, 99, 1, 31, 2);
+
+  for (const [x, y] of [
+    [66, 150],
+    [70, 150],
+    [74, 150],
+    [70, 154],
+  ] as const) {
+    world.spawnBuilding('sunarcher', 1, x, y);
+  }
+
+  world.spawnBuilding('rainbattery', 2, 84, 132);
+  world.spawnBuilding('sunbattery', 2, 88, 132);
+  world.invalidateTerrain();
+
+  for (const e of world.entities.values()) {
+    if (e.kind === 'transport' && e.owner === 2) {
+      e.hp = 50;
+    }
+  }
+
+  const told: string[] = [];
+  aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (line) =>
+    told.push(line),
+  );
+  assert.ok(told.some((line) => line.includes('guns for those about him')));
+});
+
+test('a side that lost its Temple lives on by its Outpost: it buys a transport there', () => {
+  const world = mk();
+  const player = world.players.get(2)!;
+  const temple = world.templeOf(2)!;
+  player.storm = 900;
+  player.tech.add('outpost');
+  equipWorkshops(world);
+  world.spawnBuilding('outpost', 2, temple.x - 6, temple.y);
+  // The Energy the Temple gave.
+  world.spawnBuilding('rainbattery', 2, temple.x + 9, temple.y - 3);
+  world.spawnBuilding('rainbattery', 2, temple.x + 9, temple.y + 1);
+  temple.hp = 0;
+  world.priestOf(2)!.state = 'down'; // nobody to raise another
+  world.priestOf(2)!.hp = 1;
+
+  for (const e of world.entities.values()) {
+    if (e.kind === 'transport' && e.owner === 2) {
+      world.entities.delete(e.id);
+    }
+  }
+
+  world.step();
+  assert.equal(world.templeOf(2), undefined);
+  const orders = aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory());
+  // No geyser can be walked to, so one that flies; a Golem would take a Temple.
+  const balloon = orders.find((c) => c.t === 'build' && c.type === 'sunballoon');
+  assert.ok(balloon);
+  world.step([balloon]);
+  assert.ok([...world.entities.values()].some((e) => e.kind === 'transport' && e.owner === 2));
+});
+
+test('with no Temple left to go for, the side goes for whoever holds its own Priest', () => {
+  const world = mk();
+  const [mine, his] = [world.priestOf(2)!, world.priestOf(1)!];
+  // Enough to push for the enemy.
+  world.players.get(2)!.storm = 5000;
+  world.spawnBuilding('suncannon', 2, 142, 84);
+  const targets = () => {
+    const told: string[] = [];
+    aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (line) =>
+      told.push(line),
+    );
+    return told.find((line) => line.includes('bridge targets')) ?? '';
+  };
+  const captor = world.spawnTransport('sunwalker', 1, 66, 156);
+  captor.carrying = mine.id;
+  mine.state = 'carried';
+  mine.carriedBy = captor.id;
+  const held = [...world.entities.values()].find((e) => e.kind === 'transport' && e.owner === 2)!;
+  assert.ok(held.kind === 'transport');
+  held.carrying = his.id;
+  his.state = 'carried';
+  his.carriedBy = held.id;
+  // His Temple comes first while it stands.
+  assert.ok(!targets().includes('66,156'));
+  world.templeOf(1)!.hp = 0;
+  world.step();
+  assert.ok(targets().includes('the enemy at 66,156'));
+});
+
 test('a Workshop makes a transport that flies before anything else for a Priest nothing walks to', () => {
   const world = mk();
   world.players.get(2)!.storm = 5000;

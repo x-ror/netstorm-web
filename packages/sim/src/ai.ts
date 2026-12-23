@@ -209,7 +209,7 @@ function aiMoveOn(
   };
   const transports = owned<Transport>(world, me, 'transport');
   // Ground the transports can walk to now; joining anything else is what a bridge is for.
-  const home = world.templeOf(me);
+  const home = homeOf(world, me);
   const reached = home ? walkableFrom(world, me, home) : null;
   const geysers = home && reached ? reachableGeysers(world, me, home, reached) : [];
   const bounds = ownBounds(world, me);
@@ -315,6 +315,14 @@ function aiMoveOn(
   because('the own Priest lies under enemy guns: guns that reach the ones on him');
   saving += rescue;
   move.budget -= rescue;
+
+  // Nobody would live to carry him off, nor can one be bought that would.
+  if (captive && ways && soonest >= NO_WAY_BACK && catchFare === 0) {
+    const fare = Math.min(move.budget, clearWay(world, move, memory, bounds, reached, captive));
+    because('an enemy Priest is down and no carrier would live: guns for those about him');
+    saving += fare;
+    move.budget -= fare;
+  }
 
   if (defend > 0) {
     defendGround(world, move, pressure, bounds);
@@ -1025,7 +1033,7 @@ function templeElsewhere(
 function buildAltar(world: WorldView, move: Move): void {
   const def = world.defs.get(ALTAR);
   const priest = world.priestOf(move.me);
-  const home = world.templeOf(move.me);
+  const home = homeOf(world, move.me);
 
   if (
     !def
@@ -1201,7 +1209,7 @@ function equip(world: WorldView, move: Move, wings: boolean, taken: number | nul
     .map((fury) => world.defs.get(`${fury}factory`))
     .find((def) => def && !workshops.some((b) => b.type === def.id));
   const priest = world.priestOf(move.me);
-  const home = world.templeOf(move.me);
+  const home = homeOf(world, move.me);
 
   // A Workshop is worth raising when there is Storm Power left for the cheapest unit it is for:
   // a Workshop with nothing to make from it would only stand there.
@@ -1603,7 +1611,7 @@ function keepCaptive(world: WorldView, move: Move, t: View<Transport>): void {
     }
   }
 
-  const home = world.templeOf(move.me);
+  const home = homeOf(world, move.me);
 
   if (!home) {
     return;
@@ -1665,7 +1673,7 @@ function newTransport(
   stranded: boolean,
   savings = TRANSPORT_SAVINGS,
 ): void {
-  const home = world.templeOf(move.me);
+  const home = homeOf(world, move.me);
 
   if (!home) {
     return;
@@ -1731,7 +1739,7 @@ function buyCatcher(
   ways: Ways,
   soonest: number,
 ): number {
-  const home = world.templeOf(move.me) ?? world.priestOf(move.me);
+  const home = homeOf(world, move.me) ?? world.priestOf(move.me);
   const kinds = transportKinds(world, move.me);
   const sites: { def: Readonly<UnitDef>; x: number; y: number; time: number }[] = [];
 
@@ -1872,12 +1880,18 @@ function centre(b: View<Building>): { x: number; y: number } {
   return { x: b.x + (b.fx >> 1), y: b.y + (b.fy >> 1) };
 }
 
+/** Where a side lives: its Temple or, with that gone, an Outpost, which takes its crystals, holds
+ * its ground and lets it bridge as well. */
+function homeOf(world: WorldView, me: number): View<Building> | undefined {
+  return world.templeOf(me) ?? world.depotsOf(me)[0];
+}
+
 const distance = (ax: number, ay: number, bx: number, by: number) =>
   Math.abs(ax - bx) + Math.abs(ay - by);
 
 /** Every geyser with stock, nearest to the Temple first: what an Aerial Transport can work. */
 function geysersFor(world: WorldView, me: number): View<Geyser>[] {
-  const home = world.templeOf(me);
+  const home = homeOf(world, me);
 
   if (!home) {
     return [];
@@ -1970,7 +1984,7 @@ function waysTo(world: WorldView, move: Move, to: { x: number; y: number }): Way
   }
 
   const grid = airGrid(world, move);
-  const goal = world.buildingsOf(me).find((b) => b.type === ALTAR) ?? world.templeOf(me);
+  const goal = world.buildingsOf(me).find((b) => b.type === ALTAR) ?? homeOf(world, me);
   const [x, y] = goal ? centreOf(goal) : [0, 0];
   return { steps, fire, air: airWays(grid, to), airHome: goal ? airWays(grid, { x, y }) : null };
 }
@@ -2393,7 +2407,7 @@ function bridgeTargets(
     && world.templeOf(prefer)
       ? prefer
       : undefined;
-  const home = world.templeOf(me);
+  const home = homeOf(world, me);
 
   if (!home) {
     return [];
@@ -2455,7 +2469,12 @@ function bridgeTargets(
     }
   }
 
-  const nearest = enemies.sort(byDistance).slice(0, 1);
+  // With no Temple to go for, whoever holds the own Priest comes first: nobody else raises an Altar
+  // or a Temple, and he is free once his captor or the Altar he is on is gone.
+  const holder = enemies.some((t) => t.temple) ? undefined : captorOf(world, me);
+  const nearest: Target[] = holder
+    ? [{ x: holder.x, y: holder.y, enemy: true }]
+    : enemies.sort(byDistance).slice(0, 1);
 
   // A Priest who paces about his island would have the bridge turn after him every move: it is
   // headed for where he was, until he strays.
@@ -3518,7 +3537,28 @@ function enemyMarks(world: WorldView, me: number, target: Target): Mark[] {
     }
   }
 
+  const holder = captorOf(world, me);
+
+  if (holder) {
+    marks.push(holder);
+  }
+
   return marks.length ? marks : [target];
+}
+
+/** The enemy's transport the own Priest is carried by, or the enemy's Altar he is chained on. */
+function captorOf(world: WorldView, me: number): Mark | undefined {
+  const priest = world.priestOf(me);
+  const id = priest?.state === 'carried' ? priest.carriedBy : (priest?.chainedAt ?? null);
+  const holder = id === null || id === undefined ? undefined : world.entities.get(id);
+
+  if (holder?.kind === 'building' && world.hostile(holder.owner, me)) {
+    return { x: holder.x, y: holder.y, fx: holder.fx, fy: holder.fy };
+  }
+
+  return holder?.kind === 'transport' && world.hostile(holder.owner, me)
+    ? { x: holder.x, y: holder.y }
+    : undefined;
 }
 
 /** The square of the straight distance from a point to the nearest cell of a mark's footprint:
@@ -3862,10 +3902,48 @@ function freePriest(
         || a.id - b.id,
     )[0];
 
-  if (!on) {
+  return on ? strike(world, move, memory, bounds, reached, on, priest) : 0;
+}
+
+/**
+ * His Priest lies among guns that would bring down whatever comes for him: the one of them nearest
+ * to the own ground is brought down first, then the next. Returns the price of a gun to be saved.
+ */
+function clearWay(
+  world: WorldView,
+  move: Move,
+  memory: AiMemory | undefined,
+  bounds: Bounds | null,
+  reached: Uint8Array | null,
+  captive: { x: number; y: number },
+): number {
+  if (!bounds || !reached) {
     return 0;
   }
 
+  const about = move.guns.filter((b) => {
+    const def = world.def(b.type);
+    return (
+      covers(world, b, captive)
+      || (def.airRange > 0 && inCircle(def, b.x, b.y, def.airRange, boxOf(captive, 0)))
+    );
+  });
+  const marks = about.map((b) => ({ x: b.x, y: b.y, fx: b.fx, fy: b.fy }));
+  const head = marks.length ? headsNear(world, move.me, bounds, reached, marks)[0] : undefined;
+  const on = head && about.sort((a, b) => nearRect(head, a) - nearRect(head, b) || a.id - b.id)[0];
+  return on ? strike(world, move, memory, bounds, reached, on) : 0;
+}
+
+/** Lay guns where they reach an enemy gun, by a spot of the side's own first if one is given. */
+function strike(
+  world: WorldView,
+  move: Move,
+  memory: AiMemory | undefined,
+  bounds: Bounds,
+  reached: Uint8Array,
+  on: View<Building>,
+  spot?: { x: number; y: number },
+): number {
   const mark: Mark = { x: on.x, y: on.y, fx: on.fx, fy: on.fy };
   const target: Target = { ...centre(on), enemy: true };
   let covering = world
@@ -3875,7 +3953,7 @@ function freePriest(
   const heads = headsNear(world, move.me, bounds, reached, [mark]);
   const before = move.actions;
 
-  for (const head of [priest, ...heads]) {
+  for (const head of [...(spot ? [spot] : []), ...heads]) {
     while (
       covering < GUARD
       && move.actions < move.params.actionsPerMove
