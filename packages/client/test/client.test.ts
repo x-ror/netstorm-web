@@ -606,18 +606,23 @@ test('the encyclopedia tells of every unit there is to know, the same in both la
   const ukrainian = encyclopediaOf(articles, translation);
   assert.deepEqual(Object.keys(translation).sort(), articles.map(({ types }) => types[0]!).sort());
 
-  for (const [type, { quote, by, text }] of Object.entries(english)) {
+  // The same headings and paragraphs, of the same lines.
+  const shape = ({ text }: Article): (number | 'head')[] =>
+    text.map((part) => (typeof part === 'string' ? part.split('\n').length : 'head'));
+
+  for (const [type, article] of Object.entries(english)) {
     const ours = ukrainian[type]!;
-    assert.notEqual(ours.quote, quote, type);
-    assert.equal(ours.by === undefined, by === undefined, type);
-    // The same paragraphs, of the same lines.
-    assert.deepEqual(
-      ours.text.map((part) => part.split('\n').length),
-      text.map((part) => part.split('\n').length),
-      type,
-    );
-    assert.ok(!/<|&\w+;/.test([quote, by, ...text].join()), `${type}: markup left in`);
+    assert.deepEqual(Object.keys(ours).sort(), Object.keys(article).sort(), type);
+    assert.notDeepEqual(ours.text, article.text, type);
+    assert.deepEqual(shape(ours), shape(article), type);
+    assert.ok(!/<|&\w+;/.test(JSON.stringify(article)), `${type}: markup left in`);
   }
+
+  // The pages about the game as a whole have titles, the articles of the units have quotations.
+  const pages = Object.keys(english).filter((type) => english[type]!.title);
+  assert.deepEqual(pages.slice(0, 3), ['furies', 'stormpower', 'energy']);
+  assert.ok(pages.includes('sacrifice') && pages.every((type) => !defs.has(type)));
+  assert.ok(Object.values(english).every(({ title, quote }) => title || quote !== undefined));
 
   // The Knowledge of every Fury, every spell, and what is there from the start.
   const known = knowledgeTable(new Set()).flatMap(({ units }) => units.map(({ id }) => id));

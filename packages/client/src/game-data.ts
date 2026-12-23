@@ -333,19 +333,24 @@ export function translateMissions(raw: unknown, translation: unknown): unknown {
   });
 }
 
-/** What the original's encyclopedia says of a unit: a quotation, whose it is, and paragraphs. */
+/**
+ * What the original's encyclopedia says of a unit, or of the game as a whole: a quotation, whose it
+ * is, and paragraphs, with headings among them. Only a page about the game has a title.
+ */
 export interface Article {
-  quote: string;
+  title?: string;
+  quote?: string;
   by?: string;
-  text: string[];
+  text: (string | { head: string })[];
 }
 
-/** The articles by the type each is about. */
+/** The articles by the type each is about, then the pages by their names (`tactics`). */
 export type Encyclopedia = Readonly<Record<string, Article>>;
 
 /**
  * The encyclopedia by type, from the articles scripts/encyclopedia.py takes out of the original,
  * each for one type or several; `translation` has them in another language, by the first type.
+ * The pages about the game follow in the order they are to be read.
  */
 export function encyclopediaOf(
   articles: readonly (Article & { types: string[] })[],
