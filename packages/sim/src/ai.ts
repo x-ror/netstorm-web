@@ -44,10 +44,11 @@ import { canMake, energyIcons, refundOf, takesSlot } from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
+import { castingSpot, hasUse, stillAbout, worthCasting } from './ai/spells.js';
 import { facesWhenLaid, turns } from './rules/combat.js';
 import { boxOf, inArc, inCircle, inLine, sideOf } from './rules/reach.js';
 import type { DeepReadonly, WorldView } from './view.js';
-import type { Building, Crystal, Entity, Geyser, Living, Priest, Transport } from './state.js';
+import type { Building, Crystal, Entity, Geyser, Priest, Transport } from './state.js';
 
 type View<T> = DeepReadonly<T>;
 
@@ -394,10 +395,10 @@ function aiMoveOn(
   guardAltar(world, move);
   because('a captive on the Altar: guns kept about it');
 
-  fetchSpell(world, move, transports, reached);
+  fetchSpell(world, move, transports);
   because('a Spell on an Obelisk in reach: a transport fetches it');
   castSpells(world, move, transports);
-  because('enough enemies in range of a carried Spell: cast');
+  because('a carried Spell is worth its price: cast, or taken to where it is worth most');
   equip(world, move, geysers.length === 0 || (captures && (memory?.pushing ?? false)), shop);
   because('Workshops: a Workshop for a Fury it knows, filled slots, an Upgrade');
   // Toward the enemy once the economy is up, and the AI's guns outweigh his for the level.
@@ -1295,36 +1296,6 @@ function equip(world: WorldView, move: Move, wings: boolean, taken: number | nul
   }
 }
 
-/* biome-ignore-start lint/style/noMagicNumbers: thresholds of an invented opponent */
-/**
- * When a Spell is worth its Storm Power to the AI, given what stands in its range: enemies and
- * friends on the ground and in the air, and friends with less than half of their hit points. All
- * invented. Spells that are missing here (Invisibility, Bridge Harden) the AI does not use.
- */
-type Reach = { foes: number; friends: number; foesAir: number; friendsAir: number; hurt: number };
-const STRIKE = (r: Reach) => r.foes >= 2 && r.foes > r.friends * 2;
-const SUMMON = (r: Reach) => r.foes >= 1;
-const SPELL_USE: Readonly<Record<string, (r: Reach) => boolean>> = {
-  bombexplodesmall: STRIKE,
-  bombexplodemedium: STRIKE,
-  bombexplodelarge: STRIKE,
-  bomblightingwave: STRIKE,
-  bomblightingzap: STRIKE,
-  bombmeteor: STRIKE,
-  bombspecialone: STRIKE,
-  bombgraviton: (r) => r.foesAir >= 1 && r.friendsAir === 0,
-  bombheal: (r) => r.hurt >= 2 && r.foes + r.foesAir === 0,
-  bombparalyze: (r) => r.foes + r.foesAir >= 2 && r.friends + r.friendsAir === 0,
-  bombtreason: (r) => r.foes >= 2,
-  bombtwister: SUMMON,
-  bombiitwister: SUMMON,
-  bombiiitwister: SUMMON,
-  bombimano: SUMMON,
-  bombiimano: SUMMON,
-  bombiiimano: SUMMON,
-};
-/* biome-ignore-end lint/style/noMagicNumbers: see above */
-
 /** A transport, or the Priest, that may hold and cast a Spell. */
 type Caster = View<Transport> | View<Priest>;
 
@@ -1355,37 +1326,11 @@ function prayForDevastation(world: WorldView, move: Move): void {
   move.commands.push({ t: 'pray', player: move.me, spell: DEVASTATION });
 }
 
-/** Whether a unit stands within `range` cells of a caster, as rules/spells.ts measures it. */
-function inReach(t: Caster, e: View<Living>, range: number): boolean {
-  const [fx, fy] = e.kind === 'building' ? [e.fx, e.fy] : [1, 1];
-  const dx = Math.max(e.x - t.x, 0, t.x - (e.x + fx - 1));
-  const dy = Math.max(e.y - t.y, 0, t.y - (e.y + fy - 1));
-  return dx * dx + dy * dy <= range * range;
-}
+/** Steps to the spot from which on the price of a carried Spell is kept back (invented). */
+const SPELL_SAVING_STEPS = 30;
 
-/** What stands around a caster within the range of its Spell. */
-function inRange(world: WorldView, t: Caster, range: number): Reach {
-  const reach: Reach = { foes: 0, friends: 0, foesAir: 0, friendsAir: 0, hurt: 0 };
-
-  for (const e of world.entities.values()) {
-    if (!('hp' in e) || e.id === t.id || e.hp <= 0 || e.invisible > 0 || !inReach(t, e, range)) {
-      continue;
-    }
-
-    const air = e.kind === 'flyer' || (e.kind === 'transport' && flies(world.def(e.type)));
-
-    if (world.hostile(t.owner, e.owner)) {
-      reach[air ? 'foesAir' : 'foes']++;
-    } else {
-      reach[air ? 'friendsAir' : 'friends']++;
-      reach.hurt += e.hp * 2 < e.hpMax ? 1 : 0;
-    }
-  }
-
-  return reach;
-}
-
-/** Cast the Spell of each transport that has one, where it stands, when it is worth it. */
+/** Cast each Spell that is worth its price: the Priest his where he stands, a transport where it
+ * is worth most, once it has walked or flown there. */
 function castSpells(world: WorldView, move: Move, transports: View<Transport>[]): void {
   const priest = world.priestOf(move.me);
   // The Priest casts what he prayed for like a transport, standing on his feet.
@@ -1393,46 +1338,129 @@ function castSpells(world: WorldView, move: Move, transports: View<Transport>[])
     priest?.state === 'normal' && priest.praying === 0 ? [...transports, priest] : transports;
 
   for (const t of casters) {
-    const def = t.spell === null ? undefined : world.defs.get(t.spell);
-    const wanted = t.spell === null ? undefined : SPELL_USE[t.spell];
+    const def = t.spell !== null && hasUse(t.spell) ? world.def(t.spell) : undefined;
 
-    if (!def || !wanted || t.casting > 0 || t.paralyzed > 0 || def.cost > move.budget) {
+    if (
+      !def
+      || t.casting > 0
+      || t.paralyzed > 0
+      || def.cost > move.budget
+      || stillAbout(world, move.me, def.id)
+    ) {
       continue;
     }
 
-    if (wanted(inRange(world, t, def.range))) {
-      move.budget -= def.cost;
+    if (t.kind === 'priest') {
+      if (worthCasting(world, move.me, t, def)) {
+        move.budget -= def.cost;
+        move.commands.push({ t: 'castSpell', player: move.me, transport: t.id });
+      }
+
+      continue;
+    }
+
+    const spot = spellSpot(world, move, t, def);
+
+    if (!spot) {
+      continue;
+    }
+
+    // The price is kept back only once the bearer is nearly there.
+    move.budget -= spot.steps <= SPELL_SAVING_STEPS ? def.cost : 0;
+
+    if (spot.x === t.x && spot.y === t.y) {
       move.commands.push({ t: 'castSpell', player: move.me, transport: t.id });
+    } else {
+      send(world, move, t, spot);
     }
   }
 }
 
-/** Send one idle transport to an Obelisk it can get to, while none of them has a Spell. */
-function fetchSpell(
+/** Where a transport with empty hands takes its Spell; null if nowhere it would live to cast it. */
+function spellSpot(
   world: WorldView,
   move: Move,
-  transports: View<Transport>[],
-  reached: Uint8Array | null,
-): void {
-  const free = transports.find((t) => t.goal === 'idle' && t.carrying === null);
+  t: View<Transport>,
+  def: Readonly<UnitDef>,
+): { x: number; y: number; steps: number } | null {
+  if (t.carrying !== null) {
+    return null;
+  }
 
-  if (!free || transports.some((t) => t.spell !== null || t.goal === 'obelisk')) {
+  const { speed } = world.def(t.type);
+
+  if (flies(world.def(t.type))) {
+    const grid = airGrid(world, move);
+    const ways = airWays(grid, t);
+    return castingSpot(world, move.me, t, def, (i) => {
+      const { time, harm } = airTrip(ways, { x: i % W, y: (i / W) | 0 }, speed);
+      const free = !world.occupant[i];
+      return free && harm + grid[i]! * def.castTime < t.hp ? time * speed : -1;
+    });
+  }
+
+  const { steps, fire } = walksFrom(world, move, [t]);
+  return castingSpot(world, move.me, t, def, (i) => {
+    const harm = fire[i]! / speed + move.threat[i]! * def.castTime;
+    return harm < t.hp ? steps[i]! : -1;
+  });
+}
+
+/** Send a transport to a cell, a flyer by the best way there, unless it is on its way already. */
+function send(
+  world: WorldView,
+  move: Move,
+  t: View<Transport>,
+  to: { x: number; y: number },
+): void {
+  const { x, y } = flies(world.def(t.type)) ? airLeg(airWays(airGrid(world, move), to), t) : to;
+  const end = t.path.at(-1);
+
+  if (t.goal !== 'idle' || end?.[0] !== x || end[1] !== y) {
+    move.commands.push({ t: 'moveTransport', player: move.me, transport: t.id, x, y });
+  }
+}
+
+/** Send the nearest transport with empty hands that lives to be there to an Obelisk, while none of
+ * them has a Spell. */
+function fetchSpell(world: WorldView, move: Move, transports: View<Transport>[]): void {
+  const free = transports.filter(
+    (t) => t.carrying === null && (t.goal === 'idle' || t.goal === 'collect'),
+  );
+
+  if (free.length === 0 || transports.some((t) => t.spell !== null || t.goal === 'obelisk')) {
     return;
   }
 
-  const walked = (x: number, y: number): boolean =>
-    world.inside(x, y) && reached?.[world.at(x, y)] === 1;
+  let best: { t: View<Transport>; obelisk: number; time: number } | null = null;
 
   for (const o of world.entities.values()) {
-    const usable = o.kind === 'obelisk' && o.spell in SPELL_USE;
-
-    if (
-      usable
-      && (flies(world.def(free.type)) || DIRS.some(([dx, dy]) => walked(o.x + dx, o.y + dy)))
-    ) {
-      move.commands.push({ t: 'takeSpell', player: move.me, transport: free.id, obelisk: o.id });
-      return;
+    if (o.kind !== 'obelisk' || !hasUse(o.spell)) {
+      continue;
     }
+
+    const beside = DIRS.map(([dx, dy]) => ({ x: o.x + dx, y: o.y + dy }));
+    const { steps, fire } = walksFrom(world, move, beside);
+    const air = free.some((t) => flies(world.def(t.type)))
+      ? airWays(airGrid(world, move), o)
+      : null;
+
+    for (const t of free) {
+      const { speed } = world.def(t.type);
+      const i = world.at(t.x, t.y);
+      const trip = flies(world.def(t.type))
+        ? airTrip(air!, t, speed)
+        : { time: steps[i]! / speed, harm: fire[i]! / speed };
+
+      if (trip.time >= 0 && trip.harm < t.hp && (!best || trip.time < best.time)) {
+        best = { t, obelisk: o.id, time: trip.time };
+      }
+    }
+  }
+
+  if (best) {
+    const { t, obelisk } = best;
+    move.commands.push({ t: 'takeSpell', player: move.me, transport: t.id, obelisk });
   }
 }
 
@@ -1947,17 +1975,21 @@ type Ways = {
   airHome: AirWays | null;
 };
 
-/** The ways to the point. The grids are scratch, valid until the next call. */
-function waysTo(world: WorldView, move: Move, to: { x: number; y: number }): Ways {
-  const { me, threat } = move;
+/** The steps between each cell and the nearest of some, and the fire on the way. The grids are
+ * scratch, valid until the next call. */
+function walksFrom(
+  world: WorldView,
+  { me, threat }: Move,
+  cells: readonly { x: number; y: number }[],
+): { steps: Int32Array; fire: Int32Array } {
   const { fire } = scratch;
   const steps = scratch.steps.fill(-1);
   const queue = scratch.queue;
   let tail = 0;
 
-  for (const [dx, dy] of [[0, 0] as const, ...DIRS]) {
-    if (world.walkable(me, to.x + dx, to.y + dy)) {
-      const i = world.at(to.x + dx, to.y + dy);
+  for (const { x, y } of cells) {
+    if (world.walkable(me, x, y)) {
+      const i = world.at(x, y);
       steps[i] = 0;
       fire[i] = threat[i]!;
       queue[tail++] = i;
@@ -1983,6 +2015,14 @@ function waysTo(world: WorldView, move: Move, to: { x: number; y: number }): Way
     }
   }
 
+  return { steps, fire };
+}
+
+/** The ways to the point. The grids are scratch, valid until the next call. */
+function waysTo(world: WorldView, move: Move, to: { x: number; y: number }): Ways {
+  const { me } = move;
+  const around = [[0, 0] as const, ...DIRS].map(([dx, dy]) => ({ x: to.x + dx, y: to.y + dy }));
+  const { steps, fire } = walksFrom(world, move, around);
   const grid = airGrid(world, move);
   const goal = world.buildingsOf(me).find((b) => b.type === ALTAR) ?? homeOf(world, me);
   const [x, y] = goal ? centreOf(goal) : [0, 0];
