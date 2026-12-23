@@ -291,7 +291,7 @@ const BUILDABLE = new Set<string>([
 ]);
 
 /** Classes that are made as a unit that moves, on a free cell of the player's island. */
-const TRANSPORTS: ReadonlySet<string> = new Set(['Ground Transport', 'Aerial Transport']);
+export const TRANSPORTS: ReadonlySet<string> = new Set(['Ground Transport', 'Aerial Transport']);
 
 /** "Temples allow you to create Golems"; every other unit comes from "a Workshop of the appropriate
  * Fury alignment" that has it in one of its Production Slots: "Sun units in Sun Workshops, Thunder
@@ -807,7 +807,7 @@ export function siteFaults(
 /** "You can build units on your home island, on any un-owned island connected by bridges, or off of
  * any bridge that you own" — but "never directly on" a bridge. A unit laid off a bridge gets an
  * island of its own. */
-function siteError(
+export function siteError(
   world: WorldView,
   player: number,
   def: UnitDef,
