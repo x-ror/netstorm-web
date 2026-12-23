@@ -33,6 +33,8 @@ const battles = spawn(process.execPath, ['--import', 'tsx', 'packages/server/src
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const serving = once(battles.stdout, 'data');
+/** Milliseconds a step of the battle over the network may take. */
+const PATIENCE = 90_000;
 // Ten minutes of battle, played in Node beside the rest of the test.
 const golden = promisify(execFile)(
   process.execPath,
@@ -481,8 +483,12 @@ try {
   await serving;
   const people = [];
 
+  // Three battles are drawn without a graphics card on the two cores of the CI: small windows make
+  // that lighter, and a page that loads beside the other two may take most of a minute.
   const arrive = async (address, prepare) => {
-    const person = await (await browser.newContext()).newPage();
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    context.setDefaultTimeout(PATIENCE);
+    const person = await context.newPage();
 
     if (prepare) {
       await person.addInitScript(prepare);
