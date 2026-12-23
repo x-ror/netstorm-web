@@ -1010,6 +1010,48 @@ test('an enemy Priest down where nothing walks is flown off, by a transport boug
   assert.equal(world.priestOf(1)!.state, 'chained');
 });
 
+test('a balloon flies round the guns on the straight way to a fallen Priest and home with him', () => {
+  const world = mk();
+  const priest = world.priestOf(1)!;
+  priest.state = 'down';
+  const home = world.templeOf(2)!;
+  const balloon = world.spawnTransport('rainballoon', 2, home.x - 2, home.y + 4);
+  const orders = () =>
+    aiMove(world.view(), { player: 2, difficulty: 'emperor' }).filter(
+      (c) => (c.t === 'capturePriest' || c.t === 'moveTransport') && c.transport === balloon.id,
+    );
+  // Nothing on the way: straight to him.
+  assert.deepEqual(
+    orders().map((c) => c.t),
+    ['capturePriest'],
+  );
+  // Four Disc Throwers half way: twice what the balloon has to lose.
+  world.addIsland(106, 116, 10, 10, 1);
+
+  for (const [x, y] of [
+    [107, 117],
+    [111, 117],
+    [107, 121],
+    [111, 121],
+  ] as const) {
+    world.spawnBuilding('sunarcher', 1, x, y);
+  }
+
+  world.invalidateTerrain();
+  assert.deepEqual(
+    orders().map((c) => c.t),
+    ['moveTransport'],
+  );
+
+  for (let i = 0; i < 180 * TPS && world.priestOf(1)!.state !== 'chained'; i++) {
+    priest.hp = 1; // guns would keep him down while the balloon comes
+    world.step(i % TPS === 0 ? orders() : []);
+  }
+
+  assert.equal(world.priestOf(1)!.state, 'chained');
+  assert.equal(balloon.hp, balloon.hpMax);
+});
+
 test('a Workshop makes a transport that flies before anything else for a Priest nothing walks to', () => {
   const world = mk();
   world.players.get(2)!.storm = 5000;

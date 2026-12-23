@@ -12,6 +12,7 @@
 import type { Command, CommandError } from './commands.js';
 import { ALARM_DISTANCE, defendScore, pushing, type Pressure } from './ai/goals.js';
 import { createAiMemory, LOSS_MOVES, random, remember, type AiMemory } from './ai/memory.js';
+import { airLeg, airThreat, airTrip, airWays, type AirWays } from './ai/airways.js';
 import { originalMove, type OriginalOptions } from './ai/original.js';
 import { hoarding, useful, wantedTransports, worth } from './ai/economy.js';
 import { CAMPAIGN, DIFFICULTY, type AiParams, type Difficulty } from './ai/params.js';
@@ -197,6 +198,7 @@ function aiMoveOn(
     laid: new Set(),
     commands: [],
     threat: threatMap(world, me, seen),
+    seen,
     weight: params.threatWeight,
     ritual: false,
     params,
@@ -236,7 +238,7 @@ function aiMoveOn(
   move.ritual = captiveComing(world, me);
   const captive = captures ? enemyPriest(world, me, 'down') : undefined;
   const onFoot = captive !== undefined && reached !== null && within(world, reached, captive);
-  const ways = captive ? waysTo(world, me, move.threat, captive) : null;
+  const ways = captive ? waysTo(world, move, captive) : null;
   const soonest =
     captive && ways
       ? transports
@@ -764,6 +766,10 @@ interface Move {
   commands: Command[];
   /** Enemy damage per second on each cell, as far as this move has noticed the enemy's guns. */
   threat: ThreatMap;
+  /** Whether this move has noticed an enemy building. */
+  seen: (b: View<Building>) => boolean;
+  /** Enemy damage per second on what flies over each cell, once it is asked for. */
+  air?: Int32Array;
   /** How much a cell under fire lengthens a bridge for the level played. */
   weight: number;
   /** A captive is on the way to the Altar or chained on it: the Priest is for the ritual alone. */
@@ -877,7 +883,7 @@ function collect(
   }
 
   for (const t of transports) {
-    if (t.goal !== 'idle' || t.carrying !== null) {
+    if (t.goal !== 'idle' || t.path.length > 0 || t.carrying !== null) {
       continue;
     }
 
@@ -1472,7 +1478,14 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
 
   // A captive held by a transport that stands goes on to the Altar, unless there is one on it.
   for (const t of altar && !captiveOf(world, altar.id) ? transports : []) {
-    if (t.goal === 'idle' && holdsCaptive(world, t)) {
+    if (!holdsCaptive(world, t)) {
+      continue;
+    }
+
+    if (flies(world.def(t.type))) {
+      const [x, y] = centreOf(altar!);
+      fly(move, t, airWays(airGrid(world, move), { x, y }), t.carrying!);
+    } else if (t.goal === 'idle') {
       move.commands.push({
         t: 'capturePriest',
         player: move.me,
@@ -1498,7 +1511,7 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
   // He is up again within seconds: the transports that are soonest with him go, idle or not, on
   // foot where ground leads to within a step of him, through the air anywhere; and more than one,
   // in case the first is shot down on the way. An Altar can wait: he heals, but is held.
-  const ways = waysTo(world, move.me, move.threat, captive);
+  const ways = waysTo(world, move, captive);
   const runners = transports
     .map((t) => ({ t, load: crystalsIn(world, t) }))
     .filter((r): r is { t: View<Transport>; load: number } => r.load !== null)
@@ -1509,10 +1522,18 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
     }))
     .filter((r) => r.time < Infinity)
     .sort((a, b) => a.time - b.time || a.t.id - b.t.id)
-    .slice(0, CATCHERS)
-    .filter(({ t }) => t.goal !== 'capture' || t.target !== captive.id);
+    .slice(0, CATCHERS);
 
   for (const { t, load } of runners) {
+    if (flies(world.def(t.type))) {
+      fly(move, t, ways.air, captive.id);
+      continue;
+    }
+
+    if (t.goal === 'capture' && t.target === captive.id) {
+      continue;
+    }
+
     // Its crystals it puts down: he is worth more, and another fetches them.
     for (let i = 0; i < load; i++) {
       move.commands.push({ t: 'dropCargo', player: move.me, transport: t.id });
@@ -1524,6 +1545,32 @@ function capture(world: WorldView, move: Move, transports: View<Transport>[]): v
       transport: t.id,
       target: captive.id,
     });
+  }
+}
+
+/** Damage a second on what flies, found once a move. */
+function airGrid(world: WorldView, move: Move): Int32Array {
+  move.air ??= airThreat(world, move.me, move.seen);
+  return move.air;
+}
+
+/** Send a flyer on along the best way to a Priest, or with one to the Altar: straight there from
+ * the last bend, and to the next bend before it. */
+function fly(move: Move, t: View<Transport>, ways: AirWays, priest: number): void {
+  const { x, y } = airLeg(ways, t);
+  const there = ways.next[y * W + x] === y * W + x;
+  const end = t.path.at(-1);
+  const bound = t.goal === 'altar' || (t.goal === 'capture' && t.target === priest);
+
+  if (there && !bound) {
+    move.commands.push({
+      t: 'capturePriest',
+      player: move.me,
+      transport: t.id,
+      target: priest,
+    });
+  } else if (!there && (end?.[0] !== x || end[1] !== y)) {
+    move.commands.push({ t: 'moveTransport', player: move.me, transport: t.id, x, y });
   }
 }
 
@@ -1657,12 +1704,14 @@ function catchSeconds(
   world: WorldView,
   from: { type: string; x: number; y: number; hp?: number },
   captive: { x: number; y: number },
-  { steps, fire }: Ways,
+  { steps, fire, air, airHome }: Ways,
 ): number {
   const def = world.def(from.type);
 
   if (flies(def)) {
-    return distance(from.x, from.y, captive.x, captive.y) / def.speed;
+    const there = airTrip(air, from, def.speed);
+    const back = airHome ? airTrip(airHome, captive, def.speed).harm : 0;
+    return there.time + (there.harm + back < (from.hp ?? def.hp) ? 0 : NO_WAY_BACK);
   }
 
   const way = steps[world.at(from.x, from.y)]!;
@@ -1703,7 +1752,7 @@ function buyCatcher(
     for (const def of kinds) {
       const there = catchSeconds(world, { type: def.id, x, y }, captive, ways);
 
-      if (there + CATCH_SECONDS < soonest) {
+      if (there < NO_WAY_BACK && there + CATCH_SECONDS < soonest) {
         const back = home
           ? catchSeconds(world, { type: def.id, x: home.x - 1, y: home.y }, captive, ways)
           : 0;
@@ -1876,15 +1925,17 @@ function reachableGeysers(
 
 /** The ways on foot to a point: the steps from every cell to within a step of it, -1 where no way
  * leads there, and the damage a second of the enemy's guns summed over the cells of the way. */
-type Ways = { steps: Int32Array; fire: Int32Array };
+type Ways = {
+  steps: Int32Array;
+  fire: Int32Array;
+  /** The ways through the air to the point, and from it to where a captive is taken. */
+  air: AirWays;
+  airHome: AirWays | null;
+};
 
 /** The ways to the point. The grids are scratch, valid until the next call. */
-function waysTo(
-  world: WorldView,
-  me: number,
-  threat: ThreatMap,
-  to: { x: number; y: number },
-): Ways {
+function waysTo(world: WorldView, move: Move, to: { x: number; y: number }): Ways {
+  const { me, threat } = move;
   const { fire } = scratch;
   const steps = scratch.steps.fill(-1);
   const queue = scratch.queue;
@@ -1918,7 +1969,10 @@ function waysTo(
     }
   }
 
-  return { steps, fire };
+  const grid = airGrid(world, move);
+  const goal = world.buildingsOf(me).find((b) => b.type === ALTAR) ?? world.templeOf(me);
+  const [x, y] = goal ? centreOf(goal) : [0, 0];
+  return { steps, fire, air: airWays(grid, to), airHome: goal ? airWays(grid, { x, y }) : null };
 }
 
 /** Whether a transport on foot gets to a step from the point: `reached` marks where it can walk. */

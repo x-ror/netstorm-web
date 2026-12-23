@@ -32,7 +32,7 @@ export function airPath(
     const y = (i / W) | 0;
 
     if (goal([x, y])) {
-      return line(sx, sy, x, y);
+      return airLine(sx, sy, x, y);
     }
 
     for (const [dx, dy] of AROUND) {
@@ -52,7 +52,7 @@ export function airPath(
 
 /** Cells of the straight line from one cell to another, without the first: Bresenham's line, so
  * each step goes to one of the eight cells around. */
-function line(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+export function airLine(x0: number, y0: number, x1: number, y1: number): [number, number][] {
   const out: [number, number][] = [];
   const dx = Math.abs(x1 - x0);
   const dy = -Math.abs(y1 - y0);
