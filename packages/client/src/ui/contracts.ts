@@ -34,6 +34,13 @@ export type HudExports = {
   openContext(x: number, y: number): void;
 };
 
+export type IntroProps = {
+  lang: MatchOptions['lang'];
+  muted: boolean;
+  /** It is over, or skipped. */
+  onclose(): void;
+};
+
 export type MenuProps = {
   /** The missions with the original's English texts, and with Ukrainian ones. */
   missions: Mission[];
@@ -45,6 +52,10 @@ export type MenuProps = {
   atlas: Atlas;
   initial: MatchOptions;
   onstart: (options: MatchOptions) => void;
+  /** Whether the player has turned the sound off. */
+  muted: boolean;
+  /** The introduction starts or is over: the music of the menu makes room for it. */
+  onmovie(playing: boolean): void;
 };
 
 /** A component as its contract says it is. */

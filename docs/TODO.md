@@ -105,7 +105,7 @@
 - [x] Кадри `.shp`: усі, що їх просить клієнт, знайдено
 - [x] Звуки WAV → MP3, прив'язані до подій з `.type` (`scripts/sounds.py`)
 - [x] Музика: `.mus` з `music.exe` (пароль `ns82`) — WAV, `scripts/music.py` → MP3; треки меню, бою по колу стихій, жертви, перемоги й поразки — з `netstorm.game`
-- [ ] `ENGLISHINTRO2X.SMK` → WebM через ffmpeg
+- [x] Вступний ролик: `ENGLISHINTRO2X.SMK` → MP4 (`scripts/intro.py`), кнопка «Вступ» на титульному екрані, субтитри двома мовами
 - [x] Шрифт: вільний Golos Text замість `.chfnt`
 - [x] Іконки й рамки UI, курсори за кадрами оригіналу (`scripts/cursors.py`)
 

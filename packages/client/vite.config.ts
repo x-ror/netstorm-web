@@ -147,13 +147,16 @@ function gameAssets(): Plugin {
         });
       }
 
-      // The music, as scripts/music.py left it in `public`.
-      for (const track of readdirSync(new URL('./public/music', import.meta.url))) {
-        this.emitFile({
-          type: 'asset',
-          fileName: `music/${track}`,
-          source: readFileSync(new URL(`./public/music/${track}`, import.meta.url)),
-        });
+      // The music and the introduction, as scripts/music.py and scripts/intro.py left them in
+      // `public`.
+      for (const folder of ['music', 'movie']) {
+        for (const file of readdirSync(new URL(`./public/${folder}`, import.meta.url))) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `${folder}/${file}`,
+            source: readFileSync(new URL(`./public/${folder}/${file}`, import.meta.url)),
+          });
+        }
       }
 
       for (const [name, data] of Object.entries(gameData())) {
