@@ -2,6 +2,7 @@ import { mount, unmount } from 'svelte';
 import type { WorldView } from '@netstorm/sim';
 import type { Atlas } from './assets.js';
 import { Counter } from './counter.js';
+import type { Encyclopedia } from './game-data.js';
 import { hudModel, type Card, type HudActions, type LogLine } from './hud-model.js';
 import type { UiState } from './ui-state.js';
 import { contract, typed, type HudExports, type HudProps } from './ui/contracts.js';
@@ -16,12 +17,16 @@ export function createHud(
   ui: UiState,
   actions: HudActions,
   atlas: Atlas,
+  encyclopedia: Encyclopedia,
   /** The computer plays a side: its reasons can be copied. */
   aiLog: boolean,
 ) {
   const hud = contract(
     'Hud',
-    mount(typed<HudProps, HudExports>(Hud), { target: root, props: { atlas, actions } }),
+    mount(typed<HudProps, HudExports>(Hud), {
+      target: root,
+      props: { atlas, encyclopedia, actions },
+    }),
     ['update', 'count', 'addLog', 'showPage', 'hidePage', 'openContext', 'toggleCard'],
   );
 

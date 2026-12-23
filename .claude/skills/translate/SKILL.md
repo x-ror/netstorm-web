@@ -9,6 +9,9 @@ description: Translate NetStorm game texts between English and Ukrainian (missio
 Це словник `{ file: { title, names, sections, buttons } }`; `names` перекриває імена сторін із заголовка місії (`aiName`, `ai2Name`…). Клієнт накладає його на англійський через
 `translateMissions` у `packages/client/src/game-data.ts`.
 
+Статті енциклопедії лежать у `data/encyclopedia.json` (їх дістає `scripts/encyclopedia.py`, руками не правити), а переклад — у
+`data/encyclopedia.uk.json`, за першим типом статті. Абзаців і рядків у них порівну, це перевіряє тест.
+
 Тексти інтерфейсу (меню, HUD, журнал, назви класів юнітів) — це повідомлення inlang у
 `packages/client/messages/uk.json` (базова мова) і `messages/en.json`. Ключі в обох файлах однакові: новий
 рядок додавай в обидва, а тест `the interface has every message in English too` це перевіряє. Змінні пишуться

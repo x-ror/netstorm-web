@@ -333,6 +333,31 @@ export function translateMissions(raw: unknown, translation: unknown): unknown {
   });
 }
 
+/** What the original's encyclopedia says of a unit: a quotation, whose it is, and paragraphs. */
+export interface Article {
+  quote: string;
+  by?: string;
+  text: string[];
+}
+
+/** The articles by the type each is about. */
+export type Encyclopedia = Readonly<Record<string, Article>>;
+
+/**
+ * The encyclopedia by type, from the articles scripts/encyclopedia.py takes out of the original,
+ * each for one type or several; `translation` has them in another language, by the first type.
+ */
+export function encyclopediaOf(
+  articles: readonly (Article & { types: string[] })[],
+  translation?: Encyclopedia,
+): Encyclopedia {
+  return Object.fromEntries(
+    articles.flatMap(({ types, ...own }) =>
+      types.map((type) => [type, translation?.[types[0]!] ?? own]),
+    ),
+  );
+}
+
 /** A chapter of the campaign at one difficulty: an `offical*.english` file of the original. */
 export interface Chapter {
   /** The file, `offical31` for instance. */

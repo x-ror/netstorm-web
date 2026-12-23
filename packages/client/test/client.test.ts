@@ -15,6 +15,7 @@ import {
   type Difficulty,
 } from '@netstorm/sim';
 import {
+  encyclopediaOf,
   hotFeet,
   mapsOf,
   outcome,
@@ -24,6 +25,8 @@ import {
   slimUnits,
   inOrderOf,
   translateMissions,
+  type Article,
+  type Encyclopedia,
 } from '../src/game-data.js';
 import { nextEvent } from '../src/mission-events.js';
 import { knowledgeOf } from '../src/knowledge.js';
@@ -79,7 +82,7 @@ import {
 import { evened, loudness, sideOf, unitSound, type SoundIndex } from '../src/sound.js';
 import { Counter } from '../src/counter.js';
 import { glassPixels } from '../src/glass.js';
-import { createHotkeys, hotkeyOf } from '../src/hotkeys.js';
+import { createHotkeys, hotkeyOf, knowledgeTable } from '../src/hotkeys.js';
 import { anchorFor, createUiState, entityAt, placeable, type Tool } from '../src/ui-state.js';
 import { describeEvent } from '../src/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
@@ -594,6 +597,40 @@ test('rock hangs under the southern rim, with windows where somebody lives', () 
   // A window is put out and lit again; bare rock has none.
   assert.deepEqual([9, 10, 37, 38, 41, 44, 68].map(windowSwitched), [10, 9, 38, 37, 42, 43, 67]);
   assert.deepEqual([0, 8, 39, 40, 63, 81, 82].map(windowSwitched), Array(7).fill(undefined));
+});
+
+test('the encyclopedia tells of every unit there is to know, the same in both languages', () => {
+  const articles = read('encyclopedia') as (Article & { types: string[] })[];
+  const translation = read('encyclopedia.uk') as Encyclopedia;
+  const english = encyclopediaOf(articles);
+  const ukrainian = encyclopediaOf(articles, translation);
+  assert.deepEqual(Object.keys(translation).sort(), articles.map(({ types }) => types[0]!).sort());
+
+  for (const [type, { quote, by, text }] of Object.entries(english)) {
+    const ours = ukrainian[type]!;
+    assert.notEqual(ours.quote, quote, type);
+    assert.equal(ours.by === undefined, by === undefined, type);
+    // The same paragraphs, of the same lines.
+    assert.deepEqual(
+      ours.text.map((part) => part.split('\n').length),
+      text.map((part) => part.split('\n').length),
+      type,
+    );
+    assert.ok(!/<|&\w+;/.test([quote, by, ...text].join()), `${type}: markup left in`);
+  }
+
+  // The Knowledge of every Fury, every spell, and what is there from the start.
+  const known = knowledgeTable(new Set()).flatMap(({ units }) => units.map(({ id }) => id));
+  const spells = [...defs.values()].filter((def) => /[^ ] Spell$/.test(def.cls));
+  const others = ['sunwalker', 'windvortex', 'rainvortex', 'thundervortex', 'outpost', 'altar'];
+  const shops = ['sunfactory', 'windfactory', 'rainfactory', 'thunderfactory'];
+  const flyers = ['sunflyer', 'windflyer', 'rainflyer', 'priest', 'geyser'];
+  const told = [...known, ...spells.map((def) => def.id), ...others, ...shops, ...flyers];
+  assert.ok(known.length > 20 && spells.length > 15);
+  assert.deepEqual(
+    told.filter((type) => !english[type.toLowerCase()]),
+    [],
+  );
 });
 
 test('the picture of a standing building is the whole of it, never a piece to lay over', () => {
