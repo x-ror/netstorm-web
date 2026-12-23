@@ -1,0 +1,71 @@
+# The client on our own server, https://netstorm.x-ror.win. Set up once with deploy/setup.sh, which
+# fills the environment `hetzner`: DEPLOY_SSH_KEY (secret), DEPLOY_HOST and DEPLOY_KNOWN_HOSTS.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      prune:
+        description: Also delete the assets of earlier builds
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  # An upload is let finish: half of one is worse than a late one.
+  group: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: hetzner
+      url: https://netstorm.x-ror.win
+    env:
+      SITE: netstorm.x-ror.win
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Upload
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          PRUNE: ${{ inputs.prune }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          export RSYNC_RSH="ssh -i $HOME/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          cd packages/client/dist
+          echo "$GITHUB_SHA" > version.txt
+          # By contents, not by time: what has not changed keeps its ETag, and players keep the
+          # sounds they have. The key opens ~/netstorm-site/www alone: `/` is that folder.
+          sync=(rsync -rpc --chmod=D755,F644 --delay-updates --stats)
+          # The new assets before the page that names them.
+          "${sync[@]}" assets "$DEPLOY_HOST:/"
+          # Those of earlier builds stay: a tab opened before loads its AI worker with the match.
+          keep=(--filter 'protect /assets/**')
+          [ "$PRUNE" != true ] || keep=()
+          "${sync[@]}" --delete-delay "${keep[@]}" ./ "$DEPLOY_HOST:/"
+      - name: Check the site
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          if ! getent ahostsv4 "$SITE" | grep -qF "${DEPLOY_HOST#*@} "; then
+            echo "::warning::Uploaded, but not checked: the DNS of $SITE does not lead to the server"
+            exit
+          fi
+          # A new address waits for its certificate first.
+          for _ in $(seq 18); do
+            [ "$(curl -sf --max-time 10 "https://$SITE/version.txt")" != "$GITHUB_SHA" ] || exit 0
+            sleep 5
+          done
+          echo "::error::https://$SITE does not serve this build"
+          exit 1

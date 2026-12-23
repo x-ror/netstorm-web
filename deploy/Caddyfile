@@ -1,0 +1,28 @@
+# Ports 80 and 443 of the server belong to the Caddy of tavernlab (~/tavernlab-site). It reads this
+# file in place of its own, which is taken in whole and first: its global options have to lead.
+import /etc/caddy/Caddyfile
+
+# The files are what .github/workflows/deploy.yml uploads to ~/netstorm-site/www.
+netstorm.x-ror.win {
+	root * /srv-netstorm
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Named by their contents. Only those that exist: a 404 must not be kept for a year.
+	@hashed {
+		path /assets/*
+		file
+	}
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	# The rest keeps its name from build to build: the browser asks whether it has changed.
+	@named not path /assets/*
+	header @named Cache-Control no-cache
+
+	file_server
+}
