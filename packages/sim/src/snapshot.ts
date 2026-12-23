@@ -52,7 +52,7 @@ import {
 } from './validation.js';
 
 export const SNAPSHOT_VERSION = 59;
-export const RULES_VERSION = 123;
+export const RULES_VERSION = 124;
 /** An island's number is a byte. */
 const MAX_ISLES = 0xff;
 
