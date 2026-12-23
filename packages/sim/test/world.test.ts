@@ -1189,6 +1189,12 @@ test('units without rules yet cannot be built', () => {
   // A flyer comes from its base, not from the Production Window.
   assert.equal(w.apply({ t: 'build', player: 1, type: 'sunflyer', x: 46, y: 46 }), 'cannot build');
   assert.equal(w.apply({ t: 'build', player: 1, type: 'geyser', x: 46, y: 44 }), 'cannot build');
+
+  // Nor what no menu offers and only a command made by hand asks for: the ring of an Altar, a cell
+  // of a Force Field, the Workshop of the guilds, a Residence.
+  for (const type of ['dais', 'fenceshield', 'guildfactory', 'residence']) {
+    assert.equal(w.apply({ t: 'build', player: 1, type, x: 46, y: 44 }), 'cannot build', type);
+  }
 });
 
 test('the island builder grows the same islands from the same descriptions', () => {

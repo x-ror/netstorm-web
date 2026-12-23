@@ -30,7 +30,10 @@ jobs:
       - run: npm run check
       - name: Install the browsers
         # Two or three minutes; a download that hangs is started again, and goes on from what it has.
+        # An apt that outlives its installer holds the lock, so the next one waits for it.
         run: |
+          echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; DPkg::Lock::Timeout "240";' |
+            sudo tee /etc/apt/apt.conf.d/99patient
           install="npx playwright install --with-deps chromium firefox webkit"
           timeout 300 $install || timeout 300 $install || timeout 600 $install
       - run: npm run test:browser
