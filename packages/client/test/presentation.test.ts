@@ -579,7 +579,8 @@ test('Energy bolts and bounded stream streaks advance between ticks without reca
   site.builder = null;
   renderer.sync(0);
   assert.equal(renderer.inspect().streams, 1);
-  assert.equal(renderer.inspect().bolts, 1);
+  // A Crossbow takes two Energies (`ws`), and the Temple gives both.
+  assert.equal(renderer.inspect().bolts, 2);
   renderer.sync(0.25);
   const before = { ...bars.children[1]!.getLocalBounds() };
   renderer.sync(0.75);
@@ -590,6 +591,7 @@ test('Energy bolts and bounded stream streaks advance between ticks without reca
   renderer.capture();
   renderer.sync(0);
   assert.equal(renderer.inspect().streams, 0);
+  assert.equal(renderer.inspect().bolts, 0);
 });
 
 test('synthetic 30/60/144 Hz, irregular, catch-up and clock-cap schedules preserve gameplay', () => {

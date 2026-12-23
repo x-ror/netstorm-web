@@ -46,6 +46,8 @@ EVENTS = [
     "islandFall",
     # A Whirlibase and a Man o' War Pool at work on their next flyer (flyer.cpp).
     "apStart", "manOWarBuild",
+    # A bolt of Energy leaving a Temple or a Generator for a unit just laid (0x46a5b0).
+    "influenceIcon",
     # The Priest calling the Fury of a rune (the table at 0x5fc89c, FUN_00453b70).
     "forWind2", "forSun2", "forRain2", "forThunder2", "forStorm2",
 ]

@@ -634,8 +634,38 @@ export function energyAt(
   x: number,
   y: number,
 ): string[] {
+  return energySources(world, player, def, x, y).map((b) => LETTERS[world.def(b.type).theme!]);
+}
+
+/**
+ * The Temples and Generators a unit at a site takes its Energy from, the nearest first and each as
+ * many times as it gives any: as many as the unit needs, of whatever Fury (FUN_00490c80). A bolt
+ * flies from each as the unit is laid.
+ */
+export function energyGivers(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x: number,
+  y: number,
+): DeepReadonly<Building>[] {
+  const far = (b: DeepReadonly<Building>) =>
+    (b.x + b.fx / 2 - x - def.footX / 2) ** 2 + (b.y + b.fy / 2 - y - def.footY / 2) ** 2;
+  return energySources(world, player, def, x, y)
+    .sort((a, b) => far(a) - far(b))
+    .slice(0, energyNeed(def).length);
+}
+
+/** Every source whose Energy covers a unit at a site, once for each letter it gives. */
+function energySources(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x: number,
+  y: number,
+): DeepReadonly<Building>[] {
   const reach = world.energyRange ** 2 + (def.footX * def.footX) / 2;
-  const sources: string[] = [];
+  const sources: DeepReadonly<Building>[] = [];
 
   for (const b of world.entities.values()) {
     if (b.kind !== 'building' || b.rising > 0 || !b.owner || world.hostile(player, b.owner)) {
@@ -649,7 +679,7 @@ export function energyAt(
     const dy = b.y + b.fy / 2 - (y + def.footY / 2);
 
     if (count && source.theme && dx * dx + dy * dy < reach) {
-      sources.push(...Array.from({ length: count }, () => LETTERS[source.theme!]));
+      sources.push(...Array.from({ length: count }, () => b));
     }
   }
 
