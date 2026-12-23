@@ -5,6 +5,7 @@
  * That reading of the sprites is ours, not a documented fact; see docs/architecture.md.
  * We render at 2× with nearest-neighbour scaling.
  */
+export type Point = { x: number; y: number };
 export const TW = 16;
 export const TH = 11;
 export const ZOOM = 2;

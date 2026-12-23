@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Color, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   MAX_UPGRADES,
   type WorldView,
@@ -43,7 +43,7 @@ import {
   shoreFrame,
   textureKey,
 } from './texture-selection.js';
-import { project, TW, TH } from './projection.js';
+import { project, TW, TH, type Point } from './projection.js';
 import { FARM_SLOTS } from './farm-slots.js';
 import { altitude, bodyUp, hang, shade, spread, type Offset } from './flight.js';
 import {
@@ -97,7 +97,8 @@ import { StreamBatch } from './stream-batch.js';
 import { glassOf } from './glass.js';
 import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } from './burning.js';
 import { GroundRows } from './ground-rows.js';
-import { FAST, Growth, ON_PLATE, type GrowthStyle } from './growth.js';
+import { Comet } from './comet.js';
+import { FAST, Growth, ON_PLATE, RAMP, type GrowthStyle } from './growth.js';
 import { costLabel } from './placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
 import { Sparkles } from './sparkles.js';
@@ -167,7 +168,6 @@ const COLOR = {
   shadow: 0x000000,
   cliff: 0x3a2a1c,
   tracer: 0xfff2b0,
-  stream: 0xbfe9ff,
 } as const;
 const SIDES: ReadonlyArray<readonly [number, number, number]> = [
   [SKY.north, 0, -1],
@@ -184,7 +184,6 @@ const CORNERS: typeof SIDES = [
 ];
 const AIR_Z = 1e6; // above any screen row
 const FLOOR_Z = -1; // below them all
-type Point = { x: number; y: number };
 /** A place a unit glides through, and how far from it its shadow lies. */
 type Glide = Point & { shadeX: number; shadeY: number };
 
@@ -193,13 +192,23 @@ function isRising(e: DeepReadonly<Entity>): boolean {
   return 'rising' in e && e.rising > 0;
 }
 
-type Stream = { points: Point[]; cells: number[]; start: number };
+type Stream = {
+  /** Where it turns and ends, on the screen, and the cells it runs to each. */
+  points: Point[];
+  cells: number[];
+  start: number;
+  comet: Comet;
+  /** How many of the points it has passed. */
+  passed: number;
+};
 const SITE_ALPHA = 0.4; // the dark shape of a unit to be: the ground under it is 0.6 as bright
 /** The cost of a unit laid falls upwards off the screen, pixels per second squared (measured). */
 const COST_RISE = 230;
 const COST_HEIGHT = 20; // pixels, more than the label is tall
-const STREAK_CELLS = 4; // cells a streak of the stream is long (ours)
-const STREAM_LIFT = 6; // pixels the stream runs above the ground (ours)
+const BOLT_SPEED = 18; // cells a second a bolt of Energy flies: `speed` of manabolt.type
+/** Pixels the stream runs above the middle of a cell: the original draws it 8 px to the left and up
+ * of the corner of the cell (FUN_00467620). */
+const STREAM_LIFT = 2.5;
 
 /** The point `d` cells along a way, between the points it passes. */
 /** Island ground or an Edge Farm on it: what the rim frames go round. */
@@ -219,10 +228,6 @@ function pointAt(points: readonly Point[], cells: readonly number[], d: number):
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
-// A streak is a wide faint stroke under a thin bright one.
-const STREAK_GLOW = { width: 4, alpha: 0.3 };
-const STREAK_CORE = { width: 1.5, alpha: 1 };
-const STREAK_STROKES = [STREAK_GLOW, STREAK_CORE];
 const OVERLAY_Z = 0.5; // an overlay lies just over its own entity, a shadow just under
 const CARGO_Z = 1; // what a carrier holds, over the carrier and its overlay
 const FLAG_Z = 2; // the player's flag, over the unit and all it carries
@@ -309,8 +314,9 @@ export function createWorldRenderer(
   let presentationTick = world.tick;
   const bars = barsLayer.addChild(new Graphics());
   const streamG = barsLayer.addChild(new Container());
-  const streamBatches = STREAK_STROKES.map(
-    ({ alpha }) => new StreamBatch(streamG, COLOR.stream, alpha),
+  // The lines of a stream by their colour, the new white ones over the old blue ones.
+  const streamBatches = RAMP.map(
+    (rgb) => new StreamBatch(streamG, new Color(Uint8Array.from(rgb)).toNumber(), 1),
   );
   const polishG = barsLayer.addChild(new Container());
   const marks = new Graphics();
@@ -747,18 +753,19 @@ export function createWorldRenderer(
   }
 
   /** Whether only the shape of a unit is drawn. Hidden buildings show as an invisible unit does to
-   * its owner: Temples, geysers and what flies among them; what walks, the crystals and the flat
-   * ring of an Altar stay (seen in the game under F2; the Altar was not, `?`). */
+   * its owner: Temples, Altars with their horns, geysers and what flies among them; what walks and
+   * the crystals stay (seen in the game under F2). */
   function isGlass(entity: DeepReadonly<Entity>): boolean {
     return isInvisible(entity) || (look.seeThrough && !isRising(entity) && canHide(entity));
   }
 
   function canHide(entity: DeepReadonly<Entity>): boolean {
-    if (entity.kind === 'building') {
-      return !isAltar(entity);
-    }
-
-    return entity.kind === 'geyser' || entity.kind === 'flyer' || airborne(entity);
+    return (
+      entity.kind === 'building'
+      || entity.kind === 'geyser'
+      || entity.kind === 'flyer'
+      || airborne(entity)
+    );
   }
 
   /** The player's flag over each unit that can stand on an islet of its own, in the colour of its
@@ -788,7 +795,8 @@ export function createWorldRenderer(
     }
 
     if (!glass) {
-      glass = entityRoot(entity.id).addChild(new Sprite(texture));
+      // The ring of an Altar lies on the ground, under those who stand on it.
+      glass = (whole.parent ?? entityRoot(entity.id)).addChild(new Sprite(texture));
       glass.blendMode = 'multiply';
       glasses.set(entity.id, glass);
     }
@@ -1501,8 +1509,8 @@ export function createWorldRenderer(
         flags.get(entity.id)!.alpha = 1; // over a hidden building too
       }
 
-      // What is not made yet throws no shadow.
-      const shadow = bySpot && !isRising(entity) ? shadowOf(slot) : null;
+      // What is not made yet throws no shadow, nor does anything while the buildings are hidden.
+      const shadow = bySpot && !isRising(entity) && !look.seeThrough ? shadowOf(slot) : null;
       attach(shadows, entity.id, shadow, sprite, -OVERLAY_Z, SHADOW_ALPHA);
       displayedDepth(entity.id, sprite, flying);
     }
@@ -1570,11 +1578,11 @@ export function createWorldRenderer(
    * is laid, a bolt for each Energy it takes (type Manabolt, 18 cells a second, in the colour of the
    * Fury that gives it) flies straight to the site from the nearest Temples and Generators that
    * power it, two from one Temple if it comes to that (FUN_0044d910), and waits by the unit's upper
-   * left corner till it is made (0x46a5b0); the Stream, one streak, sets off from the Workshop that
-   * makes the unit (the Temple, for a Golem) or from a nearer Outpost, along the way a transport
-   * would walk, found once, so a bridge that falls meanwhile does not turn it. When it comes, the
-   * unit forms (`streamWay`, `workTicks`; so on the recording of a Sun Cannon). How the streak is
-   * drawn is ours (`?`).
+   * left corner till it is made (0x46a5b0); the Stream, a comet (comet.ts), sets off from the
+   * Workshop that makes the unit (the Temple, for a Golem) or from a nearer Outpost, along the way a
+   * transport would walk, found once, so a bridge that falls meanwhile does not turn it. When it
+   * comes, the unit forms (`streamWay`, `workTicks`; so on the recordings of a Sun Cannon and of a
+   * Golem).
    */
   const bolts: {
     sprite: Sprite;
@@ -1723,7 +1731,7 @@ export function createWorldRenderer(
     const a = project(from.x + from.fx / 2, from.y + from.fy / 2);
     const b = project(to.x, to.y);
     const cells = Math.hypot(from.x + from.fx / 2 - to.x, from.y + from.fy / 2 - to.y);
-    const ticks = Math.max(1, Math.round((cells / STREAM_SPEED) * TPS));
+    const ticks = Math.max(1, Math.round((cells / BOLT_SPEED) * TPS));
     const sprite = entityLayer.addChild(new Sprite(texture));
     sprite.anchor.set(spot.x, spot.y);
     sprite.zIndex = AIR_Z;
@@ -1744,50 +1752,45 @@ export function createWorldRenderer(
   function streamAlong(way: readonly (readonly [number, number])[]): Stream {
     const points: Point[] = [];
     const cells: number[] = [];
+    let run = 0;
 
     for (const [i, [x, y]] of way.entries()) {
-      const at = project(x, y);
       const [px, py] = way[i - 1] ?? [x, y];
-      points.push({ x: at.sx, y: at.sy });
-      cells.push((cells.at(-1) ?? 0) + Math.hypot(x - px, y - py));
+      const [nx, ny] = way[i + 1] ?? [x, y];
+      run += Math.hypot(x - px, y - py);
+      const ahead = i > 0 && i + 1 < way.length && nx - x === x - px && ny - y === y - py;
+
+      if (!ahead) {
+        const at = project(x, y);
+        points.push({ x: at.sx, y: at.sy - STREAM_LIFT });
+        cells.push(run);
+      }
     }
 
-    return { points, cells, start: world.tick };
+    return { points, cells, start: world.tick, comet: new Comet(), passed: 1 };
   }
 
-  /** The streak of Storm Power running along the way of a stream, once. */
+  /** The Storm Power on its way to a site, until it is there. */
   function drawStream(stream: Stream, now: number): void {
-    const { points, cells, start } = stream;
-    const length = cells.at(-1) ?? 0;
-    const head = ((now - start) * STREAM_SPEED) / TPS;
-    const tail = head - STREAK_CELLS;
+    const { points, cells, start, comet } = stream;
+    const seconds = (now - start) / TPS;
+    const cellsRun = seconds * STREAM_SPEED;
 
-    if (points.length < 2 || tail >= length) {
+    if (points.length < 2 || cellsRun >= cells.at(-1)!) {
       return;
     }
 
-    const line = [pointAt(points, cells, Math.max(0, tail))];
-
-    for (const [i, d] of cells.entries()) {
-      if (d > Math.max(0, tail) && d < Math.min(head, length)) {
-        line.push(points[i]!);
-      }
+    // It is heard at each turn of its way (FUN_004aeee0).
+    for (; cells[stream.passed]! <= cellsRun; stream.passed++) {
+      sounds.unit('teleporteffect', 'active', points[stream.passed]!);
     }
 
-    line.push(pointAt(points, cells, Math.min(head, length)));
+    const headAt = (at: number) => pointAt(points, cells, at * STREAM_SPEED);
+    const head = headAt(seconds);
 
-    for (const [stroke, { width }] of STREAK_STROKES.entries()) {
-      for (let i = 1; i < line.length; i++) {
-        const from = line[i - 1]!;
-        const to = line[i]!;
-        streamBatches[stroke]!.segment(
-          from.x,
-          from.y - STREAM_LIFT,
-          to.x,
-          to.y - STREAM_LIFT,
-          width,
-        );
-      }
+    for (const { x, y, left } of comet.tails(seconds, headAt)) {
+      const color = Math.min(RAMP.length - 1, Math.floor(left * RAMP.length));
+      streamBatches[color]!.segment(x, y, head.x, head.y, 1);
     }
   }
 

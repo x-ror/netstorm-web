@@ -6,8 +6,8 @@ export const BUILD_SECONDS = 10;
 const FORM_SECONDS = 0.6;
 /** Ticks any other unit takes to form once the Storm Power Stream has reached it (0x5fc730). */
 export const FORM_TICKS = Math.round(FORM_SECONDS * TPS);
-/** Cells a second the Storm Power Stream runs: `speed` of manabolt.type. */
-export const STREAM_SPEED = 18;
+/** Cells a second the Storm Power Stream runs: `speed` of teleporteffect.type. */
+export const STREAM_SPEED = 12;
 export const W = 256;
 export const H = 256; // world size in cells
 // From the original's Production Window code (netstorm.game 10.82): a free bridge slot is refilled

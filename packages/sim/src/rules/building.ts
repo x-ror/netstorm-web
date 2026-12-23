@@ -366,11 +366,25 @@ export function takesSlot(def: UnitDef): boolean {
 
 const HALF = 0.5;
 
+/** The cell in the middle of the side of a building that faces a cell: where the Stream leaves it
+ * (FUN_0041dcd0). */
+function gateOf(b: DeepReadonly<Building>, x: number, y: number): [number, number] {
+  const right = b.x + b.fx - 1;
+  const bottom = b.y + b.fy - 1;
+  const middle: [number, number] = [Math.round((b.x + right) / 2), Math.round((b.y + bottom) / 2)];
+  const dx = x - (b.x + right) / 2;
+  const dy = y - (b.y + bottom) / 2;
+  return Math.abs(dx) > Math.abs(dy)
+    ? [dx > 0 ? right : b.x, middle[1]]
+    : [middle[0], dy > 0 ? bottom : b.y];
+}
+
 /**
  * The way of the Storm Power Stream to a unit laid, as points in cells: "a Storm Power Stream
  * streaks from the Workshop to the build site". It runs where a transport would walk, from the
  * nearest of the player's Workshops that make the unit and his Outposts, or from his Temple for a
- * Golem (FUN_004b86d0). Null for what the Priest builds, or when no way leads to the site.
+ * Golem (FUN_004b86d0), to the middle of the far side of the site (FUN_0044d910; so in the memory of
+ * the running game). Null for what the Priest builds, or when no way leads to the site.
  */
 export function streamWay(
   world: WorldView,
@@ -382,26 +396,17 @@ export function streamWay(
     return null;
   }
 
-  const sources = makersOf(world, unit.owner, def.id);
-  const beside = (x: number, y: number) =>
-    sources.find((b) => x >= b.x - 1 && x <= b.x + b.fx && y >= b.y - 1 && y <= b.y + b.fy);
-  // From the site, whose corner is on its walkable rim, to the rim of the building.
-  const way = sources.length
-    ? world.findPath(unit.owner, unit.x, unit.y, ([x, y]) => beside(x, y) !== undefined)
-    : null;
-
-  if (!way) {
-    return null;
-  }
-
   const foot = footOf(def, unit);
-  const [x, y] = way.at(-1) ?? [unit.x, unit.y];
-  const from = beside(x, y)!;
-  return [
-    [from.x + from.fx / 2, from.y + from.fy / 2],
-    ...way.reverse().map(([cx, cy]): [number, number] => [cx + HALF, cy + HALF]),
-    [foot.x + def.footX / 2, foot.y + def.footY / 2],
-  ];
+  const site: [number, number] = [foot.x + (def.footX >> 1), foot.y];
+  const sources = makersOf(world, unit.owner, def.id);
+  const gates = sources.map((b) => gateOf(b, ...site));
+  const beside = (x: number, y: number) =>
+    sources.some((b) => x >= b.x - 1 && x <= b.x + b.fx && y >= b.y - 1 && y <= b.y + b.fy);
+  // From the site to the building. A gate that is cut off leaves any other place on the rim.
+  const way =
+    world.findPath(unit.owner, ...site, ([x, y]) => gates.some((g) => g[0] === x && g[1] === y))
+    ?? world.findPath(unit.owner, ...site, ([x, y]) => beside(x, y));
+  return way && [...way.reverse(), site].map(([x, y]) => [x + HALF, y + HALF]);
 }
 
 /** Ticks from the order to lay a unit until it is made: the run of the Stream and the work. */

@@ -40,9 +40,9 @@ test('authoritative hashes stay stable at reference ticks', () => {
   const hashes = new Map([
     [1, 754262453],
     [60, 4286459441],
-    [101, 319932940],
-    [200, 610347831],
-    [400, 837292935],
+    [101, 2813808036],
+    [200, 483277981],
+    [400, 4065210475],
   ]);
 
   for (let index = 0; index < 400; index++) {

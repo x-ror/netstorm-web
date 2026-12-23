@@ -958,11 +958,12 @@ test('a unit forms in 0.6 s once the Storm Power Stream has come from its Worksh
   assert.equal(world.apply(order), null);
   const cannon = world.buildingsOf(1).find((b) => b.type === 'suncannon')!;
   const way = streamWay(world, cannon)!;
-  assert.deepEqual(way[0], [workshop.x + workshop.fx / 2, workshop.y + workshop.fy / 2]);
-  assert.deepEqual(way.at(-1), [cannon.x + cannon.fx / 2, cannon.y + cannon.fy / 2]);
-  // Some 23 cells from middle to middle at 18 a second, then the 0.6 s.
+  // From the middle of the side that faces the site to the middle of the site's far side.
+  assert.deepEqual(way[0], [workshop.x + (workshop.fx >> 1) + 0.5, workshop.y + 0.5]);
+  assert.deepEqual(way.at(-1), [cannon.x + (cannon.fx >> 1) + 0.5, cannon.y + 0.5]);
+  // Some 21 cells at 12 a second, then the 0.6 s.
   const flight = cannon.rising - FORM_TICKS;
-  assert.ok(flight >= 1.2 * TPS && flight <= 1.5 * TPS, `${flight} ticks`);
+  assert.ok(flight >= 1.7 * TPS && flight <= 1.9 * TPS, `${flight} ticks`);
 
   run(world, flight / TPS);
   assert.deepEqual([cannon.hp, cannon.rising], [1, FORM_TICKS]);
@@ -1017,8 +1018,11 @@ test('a unit is laid only where ground joins it to its Workshop or an Outpost, a
   shop.slots.push('sunblocker');
   assert.equal(world.apply(order), null);
   const laid = world.buildingsOf(1).find((b) => b.type === 'sunblocker')!;
-  const middle = (b: typeof laid) => [b.x + b.fx / 2, b.y + b.fy / 2];
-  assert.deepEqual(streamWay(world, laid)![0], middle(outpost));
+  const setsOff = (b: typeof laid, unit: Parameters<typeof streamWay>[1]) => {
+    const [x, y] = streamWay(world, unit)![0]!;
+    return x > b.x && x < b.x + b.fx && y > b.y && y < b.y + b.fy;
+  };
+  assert.ok(setsOff(outpost, laid));
 
   // Bridge between the two islands lets either serve both: the Golem still comes of the Temple.
   for (let x = 60; x < 100; x++) {
@@ -1029,9 +1033,9 @@ test('a unit is laid only where ground joins it to its Workshop or an Outpost, a
   world.invalidateTerrain();
   outpost.hp = 0;
   run(world, 1 / TPS);
-  assert.deepEqual(streamWay(world, laid)![0], middle(shop));
+  assert.ok(setsOff(shop, laid));
   const golem = world.spawnTransport('sunwalker', 1, 120, 50);
-  assert.deepEqual(streamWay(world, golem)![0], middle(temple));
+  assert.ok(setsOff(temple, golem));
 });
 
 test('a transport laid takes its orders at once and sets off when it is made', () => {
