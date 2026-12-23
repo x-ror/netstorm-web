@@ -490,8 +490,14 @@ export function tickRitual(world: World, p: Priest): void {
     // "If he is rendered immobile during the Sacrifice the Spell will be broken and the enemy
     // Priest will escape."
     if (p.runes > 0 || p.runeTimer > 0) {
-      // The Altar stands: he goes off it from its middle (FUN_00454270).
-      setFree(world, p, [p.x, p.y]);
+      // The Altar stands: he goes off it from its middle (FUN_00454270), or from beside it when
+      // somebody else has walked in there.
+      if (world.priestAt(p.x, p.y)) {
+        releasePriest(world, p, p.x, p.y);
+      } else {
+        setFree(world, p, [p.x, p.y]);
+      }
+
       stepAside(world, p);
     }
 

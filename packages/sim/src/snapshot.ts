@@ -42,7 +42,7 @@ import {
 } from './validation.js';
 
 export const SNAPSHOT_VERSION = 56;
-export const RULES_VERSION = 119;
+export const RULES_VERSION = 120;
 
 /** A grid of the map, row by row, as runs of one value: value, cells, value, cells… Most of the map is
  * sky, so they are far shorter than its cells written out. */

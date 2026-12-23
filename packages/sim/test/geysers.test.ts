@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   World,
   applyOptions,
+  assertWorldInvariants,
   createMission,
   generateMap,
   loadDefs,
@@ -106,6 +107,39 @@ test('a mission with moreGeysers makes a geyser every 30 s once the pool holds a
   assert.equal(geysersOf(world).length, 1);
   run(world, 1);
   assert.equal(geysersOf(world).length, 2);
+});
+
+test('a new geyser on the place of an empty one is what a transport on its way finds', () => {
+  const world = new World(defs, 1);
+  world.addPlayer(1, 'Blue', 'wind', 0, []);
+  world.addIsland(100, 100, 6, 6, 1);
+  const empty = world.addGeyser(110, 102, 200, true);
+
+  for (let x = 106; x < 109; x++) {
+    world.terrain[world.at(x, 102)] = Terrain.Bridge;
+  }
+
+  const golem = world.spawnTransport('sunwalker', 1, 101, 102);
+  world.spawnBuilding('windvortex', 1, 101, 103);
+  const order = { t: 'collect', player: 1, transport: golem.id, geyser: empty.id } as const;
+  assert.equal(world.apply(order), null);
+  empty.stock = 0;
+
+  // Nowhere but there is room for a geyser.
+  applyOptions(world, { moreGeysers: true });
+  Object.assign(world.geysers.field, { x0: 109, x1: 111, y0: 101, y1: 103 });
+  world.geysers.loose = world.geyserStock + 1;
+  run(world, 1);
+  const [fresh, ...rest] = geysersOf(world);
+  assert.equal(rest.length, 0);
+  assert.notEqual(fresh?.id, empty.id);
+  assert.equal(golem.goal, 'collect');
+  assert.equal(golem.target, fresh?.id);
+  assertWorldInvariants(world.view());
+
+  // It takes its crystal there.
+  run(world, 20 * TPS);
+  assert.ok(fresh!.stock < world.geyserStock);
 });
 
 test('Edge Farms grow on the rims of the islands; nothing goes on one', () => {

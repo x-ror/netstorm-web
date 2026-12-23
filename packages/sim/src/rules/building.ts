@@ -111,7 +111,7 @@ export function canBuild(
     return 'unknown tech';
   }
 
-  if (!BUILDABLE.has(def.cls)) {
+  if (!isLaid(def)) {
     return 'cannot build';
   }
 
@@ -285,10 +285,17 @@ const BUILDABLE = new Set<string>([
   'Production',
   'Energy',
   'Altar',
-  'Residence',
   'Ground Transport',
   'Aerial Transport',
 ]);
+
+/** The Workshop of the guilds, which the original gave up: no menu ever offers it. */
+const GUILD_WORKSHOP = 'guildfactory';
+
+/** Whether a unit is ever laid by a player. The parts that others are drawn of, as the ring of an
+ * Altar or a cell of a Force Field, are of the classes that are, and have no hit points. */
+const isLaid = (def: UnitDef): boolean =>
+  BUILDABLE.has(def.cls) && def.hp > 0 && def.id !== GUILD_WORKSHOP;
 
 /** Classes that are made as a unit that moves, on a free cell of the player's island. */
 export const TRANSPORTS: ReadonlySet<string> = new Set(['Ground Transport', 'Aerial Transport']);

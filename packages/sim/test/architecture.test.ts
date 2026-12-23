@@ -574,6 +574,17 @@ test('a chained priest escapes when the altar falls or the sacrificer is immobil
 
   const { x, y } = broken.victim;
   assert.ok(!atAltar(x, y, broken.altar), `${x},${y}`);
+
+  // Whoever has walked into the middle of the Altar, the two do not end up on one cell.
+  const crowded = chainedWorld();
+  chain(crowded);
+  const second = crowded.world.priestOf(1)!;
+  Object.assign(crowded.victim, { runes: 1, runeTimer: 0 });
+  Object.assign(second, { x: crowded.victim.x, y: crowded.victim.y, hp: 1 });
+  crowded.world.step();
+  crowded.world.step();
+  assert.equal(crowded.victim.state, 'normal');
+  assertWorldInvariants(crowded.world);
 });
 
 test('every nonempty replay requires a final checkpoint', () => {
