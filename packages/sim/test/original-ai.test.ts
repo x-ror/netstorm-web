@@ -37,6 +37,27 @@ const mk = (seed = 42) =>
     ],
   );
 
+test('a mission takes the price of an Upgrade from its computer side twice, from the player once', () => {
+  for (const [ai, multiplayer, times] of [
+    [true, false, 2],
+    [false, false, 1],
+    [true, true, 1],
+  ] as const) {
+    const world = mk();
+    world.multiplayer = multiplayer;
+    const side = world.players.get(ME)!;
+    side.ai = ai;
+    side.storm = 1000;
+    const workshop = world.spawnBuilding('rainfactory', ME, 134, 114)!;
+    assert.equal(world.apply({ t: 'upgradeWorkshop', player: ME, workshop: workshop.id }), null);
+    assert.equal(side.storm, 200);
+    workshop.upgrading = 1;
+    world.step();
+    assert.equal(workshop.upgrades, 1);
+    assert.equal(side.storm, 1000 - times * 800);
+  }
+});
+
 /** Let the original's AI play side 2 for so many seconds; every order it gives, move by move. */
 function play(world: World, seconds: number, options: Partial<AiOptions> = {}): Command[][] {
   const memory = createAiMemory();
