@@ -182,6 +182,19 @@ function trySpot(
   return { x: x - 1, y: y - 1, old: null };
 }
 
+/** Whoever was sent to a geyser goes to the one that took its place. */
+function sendOn(world: World, from: number, to: number): void {
+  for (const e of world.entities.values()) {
+    if (
+      (e.kind === 'transport' || e.kind === 'priest')
+      && e.target === from
+      && (e.goal === 'collect' || e.goal === 'home')
+    ) {
+      e.target = to;
+    }
+  }
+}
+
 /** A geyser on the first spot found in `tries`; false when none is. A geyser in the sky gets its
  * islet. */
 function spawn(world: World, rect: Rect, state: { s: number }, spot: Spot, tries: number): boolean {
@@ -199,6 +212,11 @@ function spawn(world: World, rect: Rect, state: { s: number }, spot: Spot, tries
 
     const sky = world.terrain[world.at(at.x - 1, at.y - 1)] === Terrain.Sky;
     const g = world.addGeyser(at.x, at.y, world.geyserStock, sky);
+
+    if (at.old) {
+      sendOn(world, at.old.id, g.id);
+    }
+
     world.emit({ what: 'geyser', who: 0, data: { id: g.id } });
     return true;
   }
