@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -17,6 +18,7 @@ import {
   type Encyclopedia,
 } from './src/game-data.js';
 import { buildAtlas } from './atlas.js';
+import { workerOf } from './offline.js';
 import { pageOf, ROBOTS, sitemap, type Lang, type PageTexts } from './seo.js';
 
 function readData(name: string): unknown {
@@ -201,6 +203,19 @@ function pages(): Plugin {
   };
 }
 
+/** The service worker, that lists the files of the build as they were written (sw.js). */
+function offline(): Plugin {
+  return {
+    name: 'netstorm-offline',
+    apply: 'build',
+    writeBundle({ dir }, bundle) {
+      const read = (name: string) => readFileSync(join(dir!, name));
+      const code = readFileSync(new URL('./sw.js', import.meta.url), 'utf8');
+      writeFileSync(join(dir!, 'sw.js'), workerOf(Object.keys(bundle), read, code));
+    },
+  };
+}
+
 /** Proves to Google Search Console whose the site is; it is asked for again from time to time. */
 const GOOGLE = 'google8b3f0c63605c66b2.html';
 const SKY = 'sprites/sky.png';
@@ -235,6 +250,7 @@ export default defineConfig(({ command }) => ({
     }),
     gameAssets(),
     pages(),
+    offline(),
   ],
   server: { fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] } },
   build: { target: 'es2022' },

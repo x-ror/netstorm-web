@@ -43,6 +43,7 @@ async function main() {
     atlas: manifest,
     sounds: createSounds(soundIndex),
   };
+  keepForOffline();
   const menu = document.getElementById('menu')!;
   const game = document.getElementById('game')!;
 
@@ -63,6 +64,14 @@ async function main() {
     options = missions.some((mission) => mission.id === next)
       ? { ...options, mission: next! }
       : await menuOf();
+  }
+}
+
+/** Have the files of the game kept by the service worker, once the game itself has loaded. A browser
+ * that will not have one plays from the network only. */
+function keepForOffline(): void {
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch((error) => console.warn(error));
   }
 }
 
