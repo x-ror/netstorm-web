@@ -1,0 +1,624 @@
+[
+  {
+    "types": [
+      "altar"
+    ],
+    "quote": "It is a window onto the greatest of all glory,\nand into the deepest of all oblivion.",
+    "by": "Askeld Urvonnus, High Priest of Nimbus",
+    "text": [
+      "Use your Altar to Sacrifice captured Priests to the Furies.",
+      "Your Priest can build an Altar. Each Altar has five runes - Sun, Wind, Rain, Thunder and Storm - which must be filled in order to complete a Sacrifice. As each rune is filled, one of the supporting bridges leaves the center and when all five are gone, the enemy Priest plunges into the abyss.",
+      "In the Campaign when you Sacrifice all the enemy Priests, the mission will usually end successfully.",
+      "In Multiplayer mode Sacrificing has a different meaning. You Sacrifice to get Knowledge from the Furies. In order to get higher level units, you must Upgrade your Altar (by Sacrificing). The Upgraded Altar (there is a level two and a level three Altar) will stay with your island from game to game. (Note that you will not be able to Upgrade an Altar that is not on your home island.) Your Altar's level must match the level of the unit you're trying to get from the Furies.",
+      "Note that when an Altar is destroyed, a captive Priest will go free."
+    ]
+  },
+  {
+    "types": [
+      "priest"
+    ],
+    "quote": "Who among you will face the Fury?\nWho will know of holiness and fear?\nAnd who will be destroyed?",
+    "by": "Book of Nimbus",
+    "text": [
+      "Your High Priest is the ultimate vessel of Knowledge and power from the Furies. Your Priest can build special buildings and Altars, and also performs Sacrifices of other Priests to the Furies.",
+      "A Priest can only be destroyed on an Altar. He cannot be killed by battle units, only incapacitated. Furthermore, if the Priest has a Temple his wounds will gradually heal during battle.",
+      "To select your High Priest press P; press it again to view him."
+    ]
+  },
+  {
+    "types": [
+      "rainvortex",
+      "windvortex",
+      "thundervortex"
+    ],
+    "quote": "The blood of holy men is the elixir of destiny.",
+    "text": [
+      "The Temple is the ultimate center of Energy on each island. Temples take one of three forms: Wind, Rain or Thunder.",
+      "As long as your Temple is standing, your Priest will heal during battle. They also confer the following benefits:",
+      "1. You may build bridges off of the island containing the Temple.\n2. The island is warded against enemy construction. No enemy may build on it.\n3. Transports may return Storm Crystals to the Temple to turn them to Storm Power.\n4. The island will change to reflect the theme of which ever temple you build.",
+      "These benefits are nearly identical to the Outpost, a key unit in multiplayer play.",
+      "Hit F4 to jump to your Temple during game play."
+    ]
+  },
+  {
+    "types": [
+      "bomblightingzap"
+    ],
+    "quote": "The skies of nimbus take on a bleak blackness as every hair upon your body begins to rise. For a brief moment a bittersweet tranquility emerges… then the sky bellows out a bone shattering roar unmatched by a thousand thunder cannons while bolts from above rain down reeking havoc upon all that stands in there path…",
+    "by": "Fleet Admiral of Nimbus",
+    "text": [
+      "A Spell that deals a random amount of damage to everything in its range."
+    ]
+  },
+  {
+    "types": [
+      "bomblightingwave"
+    ],
+    "quote": "Forged by the thunder furies for those pure of heart.\nComes the power to summon lightning and make it reach its mark.\nMany will run and more will hide as the clouds within grow gray.\nYet amps of current shall flood there bodies and soon dead they will lay.",
+    "by": "Cantata, 4 of the 3rd Thunder Core",
+    "text": [
+      "A Spell that destroys everything destructible in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombtwister"
+    ],
+    "quote": "Fallen Devil from above, wreaking havoc until he’s done.",
+    "by": "DeaCon, Godly Council",
+    "text": [
+      "A Spell that summons two Dust Devils to attack enemy units."
+    ]
+  },
+  {
+    "types": [
+      "bombiitwister"
+    ],
+    "quote": "In the lands of lightning and thunderous roars,\nThe winds of death began to soar,\nAnd when it died back to a calm,\nNot a single thing had found no harm.",
+    "by": "DWMI, Nimbian Poet",
+    "text": [
+      "A Spell that summons four Dust Devils to attack enemy units."
+    ]
+  },
+  {
+    "types": [
+      "bombiiitwister"
+    ],
+    "quote": "It's not the wind that hurts... Have you ever been hit by a flying bridge?",
+    "by": "Papers, Nimbian Safety Inspector",
+    "text": [
+      "A Spell that summons six Dust Devils to attack enemy units."
+    ]
+  },
+  {
+    "types": [
+      "bombimano"
+    ],
+    "quote": "Often it is neccessary to purge the poison from the mind by embodying it in the form of one's own fear.",
+    "by": "Lord Dwia, High Priest of the XIIIBY",
+    "text": [
+      "A Spell that summons a Man o' War to attack enemy units."
+    ]
+  },
+  {
+    "types": [
+      "bombiimano"
+    ],
+    "quote": "Just when you think you can relax, along come the bringers of destruction.",
+    "by": "Kenzo, Veteran Archer",
+    "text": [
+      "A Spell that summons two Man o' War to attack enemy units"
+    ]
+  },
+  {
+    "types": [
+      "bombiiimano"
+    ],
+    "quote": "Where one is good, three are better.",
+    "by": "Dwindlin, Nimbian Mathematician",
+    "text": [
+      "A Spell that summons three Man o' War to attack enemy units."
+    ]
+  },
+  {
+    "types": [
+      "bombgraviton"
+    ],
+    "quote": "Apparatuses with flying capabilities were designed to work under a specific gravitational constant; even a slight change in this constant will result in a catastrophic failure.",
+    "by": "Ventusmori, Nimbian Engineer",
+    "text": [
+      "A Spell that destroys all air units in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombmeteor"
+    ],
+    "quote": "Rain from the sky has no allies.",
+    "by": "UnSpokenOne, Wise Nimbian",
+    "text": [
+      "A Spell that deals a random amount of damage to everything in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombexplodesmall"
+    ],
+    "quote": "I don't think 'cute' is the word you're looking for.",
+    "by": "Ervin Grots, Apprentice",
+    "text": [
+      "A Spell that destroys everything destructible in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombexplodemedium",
+      "bombspecialone"
+    ],
+    "quote": "Ideal for day-to-day pandemonium.",
+    "by": "Telsen Rott",
+    "text": [
+      "A Spell that destroys anything destructible in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombexplodelarge"
+    ],
+    "quote": "Run. Faster.",
+    "by": "Captain Knut Hamsun, Nimbian casualty",
+    "text": [
+      "A Spell that destroys anything destructible in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombhardener"
+    ],
+    "quote": "The mortar itself takes on a hellish willfulness.",
+    "by": "Hule Gundersun, Master Mason",
+    "text": [
+      "A Spell that makes bridges indestructible in its range."
+    ]
+  },
+  {
+    "types": [
+      "bombheal"
+    ],
+    "quote": "And your illness was illusion.\nAnd your fever was a dream.",
+    "by": "Book of Nimbus",
+    "text": [
+      "A Spell that that restores all units in its range with some of their missing hit points. It also heals Paralysis, and, because of the iridescence of its healing magic, it negates Invisibility."
+    ]
+  },
+  {
+    "types": [
+      "bombinvisible"
+    ],
+    "quote": "It's not that you do not see, but merely that your eyes do not perceive.",
+    "by": "Luffor Haginit, Nimbian Logician",
+    "text": [
+      "A Spell that temporarily turns all units invisible in its range. Note that nothing can be targeted or picked up while it is invisible. Invisible blockers will still block, but anything else previously targeted becomes un-targeted when it becomes invisible."
+    ]
+  },
+  {
+    "types": [
+      "bombparalyze"
+    ],
+    "quote": "A stalemate with the ether itself.",
+    "by": "Dag Haverlink, Nimbian Gamesman",
+    "text": [
+      "A Spell that stops all movement and shooting in its range. Any affected Transports will not be able to cast their Spells. Paralyzed units can be distinguished by the Spell icon next to them."
+    ]
+  },
+  {
+    "types": [
+      "bombtreason"
+    ],
+    "quote": "The most delightful victory over any foe is to persuade his right hand to hack off his left.",
+    "by": "General Greig Hamlinken",
+    "text": [
+      "A Spell that gives you the ownership of all units in its range, including bridges and all non-Priest Transports."
+    ]
+  },
+  {
+    "types": [
+      "sunfactory",
+      "windfactory",
+      "rainfactory",
+      "thunderfactory"
+    ],
+    "quote": "The Nimbian aptitude for complex mechanics is simply unsurpassed.",
+    "by": "Nimbian Mechanic",
+    "text": [
+      "Workshops build your units for battle.",
+      "You'll build Workshops in battle to construct combat units based on the Knowledge that you've gained from Sacrificing High Priests. This Knowledge carries over from battle to battle so that your diversity and power of units can increase over time.",
+      "Each Workshop can build only a few units so choose carefully!",
+      "On a new, Level I Workshop you'll have two \"Production Slots.\" When you choose a new Knowledge to build, you are filling up one of the slots. Once you've chosen what a Workshop will build, you can't change it.",
+      "But, you get one additional slot each time you Upgrade a Workshop. In order to Upgrade you must pay a certain amount of Storm Power.",
+      "When a Workshop creates a unit, a Storm Power Stream streaks from the Workshop to the build site. When it combines with the proper Energy the unit will be created on the spot. However, if the Workshop is destroyed you will lose the ability to build anything that Workshop was making until you build another Workshop to replace it."
+    ]
+  },
+  {
+    "types": [
+      "geyser"
+    ],
+    "quote": "The coagulation of the Geyser into Crystal form is like watching white fire turn to ice.",
+    "text": [
+      "Storm Geysers provide you with Storm Power in the form of Storm Crystals which your Transports can collect for you. Right-clicking on a Storm Geyser will show the available Storm Power.",
+      "Several Geyser islands appear at the opening of each battle, and more will be generated throughout the battle as Storm Power continues to be hurled up from the Fury battle below. Every time something is destroyed, part of its energy falls into this battle of the Furies, and reappears as Geyser islands.",
+      "If you send a Ground or Aerial Transport out to a Geyser, the Transport will set itself into a loop collecting Storm Crystals until the Geyser is depleted. As a Storm Geyser begins to deplete, the steam spewing will shorten."
+    ]
+  },
+  {
+    "types": [
+      "sunarcher"
+    ],
+    "quote": "Sun Disc Throwers decapitate the clumsy.",
+    "by": "Major Tomas Rultoff",
+    "text": [
+      "The Sun Disc Thrower fires in any direction. It is crucial for defense against air attack.",
+      "A massive rotor arm flings the exploding saucers with perfect precision.",
+      "The discs have additional range against airborne targets and explode into shrapnel on impact dealing double damage."
+    ]
+  },
+  {
+    "types": [
+      "sunaviary"
+    ],
+    "quote": "Only a roof of gold could contain the blinding light of the Whirligig's creation.",
+    "text": [
+      "The Whirlibase builds and refuels Whirligigs--airborne attackers.",
+      "If you destroy it, its Whirligig will have no place to refuel. Each time a Whirligig is destroyed, its home base will make a new one.",
+      "Note: Nothing can ever be targeted by more than three Aerial Attackers at once."
+    ]
+  },
+  {
+    "types": [
+      "sunflyer"
+    ],
+    "quote": "This device is lofted on its own impossibility, and so it destroys by the powers of negation.",
+    "by": "Jakob Hammersholt, inventor of the Whirligig",
+    "text": [
+      "The Whirligigs fly into enemy territory, wreaking havoc on enemy units from above.",
+      "Generated by Whirlibases, they go from target to target until something knocks them out of the sky, but they need to refuel once every minute. A Whirligig cannot be used for cargo.",
+      "Rule to remember: A Whirligig will never target a Transport.",
+      "Note: Nothing can ever be targeted by more than three Aerial Attackers at once."
+    ]
+  },
+  {
+    "types": [
+      "sunbattery"
+    ],
+    "quote": "Energy from the sun is cheap and free.",
+    "by": "Chief Engineer Leon Smuk",
+    "text": [
+      "A Sun Generator spreads Sun Energy in a radius around it.",
+      "Left-click to see the Energy it produces.",
+      "Sun Generators are a more efficient generator for Sun-aligned units in battle. Their solar panels provide safe energy and therefore will never Meltdown."
+    ]
+  },
+  {
+    "types": [
+      "sunblocker"
+    ],
+    "quote": "Stone Towers are built from the outside in. Their builders give their strength and courage to the Tower, so much so that in every third layer of bricks is the body of a brave man.",
+    "text": [
+      "The Stone Tower is a damage-absorber. Set it between a valuable unit and hostile fire to block incoming shots."
+    ]
+  },
+  {
+    "types": [
+      "suncannon"
+    ],
+    "quote": "Two things in life cannot be ignored: one is a cannon, the other is a cannon-ball.",
+    "by": "Commander Petrik 'Bombard' Lombard",
+    "text": [
+      "The Sun Cannon shoots straight north, south, east, or west.",
+      "It inflicts more damage per shot than the Sun Disc Thrower, and it can suffer more damage than a Sun Disc Thrower, too, but fires less often. The Cannon will rotate itself to target an enemy."
+    ]
+  },
+  {
+    "types": [
+      "sunballoon"
+    ],
+    "quote": "Step 1: Find the unpunctured hide of a young Air Whale....",
+    "by": "Balloon Building by Halldor Laxness",
+    "text": [
+      "The Balloon is an Aerial Transport ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "Because the Balloon is airborne, it doesn't need bridges to move around, but be careful: a few enemy hits will pop it like a soap bubble.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "sunfence"
+    ],
+    "quote": "Between Nimbus and the Beyond stands an infinite, burning barrier.",
+    "by": "Book of Nimbus",
+    "text": [
+      "The Barricade keeps out enemy fire.",
+      "If you set up two Barricade posts along straight horizontal or vertical lines, you'll create a force field between them that keeps out troublesome enemy fire, but lets your own Shooters fire right through. The fence of the Sun Barricades will represent the color of your home island.",
+      "Your allies can connect their Sun Barricade with yours and vice-versa. Placing a Sun Barricade between a hostile Sun Barricade fence will disable it."
+    ]
+  },
+  {
+    "types": [
+      "sunwalker"
+    ],
+    "quote": "Golems are dumb, clumsy, humorless, and they smell bad.\nAnd in wartime, they are the best friends you'll ever have.",
+    "by": "Major Tane Russo",
+    "text": [
+      "The Golem is a Ground Transport which carries cargo. It's ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "A supernatural servant generated by the Temple for your aid. A personal gift from the Furies.",
+      "Be aware: Golem are dumb, and they will walk straight off a bridge if it is broken. All other Transports stop before falling to their deaths.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "windarcher"
+    ],
+    "quote": "Bolts should weigh a hundred pounds and be well-balanced. You will know your bowstring has perfect tension when you hear the Nimbian winds resonate it at F-sharp above Middle C.",
+    "by": "The Sixth Archer's Handbook",
+    "text": [
+      "The Crossbow is a self-aiming Shooter.",
+      "As you're preparing to build it, press R to aim it in one of four directions. The Crossbow will target the closest unit in an arc. Crucial to fending off attacks by air, the Crossbow packs a precise wallop."
+    ]
+  },
+  {
+    "types": [
+      "windaviary"
+    ],
+    "quote": "Another impasse in the Devil Maker experiments: today, it counter-spun the entire island like a top, flinging pets and small children over the edge and into the abyss. I must reconsider the design.",
+    "by": "journal entry, Dr. Dere Dulkus",
+    "text": [
+      "The Devil Maker generates ornery Dust Devils--Aerial Attackers.",
+      "If you destroy it, the Dust Devils wind down. Each time a Dust Devil is destroyed, its home base will make a new one.",
+      "Note: Nothing can ever be targeted by more than three Aerial Attackers at once."
+    ]
+  },
+  {
+    "types": [
+      "windflyer"
+    ],
+    "quote": "Amid the howling of a Dust Devil, a doomed man hears it scream his name.",
+    "by": "Nimbian proverb",
+    "text": [
+      "Dust Devils fly into enemy territory, wreaking havoc from above.",
+      "The Dust Devil lasts for 25 seconds, cracks bridge when it passes, and is created by Devil Makers.",
+      "They can be destroyed by Acid Barricades or nullified by Bulwarks.",
+      "Note: Nothing can ever be targeted by more than three Aerial Attackers at once, and Ground Transports are only targeted by one Aerial Attacker at a time."
+    ]
+  },
+  {
+    "types": [
+      "windbattery"
+    ],
+    "quote": "With a hundred Wind Generators, you could power a hurricane.",
+    "by": "Def Ilderless, Nimbian sage",
+    "text": [
+      "A Wind Generator spreads Wind Energy in a radius around it.",
+      "Left-click to see the Energy it produces.",
+      "You'll need Wind Generators to build Wind-aligned units in battle.",
+      "In Multiplayer mode you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
+    ]
+  },
+  {
+    "types": [
+      "windblocker"
+    ],
+    "quote": "The universe is ninety-nine percent sky and one percent island.\nIn the sky, the Wind rules.",
+    "text": [
+      "The Wind Tower is a damage absorber. Place it between a valuable unit and enemy fire. The attacking unit will retarget to attack the Wind Tower.",
+      "On three sides it takes normal damage, but on its curved back it is utterly invulnerable. It is still vulnerable to air assault.",
+      "As you're preparing to build it, press R to face the invulnerable side north, south, east or west."
+    ]
+  },
+  {
+    "types": [
+      "windballoon"
+    ],
+    "quote": "In Nimbus there is nothing more graceful or fine.",
+    "by": "Gilden Fraj, Nimbian Poet",
+    "text": [
+      "The Air Ship is an Aerial Transport ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "Compared to the Balloon, it is much sturdier, and faster.",
+      "Because the Air Ship is airborne, it doesn't need bridges to move around.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "windwalker"
+    ],
+    "quote": "The best pilots know the breezes by the names they call each other.",
+    "text": [
+      "The Sail Skater is a Ground Transport ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "The Sail Skater is the speediest of the Ground Transports.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "thunderarcher"
+    ],
+    "quote": "If you throw a raw Bulf egg into the air in front of a Vander Tower, it'll hit the ground hard-boiled.",
+    "text": [
+      "The Vander Tower is a medium range Shooter that only targets airborne attackers or airborne Transports.",
+      "The Vander Tower builds a charge and then releases it in a shock of violent energy. It fires in any direction."
+    ]
+  },
+  {
+    "types": [
+      "thunderbattery"
+    ],
+    "quote": "As night fell around us\nWe tended to our fallen cohorts\nBy the strobing Generator's glow.",
+    "by": "The Anthem of Thunder Ridge",
+    "text": [
+      "A Thunder Generator spreads Thunder Energy in a radius around it.",
+      "Left-click to see the Energy it produces.",
+      "You'll need Thunder Generators to build Thunder-aligned units in battle.",
+      "In Multiplayer mode you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
+    ]
+  },
+  {
+    "types": [
+      "thunderblocker"
+    ],
+    "quote": "How is a Bulwark like your mother?",
+    "by": "last words of Bernie Lovell, Nimbian comic",
+    "text": [
+      "The Bulwark is a damage-absorber. Set it between a valuable unit and hostile fire. The attacking unit will retarget to attack the Bulwark.",
+      "The Bulwark is the toughest building in Nimbus. It is utterly invulnerable to air assault, and very sturdy against ground fire. The Bulwark sucks up damage like a sponge, but it is not cheap."
+    ]
+  },
+  {
+    "types": [
+      "thundercannon"
+    ],
+    "quote": "Expect to go permanently deaf.",
+    "by": "first line of The Tenth Thunder Artillery Handbook",
+    "text": [
+      "The Thunder Cannon is the meanest Shooter in Nimbus: long-range, inflicts heavy damage, and can take a beating.",
+      "It doesn't fire as often as other Shooters, and it can only fire north, south, east, or west, and you must orient it in the direction you wish it to fire.",
+      "As you're preparing to build it, press R to rotate the unit."
+    ]
+  },
+  {
+    "types": [
+      "thunderfence"
+    ],
+    "quote": "If a captain sees an Arc Spire ahead and doesn't turn his vessel around for home, it means that he is either very brave, very stupid, or has absolutely nothing to lose.",
+    "by": "Air Admiral Heike Kamerlingh",
+    "text": [
+      "The Arc Spires form barricades. Set up two Spires and a deadly pulse courses between them.",
+      "This lethal charge will be drawn across all non-flying enemy units between the poles.",
+      "Arc Spires deal twice as much damage to large structures like Outposts."
+    ]
+  },
+  {
+    "types": [
+      "bulf"
+    ],
+    "quote": "In its natural habitat the Bulf grows no larger than a cannonball, but on a strict diet of nickel and limestone, he explodes to a hundred times that size.",
+    "by": "field journal, J. T. Kierken",
+    "text": [
+      "The Bulf is a Ground Transport ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "It is the toughest Transport in Nimbus, carries two Storm Crystals at a time and is invulnerable to air assault. However, they are quite slow and highly vulnerable to bridge collapse.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "rainaviary"
+    ],
+    "quote": "The recipe is a very ancient one, primarily requiring fermented rain and poison spores. No stirring is required.",
+    "text": [
+      "The Man o' War Pool cranks out Man o' War--Aerial Attackers.",
+      "Each time a Man o' War is destroyed, its home Pool will make a new one.",
+      "Note: Nothing can ever be targeted by more than three Aerial Attackers at once."
+    ]
+  },
+  {
+    "types": [
+      "rainflyer"
+    ],
+    "quote": "I train my men to slaughter each other at the very sight of it.",
+    "by": "Deisen Trow, Leader of the Band of Seerin",
+    "text": [
+      "Generated by Man o' War Pool, the Man o' War flies into enemy territory, wreaking havoc from above.",
+      "Each one lives for one minute targeting any ground units. If it kills something other than a shooter the Storm Power released nourishes the Man o' War and will continue on with an additional fifteen seconds added to its remaining life span.",
+      "The Man o' War prefers to attack Ground Transports, but if none are available it will strike at the nearest unit.",
+      "Each Man o' War is almost as tough as a Balloon. It cannot be used for cargo.",
+      "Note: Nothing can ever be targeted by more than three Aerial Attackers at once, and Ground Transports are only targeted by one Aerial Attacker at a time.\nThe life span can not exceed one minute, but each unit that is killed other than a shooter will add fifteen seconds untill the full minute is restored."
+    ]
+  },
+  {
+    "types": [
+      "rainbattery"
+    ],
+    "quote": "In the Beyond, there is one sound that is always present: the faraway music of falling water.",
+    "by": "Book of Nimbus",
+    "text": [
+      "A Rain Generator spreads Rain Energy in a radius around it.",
+      "Left-click to see the Energy it produces.",
+      "You'll need Rain Generators to build Rain-aligned units in battle.",
+      "In Multiplayer mode you can cause it to Meltdown to slightly damage enemy units or break through bridges by right-clicking the unit and selecting Meltdown."
+    ]
+  },
+  {
+    "types": [
+      "rainblocker"
+    ],
+    "quote": "The first step to getting water to flow uphill, is enticing ice to melt backwards.",
+    "text": [
+      "The Ice Tower is a damage absorber. Set it between a valuable unit and hostile fire. The attacking unit will retarget to attack the Ice Tower.",
+      "As a damage absorber, the Ice Tower is relatively weak, but it regenerates by itself if destroyed.",
+      "If built on a floating island, an Offensive Spell or Acid Barricade can destroy its island and kill the Ice Tower permanently."
+    ]
+  },
+  {
+    "types": [
+      "raincannon"
+    ],
+    "quote": "Like a friendly snow-ball fight, with razor-sharp icicles.",
+    "text": [
+      "The Ice Cannon is a Shooter, ideal for targeting clustered enemy ground units.",
+      "It inflicts light damage. You must orient it in the direction you wish it to shoot. However, its artillery fire splinters into shrapnel on impact, damaging other nearby targets: strategize appropriately.",
+      "As you're preparing to build it, press R to rotate the Ice Cannon north, south, east or west."
+    ]
+  },
+  {
+    "types": [
+      "rainballoon"
+    ],
+    "quote": "Every year there is a grueling contest among the thickest rain clouds for the honor of powering the Floaters. Most dissipate. A handful survive.",
+    "text": [
+      "The Cloud Floater is an Aerial Transport ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "These clouds are very difficult to target due to their insubstantial nature, and enemy shots miss as often as they hit. Additionally, they slowly regenerate while transporting Storm Crystals.",
+      "Because it is airborne, it doesn't need bridges to move around.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "rainfence"
+    ],
+    "quote": "Even water can sometimes burn like fire.",
+    "by": "Book of Nimbus",
+    "text": [
+      "The Acid Barricade provides the tightest protection of any barricade.",
+      "If you line up two Acid Barricade posts along straight horizontal or vertical lines, an acidic barrier is created. The Barricade dissolves every enemy unit that comes between the posts.",
+      "The Acid Barricade does not protect against enemy fire."
+    ]
+  },
+  {
+    "types": [
+      "rainwalker"
+    ],
+    "quote": "Perhaps it is merely a machine, but it's a mean one.",
+    "by": "Bertram Freilig, first Nimbian run over by a Crystal Crab",
+    "text": [
+      "The Crystal Crab is a Ground Transport ideal for gathering Storm Power, for capturing High Priests, and for collecting and casting Spells.",
+      "It is sturdy, and quick. If it encounters another Transport other than a fellow Crab, it will stun it, and steal what it's carrying, whether Priest or Storm Crystal.",
+      "It is also smart enough to move to a safer location if the bridge underneath it becomes dangerous.",
+      "Remember: Transports cannot carry both a Priest and a Storm Crystal at the same time."
+    ]
+  },
+  {
+    "types": [
+      "outpost"
+    ],
+    "quote": "You can almost feel the power as it takes over the island!",
+    "by": "Sar Quinset",
+    "text": [
+      "Outposts give you control over an island in Multiplayer play.",
+      "Use your Priest to create Outposts on islands in multiplayer games and take them over. When an Outpost is created you gain four benefits:",
+      "1. You may build bridges off of the island containing the Outpost.\n2. The island is warded against enemy construction. No enemy may build on it.\n3. Transports may return Storm Crystals to the Outpost to turn them to Storm Power.\n4. Units can be teleported directly from an Outpost, rather than having to travel the entire distance from your Workshops.",
+      "The rule for island domination is: The player with the most Outposts on an island dominates. If two players build simultaneously, the island may still remain unowned until one player creates another Outpost there.",
+      "Outposts are only available in multiplayer games.",
+      "Note: The island you build an outpost on will reflect the theme of your Temple."
+    ]
+  }
+]

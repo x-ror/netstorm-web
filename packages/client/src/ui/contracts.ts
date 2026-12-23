@@ -2,7 +2,7 @@ import type { Component } from 'svelte';
 import type { DefTable } from '@netstorm/sim';
 import type { Atlas } from '../assets.js';
 import type { Level } from '../counter.js';
-import type { Chapter, Mission } from '../game-data.js';
+import type { Chapter, Encyclopedia, Mission } from '../game-data.js';
 import type { Card, HudActions, HudModel, LogLine, Page } from '../hud-model.js';
 import type { MatchOptions } from '../options.js';
 
@@ -14,6 +14,7 @@ import type { MatchOptions } from '../options.js';
  */
 export type HudProps = {
   atlas: Atlas;
+  encyclopedia: Encyclopedia;
   actions: HudActions;
 };
 

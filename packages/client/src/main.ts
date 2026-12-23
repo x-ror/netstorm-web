@@ -2,7 +2,7 @@ import './styles.css';
 import '@fontsource-variable/golos-text';
 import { loadDefs } from '@netstorm/sim';
 import { loadTextures, type Atlas } from './assets.js';
-import { hotFeet, type Chapter, type Maps, type Mission } from './game-data.js';
+import { hotFeet, type Chapter, type Encyclopedia, type Maps, type Mission } from './game-data.js';
 import { showMenu } from './menu.js';
 import { createSounds, type SoundIndex } from './sound.js';
 import { runMatch } from './match.js';
@@ -10,17 +10,29 @@ import { burners } from './burning.js';
 import { m } from './paraglide/messages.js';
 
 async function main() {
-  const [unitsRaw, maps, missions, translated, campaign, campaignUk, manifest, soundIndex] =
-    await Promise.all([
-      fetchJson<unknown>('data/units.json'),
-      fetchJson<Maps>('data/maps.json'),
-      fetchJson<Mission[]>('data/missions.json'),
-      fetchJson<Mission[]>('data/missions-uk.json'),
-      fetchJson<Chapter[]>('data/campaign.json'),
-      fetchJson<Chapter[]>('data/campaign-uk.json'),
-      fetchJson<Atlas>('data/sprites.json'),
-      fetchJson<SoundIndex>('data/sounds.json'),
-    ]);
+  const [
+    unitsRaw,
+    maps,
+    missions,
+    translated,
+    campaign,
+    campaignUk,
+    encyclopedia,
+    encyclopediaUk,
+    manifest,
+    soundIndex,
+  ] = await Promise.all([
+    fetchJson<unknown>('data/units.json'),
+    fetchJson<Maps>('data/maps.json'),
+    fetchJson<Mission[]>('data/missions.json'),
+    fetchJson<Mission[]>('data/missions-uk.json'),
+    fetchJson<Chapter[]>('data/campaign.json'),
+    fetchJson<Chapter[]>('data/campaign-uk.json'),
+    fetchJson<Encyclopedia>('data/encyclopedia.json'),
+    fetchJson<Encyclopedia>('data/encyclopedia-uk.json'),
+    fetchJson<Atlas>('data/sprites.json'),
+    fetchJson<SoundIndex>('data/sounds.json'),
+  ]);
   const data = {
     defs: loadDefs(unitsRaw),
     hotFeet: hotFeet(unitsRaw),
@@ -35,6 +47,7 @@ async function main() {
   const game = document.getElementById('game')!;
 
   const texts = { en: missions, uk: translated };
+  const books = { en: encyclopedia, uk: encyclopediaUk };
   // The menus play ser22.mus over and over, as the original's do (FUN_00480850).
   const menuOf = () => {
     data.sounds.music('ser22', true);
@@ -44,7 +57,8 @@ async function main() {
 
   for (;;) {
     // The missions in the language chosen; the same missions either way.
-    const next = await runMatch(game, { ...data, missions: texts[options.lang] }, options);
+    const told = { missions: texts[options.lang], encyclopedia: books[options.lang] };
+    const next = await runMatch(game, { ...data, ...told }, options);
     // "Next Mission" leads straight on to a mission, if the game has it; otherwise to the menu.
     options = missions.some((mission) => mission.id === next)
       ? { ...options, mission: next! }

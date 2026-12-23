@@ -280,6 +280,23 @@ try {
   assert.equal(await page.evaluate(() => window.ns.world.tick), readAt);
   await briefing.getByRole('button', { name: 'Грати' }).click();
   await page.waitForFunction((tick) => window.ns.world.tick > tick, readAt);
+
+  // A right click on a unit opens its menu, where the encyclopedia tells about it; the commands
+  // under the article stay in the window.
+  const temple = await page.evaluate(() => {
+    const { world, camera } = window.ns;
+    const { x, y, fx, fy } = world.templeOf(1);
+    camera.position.set(
+      640 - (x + fx / 2) * 16 * camera.scale.x,
+      300 - (y + fy / 2) * 11 * camera.scale.y,
+    );
+    return { x: 640, y: 290 };
+  });
+  await page.mouse.click(temple.x, temple.y, { button: 'right' });
+  await page.locator('#context').getByRole('menuitem', { name: 'Про юніт' }).click();
+  await page.locator('#context blockquote').getByText('Кров святих мужів').waitFor();
+  const menu = await page.locator('#context').boundingBox();
+  assert.ok(menu.y >= 0 && menu.y + menu.height <= 800, 'the menu of a unit stays in the window');
   assert.deepEqual(errors, []);
 
   // Actual emulated DPRs and each discrete physical-pixel zoom level, with reduced motion.

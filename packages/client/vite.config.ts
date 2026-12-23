@@ -5,6 +5,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { TEXTURES, parsePath, selectFrame, type Manifest } from './src/texture-selection.js';
 import {
+  encyclopediaOf,
   inOrderOf,
   campaignOf,
   mapsOf,
@@ -12,6 +13,8 @@ import {
   slimMissions,
   slimUnits,
   translateMissions,
+  type Article,
+  type Encyclopedia,
 } from './src/game-data.js';
 import { buildAtlas } from './atlas.js';
 
@@ -26,6 +29,7 @@ function gameData(): Record<string, unknown> {
   const english = translateMissions(readData('missions'), readData('missions.en'));
   const missions = slimMissions(english, maps);
   const ukrainian = translateMissions(english, readData('missions.uk'));
+  const articles = readData('encyclopedia') as (Article & { types: string[] })[];
   return {
     units: slimUnits(readData('units')),
     maps: mapsOf(missions, maps),
@@ -35,6 +39,9 @@ function gameData(): Record<string, unknown> {
     // The chapters of the campaign, with their texts in English and in Ukrainian.
     campaign: campaignOf(english),
     'campaign-uk': campaignOf(ukrainian),
+    // What is told of each unit, in English and in Ukrainian.
+    encyclopedia: encyclopediaOf(articles),
+    'encyclopedia-uk': encyclopediaOf(articles, readData('encyclopedia.uk') as Encyclopedia),
   };
 }
 
@@ -78,9 +85,10 @@ function gameAssets(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = (req.url?.split('?')[0] ?? '').replace(/^\//, '');
-        const name = /^data\/(units|maps|missions|missions-uk|campaign|campaign-uk)\.json$/.exec(
-          path,
-        )?.[1];
+        const name =
+          /^data\/(units|maps|missions|missions-uk|campaign|campaign-uk|encyclopedia|encyclopedia-uk)\.json$/.exec(
+            path,
+          )?.[1];
 
         if (name) {
           res.setHeader('Content-Type', 'application/json');

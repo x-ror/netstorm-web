@@ -14,7 +14,7 @@
   import UnitIcon from './UnitIcon.svelte';
   import { m } from '../paraglide/messages.js';
 
-  let { atlas, actions }: HudProps = $props();
+  let { atlas, encyclopedia, actions }: HudProps = $props();
 
   const CARD_ICON = 40; // pixels of a unit's picture on its production card
   const PORTRAIT = 48; // pixels of the selected unit's picture
@@ -88,16 +88,23 @@
     }
   }
 
-  // Inside the window, and its first command under the keyboard, once it is drawn.
+  // Inside the window once it is drawn, and again when the unit's facts and article open in it.
   $effect(() => {
     if (!menu || !menuBox) {
       return;
     }
 
+    void about;
     const box = menuBox;
     box.style.left = `${Math.max(EDGE, Math.min(menu.x, innerWidth - box.offsetWidth - EDGE))}px`;
     box.style.top = `${Math.max(EDGE, Math.min(menu.y, innerHeight - box.offsetHeight - EDGE))}px`;
-    box.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
+  });
+
+  // Its first command under the keyboard.
+  $effect(() => {
+    if (menu) {
+      menuBox?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
+    }
   });
 
   // A press anywhere else closes it; a right click on another unit opens that one's after.
@@ -414,10 +421,22 @@
       <span>{m.ctx_about()}</span>
     </button>
     {#if about}
-      <div class="about">
+      {const article = $derived(encyclopedia[chosen.about.toLowerCase()])}
+      <div class="about" tabindex="-1">
         {#each chosen.facts as fact, i (i)}
           <p class={{ muted: fact.muted }}>{fact.text}</p>
         {/each}
+        {#if article}
+          <blockquote>
+            <p>{article.quote}</p>
+            {#if article.by}
+              <footer>{article.by}</footer>
+            {/if}
+          </blockquote>
+          {#each article.text as paragraph, i (i)}
+            <p>{paragraph}</p>
+          {/each}
+        {/if}
       </div>
     {/if}
     {#if harsh.length}

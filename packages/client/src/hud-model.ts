@@ -268,6 +268,8 @@ export interface UnitCard {
 
 export interface Selected {
   type: string;
+  /** What the encyclopedia is to tell of: the unit, or the spell an Obelisk holds. */
+  about: string;
   /** The Fury of the unit; null for one of no Fury. */
   theme: Theme | null;
   name: string;
@@ -830,8 +832,10 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
   }
 
   const share = 'hp' in entity && entity.hpMax > 0 ? entity.hp / entity.hpMax : 0;
+  const type = 'type' in entity ? entity.type : entity.kind;
   return {
-    type: 'type' in entity ? entity.type : entity.kind,
+    type,
+    about: entity.kind === 'obelisk' ? entity.spell : type,
     theme: 'type' in entity ? (world.defs.get(entity.type)?.theme ?? null) : null,
     name: entityName(world, entity),
     owner:

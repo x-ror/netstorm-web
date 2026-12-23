@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_AI_DELAY,
   outcome,
+  type Encyclopedia,
   type Maps,
   type Mission,
   type MissionButton,
@@ -92,6 +93,8 @@ export interface GameData {
   textures: Map<string, Texture>;
   /** Where each texture lies in the atlas files, for pictures drawn outside the canvas. */
   atlas: Atlas;
+  /** What is told of each unit, in the language chosen. */
+  encyclopedia: Encyclopedia;
   sounds: Sounds;
   /** Where each unit's pictures hang in its footprint (game-data.ts `hotFeet`). */
   hotFeet: ReadonlyMap<string, readonly [number, number]>;
@@ -380,6 +383,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       exit: () => (mission ? show('', missionMenu()) : leave?.()),
     },
     data.atlas,
+    data.encyclopedia,
     [...world.players.keys()].some(computer),
   );
   const controls = createControls({
