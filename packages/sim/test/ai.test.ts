@@ -739,6 +739,18 @@ test('a side that lost its Temple saves for another, salvages for it, and has it
     move().filter((c) => c.t === 'salvage'),
     [{ t: 'salvage', player: 2, target: spare.id }],
   );
+  // With nothing idle left a gun goes that has an enemy before it, and a Workshop after it.
+  world.entities.delete(spare.id);
+  const gun = world.spawnBuilding('sunarcher', 2, 146, 84);
+  const foe = world.spawnBuilding('sunblocker', 1, 146, 79);
+  const sold = () => move().flatMap((c) => (c.t === 'salvage' ? [c.target] : []));
+  assert.deepEqual(sold(), [gun.id]);
+  world.entities.delete(gun.id);
+  assert.deepEqual(
+    sold().map((id) => world.def(world.building(id)!.type).cls),
+    ['Production'],
+  );
+  world.entities.delete(foe.id);
 
   player.storm = 6000;
   world.step(move());

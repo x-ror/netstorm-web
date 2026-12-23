@@ -948,8 +948,9 @@ function collect(
 /**
  * A side whose Temple is gone has no ground to build on, no bridge pieces and nowhere to hand a
  * crystal in: before all else its Priest raises another, near the lost one and out of fire. While
- * the price is short everything is kept for it, and what stands out of the fight is salvaged if
- * that covers the rest. A side that never had one is left as its mission has it. That the
+ * the price is short everything is kept for it, and buildings are salvaged if that covers the rest:
+ * the income of a computer stops short of the price, so it would wait for ever. A side that never
+ * had one is left as its mission has it. That the
  * original's AI raises Temples is known from its DevLog; when and where are invented.
  */
 function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined): void {
@@ -977,7 +978,7 @@ function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined)
   }
 
   if (move.budget < def.cost) {
-    const spare = outOfFight(world, move);
+    const spare = forTemple(world, move);
     const worth = spare.reduce((sum, b) => sum + refundOf(world, b), 0);
 
     if (spare[0] && move.budget + worth >= def.cost) {
@@ -990,6 +991,22 @@ function raiseTemple(world: WorldView, move: Move, memory: AiMemory | undefined)
   }
 
   move.budget = 0;
+}
+
+/** What may be salvaged for a new Temple, in this order: what stands out of the fight, the rest but
+ * an Altar and the Workshops, the Workshops, and last what stands beside a bridge, whose loss may
+ * bring the bridge down: with no Temple the side can neither earn nor build, bridges or none. */
+function forTemple(world: WorldView, move: Move): View<Building>[] {
+  const idle = outOfFight(world, move);
+  const rank = (b: View<Building>) =>
+    (landlocked(world, b) ? 0 : 2) + (world.def(b.type).cls === 'Production' ? 1 : 0);
+  const rest = world
+    .buildingsOf(move.me)
+    .filter(
+      (b) => b.rising === 0 && b.type !== ALTAR && refundOf(world, b) > 0 && !idle.includes(b),
+    )
+    .sort((a, b) => rank(a) - rank(b) || refundOf(world, b) - refundOf(world, a) || a.id - b.id);
+  return [...idle, ...rest];
 }
 
 /**
