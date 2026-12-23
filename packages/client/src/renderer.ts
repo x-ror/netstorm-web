@@ -26,8 +26,12 @@ import {
   streamWay,
   workTicks,
   flies,
+  blastDamage,
   energyGivers,
   footOf,
+  inBlast,
+  inMeltdown,
+  MELTDOWN_REACH,
 } from '@netstorm/sim';
 import {
   GROUND_FRAMES,
@@ -65,7 +69,10 @@ import {
   alongBarrel,
   nearSide,
   SHELL_BURST,
-  explosionFor,
+  burstFrame,
+  CAUGHT_BURST,
+  DEATH_BURST,
+  MELTDOWN_BURSTS,
   impactOf,
   missileSlot,
   missileSpeed,
@@ -1014,7 +1021,6 @@ export function createWorldRenderer(
 
   /** Cooldowns seen on the previous tick: a shooter whose cooldown went up has fired. */
   const cooldowns = new Map<number, number>();
-  const widths = new Map<number, number>(); // footprint width in cells, kept for the explosion
   /** Pictures laid over an entity's own: the whirl of a Temple, the charge of a Thunder Cannon. */
   const overlays = new Map<number, Sprite>();
   /** The middle of each thing that stands still, kept for its explosion. */
@@ -1347,7 +1353,6 @@ export function createWorldRenderer(
 
         (isAltar(entity) ? floorRoot() : entityRoot(entity.id)).addChild(sprite);
         sprites.set(entity.id, sprite);
-        widths.set(entity.id, entity.kind === 'building' ? entity.fx : 1);
       } else if (sprite instanceof Sprite && texture && sprite.texture !== texture) {
         sprite.texture = texture;
       }
@@ -1447,7 +1452,6 @@ export function createWorldRenderer(
       if (!world.entities.has(id)) {
         sprite.destroy();
         sprites.delete(id);
-        widths.delete(id);
         centres.delete(id);
         rising.delete(id);
         dropSign(id);
@@ -1487,7 +1491,7 @@ export function createWorldRenderer(
       }
     }
 
-    playEffects();
+    playEffects(world.tick);
     placements.clear();
 
     for (const entity of world.entities.values()) {
@@ -1731,17 +1735,20 @@ export function createWorldRenderer(
   const bursts: (Burst & { at: Point; z: number; start: number; sprite?: Sprite })[] = [];
 
   function burst(run: Burst, at: Point, z: number): void {
-    bursts.push({ ...run, at: { x: at.x, y: at.y }, z, start: world.tick });
+    const seconds = run.seconds + Math.random() * (run.spread ?? 0);
+    bursts.push({ ...run, seconds, at: { x: at.x, y: at.y }, z, start: world.tick });
   }
 
-  function playEffects(): void {
+  /** Show the frame of each run at the time `now`, in ticks. */
+  function playEffects(now: number): void {
     for (let i = bursts.length - 1; i >= 0; i--) {
       const effect = bursts[i]!;
-      const frame = world.tick - effect.start;
-      const texture = textures.get(`slot:${effect.type}:${effect.first + frame}`);
+      const frame = burstFrame(effect, effect.seconds, (now - effect.start) / TPS);
+      const texture =
+        frame === null ? undefined : textures.get(`slot:${effect.type}:${effect.first + frame}`);
       const spot = texture && hotSpots.get(texture);
 
-      if (frame >= effect.frames || !texture || !spot) {
+      if (!texture || !spot) {
         effect.sprite?.destroy();
         bursts.splice(i, 1);
         continue;
@@ -2294,6 +2301,7 @@ export function createWorldRenderer(
 
     if (target && at) {
       blast(id, target, at);
+      catchFire(id);
       breakUp(target, false);
       abandon(id);
     }
@@ -2308,8 +2316,51 @@ export function createWorldRenderer(
     }
   }
 
+  /** What the explosion of a unit that goes off reaches ("a chain reaction") flares up too. */
+  function catchFire(id: number): void {
+    const unit = placements.get(id)?.entity;
+
+    if (unit?.kind !== 'building' || !blastDamage(world.def(unit.type), unit.hpMax)) {
+      return;
+    }
+
+    for (const { entity } of placements.values()) {
+      if (entity.id !== id && 'hp' in entity && inBlast(world, unit, entity)) {
+        burst(CAUGHT_BURST, bodyOf(entity), AIR_Z);
+      }
+    }
+  }
+
+  /** A Generator melts down: it is gone in three large explosions about it, and each enemy unit in
+   * reach flares up (FUN_0041f070). */
+  function meltdown(id: number): void {
+    const unit = placements.get(id)?.entity;
+    const at = centres.get(id);
+
+    if (unit?.kind !== 'building' || !at) {
+      return;
+    }
+
+    for (const [dx, dy] of MELTDOWN_BURSTS) {
+      burst(
+        DEATH_BURST,
+        { x: at.x + dx * MELTDOWN_REACH * TW, y: at.y + dy * MELTDOWN_REACH * TH },
+        AIR_Z,
+      );
+    }
+
+    for (const { entity } of placements.values()) {
+      if ('hp' in entity && inMeltdown(world, unit, entity)) {
+        burst(CAUGHT_BURST, bodyOf(entity), AIR_Z);
+      }
+    }
+
+    sounds.play('whirligigfire', at);
+    abandon(id);
+  }
+
   function blast(id: number, target: Sprite | Graphics, at: Point): void {
-    burst(explosionFor(widths.get(id) ?? 1), at, (groups.get(id)?.zIndex ?? target.zIndex) + 1);
+    burst(DEATH_BURST, at, (groups.get(id)?.zIndex ?? target.zIndex) + 1);
     nimbians.scorch(at);
     sounds.play('explosion', at);
   }
@@ -2426,6 +2477,7 @@ export function createWorldRenderer(
 
   return {
     explode,
+    meltdown,
     sacrificed,
     flash,
     collapse,
@@ -2458,7 +2510,7 @@ export function createWorldRenderer(
           type: effect.type,
           first: effect.first,
           start: effect.start,
-          expires: effect.start + effect.frames,
+          expires: effect.start + effect.frames * effect.seconds * TPS,
           initialized: effect.sprite !== undefined,
         })),
         bolts: bolts.length,
@@ -2516,6 +2568,7 @@ export function createWorldRenderer(
       }
 
       drawStrikes(dt);
+      playEffects(presentationTick);
       nimbians.advance(dt / TPS, (streak, x, y) => burn(sparks, streak, x, y, dt));
 
       for (const { from, to, start, land } of shells) {

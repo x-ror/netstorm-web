@@ -11,7 +11,8 @@ type Payloads = {
   build: { id: number; type: string };
   produce: { workshop: number; type: string };
   upgrade: { workshop: number; level: number };
-  destroyed: { id: number; type: string };
+  /** `melted`: a Generator that its player let melt down. */
+  destroyed: { id: number; type: string; melted?: true };
   /** An Acid Barricade dissolved a unit; `from` and `to` are its posts. */
   dissolved: { id: number; type: string; from: number; to: number };
   /** An Ice Tower was destroyed; it stands on as a stump and grows back. */

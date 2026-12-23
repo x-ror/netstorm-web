@@ -596,7 +596,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         hotkeys.lost(renderer.placeOf(event.data.id));
       }
 
-      if (event.what === 'destroyed' || event.what === 'shattered') {
+      if (event.what === 'destroyed' && event.data.melted) {
+        renderer.meltdown(event.data.id);
+      } else if (event.what === 'destroyed' || event.what === 'shattered') {
         renderer.explode(event.data.id);
       } else if (event.what === 'dissolved') {
         renderer.dissolved(event.data.id, event.data.from, event.data.to);

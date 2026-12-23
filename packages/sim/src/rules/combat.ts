@@ -1,4 +1,5 @@
 import type { World } from '../world.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import { flies, type UnitDef } from '../defs.js';
 import { dissolveAlong } from './acid.js';
 import { shakeBridges, squareAbout } from './bridges.js';
@@ -741,11 +742,9 @@ function explode(world: World, b: Building): void {
     return;
   }
 
-  const blast = squareAbout(b, Math.floor(b.fx / 2) + 1);
-
   // ponytail: scans every entity for each explosion; use the cell index if blasts get frequent.
   for (const entity of world.entities.values()) {
-    if (!isHeld(entity) && overlaps(markOf(world, entity), blast)) {
+    if (inBlast(world, b, entity)) {
       damage(world, b.killer, entity, amount);
 
       if (entity.kind === 'building' && entity.hp <= 0) {
@@ -753,6 +752,16 @@ function explode(world: World, b: Building): void {
       }
     }
   }
+}
+
+/** Whether the explosion of the unit `b` reaches the other one. */
+export function inBlast(
+  world: WorldView,
+  b: DeepReadonly<Building>,
+  other: DeepReadonly<Entity>,
+): boolean {
+  const blast = squareAbout(b, Math.floor(b.fx / 2) + 1);
+  return !isHeld(other) && overlaps(markOf(world, other), blast);
 }
 
 /** Damage a unit of this type deals around itself when it is destroyed, 0 if it does not explode. */

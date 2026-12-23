@@ -382,6 +382,12 @@ test('death/spell bursts initialize immediately and expired catch-up effects do 
   const effects = renderer.inspect().bursts;
   assert.equal(effects.length, 2);
   assert.ok(effects.every((effect) => effect.initialized));
+  // Its frames turn between the ticks too, and are over with the last of them.
+  world.tick = Math.floor(effects[0]!.expires);
+  renderer.sync(0.1);
+  assert.equal(renderer.inspect().bursts.length, 2);
+  renderer.sync(0.3);
+  assert.equal(renderer.inspect().bursts.length, 0);
   world.tick += 30;
   renderer.capture();
   renderer.sync(0);

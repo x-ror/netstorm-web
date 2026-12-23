@@ -20,6 +20,7 @@ import {
   UPGRADE_SECONDS,
   WORKSHOP_SLOTS,
   type Building,
+  type Entity,
   type Player,
   type Transport,
 } from '../state.js';
@@ -986,7 +987,22 @@ export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): Co
 /** What a Meltdown deals to each enemy unit it reaches, and how many cells from the middle of the
  * Generator that is, half the width of the other thing added (FUN_0041f1f0, FUN_0041edb0). */
 const MELTDOWN_DAMAGE = 100;
-const MELTDOWN_REACH = 4;
+export const MELTDOWN_REACH = 4;
+
+/** Whether a Meltdown of the Generator `b` hurts the other unit. */
+export function inMeltdown(
+  world: WorldView,
+  b: DeepReadonly<Building>,
+  e: DeepReadonly<Entity>,
+): boolean {
+  if (!('hp' in e) || e.kind === 'flyer' || isHeld(e) || !world.hostile(b.owner, e.owner)) {
+    return false;
+  }
+
+  const { x, y, fx = 1, fy = 1 } = markOf(world, e);
+  const far = Math.sqrt((x + (fx - b.fx) / 2 - b.x) ** 2 + (y + (fy - b.fy) / 2 - b.y) ** 2);
+  return far <= MELTDOWN_REACH + fx / 2;
+}
 
 /**
  * "You can cause Generators to Meltdown to slightly damage enemy units or break through bridges";
@@ -1018,14 +1034,7 @@ export function meltdown(
   burnBridges(world, b, MELTDOWN_REACH);
 
   for (const e of world.entities.values()) {
-    if (!('hp' in e) || e.kind === 'flyer' || isHeld(e) || !world.hostile(b.owner, e.owner)) {
-      continue;
-    }
-
-    const { x, y, fx = 1, fy = 1 } = markOf(world, e);
-    const far = Math.sqrt((x + (fx - b.fx) / 2 - b.x) ** 2 + (y + (fy - b.fy) / 2 - b.y) ** 2);
-
-    if (far <= MELTDOWN_REACH + fx / 2) {
+    if (inMeltdown(world, b, e)) {
       damage(world, b.owner, e, MELTDOWN_DAMAGE);
     }
   }
@@ -1033,6 +1042,6 @@ export function meltdown(
   removeBuilding(world, b);
   shakeBridges(world, b);
 
-  world.emit({ what: 'destroyed', who: b.owner, data: { id: b.id, type: b.type } });
+  world.emit({ what: 'destroyed', who: b.owner, data: { id: b.id, type: b.type, melted: true } });
   return null;
 }

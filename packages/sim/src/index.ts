@@ -18,6 +18,7 @@ export { BRIDGE_SCAN } from './rules/bridges.js';
 export {
   blastDamage,
   facesWhenLaid,
+  inBlast,
   REGROW_FRAMES,
   REGROW_TICKS,
   shotInterval,
@@ -42,7 +43,9 @@ export {
   energyGivers,
   energyIcons,
   energyNeed,
+  inMeltdown,
   makerError,
+  MELTDOWN_REACH,
   priestError,
   siteFaults,
   streamWay,
