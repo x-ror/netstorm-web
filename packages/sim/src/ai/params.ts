@@ -43,11 +43,6 @@ export interface AiParams {
   breaches: boolean;
   /** Whether its transports carry off a fallen enemy Priest. */
   captures: boolean;
-  /** Whether its Priest walks out of the reach of enemy guns. The original's never does: nothing in
-   * its opponent looks at fire before moving him (FUN_0040d840 and FUN_0040e000 are all that send
-   * him anywhere). Where a mission gives the player only a slow gun that fires along a line, one
-   * who steps aside could not be brought down at all. */
-  priestFlees: boolean;
   /** Whether it raises an Altar against a player. A computer it always sacrifices. */
   sacrifices: boolean;
   /** Free geysers it weighs as the next to bridge to, the best first. */
@@ -77,7 +72,6 @@ export const CAMPAIGN: Readonly<AiParams> = {
   wreckChance: 10,
   breaches: true,
   captures: true,
-  priestFlees: false,
   sacrifices: true,
   planningGeysers: 3,
   bridgeHeads: 2,
@@ -98,7 +92,6 @@ const SHREWD: Readonly<AiParams> = {
   wreckChance: 20,
   breaches: true,
   captures: true,
-  priestFlees: true,
   sacrifices: false,
   planningGeysers: 99,
   bridgeHeads: 3,
@@ -128,7 +121,6 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     wreckChance: 1,
     breaches: false,
     captures: false,
-    priestFlees: true,
     sacrifices: false,
     planningGeysers: 1,
     bridgeHeads: 1,
@@ -146,7 +138,6 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     wreckChance: 2,
     breaches: false,
     captures: false,
-    priestFlees: true,
     sacrifices: false,
     planningGeysers: 2,
     bridgeHeads: 1,
@@ -159,10 +150,9 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     moveSeconds: 4,
     actionsPerMove: 2,
     wreckChance: 5,
-    priestFlees: true,
     sacrifices: false,
   },
-  duke: { ...CAMPAIGN, moveSeconds: 3, priestFlees: true, sacrifices: false },
+  duke: { ...CAMPAIGN, moveSeconds: 3, sacrifices: false },
   prince: SHREWD,
   queen: { ...SHREWD, actionsPerMove: 6, maxTransports: 5, wreckChance: 40 },
   king: { ...SHREWD, moveSeconds: 2, actionsPerMove: 7, maxTransports: 5, wreckChance: 80 },
