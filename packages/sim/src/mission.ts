@@ -7,7 +7,17 @@ import { growFarms } from './farms.js';
 import { skirmishTech, type SkirmishOptions, applyOptions, startBattle } from './scenario.js';
 import { isSpell } from './rules/spells.js';
 import { claimIsland } from './rules/bridges.js';
-import { DIRS, LINK_ALL, Terrain, W, isGround, type Advantage, type Facing } from './state.js';
+import {
+  DIRS,
+  LINK_ALL,
+  MAX_UPGRADES,
+  Terrain,
+  W,
+  isGround,
+  type Advantage,
+  type Facing,
+  OUTPOST,
+} from './state.js';
 
 /** A map as the original stores it. Positions are the far (south-east) cell of a footprint. */
 export interface MissionMap {
@@ -351,5 +361,11 @@ function place(w: World, [type, owner, x, y, frame]: MissionMap['units'][number]
   const per = FACING_FRAMES[type];
   const facing = (per ? Math.floor(frame / per) % FACINGS : 0) as Facing;
   const stood = islet(w, x0, y0, def.footX, def.footY, owner);
-  w.spawnBuilding(type, owner, x0, y0, facing).islet = stood;
+  const building = w.spawnBuilding(type, owner, x0, y0, facing);
+  building.islet = stood;
+
+  // A Workshop is saved with its Level: it has the slots of its Upgrades, with nothing in them.
+  if (def.cls === 'Production' && type !== OUTPOST) {
+    building.upgrades = Math.min(frame, MAX_UPGRADES);
+  }
 }

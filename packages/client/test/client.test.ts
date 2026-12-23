@@ -419,6 +419,13 @@ test('a mission sets up its sides: names, knowledge, Storm Power and alliances',
   });
   assert.ok(!world.hostile(1, 2) && world.hostile(1, 3) && !world.hostile(3, 4));
   assert.equal(world.players.get(3)!.name, 'Prince of Thunder');
+  // A map saves its Workshops with their Levels: two of the princes' begin above the first.
+  const levels = (side: number) =>
+    world
+      .buildingsOf(side)
+      .filter((b) => /factory$/.test(b.type))
+      .map((b) => b.upgrades + 1);
+  assert.deepEqual([levels(3), levels(4).sort()], [[2], [1, 1, 3]]);
   // The first mission teaches four units and gives its jailer nothing to spend.
   const first = createMatchWorld(defs, maps, missions, DEFAULT_OPTIONS);
   assert.deepEqual([...first.players.get(ME)!.tech].sort(), [

@@ -60,6 +60,7 @@ CARRIERS = {"walker", "balloon", "container"}
 # of them is the owner (None: no owner).
 FIXED = {
     "windVortex": (4, 0), "rainVortex": (4, 0), "thunderVortex": (4, 0),
+    # A Workshop: its Level from 0, the owner, and how many Knowledges it holds (none in any map).
     "sunFactory": (3, 1), "windFactory": (3, 1), "rainFactory": (3, 1), "thunderFactory": (3, 1),
     "buried": (1, None), "anim": (2, None),
 }
@@ -95,6 +96,9 @@ class Types:
 
             if owner is not None:
                 item["owner"] = data[rest + owner]
+
+            if name.endswith("Factory"):
+                item["frame"] = data[rest]
 
             if name == "buried":
                 item["type"] = NAMES[data[rest] - FIRST_TYPE]  # an Obelisk: the Spell it holds
