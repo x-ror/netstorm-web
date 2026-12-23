@@ -487,10 +487,42 @@ try {
   await viewer.close();
   assert.deepEqual(errors, []);
 
+  // What was won in one browser is found in another by the code of the player's account.
+  await serving;
+  const online = `${url}?server=ws://127.0.0.1:${NET_PORT}/net`;
+  const accountOf = async (prepare) => {
+    const page = await (await browser.newContext()).newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(prepare);
+    await page.goto(online, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Акаунт/ }).click();
+    return page;
+  };
+  const winner = await accountOf(() => {
+    localStorage.setItem('netstorm.campaign', '["thewarbegins"]');
+    localStorage.setItem('netstorm.profile', '{"known":["golem"],"altarLevel":2}');
+  });
+  await winner.getByRole('button', { name: 'Створити акаунт' }).click();
+  await winner.getByText('Прогрес збережено на сервері').waitFor();
+  const code = await winner.getByLabel('Особистий код').inputValue();
+  assert.match(code, /^(\w{4}-){3}\w{4}$/);
+  const elsewhere = await accountOf(() => undefined);
+  await elsewhere.getByLabel('Особистий код').fill(code.toLowerCase());
+  await elsewhere.getByRole('button', { name: 'Увійти' }).click();
+  await elsewhere.getByText('Прогрес збережено на сервері').waitFor();
+  assert.deepEqual(
+    await elsewhere.evaluate(() =>
+      ['netstorm.campaign', 'netstorm.profile'].map((key) => JSON.parse(localStorage.getItem(key))),
+    ),
+    [['thewarbegins'], { known: ['golem'], altarLevel: 2, sacrifices: 0 }],
+  );
+  await winner.context().close();
+  await elsewhere.context().close();
+  assert.deepEqual(errors, []);
+
   // Three people in browsers of their own, one of them in English, against three computers: one opens
   // a room, the others come by its link and one takes another seat, and all see the same battle, on
   // the server's turns. Nobody is seated opposite another, for that is where the computers sit.
-  await serving;
   const people = [];
 
   // Three battles are drawn without a graphics card on the two cores of the CI: small windows make
@@ -510,7 +542,7 @@ try {
     return person;
   };
 
-  const host = await arrive(`${url}?server=ws://127.0.0.1:${NET_PORT}/net`);
+  const host = await arrive(online);
   await host.getByRole('button', { name: /Гра через мережу/ }).click();
   await host.getByRole('button', { name: 'Створити бій' }).click();
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();

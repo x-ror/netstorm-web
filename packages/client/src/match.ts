@@ -113,6 +113,8 @@ export interface GameData {
   hotFeet: ReadonlyMap<string, readonly [number, number]>;
   /** Types that burn below half their hit points (burning.ts `burners`). */
   burning: ReadonlySet<string>;
+  /** The player has won something that is his for good: a mission, or what the Furies gave. */
+  onprogress?(): void;
 }
 
 /** Play one match, `net` with the people the server has brought together for it. Resolves when the
@@ -670,6 +672,7 @@ export async function runMatch(
       if (event.who === me && world.multiplayer && !ui.watching) {
         // What the Furies gave is the player's for the battles to come.
         saveProfile(world.players.get(me)!);
+        data.onprogress?.();
       }
     }
   }
@@ -840,6 +843,7 @@ export async function runMatch(
 
     if (page.done && mission) {
       markDone(mission.id);
+      data.onprogress?.();
     }
 
     if (page.timeout) {

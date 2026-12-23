@@ -13,6 +13,7 @@ services:
     network_mode: none
     environment:
       SOCKET: /run/netstorm/battles.sock
+      ACCOUNTS: /data/accounts.db
     mem_limit: 256m
     cpus: 0.5
     pids_limit: 64
@@ -22,6 +23,8 @@ services:
     volumes:
       - ./app:/app:ro
       - ./run:/run/netstorm
+      # The only thing here that is not to be lost: the players' accounts, and a week of copies.
+      - ./data:/data
     healthcheck:
       test:
         - CMD

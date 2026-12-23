@@ -85,11 +85,15 @@
     room !== null && room.seats.length > 1 && new Set(entrants.map(({ team }) => team)).size > 1,
   );
 
-  const kit = (): Kit => ({
-    name: name.trim() || m.net_name_default(),
-    theme: options.theme,
-    ...loadProfile(),
-  });
+  const kit = (): Kit => {
+    const { known, altarLevel } = loadProfile();
+    return {
+      name: name.trim() || m.net_name_default(),
+      theme: options.theme,
+      known,
+      altarLevel,
+    };
+  };
 
   /** What a player is in the room, beside his name. */
   function rolesOf({ id, theme, computer }: (typeof entrants)[number]): string {

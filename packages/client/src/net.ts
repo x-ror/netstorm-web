@@ -78,11 +78,11 @@ const LOOKALIKES: Readonly<Record<string, string>> = {
   Х: 'X',
 };
 
-/** A room's code as the server knows it, however it was typed: in small letters, with spaces, or as
- * it reads to a Ukrainian eye. */
+/** The code of a room or an account as the server knows it, however it was typed: in small letters,
+ * with spaces or dashes, or as it reads to a Ukrainian eye. */
 export function codeOf(typed: string): string {
   return typed
-    .replace(/\s/g, '')
+    .replace(/[\s\p{Pd}]/gu, '')
     .toUpperCase()
     .replace(/[А-Я]/g, (letter) => LOOKALIKES[letter] ?? letter);
 }

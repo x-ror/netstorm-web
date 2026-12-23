@@ -193,7 +193,7 @@ export function createMatchWorld(
   maps: Maps,
   missions: Mission[],
   options: MatchOptions,
-  profile: Profile = loadProfile(),
+  profile: Pick<Profile, 'known' | 'altarLevel'> = loadProfile(),
 ): World {
   const mission =
     options.mode === 'mission' ? missions.find((entry) => entry.id === options.mission) : undefined;

@@ -15,11 +15,12 @@ export function doneMissions(): Set<string> {
 }
 
 export function markDone(id: string): void {
-  const done = doneMissions();
-  done.add(id.toLowerCase());
+  keepDone([...doneMissions(), id.toLowerCase()]);
+}
 
+export function keepDone(done: Iterable<string>): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...done].sort()));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...new Set(done)].sort()));
   } catch {
     // Not remembering is harmless.
   }
