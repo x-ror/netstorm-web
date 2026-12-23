@@ -52,6 +52,7 @@ const COMMANDS: Record<string, () => string> = {
   castSpell: m.command_cast_spell,
   dropCargo: m.command_drop_cargo,
   sendStorm: m.command_send_storm,
+  alliance: m.command_alliance,
   produce: m.command_produce,
   upgradeWorkshop: m.command_upgrade_workshop,
 };
@@ -243,6 +244,26 @@ export function describeEvent(
       };
     case 'victory':
       return { text: m.event_victory({ player: player(event.who) }), tone: mine ? 'good' : 'bad' };
+    case 'alliance asked':
+      if (mine) {
+        return { text: m.event_alliance_wished({ player: player(event.data.to) }), tone: 'info' };
+      }
+
+      return event.data.to === me
+        ? { text: m.event_alliance_offered({ player: player(event.who) }), tone: 'good' }
+        : null;
+    case 'alliance refused':
+      return event.data.to === me
+        ? { text: m.event_alliance_refused({ player: player(event.who) }), tone: 'bad' }
+        : null;
+    // The rest of the battle is told of these two as well ("have broken their Alliance").
+    case 'alliance made':
+    case 'alliance broken': {
+      const made = event.what === 'alliance made';
+      const sides = { one: player(event.who), two: player(event.data.with) };
+      const text = made ? m.event_alliance_made(sides) : m.event_alliance_broken(sides);
+      return { text, tone: made ? 'good' : 'bad' };
+    }
     case 'draw wished':
       return {
         text: mine ? m.event_draw_wished() : m.event_draw_offered({ player: player(event.who) }),

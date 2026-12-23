@@ -47,6 +47,10 @@ type Payloads = {
   rejected: { cmd: Command['t']; err: CommandError };
   victory: undefined;
   /** A player wishes a Draw; his wish was not shared in time; all wished it, and the battle is over. */
+  'alliance asked': { to: number };
+  'alliance refused': { to: number };
+  'alliance made': { with: number };
+  'alliance broken': { with: number };
   'draw wished': undefined;
   'draw refused': undefined;
   draw: undefined;

@@ -43,7 +43,7 @@ function randomBattle(
       storm: 30_000,
       tech: [...MULTIPLAYER_TECH, ...UNITS],
     }),
-    { multiplayer: { spells } },
+    { multiplayer: { spells, breakable: true } },
   );
   const happened: Record<string, number> = {};
 
@@ -107,6 +107,7 @@ function randomBattle(
       () => ({ t: 'castSpell', player, transport }),
       () => ({ t: 'pray', player, spell: pick(UNITS) }),
       () => ({ t: 'sendStorm', player, to: pick(SIDES), amount: 1 + rng.int(300) }),
+      () => ({ t: 'alliance', player, to: pick(SIDES), wish: rng.int(2) > 0 }),
       () => ({
         t: 'altarGift',
         player,

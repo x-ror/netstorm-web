@@ -219,6 +219,8 @@ export interface HudActions {
   meltdownSelected(): void;
   /** Send Storm Power to another side. */
   sendStorm(to: number, amount: number): void;
+  /** Ask for an alliance or agree to one, or else refuse or break it. */
+  alliance(to: number, wish: boolean): void;
   castSelected(): void;
   /** Choose the gift of the selected Altar's next Sacrifice: a unit, Storm Power or its Upgrade. */
   giftSelected(gift: string): void;
@@ -306,6 +308,9 @@ export interface UnitCard {
   energy: Theme[];
 }
 
+/** Ask for an alliance; wait for the answer; agree to the one asked for; break the one there is. */
+export type PactStep = 'ask' | 'asked' | 'agree' | 'break';
+
 export interface Selected {
   type: string;
   /** What the encyclopedia is to tell of: the unit, or the spell an Obelisk holds. */
@@ -318,6 +323,8 @@ export interface Selected {
   facts: { text: string; muted?: boolean }[];
   /** Storm Power the player may send to the owner of the unit, null where that is not to be. */
   send: { to: number; amounts: { amount: number; short: boolean }[]; all: number } | null;
+  /** What the player may do about an alliance with the owner of the unit, null for nothing. */
+  pact: { to: number; step: PactStep } | null;
   actions: SelectedAction[];
 }
 
@@ -906,6 +913,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
         : null,
     facts,
     send: ui.watching ? null : sendable(world, me, ownerId),
+    pact: ui.watching ? null : pactWith(world, me, ownerId),
     actions: ui.watching ? [] : actions,
   };
 }
@@ -924,6 +932,31 @@ function sendable(world: WorldView, me: number, to: number | null): Selected['se
     amounts: SENT_AMOUNTS.map((amount) => ({ amount, short: amount > storm })),
     all: Math.floor(storm),
   };
+}
+
+/** "Request Alliance" or "Break Alliance" of the menu of another player's unit (0x503043). The
+ * computer answers no request, so it is asked for none. */
+function pactWith(world: WorldView, me: number, to: number | null): Selected['pact'] {
+  const mine = world.players.get(me);
+  const other = to === null ? undefined : world.players.get(to);
+
+  if (!mine || !other || other === mine) {
+    return null;
+  }
+
+  if (!world.hostile(me, other.id)) {
+    return world.breakable ? { to: other.id, step: 'break' } : null;
+  }
+
+  if (!world.alliances || other.ai || other.absent) {
+    return null;
+  }
+
+  if (other.asks.includes(me)) {
+    return { to: other.id, step: 'agree' };
+  }
+
+  return { to: other.id, step: mine.asks.includes(other.id) ? 'asked' : 'ask' };
 }
 
 /** The colour of a health bar: green, then amber below a half, red below a quarter. */

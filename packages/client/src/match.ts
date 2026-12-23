@@ -420,6 +420,7 @@ export async function runMatch(
       upgradeSelected: () => controls.upgradeSelected(),
       meltdownSelected: () => controls.meltdownSelected(),
       sendStorm: (to, amount) => controls.sendStorm(to, amount),
+      alliance: (to, wish) => controls.alliance(to, wish),
       castSelected: () => controls.castSelected(),
       gift: (gift) => {
         if (ui.gift) {
@@ -628,6 +629,8 @@ export async function runMatch(
         return sounds.play(mine ? 'enemypriestcaptured' : 'ourpriestcaptured');
       case 'draw wished':
         return sounds.play(mine ? undefined : 'newwarnmessage');
+      case 'alliance asked':
+        return sounds.play(event.data.to === ui.viewer ? 'newwarnmessage' : undefined);
       case 'priest down': {
         const priest = world.priestOf(event.who);
         sounds.play('priestfall', priest && cellMiddle(priest));
@@ -934,6 +937,10 @@ export async function runMatch(
     } else if (button?.action === 'DeclareDraw') {
       commands.push({ t: 'declareDraw', player: me });
       goOn();
+    } else if (button?.action === 'ConfirmAlliance' || button?.action === 'RefuseAlliance') {
+      const wish = button.action === 'ConfirmAlliance';
+      commands.push({ t: 'alliance', player: me, to: Number(arg), wish });
+      goOn();
     } else if (button?.action === 'MissionBegin') {
       leave?.(arg);
     } else if (button?.action === 'MissionRestart' && mission) {
@@ -1151,8 +1158,29 @@ export async function runMatch(
   const toMenu = { label: m.page_to_menu(), action: 'MissionAbort', arg: '1' };
   /** Whether the player has been told that his Priest is dead while the battle goes on. */
   let fallen = false;
+  /** Those whose request for an alliance he has been shown. */
+  const heardOut = new Set<number>();
   /** Whether he has achieved a new Rank and is yet to be told of it. */
   let promoted = false;
+
+  /** "Alliance Requested": a page with the answers, once no other is read. What it asks can be
+   * agreed to in the menu of the other's units as well. */
+  function askForAlliance(): void {
+    for (const { id, asks } of world.players.values()) {
+      if (!asks.includes(me)) {
+        heardOut.delete(id);
+      } else if (!reading && !heardOut.has(id)) {
+        heardOut.add(id);
+        show(m.page_alliance(), {
+          text: m.page_alliance_asked({ player: nameOf(id) }),
+          buttons: [
+            { label: m.page_alliance_yes(), action: 'ConfirmAlliance', arg: `${id}` },
+            { label: m.page_alliance_no(), action: 'RefuseAlliance', arg: `${id}` },
+          ],
+        });
+      }
+    }
+  }
 
   /** A skirmish ends on the simulation's verdict, with the multiplayer end's music. */
   function conclude(): void {
@@ -1180,6 +1208,10 @@ export async function runMatch(
     }
 
     promoted = false;
+
+    if (!result && !ui.watching) {
+      askForAlliance();
+    }
 
     if (result) {
       ended = true;

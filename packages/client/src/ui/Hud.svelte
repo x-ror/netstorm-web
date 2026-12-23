@@ -4,6 +4,7 @@
     type Card,
     type HudModel,
     type LogLine,
+    type PactStep,
     type Page,
     type SelectedAction,
   } from '../hud-model.js';
@@ -175,6 +176,18 @@
   function choose(action: SelectedAction): void {
     closeMenu();
     act(action);
+  }
+
+  const PACT_LABELS: Record<PactStep, () => string> = {
+    ask: m.ctx_alliance_ask,
+    asked: m.ctx_alliance_asked,
+    agree: m.ctx_alliance_agree,
+    break: m.ctx_alliance_break,
+  };
+
+  function treat({ to, step }: { to: number; step: PactStep }): void {
+    closeMenu();
+    actions.alliance(to, step !== 'break');
   }
 
   function give(to: number, amount: number): void {
@@ -485,6 +498,12 @@
         {/if}
       </button>
     {/each}
+    {#if chosen.pact}
+      {const pact = $derived(chosen.pact)}
+      <button role="menuitem" disabled={pact.step === 'asked'} onclick={() => treat(pact)}>
+        <span>{PACT_LABELS[pact.step]()}</span>
+      </button>
+    {/if}
     {#if chosen.send}
       {const send = $derived(chosen.send)}
       <button role="menuitem" aria-expanded={sending} onclick={() => (sending = !sending)}>

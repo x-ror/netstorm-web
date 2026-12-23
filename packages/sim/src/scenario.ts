@@ -68,6 +68,10 @@ export interface MultiplayerOptions {
   injection?: number;
   /** Whether the sides may send Storm Power to each other: they may, unless told otherwise. */
   sending?: boolean;
+  /** Whether the players may make alliances in the battle, which they may, and break them again,
+   * which they may not, unless told otherwise. */
+  alliances?: boolean;
+  breakable?: boolean;
 }
 
 /** The start of a multiplayer battle: its geysers, and its machinery for new ones. */
@@ -78,6 +82,8 @@ export function startBattle(w: World, options: SkirmishOptions): void {
     w.multiplayer = true;
     w.spells = SPELL_OPTIONS.find((s) => s === g.spells) ?? 'none';
     w.sending = g.sending ?? true;
+    w.alliances = g.alliances ?? true;
+    w.breakable = g.breakable ?? false;
     w.injections = {
       interval: pick(INJECTION_INTERVALS, g.injections, 0),
       value: pick(INJECTION_VALUES, g.injection, INJECTION_VALUES[0]),

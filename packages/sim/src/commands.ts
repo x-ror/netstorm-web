@@ -23,6 +23,9 @@ export type Command =
   | { t: 'declareDraw'; player: number }
   /** Storm Power of the player's own to another side. */
   | { t: 'sendStorm'; player: number; to: number; amount: number }
+  /** "Request Alliance" with a wish for one, which is also how one asked agrees; without, "Break
+   * Alliance", and the refusal of one asked for. */
+  | { t: 'alliance'; player: number; to: number; wish: boolean }
   /** Given by the server of a battle over the network when the player leaves it or is back. */
   | { t: 'presence'; player: number; absent: boolean };
 
@@ -86,6 +89,7 @@ export function parseCommand(raw: unknown): Command {
       'upgradeWorkshop',
       'declareDraw',
       'sendStorm',
+      'alliance',
       'presence',
     ],
     'command type',
@@ -186,6 +190,14 @@ export function parseCommand(raw: unknown): Command {
         player,
         to: integer(value.to, 'command.to', 1, MAX_PLAYERS),
         amount: integer(value.amount, 'command.amount', 1),
+      };
+    case 'alliance':
+      keys(value, ['t', 'player', 'to', 'wish'], 'command');
+      return {
+        t,
+        player,
+        to: integer(value.to, 'command.to', 1, MAX_PLAYERS),
+        wish: boolean(value.wish, 'command.wish'),
       };
     case 'presence':
       keys(value, ['t', 'player', 'absent'], 'command');

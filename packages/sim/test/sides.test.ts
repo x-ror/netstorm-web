@@ -74,6 +74,24 @@ test('against the computer the people are allies, each with a computer directly 
   );
 });
 
+test('north against south each has a computer opposite too, but fights beside those of his half', () => {
+  const told = (people: number[]) =>
+    contenders(people, 'compass').map(({ id, team, computer }) => [id, team, computer]);
+  // The south and the west: the computer of the one is an ally of the other's opponent.
+  assert.deepEqual(told([1, 3]), [
+    [1, 0, false],
+    [2, 1, true],
+    [3, 1, false],
+    [4, 0, true],
+  ]);
+  assert.deepEqual(told([6, 5, 7]), [
+    [5, 1, false],
+    [6, 0, false],
+    [7, 0, false],
+    [8, 1, true],
+  ]);
+});
+
 test('those who sit opposite each other are seated apart while there is room', () => {
   assert.equal(seatApart([1, 3], 3), null);
   assert.equal(seatApart([1, 2], 1), null, 'the first of the two stays');

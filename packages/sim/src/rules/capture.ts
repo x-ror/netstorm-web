@@ -501,15 +501,7 @@ export function tickRitual(world: World, p: Priest): void {
     // "If he is rendered immobile during the Sacrifice the Spell will be broken and the enemy
     // Priest will escape."
     if (p.runes > 0 || p.runeTimer > 0) {
-      // The Altar stands: he goes off it from its middle (FUN_00454270), or from beside it when
-      // somebody else has walked in there.
-      if (world.priestAt(p.x, p.y)) {
-        releasePriest(world, p, p.x, p.y);
-      } else {
-        setFree(world, p, [p.x, p.y]);
-      }
-
-      stepAside(world, p);
+      letGo(world, p);
     }
 
     return;
@@ -542,9 +534,28 @@ export function tickRitual(world: World, p: Priest): void {
   p.runes++;
   world.emit({ what: 'rune', who: altar.owner, data: { priest: p.id, runes: p.runes } });
 
-  if (p.runes >= RUNES) {
-    beginSacrifice(world, altar);
+  if (p.runes < RUNES) {
+    return;
   }
+
+  // The Furies are not given the Priest of one who has become an ally meanwhile (FUN_004547e0).
+  if (world.hostile(altar.owner, p.owner)) {
+    beginSacrifice(world, altar);
+  } else {
+    letGo(world, p);
+  }
+}
+
+/** A captive goes free while the Altar stands: he goes off it from its middle (FUN_00454270), or
+ * from beside it when somebody else has walked in there. */
+function letGo(world: World, p: Priest): void {
+  if (world.priestAt(p.x, p.y)) {
+    releasePriest(world, p, p.x, p.y);
+  } else {
+    setFree(world, p, [p.x, p.y]);
+  }
+
+  stepAside(world, p);
 }
 
 /** The last rune is warded: the gift is settled, and the Upgrade, if it is that, starts to play. The

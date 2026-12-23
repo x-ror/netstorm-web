@@ -1702,6 +1702,8 @@ test('an emptied number field starts with nothing; a missing one keeps the defau
   assert.equal(normalizeOptions({ injections: 7 }, missions).injections, 0);
   assert.equal(normalizeOptions({ sending: 'no' }, missions).sending, 'no');
   assert.equal(normalizeOptions({ sending: true }, missions).sending, 'yes');
+  const pact = normalizeOptions({ alliances: 'no', breakable: 'maybe' }, missions);
+  assert.deepEqual([pact.alliances, pact.breakable], ['no', 'no']);
 });
 
 test('a component missing a function its contract promises fails at mount', () => {
@@ -2079,6 +2081,45 @@ test("the menu of another side's unit offers to send it Storm Power", () => {
   assert.equal(mission.sending, false);
 });
 
+test("the menu of another player's unit asks for an alliance, agrees to it and breaks it", () => {
+  const seats = [1, 2, 3].map((id) => ({
+    id,
+    name: `Player ${id}`,
+    theme: 'wind' as const,
+    known: [],
+    altarLevel: 1,
+    rank: 0,
+  }));
+  const battle = (raw: Parameters<typeof normalizeOptions>[0]) =>
+    createNetWorld(defs, seats, settingsOf(normalizeOptions({ seed: 77, ...raw }, [])));
+  const step = (world: ReturnType<typeof battle>, me: number, owner: number) => {
+    const ui = createUiState(me);
+    ui.selected = world.templeOf(owner)!.id;
+    return hudModel(world.view(), me, ui, { atlases: [], frames: {} }).selected!.pact?.step;
+  };
+  const world = battle({ breakable: 'yes' });
+  assert.deepEqual([step(world, 1, 2), step(world, 1, 1)], ['ask', undefined]);
+  world.apply({ t: 'alliance', player: 1, to: 2, wish: true });
+  assert.deepEqual(
+    [step(world, 1, 2), step(world, 2, 1), step(world, 3, 1)],
+    ['asked', 'agree', 'ask'],
+  );
+  world.apply({ t: 'alliance', player: 2, to: 1, wish: true });
+  assert.deepEqual([step(world, 1, 2), step(world, 2, 1)], ['break', 'break']);
+  // Everybody is told of an alliance, but only the two of the request.
+  const [asked, made] = world.drainEvents().filter(({ what }) => what.startsWith('alliance'));
+  const line = (me: number, event: typeof asked) => describeEvent(world.view(), me, event!);
+  assert.deepEqual(line(3, made), { text: 'Тепер союзники: Player 2 і Player 1', tone: 'good' });
+  assert.equal(line(2, asked)!.text, 'Player 1 пропонує союз');
+  assert.equal(line(3, asked), null);
+
+  // Not where the options forbid it, nor to the computer.
+  assert.equal(step(battle({ alliances: 'no' }), 1, 2), undefined);
+  assert.equal(step(battle({ gameType: 'teams' }), 1, 2), 'ask');
+  assert.equal(step(battle({ gameType: 'vsai' }), 3, 4), undefined);
+  assert.equal(step(battle({ gameType: 'vsai' }), 1, 2), undefined);
+});
+
 test('the Priest and the Workshops are offered what the original offers them', () => {
   const opts = { ...DEFAULT_OPTIONS, mode: 'skirmish' as const, theme: 'wind' as const };
   const world = createMatchWorld(defs, maps, missions, opts, { known: [], altarLevel: 1 });
@@ -2372,7 +2413,7 @@ test('two people build the same world, whatever language each plays in', () => {
 });
 
 test('people of one team are allies, whichever seats they take', () => {
-  const seats = [1, 4, 6].map((id) => ({
+  const seats = [1, 3, 6].map((id) => ({
     id,
     name: `Player ${id}`,
     theme: 'wind' as const,
@@ -2389,7 +2430,7 @@ test('people of one team are allies, whichever seats they take', () => {
 
   assert.deepEqual(allies('free'), [[], [], []]);
   assert.deepEqual(allies('teams'), [[6], [], [1]]);
-  assert.deepEqual(allies('hunted'), [[], [6], [4]]);
+  assert.deepEqual(allies('hunted'), [[], [6], [3]]);
 });
 
 test('people against the computer: each faces one of the rank chosen, named by its colour', () => {

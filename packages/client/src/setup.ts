@@ -159,6 +159,8 @@ function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[])
       injections: options.injections,
       injection: options.injection,
       sending: options.sending === 'yes',
+      alliances: options.alliances === 'yes',
+      breakable: options.breakable === 'yes',
     },
   });
 }

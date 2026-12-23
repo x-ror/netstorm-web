@@ -34,8 +34,9 @@
   import { m } from '../paraglide/messages.js';
   import type { BattleOptionsProps } from './contracts.js';
 
-  /** The options of a battle that is not a mission's: `fixed`, they are only to be looked at. */
-  let { options = $bindable(), fixed = false }: BattleOptionsProps = $props();
+  /** The options of a battle that is not a mission's: `fixed`, they are only to be looked at;
+   * `shared`, it is fought by several people. */
+  let { options = $bindable(), fixed = false, shared = false }: BattleOptionsProps = $props();
 
   const PER_CENT = 100;
   const MINUTE = 60;
@@ -170,6 +171,22 @@
       <option value="no">{m.menu_sending_no()}</option>
     </select>
   </label>
+  {#if shared}
+    <label>
+      {m.menu_alliances()}
+      <select name="alliances" bind:value={options.alliances}>
+        <option value="yes">{m.menu_sending_yes()}</option>
+        <option value="no">{m.menu_sending_no()}</option>
+      </select>
+    </label>
+    <label>
+      {m.menu_breakable()}
+      <select name="breakable" bind:value={options.breakable}>
+        <option value="yes">{m.menu_sending_yes()}</option>
+        <option value="no">{m.menu_sending_no()}</option>
+      </select>
+    </label>
+  {/if}
   <label>
     {m.menu_bridges()}
     <select name="bridges" bind:value={options.bridges}>

@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { DIFFICULTIES, GAME_TYPES, RULES_VERSION, seatApart, teamOf } from '@netstorm/sim';
+  import {
+    DIFFICULTIES,
+    GAME_TYPES,
+    hasComputers,
+    RULES_VERSION,
+    seatApart,
+    teamOf,
+  } from '@netstorm/sim';
   import {
     MAX_NAME,
     MAX_PLAYERS,
@@ -236,7 +243,7 @@
             {/each}
           </select>
         </label>
-        {#if battle.gameType === 'vsai'}
+        {#if hasComputers(battle.gameType)}
           <label>
             {m.menu_ai_difficulty()}
             <select
@@ -317,9 +324,9 @@
       {/if}
       <h3>{m.menu_battle_options()}</h3>
       {#if host}
-        <BattleOptions bind:options />
+        <BattleOptions bind:options shared />
       {:else}
-        <BattleOptions options={theirs} fixed />
+        <BattleOptions options={theirs} fixed shared />
       {/if}
     {:else}
       <h3>{m.net_new()}</h3>
