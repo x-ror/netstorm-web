@@ -1,5 +1,6 @@
 import type { World } from '../world.js';
 import type { UnitDef } from '../defs.js';
+import type { DeepReadonly, WorldView } from '../view.js';
 import {
   DOMINO_PIECE,
   INCOME_ROOM,
@@ -102,10 +103,24 @@ function nextPiece(world: World, player: Player): number {
   return turn % OTHER_SLOT_CYCLE === 0 && lacks(SINGLE_PIECE) ? SINGLE_PIECE : piece;
 }
 
+/**
+ * Whether a computer side of a mission still waits for its enemy to settle: it neither moves nor is
+ * paid till the player has had an island of their own (FUN_0040c040). In Vicious and Surrounded they
+ * begin with a Priest alone, and all sides wake the moment their first Temple stands (seen in the
+ * game).
+ */
+export function awaitsEnemy(world: WorldView, player: DeepReadonly<Player>): boolean {
+  return (
+    player.ai
+    && !world.multiplayer
+    && ![...world.players.values()].some((p) => p.home !== null && world.hostile(p.id, player.id))
+  );
+}
+
 export function tickPlayer(world: World, player: Player): void {
   // "aiMoneyRechargeRate = 8 // One sun cannon per minute": Storm Power a second, until the side
   // has INCOME_ROOM more than the dearest thing it knows costs (FUN_0040b6f0).
-  if (player.ai || player.income > 0) {
+  if ((player.ai || player.income > 0) && !awaitsEnemy(world, player)) {
     const room = dearestKnown(world, player) + INCOME_ROOM;
 
     if (player.income > 0 && world.tick % TPS === 0 && player.storm < room) {

@@ -549,10 +549,12 @@ function construct(world: World, b: Building): void {
 
   if (b.rising === 0 && holdsIsland(world, b)) {
     const { cls, theme } = world.def(b.type);
+    const owner = world.players.get(b.owner)!;
+    owner.home ??= world.at(b.x, b.y);
 
     // "The island will change to reflect the theme of which ever temple you build."
     if (cls === 'Energy' && theme) {
-      world.players.get(b.owner)!.theme = theme;
+      owner.theme = theme;
     }
 
     dominate(world, b.x, b.y);

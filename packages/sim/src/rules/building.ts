@@ -882,7 +882,10 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   shunt(world, shunts);
   // The way is looked for before the site takes up its cells; the Priest stops when it is cut.
   const way = PRIEST_BUILT.has(def.cls) ? builderPath(world, c.player, def, c.x, c.y) : null;
+  const { home } = pl;
   const b = world.spawnBuilding(def.id, c.player, c.x, c.y, c.facing ?? 0);
+  // The island of the first Temple is home once it stands, not from its site (seen in Surrounded).
+  pl.home = home;
   b.islet = islet;
   walkOn(world, shunts);
 
