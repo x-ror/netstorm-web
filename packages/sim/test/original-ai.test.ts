@@ -90,7 +90,7 @@ const transports = (world: World) =>
 
 test('the original’s AI does one thing a move, none of it refused, and the same each time', () => {
   const world = mk();
-  const moves = play(world, 240);
+  const moves = play(world, 330);
   const acts = moves.map((commands) => commands.filter((command) => !isOrder(command)));
   assert.ok(acts.every((commands) => commands.length <= 1));
   assert.deepEqual(play(mk(), 60), moves.slice(0, 20));

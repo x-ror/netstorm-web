@@ -34,7 +34,7 @@ const HOME_CORNERS: readonly (readonly [cx0: number, cx1: number, cy0: number, c
   [9, 11, 1, 3],
 ];
 const TEMPLE_W = 8;
-const TEMPLE_H = 6;
+const TEMPLE_H = 8;
 /** Island cells kept clear around a Temple, so the Priest and the first units have room. */
 const TEMPLE_MARGIN = 2;
 const TRIES = 400;

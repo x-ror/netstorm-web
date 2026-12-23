@@ -92,6 +92,10 @@ const SHOWN_IN_GAME: Readonly<Record<string, { cost: number }>> = {
   sunwalker: { cost: 400 }, // Golem: no cost in sunwalker.type, "Cost in Storm Power: 400" in the game
 };
 
+/** The depth a Temple and a Workshop are given in their files, and the one they have in the game. */
+const SHALLOW = 6;
+const DEEP = 8;
+
 export function loadDefs(raw: unknown): DefTable {
   if (!Array.isArray(raw)) {
     throw new TypeError('Unit definitions must be an array');
@@ -126,7 +130,7 @@ export function loadDefs(raw: unknown): DefTable {
       range: num(r.range),
       dps: num(r.hpPerSec),
       footX: num(r.foot_x, 1),
-      footY: num(r.foot_y, 1),
+      footY: deep(num(r.foot_y, 1)),
       height: num(r.height),
       speed: num(r.speed),
       group: oneOf(r.group, UNIT_GROUPS, 'group'),
@@ -145,6 +149,12 @@ export function loadDefs(raw: unknown): DefTable {
   }
 
   return t;
+}
+
+/** The files give a Temple and a Workshop six rows; the game makes that eight as it reads them
+ * (FUN_004c6250, `if (foot_y == 6) foot_y = 8`), and so they stand on its board. */
+function deep(rows: number): number {
+  return rows === SHALLOW ? DEEP : rows;
 }
 
 function str(v: unknown, fallback = ''): string {

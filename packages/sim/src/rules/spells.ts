@@ -21,7 +21,7 @@ import { damage } from './combat.js';
 import { BATTLE, feed } from './geysers.js';
 import { breakEnd, collapse } from './bridges.js';
 import { dropCargo } from './movement.js';
-import { footOf, type Mark } from './reach.js';
+import { isHeld, markOf, type Mark } from './reach.js';
 
 const DUST_DEVIL = 'windflyer';
 const MAN_O_WAR = 'rainflyer';
@@ -61,9 +61,7 @@ function around(world: World, t: Caster, range: number): Living[] {
       continue;
     }
 
-    const held = e.kind === 'priest' && (e.state === 'carried' || e.state === 'chained');
-
-    if (!held && reaches(t, range, e.kind === 'transport' ? footOf(world.def(e.type), e) : e)) {
+    if (!isHeld(e) && reaches(t, range, markOf(world, e))) {
       found.push(e);
     }
   }

@@ -1,6 +1,6 @@
 import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
-import { shakeBridges } from './bridges.js';
+import { shakeBridges, squareAbout } from './bridges.js';
 import { tickUpgrade, workTicks } from './building.js';
 import { sacrificing } from './capture.js';
 import { earn } from './economy.js';
@@ -24,7 +24,7 @@ import {
   discSpin,
   sunCannonTurn,
 } from './guns.js';
-import { hitBox, inArc, inCircle, inLine, nearness } from './reach.js';
+import { hitBox, inArc, inCircle, inLine, isHeld, markOf, nearness } from './reach.js';
 import {
   ACID_BARRICADE,
   ARC_SPIRE,
@@ -659,10 +659,11 @@ const BLAST_GROUPS: ReadonlySet<string> = new Set(['archer', 'cannon', 'anti-air
  * "When shooting units explode they also damage every other unit nearby! They may explode from
  * that damage in a chain reaction. Temples also explode in this way." In the original a destroyed
  * archer, cannon or anti-air gun deals half of its full hit points plus one, and a Temple 400, to
- * everything with hit points in a square around its centre, whoever owns it: half of the square
- * is half its foot_x plus one, on both axes (FUN_004578b0) — one cell around a 3×3 shooter, and
- * around an 8×6 Temple one cell to the sides but two above and below. The damage belongs to the
- * player who destroyed the unit. Salvage does not come through here.
+ * everything with hit points in a square around its middle cell, whoever owns it and whether it
+ * stands or flies: the square goes half its foot_x plus one either way on both axes (FUN_004578b0),
+ * and whatever has a cell in it is hit. That is one cell around a 3×3 shooter; around a Temple two
+ * to the west and north and one to the east and south, for eight cells have no middle one. The
+ * damage belongs to the player who destroyed the unit. Salvage does not come through here.
  */
 function explode(world: World, b: Building): void {
   const amount = blastDamage(world.def(b.type), b.hpMax);
@@ -671,26 +672,11 @@ function explode(world: World, b: Building): void {
     return;
   }
 
-  // The square about the centre of the footprint; which cells the original counts in it is `?`.
-  const reach = Math.floor(b.fx / 2) + 1;
-  const cx = b.x + b.fx / 2;
-  const cy = b.y + b.fy / 2;
+  const blast = squareAbout(b, Math.floor(b.fx / 2) + 1);
 
   // ponytail: scans every entity for each explosion; use the cell index if blasts get frequent.
   for (const entity of world.entities.values()) {
-    if (airborne(world, entity)) {
-      continue; // the blast stays on the ground
-    }
-
-    const width = entity.kind === 'building' ? entity.fx : 1;
-    const height = entity.kind === 'building' ? entity.fy : 1;
-
-    if (
-      entity.x < cx + reach
-      && entity.x + width > cx - reach
-      && entity.y < cy + reach
-      && entity.y + height > cy - reach
-    ) {
+    if (!isHeld(entity) && overlaps(markOf(world, entity), blast)) {
       damage(world, b.killer, entity, amount);
 
       if (entity.kind === 'building' && entity.hp <= 0) {

@@ -1257,7 +1257,7 @@ test('a mission is built from its map: islands, bridges, and the units of every 
   );
   // A position is the far corner of the footprint, and an island is its Temple owner's.
   const temple = w.templeOf(1)!;
-  assert.deepEqual([temple.x, temple.y], [53, 37]);
+  assert.deepEqual([temple.x, temple.y, temple.fx, temple.fy], [53, 35, 8, 8]);
   assert.ok(w.isOwnGround(1, 53, 37));
   assert.ok(w.isOwnGround(2, 149, 37));
   // The Priest saved inside his Temple's footprint steps out of it.
@@ -1402,15 +1402,15 @@ test('the Priest walks to a place of its own for each rune, and an order of his 
   // the Altar he takes his place again and goes on with it.
   [red.runes, red.runeTimer] = [2, signStarts(2) + 30];
   [blue.x, blue.y] = [altar.x + 6, altar.y + 6];
-  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x - 3, y: altar.y + 3 }), null);
+  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x + 3, y: altar.y + 9 }), null);
 
   for (let i = 0; i < 10 * TPS; i++) {
     w.step();
   }
 
-  assert.deepEqual([blue.x, blue.y, red.runes], [altar.x - 3, altar.y + 3, 2]);
+  assert.deepEqual([blue.x, blue.y, red.runes], [altar.x + 3, altar.y + 9, 2]);
   assert.equal(red.runeTimer, signStarts(2) + 30);
-  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x - 1, y: altar.y + 3 }), null);
+  assert.equal(w.apply({ t: 'movePriest', player: 1, x: altar.x + 3, y: altar.y + 7 }), null);
 
   for (let i = 0; i < 20 * TPS && red.runes === 2; i++) {
     w.step();
