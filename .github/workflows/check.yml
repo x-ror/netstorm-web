@@ -26,5 +26,6 @@ jobs:
         if: github.event_name == 'push'
         run: npm run lint:commits -- --last
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      - run: npm run test:engines

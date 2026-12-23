@@ -1,0 +1,15 @@
+{
+  "name": "@netstorm/net",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "node --import tsx --test --test-isolation=none test/*.test.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@netstorm/sim": "*"
+  }
+}

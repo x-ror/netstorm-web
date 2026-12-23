@@ -5,6 +5,8 @@
 ```
 packages/sim      — ядро симуляції: чистий TypeScript, детерміноване, без залежностей (npm test -w @netstorm/sim)
 packages/client   — PixiJS-клієнт (npm run dev -w @netstorm/client)
+packages/net      — протокол бою через мережу й черга ходів, спільні для клієнта й сервера
+packages/server   — сервер боїв між людьми: WebSocket, кімнати за кодом (npm run server)
 data/             — units.json, missions.json, forts.json — зняті з оригінального netstorm.tarc
 scripts/          — smoke-browser.mjs: автоматичний browser smoke; check-size.mjs: бюджет збірки; social-cards.mjs: заставки для посилань та іконки; untarc.py: розпаковує netstorm.tarc оригінальної гри; unshp.py: дістає всі спрайти з _shapes.shp
 ```
@@ -29,6 +31,8 @@ scripts/          — smoke-browser.mjs: автоматичний browser smoke;
 - `npm run check` перевіряє типи, тести, збірку та її розмір.
 - `npm run benchmark` порівнює час симуляції з попереднім пошуком цілей.
 - `npm run test:browser` перевіряє production-сцену в Chromium. Потрібен браузер Playwright або Google Chrome.
+- `npm run test:engines` програє один бій у рушіях Chrome, Firefox і Safari й звіряє хеші. Firefox і WebKit ставить `npx playwright install firefox webkit`.
+- `npm run server` запускає сервер боїв через мережу на `127.0.0.1:8787`.
 
 Межі модулів, цикл симуляції, робота з даними та обмеження описані в [архітектурі](docs/architecture.md). Правила оригінальної гри та стан їх реалізації — у [docs/game-rules.md](docs/game-rules.md); повна карта документів — у [docs/README.md](docs/README.md).
 

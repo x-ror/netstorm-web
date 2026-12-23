@@ -136,9 +136,14 @@ export function armSlot(slot: number, bearing: number, seconds: number): number 
   return shown;
 }
 
-/** Degrees counter-clockwise from east from one point of the board to another (y grows south). */
+/** Parts of a degree a bearing is rounded to. */
+const BEARING_PARTS = 1024;
+
+/** Degrees counter-clockwise from east from one point of the board to another (y grows south).
+ * Browsers may differ in the last digits of an arctangent, and the battle must not: it is rounded. */
 export function bearingTo(fromX: number, fromY: number, toX: number, toY: number): number {
-  return ((Math.atan2(fromY - toY, toX - fromX) * 180) / Math.PI + 360) % 360;
+  const degrees = (Math.atan2(fromY - toY, toX - fromX) * 180) / Math.PI;
+  return (Math.round(degrees * BEARING_PARTS) / BEARING_PARTS + 360) % 360;
 }
 
 /** Degrees clockwise from north from one point of the board to another. */

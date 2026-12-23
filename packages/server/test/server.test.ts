@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { WebSocket } from 'ws';
+import {
+  PROTOCOL_VERSION,
+  type ClientMessage,
+  type ServerMessage,
+  type Settings,
+} from '@netstorm/net';
+import { RULES_VERSION } from '@netstorm/sim';
+import { PATH, startServer } from '../src/server.js';
+import { Hand, kitOf } from './battle.js';
+
+/** Turns come faster than in a real battle, so that the test is short. */
+const TURN_MS = 4;
+
+async function serve(t: TestContext) {
+  const server = await startServer({
+    port: 0,
+    host: '127.0.0.1',
+    turnMs: TURN_MS,
+    pulseMs: TURN_MS,
+  });
+  t.after(() => server.close());
+  return `127.0.0.1:${server.port}`;
+}
+
+/** A connection that keeps what it hears and can be asked for the next message of a kind. */
+async function connect(address: string) {
+  const socket = new WebSocket(`ws://${address}${PATH}`);
+  const heard: ServerMessage[] = [];
+  const listeners = new Set<(message: ServerMessage) => void>();
+  socket.on('message', (data) => {
+    const message = JSON.parse(String(data)) as ServerMessage;
+    heard.push(message);
+
+    for (const listen of [...listeners]) {
+      listen(message);
+    }
+  });
+  const closed = new Promise<number>((resolve) => socket.once('close', resolve));
+  await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
+  const until = (is: (message: ServerMessage) => boolean) =>
+    new Promise<ServerMessage>((resolve) => {
+      const found = heard.find(is);
+
+      if (found) {
+        return resolve(found);
+      }
+
+      const listen = (message: ServerMessage) => {
+        if (is(message)) {
+          listeners.delete(listen);
+          resolve(message);
+        }
+      };
+      listeners.add(listen);
+    });
+  const say = (message: ClientMessage) => socket.send(JSON.stringify(message));
+  return { socket, heard, listeners, until, say, closed };
+}
+
+const hello = { protocol: PROTOCOL_VERSION, rules: RULES_VERSION };
+const settings: Settings = { seed: 7 };
+
+async function opened(address: string) {
+  const host = await connect(address);
+  host.say({ t: 'open', ...hello, kit: kitOf('One', 'wind'), settings });
+  const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
+  return { host, room };
+}
+
+test('two players meet by the code of a room and fight one battle', async (t) => {
+  const address = await serve(t);
+  const { host, room } = await opened(address);
+  assert.match(room, /^[A-HJ-NP-Z2-9]{6}$/);
+  const guest = await connect(address);
+  // Typed by hand, the code may come in small letters.
+  guest.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room: room.toLowerCase() });
+  await host.until((m) => m.t === 'room' && m.seats.length === 2);
+  const hands = [host, guest].map((player) => {
+    const hand = new Hand(player.say);
+    player.listeners.add((message) => hand.hear(message));
+    return hand;
+  });
+  host.say({ t: 'begin' });
+  const long = (m: ServerMessage) => m.t === 'turn' && m.tick >= 400;
+  await Promise.all([host.until(long), guest.until(long)]);
+  const [one, two] = hands;
+  assert.ok(one!.played.length > 0);
+  // Each has played as many turns as had come; the shorter battle is a part of the longer.
+  const common = Math.min(one!.played.length, two!.played.length);
+  assert.deepEqual(one!.played.slice(0, common), two!.played.slice(0, common));
+  assert.ok(![...host.heard, ...guest.heard].some((m) => m.t === 'split' || m.t === 'waiting'));
+
+  guest.socket.close();
+  assert.deepEqual(await host.until((m) => m.t === 'left'), { t: 'left', player: 2 });
+});
+
+test('a room that is not there, taken or fought in is refused, and so is another version', async (t) => {
+  const address = await serve(t);
+  const { host, room } = await opened(address);
+  const refused = async (message: ClientMessage) => {
+    const stranger = await connect(address);
+    stranger.say(message);
+    const said = await stranger.until((m) => m.t === 'refused');
+    assert.equal(await stranger.closed, 4000);
+    return (said as { why: string }).why;
+  };
+  const kit = kitOf('Two', 'rain');
+  assert.equal(await refused({ t: 'join', ...hello, kit, room: 'ZZZZZZ' }), 'no room');
+  assert.equal(await refused({ t: 'join', ...hello, rules: 1, kit, room }), 'version');
+  assert.equal(await refused({ t: 'open', ...hello, protocol: 0, kit, settings }), 'version');
+  const guest = await connect(address);
+  guest.say({ t: 'join', ...hello, kit, room });
+  await guest.until(({ t: type }) => type === 'room');
+  assert.equal(await refused({ t: 'join', ...hello, kit, room }), 'full');
+  host.say({ t: 'begin' });
+  await guest.until(({ t: type }) => type === 'start');
+  assert.equal(await refused({ t: 'join', ...hello, kit, room }), 'begun');
+});
+
+test("a stranger's nonsense closes his own connection and nobody else's", async (t) => {
+  const address = await serve(t);
+  const { host } = await opened(address);
+
+  for (const nonsense of ['{', '[]', '{"t":"win"}', Buffer.from([1, 2, 3])]) {
+    const stranger = await connect(address);
+    stranger.socket.send(nonsense);
+    assert.equal(await stranger.closed, 4000);
+  }
+
+  // Too long a message, which the socket itself will not take.
+  const long = await connect(address);
+  long.socket.send('x'.repeat(20_000));
+  assert.equal(await long.closed, 1009);
+
+  // Too many of them.
+  const loud = await connect(address);
+
+  for (let i = 0; i < 300; i++) {
+    loud.say({ t: 'begin' });
+  }
+
+  assert.equal(await loud.closed, 4000);
+  host.say({ t: 'kit', kit: kitOf('Still here', 'thunder') });
+  await host.until((m) => m.t === 'room' && m.seats[0]!.name === 'Still here');
+});
+
+test('a room is gone with the last of its players, and the server tells how many there are', async (t) => {
+  const address = await serve(t);
+  const health = async () => (await fetch(`http://${address}/health`)).text();
+  const { host } = await opened(address);
+  assert.equal(await health(), 'ok, 1 rooms, 1 players\n');
+  host.socket.close();
+  await host.closed;
+
+  while ((await health()) !== 'ok, 0 rooms, 0 players\n') {
+    // The server hears of it a moment later.
+  }
+
+  assert.equal((await fetch(`http://${address}/`)).status, 404);
+});

@@ -1,4 +1,5 @@
 export * from './rng.js';
+export * from './validation.js';
 export * from './defs.js';
 export * from './world.js';
 export * from './scenario.js';

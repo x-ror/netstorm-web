@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
   World,
   atAltar,
+  bearingTo,
   ReplayRecorder,
   playReplay,
   parseCommand,
@@ -50,6 +51,35 @@ test('authoritative hashes stay stable at reference ticks', () => {
 
     if (expected !== undefined) {
       assert.equal(world.hash(), expected, `tick ${world.tick}`);
+    }
+  }
+});
+
+test('the rules leave nothing to the engine they run in', () => {
+  // The language does not say how exact these are, so browsers differ in their last digits; the
+  // computer may use them, for its moves come to the battle as commands.
+  const loose =
+    /Math\.(a?(sin|cos|tan)h?|atan2|hypot|pow|cbrt|exp|expm1|log|log2|log10|log1p|random)\b/;
+  const source = new URL('../src/', import.meta.url);
+  const files = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter(
+    (file) => file.endsWith('.ts') && !/^ai\b/.test(file),
+  );
+  const found = files.flatMap((file) =>
+    readFileSync(new URL(file.replaceAll('\\', '/'), source), 'utf8')
+      .split('\n')
+      .filter((line) => loose.test(line))
+      .map((line) => `${file}: ${line.trim()}`),
+  );
+  assert.deepEqual(found, [
+    'rules/guns.ts: const degrees = (Math.atan2(fromY - toY, toX - fromX) * 180) / Math.PI;',
+  ]);
+
+  // The one there is, is rounded.
+  for (let y = -20; y <= 20; y++) {
+    for (let x = -20; x <= 20; x++) {
+      const bearing = bearingTo(0, y, x, 0);
+      assert.equal(bearing * 1024, Math.round(bearing * 1024));
+      assert.ok(bearing >= 0 && bearing < 360, `${x},${y}: ${bearing}`);
     }
   }
 });
