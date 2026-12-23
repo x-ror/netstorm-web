@@ -1758,8 +1758,20 @@ blockquote footer {
   .meter {
     width: 40px;
   }
-  .stat .label {
+  .stat .label,
+  .sides .label {
     display: none;
+  }
+  /* The buttons at the end of the bar, the menu among them, stay on the screen. */
+  .ai-log {
+    display: none;
+  }
+  .sides {
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .icon-button {
+    flex: none;
   }
   #log {
     top: 62px;
@@ -1781,6 +1793,20 @@ blockquote footer {
     flex: 1;
     min-width: 0;
     padding: 0 4px;
+  }
+}
+/* A phone held upright: the numbers alone, so that the bar's buttons keep their size. */
+@media (max-width: 480px) {
+  #topbar {
+    padding-left: 8px;
+  }
+  .stat {
+    padding-right: 5px;
+    margin-right: 2px;
+  }
+  .meter,
+  .stat.clock svg {
+    display: none;
   }
 }
 /* A short window: the left column packs closer so the selected unit's commands stay in view. */
