@@ -10,10 +10,11 @@
     type Outcome,
   } from '../account.js';
   import { m } from '../paraglide/messages.js';
+  import { standingText } from '../profile.js';
   import type { AccountProps } from './contracts.js';
 
   /** Making an account, signing in to one by its code, and out of it. */
-  let { server, onprogress }: AccountProps = $props();
+  let { server, defs, onprogress }: AccountProps = $props();
 
   let code = $state(loadCode());
   let typed = $state('');
@@ -87,6 +88,7 @@
     <div class="column">
       <h3>{m.account_progress()}</h3>
       <p>{m.account_missions({ count: won.done.length })}</p>
+      <p>{standingText(defs, won)}</p>
       <p>{m.account_known({ count: won.known.length })}</p>
       <p>{m.account_altar({ level: won.altarLevel })}</p>
       <h3>{m.menu_account()}</h3>

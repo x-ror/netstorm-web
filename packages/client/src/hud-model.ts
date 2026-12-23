@@ -2,6 +2,7 @@ import {
   PIECES,
   rotateLinks,
   MAX_UPGRADES,
+  GIFT_RANK,
   GIFT_STORM,
   GIFT_UPGRADE,
   MAX_ALTAR_UPGRADES,
@@ -9,6 +10,7 @@ import {
   giftsOf,
   holdsCaptive,
   homeIsland,
+  knowsAll,
   prayable,
   DEVASTATION,
   OUTPOST,
@@ -84,8 +86,9 @@ export interface GiftWindow {
   seconds: number;
   /** The units of the Altar's Level, a column for each Fury: those known are shown, not offered. */
   furies: { name: string; units: { id: string; name: string; known: boolean }[] }[];
-  /** The Altar's Upgrade, or "at Max Level", and whether it can be had. */
-  upgrade: { label: string; open: boolean };
+  /** The Altar's Upgrade, or "at Max Level", and whether it can be had; for him who knows all there
+   * is, a new Rank in its place. */
+  upgrade: { gift: string; label: string; open: boolean };
   storm: string;
   chosen: string;
 }
@@ -143,6 +146,28 @@ export function priestBuilds(
   });
 }
 
+/** The way up that a Sacrifice offers beside its units (FUN_00506210). */
+function higher(
+  world: WorldView,
+  me: number,
+  ui: UiState,
+  { upgrades, x, y }: DeepReadonly<Building>,
+): GiftWindow['upgrade'] {
+  if (knowsAll(world, me)) {
+    return { gift: GIFT_RANK, label: m.gift_rank_button({ rank: ui.rank + 1 }), open: true };
+  }
+
+  if (upgrades >= MAX_ALTAR_UPGRADES) {
+    return { gift: GIFT_UPGRADE, label: m.gift_altar_top(), open: false };
+  }
+
+  return {
+    gift: GIFT_UPGRADE,
+    label: m.gift_upgrade_button({ level: upgrades + 2 }),
+    open: homeIsland(world, me).has(world.at(x, y)),
+  };
+}
+
 /** The gift window of `ui.gift`, or null when it is not open. */
 function giftWindow(world: WorldView, me: number, ui: UiState): GiftWindow | null {
   const site = ui.gift === null ? undefined : world.entities.get(ui.gift.altar);
@@ -155,8 +180,10 @@ function giftWindow(world: WorldView, me: number, ui: UiState): GiftWindow | nul
   const level = site.upgrades + 1;
   const offered = giftsOf(world, site);
   const top = site.upgrades >= MAX_ALTAR_UPGRADES;
+  const upgrade = higher(world, me, ui, site);
   return {
-    text: top ? m.gift_window_top({ level }) : m.gift_window({ level }),
+    text:
+      top || upgrade.gift === GIFT_RANK ? m.gift_window_top({ level }) : m.gift_window({ level }),
     seconds: Math.max(0, Math.ceil((ui.gift.until - world.tick) / TPS)),
     furies: GIFT_FURIES.map((fury) => ({
       name: (FURIES[fury] ?? m.fury_sun)(),
@@ -168,12 +195,7 @@ function giftWindow(world: WorldView, me: number, ui: UiState): GiftWindow | nul
           known: player.tech.has(id),
         })),
     })),
-    upgrade: top
-      ? { label: m.gift_altar_top(), open: false }
-      : {
-          label: m.gift_upgrade_button({ level: level + 1 }),
-          open: homeIsland(world, me).has(world.at(site.x, site.y)),
-        },
+    upgrade,
     storm: m.gift_storm(),
     chosen: site.gift,
   };
@@ -582,6 +604,10 @@ function altar(
       return m.gift_upgrade({ level: level + 1 });
     }
 
+    if (gift === GIFT_RANK) {
+      return m.gift_rank();
+    }
+
     return gift === GIFT_STORM
       ? m.gift_storm()
       : unitName(gift, world.defs.get(gift)?.name ?? gift);
@@ -599,10 +625,11 @@ function altar(
     return;
   }
 
+  const upgrade = b.upgrades < MAX_ALTAR_UPGRADES ? [GIFT_UPGRADE] : [];
   const gifts = [
     ...giftsOf(world, b).filter((id) => !player.tech.has(id)),
     GIFT_STORM,
-    ...(b.upgrades < MAX_ALTAR_UPGRADES ? [GIFT_UPGRADE] : []),
+    ...(knowsAll(world, me) ? [GIFT_RANK] : upgrade),
   ];
 
   for (const gift of gifts.filter((id) => id !== b.gift)) {

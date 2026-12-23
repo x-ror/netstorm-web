@@ -78,6 +78,7 @@ export type LobbyProps = {
 export type AccountProps = {
   /** The address of the server that keeps the accounts. */
   server: string;
+  defs: DefTable;
   /** What this browser knows of the player's progress may have changed. */
   onprogress(): void;
 };

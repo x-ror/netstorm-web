@@ -29,6 +29,7 @@ export const REPORT_EVERY = 5;
 export const MAX_ORDERS = 32;
 export const MAX_NAME = 24;
 export const MAX_KNOWN = 64;
+export const MAX_RANK = 999;
 const MAX_WORD = 32;
 const MAX_SETTINGS = 32;
 /** Longer than any key the server gives. */
@@ -44,6 +45,8 @@ export interface Kit {
   /** Units known beyond those every multiplayer battle starts with. */
   known: string[];
   altarLevel: number;
+  /** How often he has given up his Knowledge for a higher Rank: only shown to the others. */
+  rank: number;
 }
 
 export interface Seat extends Kit {
@@ -134,13 +137,15 @@ export function short(value: unknown, label: string, max: number): unknown[] {
 
 export function parseKit(raw: unknown): Kit {
   const value = record(raw, 'kit');
-  keys(value, ['name', 'theme', 'known', 'altarLevel'], 'kit');
+  keys(value, ['name', 'theme', 'known', 'altarLevel', 'rank'], 'kit');
   return {
     // Line breaks and other control characters have no place in a name.
     name: word(value.name, 'kit.name', MAX_NAME).replace(/\p{C}/gu, '').trim(),
     theme: choice(value.theme, KIT_THEMES, 'kit.theme'),
     known: short(value.known, 'kit.known', MAX_KNOWN).map((id) => word(id, 'kit.known')),
     altarLevel: integer(value.altarLevel, 'kit.altarLevel', 1, MAX_ALTAR_UPGRADES + 1),
+    // A page opened before there were Ranks tells of none.
+    rank: value.rank === undefined ? 0 : integer(value.rank, 'kit.rank', 0, MAX_RANK),
   };
 }
 

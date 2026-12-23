@@ -500,7 +500,7 @@ try {
   };
   const winner = await accountOf(() => {
     localStorage.setItem('netstorm.campaign', '["thewarbegins"]');
-    localStorage.setItem('netstorm.profile', '{"known":["golem"],"altarLevel":2}');
+    localStorage.setItem('netstorm.profile', '{"rank":1,"known":["windaviary"],"altarLevel":2}');
   });
   await winner.getByRole('button', { name: 'Створити акаунт' }).click();
   await winner.getByText('Прогрес збережено на сервері').waitFor();
@@ -514,8 +514,9 @@ try {
     await elsewhere.evaluate(() =>
       ['netstorm.campaign', 'netstorm.profile'].map((key) => JSON.parse(localStorage.getItem(key))),
     ),
-    [['thewarbegins'], { known: ['golem'], altarLevel: 2, sacrifices: 0 }],
+    [['thewarbegins'], { rank: 1, known: ['windaviary'], altarLevel: 2, sacrifices: 0 }],
   );
+  await elsewhere.getByText('Ранг 2, рівень 5').waitFor();
   await winner.context().close();
   await elsewhere.context().close();
   assert.deepEqual(errors, []);
@@ -567,6 +568,8 @@ try {
   await guest.getByLabel('Your name').fill('Marquis');
   await guest.getByRole('button', { name: 'Join' }).click();
   await host.getByText('Marquis').waitFor();
+  // The Rank and Level are beside each name.
+  assert.equal(await host.getByText('1.1', { exact: true }).count(), 2);
   // The third can have his line cut.
   const third = await arrive(invitation, () => {
     window.lines = [];

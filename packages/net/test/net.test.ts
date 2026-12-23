@@ -11,7 +11,7 @@ import {
   type Kit,
 } from '../src/index.js';
 
-const kit: Kit = { name: 'Ґреллін', theme: 'wind', known: ['windarcher'], altarLevel: 2 };
+const kit: Kit = { name: 'Ґреллін', theme: 'wind', known: ['windarcher'], altarLevel: 2, rank: 1 };
 const move: Command = { t: 'movePriest', player: 1, x: 3, y: 4 };
 
 test('every message a player may send survives the wire', () => {
@@ -50,6 +50,7 @@ test('what is not a message is refused', () => {
     { t: 'orders', commands: Array(MAX_ORDERS + 1).fill(move) },
     { t: 'kit', kit: { ...kit, theme: 'sun' } },
     { t: 'kit', kit: { ...kit, altarLevel: 9 } },
+    { t: 'kit', kit: { ...kit, rank: -1 } },
     { t: 'kit', kit: { ...kit, name: 'x'.repeat(MAX_NAME + 1) } },
     { t: 'kit', kit: { ...kit, known: Array(65).fill('a') } },
     { t: 'settings', settings: { a: { b: 1 } } },
@@ -64,6 +65,10 @@ test('what is not a message is refused', () => {
 test('a name keeps its letters and loses its control characters', () => {
   const message = parseClientMessage({ t: 'kit', kit: { ...kit, name: ' Марк\u0000із\n\u202e ' } });
   assert.equal(message.t === 'kit' && message.kit.name, 'Маркіз');
+  // A page opened before there were Ranks says nothing of one.
+  const { rank: _, ...before } = kit;
+  const old = parseClientMessage({ t: 'kit', kit: before });
+  assert.equal(old.t === 'kit' && old.kit.rank, 0);
 });
 
 test("a server's message is known by its type", () => {

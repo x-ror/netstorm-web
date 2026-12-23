@@ -26,6 +26,7 @@
   import UnitIcon from './UnitIcon.svelte';
   import { knowledgeOf } from '../knowledge.js';
   import { m } from '../paraglide/messages.js';
+  import { loadProfile, standingText } from '../profile.js';
   import { setLocale } from '../paraglide/runtime.js';
 
   let {
@@ -49,9 +50,11 @@
 
   /** The missions completed, more of them once the account has told of those won elsewhere. */
   let completed = $state.raw(untrack(() => done));
+  let won = $state.raw(loadProfile());
 
   function progressed(): void {
     completed = doneMissions();
+    won = loadProfile();
     chooseLevel();
   }
 
@@ -333,6 +336,7 @@
             <div class="column">
               <h3>{m.menu_your_fury()}</h3>
               <Furies name="theme" {defs} {atlas} bind:value={options.theme} />
+              <p class="muted">{standingText(defs, won)}</p>
               <h3>{m.menu_opponent()}</h3>
               <Furies name="enemyTheme" {defs} {atlas} small bind:value={options.enemyTheme} />
               <div class="segmented">
@@ -398,7 +402,7 @@
             onbattle={(battle) => onbattle(normalizeOptions(options, missions), battle)}
           />
         {:else if screen === 'account' && server}
-          <Account {server} onprogress={progressed} />
+          <Account {server} {defs} onprogress={progressed} />
         {:else}
           <div class="settings">
             <h3>{m.menu_language()}</h3>

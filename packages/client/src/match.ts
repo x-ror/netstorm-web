@@ -3,6 +3,7 @@ import {
   FixedStepClock,
   aiMove,
   DIFFICULTY,
+  GIFT_RANK,
   GIFT_UPGRADE,
   RUNES,
   ReplayRecorder,
@@ -27,7 +28,7 @@ import {
 import { normalizeOptions, opponentOf, type MatchOptions } from './options.js';
 import { createMatchWorld, createNetWorld, ME, outcome } from './setup.js';
 import { saveTicket, type Heard, type NetBattle } from './net.js';
-import { saveProfile } from './profile.js';
+import { loadProfile, saveProfile } from './profile.js';
 import { hiddenFrom } from './presentation.js';
 import { markDone } from './campaign.js';
 import { nextEvent } from './mission-events.js';
@@ -671,7 +672,9 @@ export async function runMatch(
 
       if (event.who === me && world.multiplayer && !ui.watching) {
         // What the Furies gave is the player's for the battles to come.
-        saveProfile(world.players.get(me)!);
+        saveProfile(world.players.get(me)!, event.data.gift);
+        promoted = event.data.gift === GIFT_RANK;
+        ui.rank = loadProfile().rank + 1;
         data.onprogress?.();
       }
     }
@@ -1147,6 +1150,8 @@ export async function runMatch(
   const toMenu = { label: m.page_to_menu(), action: 'MissionAbort', arg: '1' };
   /** Whether the player has been told that his Priest is dead while the battle goes on. */
   let fallen = false;
+  /** Whether he has achieved a new Rank and is yet to be told of it. */
+  let promoted = false;
 
   /** A skirmish ends on the simulation's verdict, with the multiplayer end's music. */
   function conclude(): void {
@@ -1167,6 +1172,14 @@ export async function runMatch(
       });
     }
 
+    const rank = promoted ? m.page_new_rank_text({ rank: ui.rank }) : '';
+
+    if (rank && !result) {
+      show(m.page_new_rank(), { text: rank, buttons: [playOn] });
+    }
+
+    promoted = false;
+
     if (result) {
       ended = true;
       unlink();
@@ -1180,7 +1193,7 @@ export async function runMatch(
       // A Draw has no music of its own: it is over with the menu's (0x4e93fa).
       const music = { won: 'fanfare', lost: 'defeat', draw: 'ser22' }[result];
       data.sounds.music(music, result === 'draw');
-      show(title!, { text: text!, buttons: [toMenu] });
+      show(title!, { text: [text!, rank].filter(Boolean).join('\n\n'), buttons: [toMenu] });
     }
   }
 
