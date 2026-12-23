@@ -1,11 +1,12 @@
 /**
- * The colours of the sides. The original paints the rim of an island and the rails of a bridge in
- * the colour of their owner; land of nobody keeps the colours its pictures are saved with (orange
- * rims, grey rails). The colour goes by the number of the side, whoever it is allied with: the
- * player is the first, so blue, and even an ally who is the second is red. The missions name other
- * colours (`ai2Color = purple`), but the game does not heed them (seen in To The Rescue!). The
- * tables are the game's own, read from the memory of 10.82.
+ * The colours of the sides. The original paints the rim of an island, the rails of a bridge and what
+ * a dozen types of units wear in the colour of their owner; land of nobody keeps the colours its
+ * pictures are saved with (orange rims, grey rails). The colour goes by the number of the side,
+ * whoever it is allied with: the player is the first, so blue, and even an ally who is the second is
+ * red. The missions name other colours (`ai2Color = purple`), but the game does not heed them (seen
+ * in To The Rescue!). The tables are the game's own (side-palettes.ts).
  */
+import { PALETTES } from './side-palettes.js';
 
 /** The names the original gives the colours, in the order of the sides. */
 export const SIDE_COLOURS = [
@@ -25,13 +26,42 @@ export function colourOf(side: number): SideColour {
   return SIDE_COLOURS[(side - 1) % SIDE_COLOURS.length]!;
 }
 
+export type Paint = keyof typeof PALETTES;
+
+/** The types whose pictures wear the colour of their side, and the table for each. Every other
+ * building or gun looks the same whoever owns it. */
+const WORN: Readonly<Record<string, Paint>> = {
+  bridge: 'rail',
+  bridgeconnector: 'cloth',
+  altar: 'cloth',
+  bulf: 'cloth',
+  fenceshield: 'cloth',
+  outpost: 'cloth',
+  priest: 'cloth',
+  rainballoon: 'cloth',
+  rainflyer: 'cloth',
+  rainwalker: 'cloth',
+  sunballoon: 'balloon',
+  sunflyer: 'cloth',
+  sunwalker: 'cloth',
+  windballoon: 'airship',
+  windwalker: 'sail',
+};
+
+/** The table that repaints a type of unit for its side, or null. */
+export function wears(type: string): Paint | null {
+  return WORN[type] ?? null;
+}
+
 /** The textures that carry an owner's colour, and which table repaints each. */
-export function paintOf(key: string): 'rim' | 'rail' | null {
-  if (key.startsWith('shore:')) {
+export function paintOf(key: string): Paint | null {
+  const [kind, type] = key.split(':');
+
+  if (kind === 'shore') {
     return 'rim';
   }
 
-  return key.startsWith('slot:bridge:') || key.startsWith('slot:bridgeconnector:') ? 'rail' : null;
+  return kind === 'slot' ? wears(type!) : null;
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: colours of the original */
@@ -46,67 +76,11 @@ export const MAP_COLOURS: Readonly<Record<SideColour, number>> = {
   lightblue: 0x479087,
   orange: 0xefa22b,
 };
-
-/** Rim colours as saved, and what each becomes for the sides in the order of SIDE_COLOURS. */
-const RIM: readonly (readonly number[])[] = [
-  [0xc5953c, 0x446986, 0x770909, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefb02c, 0x3a5b58, 0xd3641b],
-  [0xd9b888, 0x6694a3, 0xbf4b47, 0xe5dce3, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
-  [0xdbb77b, 0x6694a3, 0xbf4b47, 0xe5dce3, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
-  [0xdeaa7f, 0x6694a3, 0xbf4b47, 0xe5dce3, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
-  [0xd59d68, 0x6694a3, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x479087, 0xefa22b],
-  [0xcf8c55, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
-  [0xc18750, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefbc2d, 0x357a70, 0xee7e28],
-  [0xb97b47, 0x446986, 0x770909, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefb02c, 0x3a5b58, 0xd3641b],
-  [0xb07436, 0x315773, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
-  [0xb28139, 0x446986, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
-  [0xa07730, 0x304868, 0x770909, 0x958f8a, 0x7e9945, 0x63627b, 0xb28139, 0x186355, 0xbb5622],
-  [0xa27b46, 0x315773, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
-  [0x9c6b3c, 0x315773, 0x770909, 0x958f8a, 0x7e9945, 0x63627b, 0xb28139, 0x186355, 0xbb5622],
-  [0x99632b, 0x2f3b61, 0x632407, 0x958f8a, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0xbb5622],
-  [0x945326, 0x2f3b61, 0x632407, 0x808080, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0x80391e],
-  [0x995634, 0x304868, 0x770909, 0x958f8a, 0x6d8b36, 0x63627b, 0xb28139, 0x186355, 0xbb5622],
-  [0x8e5e22, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x143e39, 0x80391e],
-  [0x8e6235, 0x2f3b61, 0x632407, 0x958f8a, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0xbb5622],
-  [0x865131, 0x273051, 0x632407, 0x808080, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0x80391e],
-  [0x884d20, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x1b2515, 0x80391e],
-  [0x80391e, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x1b2515, 0x80391e],
-  [0x88382f, 0x273051, 0x632407, 0x808080, 0x6d8b36, 0x494864, 0xb28139, 0x143e39, 0x80391e],
-  [0xe2b952, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x479087, 0xefa22b],
-  [0xc99750, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
-  [0xcc813c, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x6e6696, 0xefbc2d, 0x357a70, 0xee7e28],
-  [0xd1954a, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
-  [0xb26736, 0x315773, 0x770909, 0x958f8a, 0x94aa3f, 0x63627b, 0xc5953c, 0x186355, 0xd3641b],
-  [0xefa22b, 0x60879f, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xefa22b],
-  [0xee9029, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xee9029],
-  [0xee7e28, 0x446986, 0xa74238, 0xb2a9ad, 0x94aa3f, 0x7f71b6, 0xe8db5a, 0x357a70, 0xee7e28],
-  [0xd3641b, 0x446986, 0x770909, 0x958f8a, 0x94aa3f, 0x6e6696, 0xc5953c, 0x186355, 0xd3641b],
-  [0xbb5622, 0x315773, 0x770909, 0x958f8a, 0x7e9945, 0x63627b, 0xc5953c, 0x186355, 0xbb5622],
-  [0x7d2f28, 0x273051, 0x632407, 0x808080, 0x607038, 0x494864, 0x8e5e22, 0x1b2515, 0x80391e],
-];
-/** Rail colours of the Bridge frames, likewise. */
-const RAIL: readonly (readonly number[])[] = [
-  [0x5a636b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x5a6373, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x636373, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x63636b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x6b636b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x6b6373, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x666775, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x6b6b7b, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x6b6b84, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x737384, 0x6694a3, 0xe8dacc, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0xa5e0db, 0xefa22b],
-  [0x6f6f7c, 0x291c1f, 0xbf4b47, 0x363335, 0x1b2515, 0x291c1f, 0x492214, 0x357a70, 0x492214],
-  [0x736b73, 0x273051, 0xbf4b47, 0x453d4d, 0x2d3c22, 0x302333, 0x673517, 0x357a70, 0x632407],
-  [0x635a73, 0x2f3b61, 0xbf4b47, 0x605e6a, 0x374222, 0x453d4d, 0x8e5e22, 0x357a70, 0x80391e],
-  [0x635a6b, 0x304868, 0xbf4b47, 0x808080, 0x505e2e, 0x494864, 0xb28139, 0x357a70, 0xbb5622],
-  [0x5a5a6b, 0x315773, 0xbf4b47, 0x958f8a, 0x607038, 0x63627b, 0xc5953c, 0x357a70, 0xd3641b],
-  [0x525a63, 0x446986, 0xbf4b47, 0xb2a9ad, 0x6d8b36, 0x6e6696, 0xefb02c, 0x357a70, 0xee7e28],
-  [0x52526b, 0x60879f, 0xbf4b47, 0xe5dce3, 0x7e9945, 0x7f71b6, 0xefbc2d, 0x357a70, 0xee9029],
-  [0x5a5263, 0x6694a3, 0xbf4b47, 0xffffff, 0x94aa3f, 0x998ec5, 0xe8db5a, 0x357a70, 0xefa22b],
-];
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
-const TABLES = { rim: tables(RIM), rail: tables(RAIL) } as const;
+const TABLES = Object.fromEntries(
+  Object.entries(PALETTES).map(([paint, rows]) => [paint, tables(rows)]),
+) as Record<Paint, Record<SideColour, Map<number, number>>>;
 
 function tables(rows: readonly (readonly number[])[]): Record<SideColour, Map<number, number>> {
   return Object.fromEntries(
@@ -118,8 +92,21 @@ const CHANNEL = 8;
 const BYTE = 0xff;
 const PIXEL = 4;
 
+/** Whether a picture has anything to repaint: a shadow has nothing. */
+export function isWorn(pixels: Uint8ClampedArray, kind: Paint): boolean {
+  const swap = TABLES[kind][SIDE_COLOURS[0]];
+
+  for (let i = 0; i < pixels.length; i += PIXEL) {
+    if (swap.has((pixels[i]! << (2 * CHANNEL)) | (pixels[i + 1]! << CHANNEL) | pixels[i + 2]!)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /** Repaint RGBA pixels in place with a side's colour. */
-export function paint(pixels: Uint8ClampedArray, kind: 'rim' | 'rail', colour: SideColour): void {
+export function paint(pixels: Uint8ClampedArray, kind: Paint, colour: SideColour): void {
   const swap = TABLES[kind][colour];
 
   for (let i = 0; i < pixels.length; i += PIXEL) {

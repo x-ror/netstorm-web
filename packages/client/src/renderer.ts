@@ -70,7 +70,7 @@ import {
 } from './effects.js';
 import { hotSpots } from './assets.js';
 import type { UiState } from './ui-state.js';
-import { colourOf, paintOf } from './owner-colours.js';
+import { colourOf, paintOf, wears } from './owner-colours.js';
 import { unitSound, type Sounds } from './sound.js';
 import { easeOut, hiddenFrom, PresentationTime, progress, VisualStates } from './presentation.js';
 import { StreamBatch } from './stream-batch.js';
@@ -140,8 +140,7 @@ const COLOR = {
   neutralLand: 0x6b5a3a,
   buildingMarker: 0xffd166,
   unitMarker: 0x66ccff,
-  enemyPriestTint: 0xff9999,
-  enemyBuildingTint: 0xffb0b0,
+  enemyTint: 0xffb0b0,
   noTint: 0xffffff,
   shadow: 0x000000,
   cliff: 0x3a2a1c,
@@ -804,9 +803,14 @@ export function createWorldRenderer(
     };
   }
 
+  /** The frame of a slot, in the colour of its owner where its type wears one. */
+  function frameOf([type, slot]: readonly [string, number], owner = 0): Texture | undefined {
+    return painted(`slot:${type}:${slot}`, owner);
+  }
+
   /** Show a slot on a sprite, hung on the slot's hot spot. */
-  function retexture(sprite: Sprite, [type, slot]: readonly [string, number]): void {
-    const texture = textures.get(`slot:${type}:${slot}`);
+  function retexture(sprite: Sprite, slot: readonly [string, number], owner = 0): void {
+    const texture = frameOf(slot, owner);
     const spot = texture && hotSpots.get(texture);
 
     if (texture && spot) {
@@ -1084,8 +1088,9 @@ export function createWorldRenderer(
     under: Sprite | Graphics,
     z: number,
     alpha: number,
+    owner = 0,
   ): void {
-    const texture = slot ? textures.get(`slot:${slot[0]}:${slot[1]}`) : undefined;
+    const texture = slot ? frameOf(slot, owner) : undefined;
     const spot = texture ? hotSpots.get(texture) : undefined;
     let sprite = layer.get(id);
 
@@ -1115,14 +1120,11 @@ export function createWorldRenderer(
     sprite.tint = layer === shadows || layer === cargoShadows ? COLOR.shadow : COLOR.noTint;
   }
 
-  /** Enemies are tinted (ours: the original leaves units as they are); the player's own and his
-   * allies' are not, as their islands and bridges are all of one blue. */
+  /** Enemy buildings that wear no colour of their side are tinted: ours, the original leaves them as
+   * they are. */
   function entityTint(entity: DeepReadonly<Entity>): number {
-    if (!('owner' in entity) || !world.hostile(viewer(), entity.owner)) {
-      return COLOR.noTint;
-    }
-
-    return entity.kind === 'priest' ? COLOR.enemyPriestTint : COLOR.enemyBuildingTint;
+    const enemy = 'owner' in entity && world.hostile(viewer(), entity.owner);
+    return enemy && !wears(kindOf(entity)) ? COLOR.enemyTint : COLOR.noTint;
   }
 
   /** The crystal or the captive in the hands of `id`. */
@@ -1318,8 +1320,7 @@ export function createWorldRenderer(
       }
 
       const texture =
-        (slot ? textures.get(`slot:${slot[0]}:${slot[1]}`) : undefined)
-        ?? textures.get(textureKey(entity));
+        (slot ? frameOf(slot, ownerOf(entity)) : undefined) ?? textures.get(textureKey(entity));
 
       if (!sprite) {
         if (texture) {
@@ -1401,9 +1402,10 @@ export function createWorldRenderer(
       // (FUN_004c2f30), and what is below half of its hit points burns.
       sprite.alpha = isGlass(entity) ? 0 : 1;
       const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns) : null;
-      attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1);
+      attach(overlays, entity.id, over, sprite, OVERLAY_Z, 1, ownerOf(entity));
       const cargo = cargoOf(entity);
-      attach(cargos, entity.id, cargo, sprite, castBy(entity) ? CAST_Z : CARGO_Z, 1);
+      const cargoZ = castBy(entity) ? CAST_Z : CARGO_Z;
+      attach(cargos, entity.id, cargo, sprite, cargoZ, 1, ownerOf(heldBy(entity.id)));
       attach(cargoShadows, entity.id, shadowOf(cargo), sprite, -OVERLAY_Z, SHADOW_ALPHA);
       placeCargo(entity.id, sprite);
       startCast(entity);
@@ -1812,7 +1814,7 @@ export function createWorldRenderer(
 
       for (let at = along === 'x' ? x0 : y0; at < end; at++) {
         const [x, y] = along === 'x' ? [at, y0] : [x0, at];
-        const texture = textures.get(`slot:${slot[0]}:${slot[1]}`);
+        const texture = frameOf(slot, from.owner);
         const spot = texture && hotSpots.get(texture);
 
         if (texture && spot) {
@@ -2302,7 +2304,7 @@ export function createWorldRenderer(
   function sacrificed(id: number): void {
     const ring = sprites.get(id);
     const at = centres.get(id);
-    const horns = textures.get(`slot:altar:${SACRIFICE.first}`);
+    const horns = frameOf(['altar', SACRIFICE.first], ownerOf(placements.get(id)?.entity));
     const spot = horns && hotSpots.get(horns);
 
     if (!ring || !at || world.entities.has(id)) {
@@ -2572,7 +2574,7 @@ export function createWorldRenderer(
             entity.type,
             flyerSlot(entity.type, entity.id, presentationTick, stungAt.get(entity.id)),
           ];
-          retexture(sprite, slot);
+          retexture(sprite, slot, entity.owner);
           const shadow = shadows.get(entity.id);
           const under = shadowOf(slot);
 
@@ -2726,4 +2728,9 @@ function isInvisible(entity: DeepReadonly<Entity>): boolean {
 /** The unit type of an entity, by which its hot spot is looked up; a geyser is one too. */
 function kindOf(entity: DeepReadonly<Entity>): string {
   return 'type' in entity ? entity.type : entity.kind;
+}
+
+/** The side of an entity; 0 for what is nobody's. */
+function ownerOf(entity: DeepReadonly<Entity> | undefined): number {
+  return entity && 'owner' in entity ? entity.owner : 0;
 }
