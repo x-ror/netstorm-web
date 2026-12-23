@@ -34,8 +34,6 @@ export interface AiParams {
   reserveShooters: number;
   /** Its guns over the enemy's before it bridges to him. */
   pushRatio: number;
-  /** Chance that a gun which has had nothing to shoot at for long is salvaged, 0 to 1. */
-  salvageChance: number;
   /** Of 10,000, the chance that a unit about to fall is salvaged each time it is looked at. */
   wreckChance: number;
   /** Whether it breaks an enemy bridge that comes near by raising a cheap unit beside it and
@@ -68,7 +66,6 @@ export const CAMPAIGN: Readonly<AiParams> = {
   maxTransports: 3,
   reserveShooters: 1,
   pushRatio: 1.2,
-  salvageChance: 0.5,
   wreckChance: 10,
   breaches: true,
   captures: true,
@@ -88,7 +85,6 @@ const SHREWD: Readonly<AiParams> = {
   maxTransports: 4,
   reserveShooters: 2,
   pushRatio: 1,
-  salvageChance: 1,
   wreckChance: 20,
   breaches: true,
   captures: true,
@@ -117,7 +113,6 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     maxTransports: 2,
     reserveShooters: 0,
     pushRatio: 1.6,
-    salvageChance: 0,
     wreckChance: 1,
     breaches: false,
     captures: false,
@@ -134,7 +129,6 @@ export const DIFFICULTY: Readonly<Record<Difficulty, Readonly<AiParams>>> = {
     actionsPerMove: 2,
     reserveShooters: 0,
     pushRatio: 1.4,
-    salvageChance: 0.25,
     wreckChance: 2,
     breaches: false,
     captures: false,

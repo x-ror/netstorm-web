@@ -802,33 +802,27 @@ test('with its island in enemy hands the Priest raises the Temple on another he 
   assert.ok(!move().some((c) => c.t === 'build' && c.type === 'rainvortex'));
 });
 
-const idle = () => {
-  const world = equipWorkshops(mk());
-  world.players.get(2)!.storm = 100;
+test('no rank salvages a gun that merely stands idle: what a map gives its computer stays', () => {
+  for (const difficulty of [undefined, ...DIFFICULTIES]) {
+    const world = equipWorkshops(mk());
+    world.players.get(2)!.storm = 100;
 
-  // Five Disc Throwers on the island, far from anything of the enemy.
-  for (let i = 0; i < 5; i++) {
-    world.spawnBuilding('sunarcher', 2, 141 + i * 3, 83);
+    // Five Disc Throwers on the island, far from anything of the enemy.
+    for (let i = 0; i < 5; i++) {
+      world.spawnBuilding('sunarcher', 2, 141 + i * 3, 83);
+    }
+
+    const memory = createAiMemory(7);
+    const move = () =>
+      aiMove(world.view(), { player: 2, ...(difficulty && { difficulty }) }, memory);
+    move();
+
+    for (let i = 0; i < 120 * TPS; i++) {
+      world.step();
+    }
+
+    assert.ok(!move().some((c) => c.t === 'salvage'), difficulty ?? 'a mission');
   }
-
-  return world;
-};
-
-const salvaged = (difficulty: 'knight' | 'prince') => {
-  const world = idle();
-  const memory = createAiMemory(7);
-  aiMove(world.view(), { player: 2, difficulty }, memory);
-
-  for (let i = 0; i < 91 * TPS; i++) {
-    world.step();
-  }
-
-  return aiMove(world.view(), { player: 2, difficulty }, memory).filter((c) => c.t === 'salvage');
-};
-
-test('Hard salvages a gun that has stood idle for long, Easy keeps it', () => {
-  assert.equal(salvaged('prince').length, 1);
-  assert.equal(salvaged('knight').length, 0);
 });
 
 test("a push waits for the guns to outweigh the enemy's, and holds on once begun", () => {

@@ -376,8 +376,6 @@ function aiMoveOn(
   if (memory) {
     salvageWrecks(world, move, memory, options.wreckChance ?? params.wreckChance);
     because('a unit about to fall: salvaged before the enemy has it');
-    salvageIdle(world, move, memory, params.salvageChance, defend);
-    because('a gun has had nothing to shoot at for long: salvaged');
   }
 
   if (options.collect !== false) {
@@ -2745,7 +2743,7 @@ function dumpPiece(
   const heads = bridgeHeads(world, me, field, bounds, reached);
 
   // The best each piece could do at any head: the worst of them goes. A piece still cracked is
-  // kept: it may fit once it has hardened.
+  // kept: it may fit once it has hardened. One this move already lays is no longer in the hand.
   const bestNeedOf = (index: number): number => {
     let best = Infinity;
 
@@ -2769,7 +2767,8 @@ function dumpPiece(
   let worstNeed = -Infinity;
 
   for (let index = 0; index < hand.length; index++) {
-    const best = hand[index]!.age < PIECE_HARDEN ? -Infinity : bestNeedOf(index);
+    const kept = hand[index]!.age < PIECE_HARDEN || move.usedHands.has(index);
+    const best = kept ? -Infinity : bestNeedOf(index);
 
     if (best > worstNeed) {
       worst = index;
@@ -3919,8 +3918,7 @@ function landlocked(world: WorldView, b: View<Building>): boolean {
   return true;
 }
 
-/** Seconds a gun stands with nothing within twice its range before it is salvaged (invented). */
-const SALVAGE_IDLE_SECONDS = 90;
+/** A gun with no enemy within this many times its range is out of the fight (invented). */
 const IDLE_REACH = 2;
 
 /** Hit points, as a share of all, below which a unit is about to fall (FUN_0040eb90). */
@@ -3949,61 +3947,7 @@ function salvageWrecks(world: WorldView, move: Move, memory: AiMemory, chance: n
       && random(memory) < share
     ) {
       move.commands.push({ t: 'salvage', player: move.me, target: b.id });
-      memory.idle.delete(b.id);
     }
-  }
-}
-
-/** Salvage one gun that has had nothing to shoot at for long, when nothing presses and the level
- * or mission is given to it: a quarter of its price back for a gun that only stands there. */
-function salvageIdle(
-  world: WorldView,
-  move: Move,
-  memory: AiMemory,
-  chance: number,
-  defend: number,
-): void {
-  const guns = world.buildingsOf(move.me).filter((b) => groundDps(world.def(b.type)) > 0);
-  const hostile = [...world.entities.values()].filter(
-    (e) => 'owner' in e && world.hostile(e.owner, move.me),
-  );
-
-  for (const id of memory.idle.keys()) {
-    if (!guns.some((b) => b.id === id)) {
-      memory.idle.delete(id);
-    }
-  }
-
-  let chosen: View<Building> | null = null;
-
-  for (const gun of guns) {
-    const reach = IDLE_REACH * world.def(gun.type).range;
-
-    // Not one that props up a bridge: salvaged, it would crack it. Nor below the guns it keeps.
-    if (!landlocked(world, gun) || guns.length <= DEFENCE_SHOOTERS) {
-      continue;
-    }
-
-    const busy = hostile.some(
-      (e) => Math.max(Math.abs(e.x - gun.x), Math.abs(e.y - gun.y)) <= reach,
-    );
-
-    if (busy || underFire(move, gun, world)) {
-      memory.idle.delete(gun.id);
-      continue;
-    }
-
-    const since = memory.idle.get(gun.id) ?? world.tick;
-    memory.idle.set(gun.id, since);
-
-    if (!chosen && world.tick - since >= SALVAGE_IDLE_SECONDS * TPS) {
-      chosen = gun;
-    }
-  }
-
-  if (chosen && defend === 0 && chance > 0 && random(memory) < chance) {
-    move.commands.push({ t: 'salvage', player: move.me, target: chosen.id });
-    memory.idle.delete(chosen.id);
   }
 }
 
