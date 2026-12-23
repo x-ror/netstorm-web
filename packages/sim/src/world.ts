@@ -766,7 +766,11 @@ export class World {
 
   /** Internal rule hook: a flyer goes up over the middle of what sent it, an air base or the
    * transport whose Spell summoned it. Only a base is a home to go back to. */
-  spawnFlyer(type: string, owner: number, from: Building | Transport | Priest): Flyer {
+  spawnFlyer(
+    type: string,
+    owner: number,
+    from: Building | { kind: 'spot'; x: number; y: number },
+  ): Flyer {
     const def = this.def(type);
     const [fx, fy] = from.kind === 'building' ? [from.fx, from.fy] : [1, 1];
     const px = from.x * FLYER_SCALE + (fx * FLYER_SCALE) / 2;
