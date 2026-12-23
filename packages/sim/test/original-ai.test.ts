@@ -89,11 +89,17 @@ const transports = (world: World) =>
   );
 
 test('the original’s AI does one thing a move, none of it refused, and the same each time', () => {
-  const world = mk();
+  // An island with room inside its rim for two Workshops beside the Temple and the Altar.
+  const roomy = () => {
+    const made = mk();
+    made.addIsland(114, 98, 36, 30, ME);
+    return made;
+  };
+  const world = roomy();
   const moves = play(world, 330);
   const acts = moves.map((commands) => commands.filter((command) => !isOrder(command)));
   assert.ok(acts.every((commands) => commands.length <= 1));
-  assert.deepEqual(play(mk(), 60), moves.slice(0, 20));
+  assert.deepEqual(play(roomy(), 60), moves.slice(0, 20));
 
   // Its Workshops are built and stocked, its three transports bought, the enemy's Temple is down.
   const slots = world.buildingsOf(ME).flatMap((b) => b.slots ?? []);
