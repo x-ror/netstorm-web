@@ -158,6 +158,7 @@
   "action_cast": "Cast {name}",
   "action_build": "Build {name}",
   "action_drop": "Drop cargo",
+  "action_meltdown": "Meltdown!",
   "regrow": "regrowing: {seconds} s more",
   "waits_priest": "waits for the Priest",
   "rising": "building: {seconds} s more",
