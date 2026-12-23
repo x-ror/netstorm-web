@@ -19,7 +19,6 @@ import { CAMPAIGN, DIFFICULTY, type AiParams, type Difficulty } from './ai/param
 import { skyCosts, threatMap, type ThreatMap } from './ai/threat.js';
 import { flies, upgradeCost, type UnitDef, type UnitGroup } from './defs.js';
 import {
-  DEVASTATION,
   DIRS,
   MAX_FACING,
   MAX_UPGRADES,
@@ -44,7 +43,7 @@ import { canMake, energyIcons, refundOf, takesSlot } from './rules/building.js';
 import { atAltar, captiveOf, holdsCaptive } from './rules/capture.js';
 import { handSize } from './rules/economy.js';
 import { prayable } from './rules/spells.js';
-import { castingSpot, hasUse, stillAbout, worthCasting } from './ai/spells.js';
+import { castingSpot, hasUse, prayerFor, stillAbout, worthCasting } from './ai/spells.js';
 import { facesWhenLaid, turns } from './rules/combat.js';
 import { boxOf, inArc, inCircle, inLine, sideOf } from './rules/reach.js';
 import type { DeepReadonly, WorldView } from './view.js';
@@ -476,8 +475,8 @@ function aiMoveOn(
     }
   }
 
-  prayForDevastation(world, move);
-  because('nothing else for the Priest in a multiplayer battle: he prays for the Devastation');
+  prayForSpell(world, move);
+  because('nothing else for the Priest in a multiplayer battle: he prays for a Spell');
 
   let target: Target | undefined;
   let head: Head | null = null;
@@ -1300,16 +1299,18 @@ function equip(world: WorldView, move: Move, wings: boolean, taken: number | nul
 type Caster = View<Transport> | View<Priest>;
 
 /**
- * In multiplayer the Priest prays for the Devastation when he has nothing else to do (the
- * original's prayer menu, FUN_004bdf20): the AI keeps it for enemies that come near him.
+ * In multiplayer the Priest prays for a Spell when he has nothing else to do (the original's prayer
+ * menu, FUN_004bdf20) and keeps it for enemies that come near him: the Devastation, or with
+ * Spells = Prayer whichever suits.
  * Invented when: only with no building to raise and no ritual.
  */
-function prayForDevastation(world: WorldView, move: Move): void {
+function prayForSpell(world: WorldView, move: Move): void {
   const p = world.priestOf(move.me);
+  const offered = prayable(world);
 
   if (
     !p
-    || !prayable(world).includes(DEVASTATION)
+    || offered.length === 0
     || p.state !== 'normal'
     || p.praying > 0
     || p.casting > 0
@@ -1323,7 +1324,11 @@ function prayForDevastation(world: WorldView, move: Move): void {
     return;
   }
 
-  move.commands.push({ t: 'pray', player: move.me, spell: DEVASTATION });
+  const spell = prayerFor(world, move.me, p, offered, move.budget);
+
+  if (spell !== null) {
+    move.commands.push({ t: 'pray', player: move.me, spell });
+  }
 }
 
 /** Steps to the spot from which on the price of a carried Spell is kept back (invented). */

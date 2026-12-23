@@ -353,6 +353,22 @@ const SPELLS: Readonly<Record<string, Spell>> = {
   bombiiimano: summon(MAN_O_WAR),
 };
 
+/** Whether a Spell passes by a unit of the caster's own side: the blasts and Paralysis their Priests,
+ * Treason what is the caster's already. */
+export function spares(
+  spell: string,
+  owner: number,
+  e: DeepReadonly<{ kind: string; owner: number }>,
+): boolean {
+  const effect = SPELLS[spell];
+
+  if (effect === treason) {
+    return e.owner === owner;
+  }
+
+  return e.kind === 'priest' && (effect === blast || effect === paralysis);
+}
+
 /** Whether a unit type is a Spell this code can cast. */
 export function isSpell(type: string): boolean {
   return type in SPELLS;
