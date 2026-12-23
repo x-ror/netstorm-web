@@ -4,11 +4,13 @@
  * are the battle's (rules/geysers.ts). The same seed and options always give the same map.
  */
 import {
+  coverageOf,
   DENSITIES,
   HOME_SHAPE,
   homeChunk,
   type Archipelago,
   type MapDensity,
+  type MapMode,
 } from './archipelago.js';
 import { growIslands } from './terrain.js';
 import type { MissionMap } from './mission.js';
@@ -27,6 +29,8 @@ export interface GenerateOptions {
   size?: number;
   /** "Map Density"; Medium when left out. */
   density?: MapDensity;
+  /** "Map Mode"; Archipelago when left out. */
+  mode?: MapMode;
   sides: readonly GeneratedSide[];
 }
 
@@ -48,13 +52,14 @@ export function generateMap(seed: number, options: GenerateOptions): MissionMap 
   const [least, most] = DENSITIES[options.density ?? DEFAULT_MAP_DENSITY];
   // Two draws of half the range each, so that the middle of it is the likeliest (0x4e966f).
   const half = () => (least >> 1) + rng.int((most >> 1) - (least >> 1) + 1);
+  const layout = { size, mode: options.mode };
   const archipelago: Archipelago = {
-    size,
-    coverage: half() + half(),
+    ...layout,
+    coverage: coverageOf(layout, half() + half()),
     seed: 1 + rng.int(ARCHIPELAGO_SEEDS),
   };
   const specs = options.sides.map(({ id }) => {
-    const [cx, cy] = homeChunk(id, size);
+    const [cx, cy] = homeChunk(id, layout);
     return { shape: HOME_SHAPE, cx, cy, seed: 1 + rng.int(HOME_SEEDS) };
   });
   const ground = growIslands(specs);

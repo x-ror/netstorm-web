@@ -22,6 +22,7 @@ import {
   TEAM_MODES,
   KILL_REWARDS,
   MAP_DENSITIES,
+  MAP_MODES,
   MAP_SIZES,
   UNIT_RATES,
   type BridgeSet,
@@ -29,6 +30,7 @@ import {
   type GameType,
   type GeyserPlacement,
   type MapDensity,
+  type MapMode,
   type SpellOption,
   type TeamMode,
   type Theme,
@@ -69,6 +71,8 @@ export interface MatchOptions {
    * sky between them is ground. */
   mapSize: number;
   mapDensity: MapDensity;
+  /** "Map Mode" of a skirmish: where the homes and the islands between them are. */
+  mapMode: MapMode;
   /** "Starting Geysers": what the count of a skirmish's geysers at the start is multiplied by. */
   startGeysers: number;
   /** "Geyser Placement", "Geyser Interval" (seconds) and "Geyser Respawn" of a skirmish. */
@@ -115,6 +119,19 @@ export const TEAM_LABELS: Record<GameType, () => string> = {
   vsai: m.menu_teams_vsai,
 };
 /** Small, Medium, Large, Extra Large. */
+export const MAP_MODE_LABELS: Record<MapMode, () => string> = {
+  archipelago: m.menu_mode_archipelago,
+  single: m.menu_mode_single,
+  duel: m.menu_mode_duel,
+  divide: m.menu_mode_divide,
+};
+/** What each of them is, said under the options. */
+export const MAP_MODE_NOTES: Record<MapMode, () => string> = {
+  archipelago: m.menu_mode_archipelago_note,
+  single: m.menu_mode_single_note,
+  duel: m.menu_mode_duel_note,
+  divide: m.menu_mode_divide_note,
+};
 export const MAP_SIZE_LABELS: (() => string)[] = [
   m.menu_size_small,
   m.menu_size_medium,
@@ -219,6 +236,7 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   difficulty: 'knight',
   mapSize: DEFAULT_MAP_SIZE,
   mapDensity: DEFAULT_MAP_DENSITY,
+  mapMode: 'archipelago',
   startGeysers: 1,
   geyserPlacement: 'balanced',
   geyserInterval: 60,
@@ -259,6 +277,7 @@ export function normalizeOptions(
     gameType: GAME_TYPES.find((id) => id === raw.gameType) ?? d.gameType,
     mapSize: oneOf(MAP_SIZES, Number(raw.mapSize), d.mapSize),
     mapDensity: MAP_DENSITIES.find((id) => id === raw.mapDensity) ?? d.mapDensity,
+    mapMode: MAP_MODES.find((id) => id === raw.mapMode) ?? d.mapMode,
     startGeysers: oneOf(STARTING_GEYSERS, Number(raw.startGeysers), d.startGeysers),
     geyserPlacement:
       GEYSER_PLACEMENTS.find((id) => id === raw.geyserPlacement) ?? d.geyserPlacement,
@@ -285,6 +304,7 @@ const BATTLE_OPTIONS = [
   'seed',
   'gameType',
   'difficulty',
+  'mapMode',
   'mapSize',
   'mapDensity',
   'storm',

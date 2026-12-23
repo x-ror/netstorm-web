@@ -48,8 +48,8 @@ const HOME_MARGIN = 4;
 const HOME_CLEARANCE = 8;
 /** The rectangle of a battle whose map brings no islands: all but so many cells at each edge. */
 const EDGE = 16;
-/** Chunks on a side of the square between the homes are twice as many and two more: that is
- * `padX + padY` of the count of geysers at the start, 6 for a Large map. */
+/** Chunks the field reaches beyond the four in the middle, across and down, are what the count of
+ * geysers at the start goes by (`padX + padY`): 6 for a Large map. */
 const PAD_BASE = 2;
 const CHUNK = 16;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
@@ -77,6 +77,7 @@ export function campaignGeysers(more = false, due = 0): GeyserState {
     made: 0,
     seed: 0,
     due,
+    duel: false,
     field: { ...WHOLE },
   };
 }
@@ -291,6 +292,11 @@ function homes(world: World, margin: number): Rect[] {
   return rects;
 }
 
+/** Where the geysers of the battle do not go: by the homes, which in a Duel are so close together
+ * that only their own rim is kept clear (FUN_004aa9f0). */
+const clearOfHomes = (world: World): Rect[] =>
+  homes(world, HOME_MARGIN + (world.geysers.duel ? 0 : HOME_CLEARANCE));
+
 /** The geysers of the homes: three in the sky round each, all from the one seed (FUN_004a9d90). */
 function homeGeysers(world: World, seed: { s: number }): void {
   for (const [i, home] of homes(world, HOME_MARGIN).entries()) {
@@ -328,14 +334,15 @@ export function startGeysers(
 ): void {
   const g = world.geysers;
   const players = world.players.size;
-  const pad = (g.field.x1 - g.field.x0) / CHUNK - PAD_BASE;
+  const { x0, y0, x1, y1 } = g.field;
+  const pad = (x1 - x0 + y1 - y0) / (2 * CHUNK) - PAD_BASE;
   g.placement = options.placement;
   g.interval = options.interval;
   g.respawn = options.respawn;
 
   const seed = { s: ZONE_SEED };
   homeGeysers(world, seed);
-  const avoid = homes(world, HOME_MARGIN + HOME_CLEARANCE);
+  const avoid = clearOfHomes(world);
   const money = world.geyserStock;
 
   if (g.placement !== 'balanced') {
@@ -379,7 +386,8 @@ export function tickGeysers(world: World): void {
   const anywhere = { allow: { island: true, sky: true }, avoid: [] };
 
   if (g.placement === 'balanced') {
-    spawnBalanced(world, 1, anywhere);
+    // In a Duel the homes are kept clear all through the battle (0x4aa384).
+    spawnBalanced(world, 1, { ...anywhere, avoid: g.duel ? clearOfHomes(world) : [] });
     return;
   }
 

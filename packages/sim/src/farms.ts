@@ -4,7 +4,7 @@
  * every load, never saved, and are the same every time: each island draws them from a seed of its
  * own. See docs/game-rules.md.
  */
-import { battleSquare, squareChunks, type Archipelago, type Rect } from './archipelago.js';
+import { battleField, reachOf, type Archipelago, type Rect } from './archipelago.js';
 import { syncRand } from './rng.js';
 import { H, W } from './state.js';
 import { islandChunks, shapeCells, type IslandSpec } from './terrain.js';
@@ -15,11 +15,11 @@ const CHUNK = 16;
 const TRIES = 30000;
 const REACH = 1;
 const ARCHIPELAGO_REACH = 2;
-/** Farms a chunk of the island in the campaign, whatever its options: the "old code" kept for single
- * player. The rim of The War Begins! on the screen is these cells, all 271 in view. */
-const CAMPAIGN_PER_CHUNK = 20;
-/** Multiplayer: per chunk `trunc((2 × S + 10) × C / 25)`, S = Map Size − 2 (3 for Large). */
-const SIZE_BASE = 2;
+/** Farms a chunk of a home or of an island of the campaign (0x402916: an island that is some
+ * player's). The rim of The War Begins! on the screen is these cells, all 271 in view. */
+const PER_CHUNK = 20;
+/** The ground between the homes: per chunk `trunc((Sx + Sy + 10) × C / 25)`, S the chunks it reaches
+ * beyond the middle (3 for Large). */
 const PAD_BASE = 10;
 const COVERAGE_PART = 25;
 /** The seed of an island's farms: its Rand Seed times this. */
@@ -43,12 +43,13 @@ interface Rim {
   seed: number;
 }
 
-/** Farms per chunk of the multiplayer map. */
-const perChunk = ({ size, coverage }: Archipelago): number =>
-  Math.trunc(((2 * (size - SIZE_BASE) + PAD_BASE) * coverage) / COVERAGE_PART);
+/** Farms per chunk of the ground between the homes. */
+const perChunk = (map: Archipelago): number => {
+  const [x, y] = reachOf(map);
+  return Math.trunc(((x + y + PAD_BASE) * map.coverage) / COVERAGE_PART);
+};
 
 function rims(specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
-  const per = map ? perChunk(map) : CAMPAIGN_PER_CHUNK;
   const list = specs.flatMap((spec, id): Rim[] => {
     const chunks = islandChunks(spec);
 
@@ -67,18 +68,19 @@ function rims(specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
           x1: (Math.max(...xs) + 1) * CHUNK,
           y1: (Math.max(...ys) + 1) * CHUNK,
         },
-        target: shapeCells(spec.shape).length * per,
+        target: shapeCells(spec.shape).length * PER_CHUNK,
         reach: REACH,
         seed: spec.seed,
       },
     ];
   });
 
-  if (map) {
+  if (map && map.mode !== 'single') {
+    const box = battleField(map);
     list.push({
       of: (island) => island >= specs.length,
-      box: battleSquare(map.size),
-      target: squareChunks(map.size) ** 2 * per,
+      box,
+      target: ((box.x1 - box.x0) / CHUNK) * ((box.y1 - box.y0) / CHUNK) * perChunk(map),
       reach: ARCHIPELAGO_REACH,
       seed: map.seed,
     });
@@ -89,8 +91,8 @@ function rims(specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
 
 /**
  * The cells of Edge Farm on the islands `ground` holds (island index per cell, -1 for sky). `map`
- * is what the ground between the homes of a multiplayer battle was strewn from; left out, the
- * farms are the campaign's.
+ * is what the ground between the homes of a multiplayer battle was strewn from; left out, there is
+ * none.
  */
 export function growFarms(
   ground: Int16Array,

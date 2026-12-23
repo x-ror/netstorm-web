@@ -2,7 +2,7 @@
  * (read into data/maps.json by scripts/fort-maps.py). See "Карти місій" in docs/game-rules.md. */
 import { GEYSER_ISLAND_SIZE, RESIDENCE_FOOT, World } from './world.js';
 import type { DefTable, Theme, UnitDef } from './defs.js';
-import { battleSquare, strewIslands, type Archipelago, type Rect } from './archipelago.js';
+import { battleField, strewIslands, type Archipelago, type Rect } from './archipelago.js';
 import { growIslands, islandChunks, type IslandSpec } from './terrain.js';
 import { growFarms } from './farms.js';
 import { skirmishTech, type SkirmishOptions, applyOptions, startBattle } from './scenario.js';
@@ -164,7 +164,8 @@ export function createMission(
   const lords = islandOwners(w, map, ground, islands);
 
   if (specs.length) {
-    w.geysers.field = map.archipelago ? battleSquare(map.archipelago.size) : boundsOf(specs);
+    w.geysers.field = map.archipelago ? battleField(map.archipelago) : boundsOf(specs);
+    w.geysers.duel = map.archipelago?.mode === 'duel';
   }
 
   for (const [i, island] of ground.entries()) {
@@ -174,8 +175,8 @@ export function createMission(
     }
   }
 
-  // Islands grow Edge Farms on their rims: on a multiplayer map by its size and how much of it is
-  // ground, in the campaign always the same number.
+  // Islands grow Edge Farms on their rims: always the same number, but for the ground between the
+  // homes of a multiplayer battle, where it goes by the map's size and how much of it is ground.
   for (const cell of growFarms(ground, specs, map.archipelago)) {
     w.terrain[cell] = Terrain.EdgeFarm;
     w.owner[cell] = 0;

@@ -553,6 +553,10 @@ pre {
   grid-column: 1 / -1;
 }
 .skirmish .start-button {
+  /* in view however many options there are above it */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   margin-top: auto;
 }
 .lobby p {
