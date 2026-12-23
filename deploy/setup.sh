@@ -1,51 +1,56 @@
 #!/usr/bin/env bash
 # Connects a server to .github/workflows/deploy.yml. See docs/deploy.md.
 #
-#   deploy/setup.sh key user@server    a new SSH key for the workflow, which can only write
-#                                      to ~/netstorm-site/www; replaces the earlier one
+#   deploy/setup.sh key user@server [folder]
+#                                      a new SSH key for the workflow, which can only write
+#                                      to ~/netstorm-site/www; replaces the earlier one. Run in
+#                                      another repository with another folder, for its site
 #   deploy/setup.sh edge user@server   the site's address in the Caddy of tavernlab; again
 #                                      after a change of deploy/Caddyfile or the override
 #
 # `SSH="ssh -i key"` picks the key you log in with.
 set -euo pipefail
-usage='usage: deploy/setup.sh key|edge user@server'
+usage='usage: deploy/setup.sh key|edge user@server [folder]'
 step=${1:?$usage}
 host=${2:?$usage}
+folder=${3:-netstorm-site}
 here=$(cd "$(dirname "$0")" && pwd)
 read -ra ssh_cmd <<<"${SSH:-ssh}"
 remote() { "${ssh_cmd[@]}" "$host" "$@"; }
 
 setup_key() {
-  local name=netstorm-web-github-actions environment=hetzner address=${host#*@} known repo
+  local name environment=hetzner address=${host#*@} known repo branch
+  read -r repo branch < <(gh repo view --json nameWithOwner,defaultBranchRef \
+    --jq '.nameWithOwner + " " + .defaultBranchRef.name')
+  name=${repo#*/}-github-actions
   known=$(ssh-keygen -F "$address" | grep -v '^#' | awk -v h="$address" '{print h, $2, $3}')
   [ -n "$known" ] || { echo "log in to $address over ssh once: its key is not in known_hosts" >&2; exit 1; }
-  remote 'command -v rrsync >/dev/null && mkdir -p netstorm-site/www'
+  remote "command -v rrsync >/dev/null && mkdir -p $folder/www"
 
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   ssh-keygen -q -t ed25519 -N '' -C "$name" -f "$tmp/key"
   # Only the line of this name is replaced; the other keys stay as they are.
-  { printf 'restrict,command="rrsync -wo -munge netstorm-site/www" '; cat "$tmp/key.pub"; } |
-    remote "set -e; umask 077; f=.ssh/authorized_keys; cp \$f \$f.before-netstorm
+  { printf 'restrict,command="rrsync -wo -munge %s/www" ' "$folder"; cat "$tmp/key.pub"; } |
+    remote "set -e; umask 077; f=.ssh/authorized_keys; cp \$f \$f.before
       { grep -v ' $name\$' \$f || true; cat; } > \$f.new; mv \$f.new \$f"
 
-  # The key is in an environment that only main can use.
-  repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+  # The key is in an environment that only the main branch can use.
   gh api -X PUT "repos/$repo/environments/$environment" --silent --input - <<<'{
     "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
   }'
   gh api "repos/$repo/environments/$environment/deployment-branch-policies" \
-    --jq '.branch_policies[].name' | grep -qx main ||
+    --jq '.branch_policies[].name' | grep -qx "$branch" ||
     gh api -X POST "repos/$repo/environments/$environment/deployment-branch-policies" \
-      --silent -f name=main
+      --silent -f name="$branch"
   gh secret set DEPLOY_SSH_KEY --env $environment <"$tmp/key"
   gh variable set DEPLOY_KNOWN_HOSTS --env $environment --body "$known"
   gh variable set DEPLOY_HOST --env $environment --body "$host"
-  echo "done: the next push to main uploads to $host"
+  echo "done: the next push to $branch of $repo uploads to $host"
 }
 
 setup_edge() {
-  remote 'mkdir -p netstorm-site/edge netstorm-site/www && cat > netstorm-site/edge/Caddyfile.new' \
+  remote 'mkdir -p netstorm-site/edge netstorm-site/www x-ror-site/www && cat > netstorm-site/edge/Caddyfile.new' \
     <"$here/Caddyfile"
   remote 'cat > netstorm-site/edge/compose.override.yml' <"$here/compose.override.yml"
   remote bash -s <<'SERVER'

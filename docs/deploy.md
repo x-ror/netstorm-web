@@ -4,13 +4,14 @@
 
 ## Як це влаштовано
 
-На сервері вже живуть інші проєкти, а порти 80 і 443 тримає Caddy з `~/tavernlab-site`. Свого вебсервера в нас немає: той самий Caddy віддає і наші файли.
+На сервері вже живуть інші проєкти, а порти 80 і 443 тримає Caddy з `~/tavernlab-site`. Свого вебсервера в нас немає: той самий Caddy віддає і наші файли. Тут же налаштовано й адресу особистої сторінки автора, <https://x-ror.win>: її вміст і деплой живуть у репозиторії `x-ror.github.io`, а тут лише адреса, бо файл Caddy один на всіх. `www.x-ror.win` перенаправляє на неї.
 
 | На сервері | Що це | Хто пише |
 | --- | --- | --- |
 | `~/netstorm-site/www` | збірка клієнта, `version.txt` — SHA коміту | GitHub Actions, через `rsync` |
-| `~/netstorm-site/edge/Caddyfile` | [deploy/Caddyfile](../deploy/Caddyfile): бере Caddyfile tavernlab і додає нашу адресу | `deploy/setup.sh edge` |
-| `~/tavernlab-site/compose.override.yml` | [deploy/compose.override.yml](../deploy/compose.override.yml): монтує обидві теки в контейнер Caddy | `deploy/setup.sh edge` |
+| `~/x-ror-site/www` | особиста сторінка | GitHub Actions репозиторію `x-ror.github.io` |
+| `~/netstorm-site/edge/Caddyfile` | [deploy/Caddyfile](../deploy/Caddyfile): бере Caddyfile tavernlab і додає наші адреси | `deploy/setup.sh edge` |
+| `~/tavernlab-site/compose.override.yml` | [deploy/compose.override.yml](../deploy/compose.override.yml): монтує ці теки в контейнер Caddy | `deploy/setup.sh edge` |
 
 Деплой tavernlab переписує `compose.yml` і `.env`, а `compose.override.yml` не чіпає, тож наша адреса його переживає. Звідси й обмеження:
 
@@ -34,11 +35,13 @@
 ```sh
 export SSH="ssh -i ~/.ssh/<ключ> -o IdentitiesOnly=yes"
 deploy/setup.sh key user@server    # ключ для Actions; повторний запуск замінює його новим
-deploy/setup.sh edge user@server   # адреса в Caddy; повторити після зміни deploy/Caddyfile чи override
+deploy/setup.sh edge user@server   # адреси в Caddy; повторити після зміни deploy/Caddyfile чи override
 ```
 
-`edge` спершу перевіряє конфіг в окремому контейнері, потім перезапускає Caddy (кілька секунд простою обох сайтів) і повертає все назад, якщо сайт tavernlab не відповів.
+`edge` спершу перевіряє конфіг в окремому контейнері, потім перезапускає Caddy (кілька секунд простою всіх сайтів) і повертає все назад, якщо сайт tavernlab не відповів.
 
-DNS: запис `A` для `netstorm.x-ror.win` на адресу сервера. Сертифікат Caddy отримує сам; після зміни DNS це може тривати, бо невдалі спроби він повторює дедалі рідше. Щоб не чекати, запустіть `deploy/setup.sh edge` ще раз.
+Ключ для іншого репозиторію створюють, запустивши `setup.sh key user@server <тека>` у його клоні: ключ відкриє лише `~/<тека>/www`.
 
-Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d`, і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.
+DNS: записи `A` для `netstorm.x-ror.win`, `x-ror.win` і `www.x-ror.win` на адресу сервера. Сертифікат Caddy отримує сам; після зміни DNS це може тривати, бо невдалі спроби він повторює дедалі рідше. Щоб не чекати, запустіть `deploy/setup.sh edge` ще раз.
+
+Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d` (зникне й `x-ror.win`), і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.
