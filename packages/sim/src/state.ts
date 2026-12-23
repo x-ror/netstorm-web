@@ -368,6 +368,8 @@ export interface Player {
   /** The tick each type came into the Production Window, from which its clock runs; a type that is
    * not listed has been there since the battle began. */
   clocks: { type: string; since: number }[];
+  /** False once its Priest was sacrificed. The side plays on without him: the original's code stops
+   * neither its buildings nor its orders nor its computer. */
   alive: boolean;
   /** Players this one is allied with. Two sides are allies when either names the other. */
   allies: number[];
