@@ -86,9 +86,14 @@ export interface GiftWindow {
 const GIFT_FURIES = ['wind', 'rain', 'thunder', 'sun'] as const;
 const ENERGY_LETTERS: Readonly<Record<string, Theme>> = { w: 'wind', r: 'rain', t: 'thunder' };
 
-/** The card of the player's Knowledge. */
-export function knowledgeCard(world: WorldView, me: number): Card {
-  const tech = world.players.get(me)?.tech ?? new Set<string>();
+/** The card of the player's Knowledge, but what the mission has `refused` him yet. */
+export function knowledgeCard(
+  world: WorldView,
+  me: number,
+  refused: ReadonlySet<string> = new Set(),
+): Card {
+  const known = [...(world.players.get(me)?.tech ?? [])];
+  const tech = new Set(known.filter((type) => !refused.has(type)));
   return {
     kind: 'knowledge',
     rows: knowledgeTable(tech).map(({ fury, units }) => ({

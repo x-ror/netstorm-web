@@ -74,7 +74,7 @@
   // The same missions in the language chosen; a mission keeps its id in both.
   const missions = $derived(options.lang === 'en' ? english : translated);
   const mission = $derived(missions.find((entry) => entry.id === options.mission));
-  /** The chapters at the difficulty chosen, in the language chosen; the tutorials at any. */
+  /** The chapters at the difficulty chosen, in the language chosen; the lessons at any. */
   const chapters = $derived(
     (options.lang === 'en' ? campaign.en : campaign.uk).filter(
       ({ difficulty }) => difficulty === null || difficulty === options.campaignLevel,
@@ -82,10 +82,10 @@
   );
   const byId = $derived(new Map(missions.map((entry) => [entry.id, entry])));
 
-  /** A mission can be played once the one before it is done, as the original's checklist has
+  /** A mission can be played once those before it are done, as the original's checklist has
    * it ($Checked=…,{DonePrevious}). */
-  function open(entry: { after: string | null }): boolean {
-    return entry.after === null || done.has(entry.after);
+  function open(entry: { after: readonly string[] }): boolean {
+    return entry.after.every((id) => done.has(id));
   }
 
   /** At another difficulty, the first mission not yet done that can be played. */

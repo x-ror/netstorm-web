@@ -47,5 +47,23 @@
       "D.": "Crossbows, Part 2\n\n\"When they pay us more, maybe we'll make them swivel all the way around.\"\n--Anonymous Crossbow Archer\n\nWhen you construct a Crossbow, you can press R to change which quadrant it can fire in. The range display will show you what can be hit.\n\nLay down a Crossbow now on your island to defend against any attacks from the Whirligigs. Practice rotating it before you drop it. The Crossbow requires one Wind Energy and one Sun Energy. It also costs 600 Storm Power, so you'll need to make sure your Air Ship keeps retrieving Storm Crystals as you fight.\n\nThe tutorial will continue when you have built one Crossbow.",
       "A3.": "Aligned Energy, Part 2\n\nRemember that your Wind Temple generates two units of Wind Energy around it. Thus, in order to build an Air Ship, you will need to build at least one Wind Generator in order to satisfy the Air Ship's construction requirements.\n\nOne more thing: A Sun Workshop can not build aligned units. In order to build an Air Ship, you will need to construct a Wind Workshop.\n\nBuild a Wind Workshop now with your Priest. Enable production of the \"Wind Generator\" and the \"Air Ship.\" The tutorial will continue when you have built an Air Ship."
     }
+  },
+  "bc2bridging76": {
+    "sections": {
+      "A.": "Bridging\n\"If you have nothing left - BRIDGE!\"\n\n-Broke Nimbian\n\nYou have got another priest in your grasp, however, just as you start thinking about a casual stroll to his island to pick him up, you notice he has set the island to move away, it will take 2 minutes before the island moves, you will have to capture him quickly!\n\nObjective:  Connect to the island at the top and have the sail skater pick up the enemy priest, within 2 minutes.\n\nHints: You do not have to wait until a workshop/outpost has stopped building until your priest walks away.  You can build an outpost in this game, should you want to, right-click on your Priest and select Build Outpost, or press O.  The hot keys for bridges are q, w, s, a, z and x  when using all six bridge slots.  Good Luck!\n\n   \"Sun Workshop\"                    \"Outpost\""
+    }
+  },
+  "bc5walkers76": {
+    "sections": {
+      "A.": "Death Bridge\n\"The ones you generally pick last may surprise you\"\n\n-Bulf Sympathiser\n\nAfter a stuggle between you and an evil lord, you both have each other in a very precarious situation, however you have the advantage, as his priest gets immoblised... from inside the yellow sphere, you hear teh eveil lord laugh:\n\n\"Hahah you will never get any of your walkers past my bridge defense!\"\n\ncan you?\n\nObjective:  Walk the collectors across the bridge to collect the priest, this is simply to give you a feel of what each walker is capable of.\n\nHint:  Send them one at a time: it makes the strengths and weaknesses of each collector clearer\n\n\"Golem\"     \"Bulf\"      \"Sail Skater\"      \"Crystal Crab\""
+    }
+  },
+  "bc6mows76": {
+    "sections": {
+      "A.": "Man o' War\n\"These amazing creatures spawn from a liquid pool and hunt down their enemy mercilessly\"\n\n-Nimbain Scientist\n\nStranded in a remote part of the world you find yourself surrounded by hostile priests.  They are ganging up on you as they see it as an easy victory.  Show them that there is no such meaning when fighting against you!\n\nObjective:  Destroy the enemies with Man o' Wars defended by Sun Bars\n\nHint: Man o' Wars have a weak 'spawnging pool', do not let it get under fire, lay the sun bars down first before putting the Man o' War's behind it.\n\nThe Outpost is available to you (right-click on your Priest and select Build Outpost, or press O)\n\n\"Man o' War\"                          \"Sun Barricade\""
+    }
+  },
+  "bc9ssun_bars76": {
+    "title": "Secret"
   }
 }

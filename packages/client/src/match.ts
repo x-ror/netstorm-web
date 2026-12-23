@@ -32,7 +32,7 @@ import { markDone } from './campaign.js';
 import { nextEvent } from './mission-events.js';
 import { createWorldRenderer } from './renderer.js';
 import { createControls } from './controls.js';
-import { createHotkeys, hotkeyOf, keyList } from './hotkeys.js';
+import { createHotkeys, grantedBy, hotkeyOf, keyList, knowledgeTable } from './hotkeys.js';
 import { knowledgeCard, priestBuilds } from './hud-model.js';
 import { createHud } from './hud.js';
 import { paintSides, type Atlas } from './assets.js';
@@ -116,7 +116,10 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   const tutorial = lesson && new Tutorial(lesson.number, lesson.allowed, view, ME);
   const commands: Command[] = [];
   const ui = createUiState(ME);
-  ui.denied = tutorial?.denied ?? ui.denied;
+  // What the script gives later he has from the start, out of sight until its page comes up.
+  const given = mission?.sides[ME]?.tech ?? [];
+  const withheld = new Set(grantedBy(mission).filter((type) => !given.includes(type)));
+  ui.denied = tutorial?.denied ?? withheld;
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
   const opponent = opponentOf(options);
@@ -221,7 +224,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   // Watching, the computer plays the player's side too.
   // A tutorial has nobody to play its other side.
   const computer = (player: number) =>
-    !mission?.tutorial && (ui.watching || (opponent === 'ai' && player !== ME));
+    !mission?.tutorial
+    && !mission?.sides[player]?.off
+    && (ui.watching || (opponent === 'ai' && player !== ME));
   // The move is worked out in a worker from the world as it stands and applied AI_LEAD ticks
   // later, so the frame never waits for it; a tick whose moves are late waits instead.
   const schedule = new AiSchedule(AI_LEAD);
@@ -339,7 +344,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   };
   const toggleCard = (card: 'knowledge' | 'keys') =>
     hud.toggleCard(
-      card === 'keys' ? { kind: 'keys', rows: keyList() } : knowledgeCard(view, ui.viewer),
+      card === 'keys'
+        ? { kind: 'keys', rows: keyList() }
+        : knowledgeCard(view, ui.viewer, ui.denied),
     );
   const hud = createHud(
     root,
@@ -726,6 +733,17 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
    * with a `$Timeout` presses its button by itself (in real seconds).
    */
   function show(title: string, page: MissionPage): void {
+    for (const { fury, units } of page.grants ? knowledgeTable(withheld) : []) {
+      for (const { id } of fury === page.grants ? units : []) {
+        withheld.delete(id);
+      }
+    }
+
+    if (!page.text && !page.buttons.length) {
+      goOn();
+      return;
+    }
+
     reading = true;
     ui.paused = true;
     resetClock();
@@ -752,7 +770,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     // The heading is the first line, on its own, unless it is the epigraph.
     const heading = title ? null : /^([^"\n]{1,60})\n\n/.exec(page.text);
     hud.showPage(
-      heading?.[1] ?? title,
+      heading?.[1] ?? (page.text ? title : (mission?.title ?? title)),
       page.text.slice(heading?.[0].length ?? 0),
       shown.map((button) => button.label),
     );
@@ -764,7 +782,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       return tutorial?.bridges === false ? mission?.pages.nobridgeyet : undefined;
     }
 
-    return lesson?.noSalvage && !tutorial?.salvage ? TELL.denysalvage : undefined;
+    return mission?.noSalvage && !tutorial?.salvage ? TELL.denysalvage : undefined;
   }
 
   /** The page that says what to do: the first of the briefing, or of a tutorial's step. */
@@ -803,6 +821,15 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     return move?.page === undefined ? undefined : mission?.pages[move.page];
   }
 
+  /** Put the page away and go on with the battle. */
+  function goOn(): void {
+    reading = false;
+    hud.hidePage();
+    ui.paused = false;
+    resetClock();
+    hud.render();
+  }
+
   /** Do what a button of the script says (guide.cpp, FUN_0047b540, FUN_0047b3c0). */
   function press(button: MissionButton | undefined): void {
     clearTimeout(timeout);
@@ -815,11 +842,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       // The page waits under the card, and is there again once it is closed.
       toggleCard('knowledge');
     } else if (button?.action === 'DoNothing' && !ended) {
-      reading = false;
-      hud.hidePage();
-      ui.paused = false;
-      resetClock();
-      hud.render();
+      goOn();
     } else if (button?.action === 'MissionBegin') {
       leave?.(arg);
     } else if (button?.action === 'MissionRestart' && mission) {
