@@ -183,10 +183,16 @@ export class Room {
     let given = this.orders.filter((order) => order.player === player).length;
 
     for (const command of commands) {
-      if (given++ < MAX_ORDERS) {
+      // Who is there and who is not is for the room to say.
+      if (command.t !== 'presence' && given++ < MAX_ORDERS) {
         this.orders.push({ player, command: { ...command, player: side } });
       }
     }
+  }
+
+  /** Tell the battle itself who has left it or is back: his consent to a Draw is not waited for. */
+  private mark({ seat }: Member, absent: boolean): void {
+    this.orders.push({ player: 0, command: { t: 'presence', player: seat.id, absent } });
   }
 
   /** How far a player's battle is, and its hash when he gives one. */
@@ -270,6 +276,7 @@ export class Room {
     }
 
     if (out) {
+      this.mark(member, false);
       this.tellAll({ t: 'back', player: seat.id });
     }
 
@@ -294,6 +301,7 @@ export class Room {
     if (!this.begun) {
       this.tell();
     } else if (!member.out) {
+      this.mark(member, true);
       this.tellAll({ t: 'left', player: member.seat.id });
     }
 
@@ -407,6 +415,7 @@ export class Room {
   private giveUp(member: Member): void {
     member.out = true;
     member.behind = false;
+    this.mark(member, true);
     this.tellAll({ t: 'left', player: member.seat.id, away: true });
   }
 

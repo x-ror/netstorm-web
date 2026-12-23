@@ -41,6 +41,10 @@ type Payloads = {
   ricochet: { hit: number; to: number };
   rejected: { cmd: Command['t']; err: CommandError };
   victory: undefined;
+  /** A player wishes a Draw; his wish was not shared in time; all wished it, and the battle is over. */
+  'draw wished': undefined;
+  'draw refused': undefined;
+  draw: undefined;
   'priest up': undefined;
   'priest down': undefined;
 };

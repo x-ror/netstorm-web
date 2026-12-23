@@ -399,7 +399,14 @@ export interface Player {
   home: number | null;
   /** Played by the computer: its Temple gives one Energy, not two (FUN_00404e10). */
   ai: boolean;
+  /** The tick until which his wish for a Draw stands, 0 when he has none. */
+  draw: number;
+  /** He has left a battle over the network, and nobody waits for his consent. */
+  absent: boolean;
 }
+
+/** The winner of a battle that ended in a Draw: nobody. */
+export const DRAW = 0;
 
 export interface Building {
   id: number;

@@ -7,6 +7,7 @@ import {
   ARM_BUILT,
   createAiMemory,
   discSpin,
+  DRAW,
   HANDOUTS,
   homeIsland,
   loadDefs,
@@ -19,7 +20,6 @@ import {
   encyclopediaOf,
   hotFeet,
   mapsOf,
-  outcome,
   reflow,
   slimMaps,
   slimMissions,
@@ -36,7 +36,7 @@ import { scatter, type Piece } from '../src/shrapnel.js';
 import { createAlarm } from '../src/alarm.js';
 import { MUZZLES } from '../src/muzzles.js';
 import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS, sideName } from '../src/owner-colours.js';
-import { createMatchWorld, createNetWorld, ENEMY, lineUp, ME } from '../src/setup.js';
+import { createMatchWorld, createNetWorld, ENEMY, lineUp, ME, outcome } from '../src/setup.js';
 import { codeOf, invitedTo, inviteTo, serverOf } from '../src/net.js';
 import {
   DEFAULT_OPTIONS,
@@ -606,6 +606,7 @@ test('a mission’s events bring up the pages that name them; a skirmish ends on
   assert.equal(outcome(plain, ME), 'won');
   assert.equal(outcome({ ...plain, winner: 3 }, ME), 'lost');
   assert.equal(outcome({ ...plain, winner: null }, ME), null);
+  assert.equal(outcome({ ...plain, winner: DRAW }, ME), 'draw');
 });
 
 test('the ground of an island is laid in whole pictures of three cells by three', () => {

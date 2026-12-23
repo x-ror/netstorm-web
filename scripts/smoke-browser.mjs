@@ -275,8 +275,18 @@ try {
   });
   await page.waitForFunction((tick) => window.ns.world.tick > tick, hiddenTick);
 
-  // Leaving the match returns to the menu and releases the scene.
+  // On a phone held upright the whole bar fits, the menu button at its end too.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 800 });
+  const { x, width } = await page.getByRole('button', { name: 'Меню' }).boundingBox();
+  assert.ok(x + width <= 390, `the menu button ends at ${x + width}`);
+  await page.setViewportSize(wide);
+
+  // Leaving the match returns to the menu and releases the scene. The button asks first.
   await page.getByRole('button', { name: 'Меню' }).click();
+  await page.getByRole('button', { name: 'Воювати далі' }).click();
+  await page.getByRole('button', { name: 'Меню' }).click();
+  await page.getByRole('button', { name: 'До меню' }).click();
   await page.getByRole('button', { name: /Сутичка/ }).waitFor();
   assert.equal(await page.evaluate(() => window.ns), undefined);
 
@@ -641,14 +651,24 @@ try {
 
   // One leaves, and the others fight on; when the last of them has left, the host plays by himself.
   await third.getByRole('button', { name: 'Меню' }).click();
+  await third.getByRole('button', { name: 'До меню' }).click();
   await host.getByText('виходить із бою').waitFor();
   await third.getByRole('button', { name: /Сутичка/ }).waitFor();
   assert.equal(await third.getByRole('button', { name: 'Повернутися в бій' }).count(), 0);
+  // A Draw takes the consent of all who are there: the guest offers it and goes, and is not asked.
   await guest.getByRole('button', { name: 'Menu' }).click();
+  await guest.getByRole('button', { name: 'Declare a Draw' }).click();
+  await host.getByText('пропонує нічию').waitFor();
+  await guest.getByRole('button', { name: 'Menu' }).click();
+  await guest.getByRole('button', { name: 'To menu' }).click();
   await host.getByText('Ви лишилися самі').waitFor();
   await host.getByRole('button', { name: 'Воювати далі' }).click();
   const alone = await host.evaluate(() => ns.world.tick);
   await host.waitForFunction((tick) => ns.world.tick > tick + 5, alone);
+  await host.getByRole('button', { name: 'Меню' }).click();
+  await host.getByRole('button', { name: 'Оголосити нічию' }).click();
+  await host.getByRole('heading', { name: 'Нічия' }).waitFor();
+  assert.equal(await host.evaluate(() => ns.world.winner), 0);
   await host.close();
   assert.deepEqual(errors, []);
 

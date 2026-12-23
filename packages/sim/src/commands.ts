@@ -1,5 +1,5 @@
 import { FACINGS, MAX_ID, MAX_PLAYERS, type Facing } from './state.js';
-import { choice, integer, keys, record, text } from './validation.js';
+import { boolean, choice, integer, keys, record, text } from './validation.js';
 
 export type Command =
   | { t: 'dropPiece'; player: number; hand: number; x: number; y: number; rot: number }
@@ -19,7 +19,10 @@ export type Command =
   | { t: 'altarGift'; player: number; altar: number; gift: string }
   | { t: 'dropCargo'; player: number; transport: number }
   | { t: 'produce'; player: number; workshop: number; type: string }
-  | { t: 'upgradeWorkshop'; player: number; workshop: number };
+  | { t: 'upgradeWorkshop'; player: number; workshop: number }
+  | { t: 'declareDraw'; player: number }
+  /** Given by the server of a battle over the network when the player leaves it or is back. */
+  | { t: 'presence'; player: number; absent: boolean };
 
 export type CommandError =
   | 'no player'
@@ -79,6 +82,8 @@ export function parseCommand(raw: unknown): Command {
       'dropCargo',
       'produce',
       'upgradeWorkshop',
+      'declareDraw',
+      'presence',
     ],
     'command type',
   );
@@ -168,6 +173,12 @@ export function parseCommand(raw: unknown): Command {
         altar: integer(value.altar, 'command.altar', 1, MAX_ID),
         gift: text(value.gift, 'command.gift'),
       };
+    case 'declareDraw':
+      keys(value, ['t', 'player'], 'command');
+      return { t, player };
+    case 'presence':
+      keys(value, ['t', 'player', 'absent'], 'command');
+      return { t, player, absent: boolean(value.absent, 'command.absent') };
     case 'pray':
       keys(value, ['t', 'player', 'spell'], 'command');
       return { t, player, spell: text(value.spell, 'command.spell') };

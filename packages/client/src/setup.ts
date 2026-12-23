@@ -1,6 +1,7 @@
 import {
   createMission,
   createSkirmish,
+  DRAW,
   generateMap,
   H,
   AI_ALIGNMENTS,
@@ -300,4 +301,26 @@ export function createMatchWorld(
     geysers.length ? geysers : [[FALLBACK_X, FALLBACK_Y]],
     battle,
   );
+}
+
+/** How a skirmish stands for the player `me`: won, lost, a draw or still on, as it is while others
+ * fight after his Priest is dead. A mission has no verdict of its own: the pages its events bring up
+ * decide what comes next. */
+export function outcome(
+  world: {
+    winner: number | null;
+    hostile: (a: number, b: number) => boolean;
+  },
+  me: number,
+): 'won' | 'lost' | 'draw' | null {
+  if (world.winner === null) {
+    return null;
+  }
+
+  if (world.winner === DRAW) {
+    return 'draw';
+  }
+
+  // Allies win together.
+  return world.hostile(world.winner, me) ? 'lost' : 'won';
 }
