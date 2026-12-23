@@ -7,16 +7,26 @@ import {
   HANDOUTS,
   MULTIPLAYER_TECH,
   aiAlignment,
+  alliesOf,
+  battleSides,
   type Difficulty,
   W,
   type DefTable,
   type MissionPlayer,
+  type Side,
   type World,
 } from '@netstorm/sim';
 import type { Seat, Settings } from '@netstorm/net';
 import type { Maps, Mission } from './game-data.js';
 import { grantedBy } from './hotkeys.js';
-import { normalizeOptions, opponentOf, type MatchOptions, type PlayableTheme } from './options.js';
+import {
+  normalizeOptions,
+  opponentOf,
+  PLAYABLE_THEMES,
+  type MatchOptions,
+  type PlayableTheme,
+} from './options.js';
+import { colourOf, type SideColour } from './owner-colours.js';
 import { loadProfile, type Profile } from './profile.js';
 import { lessonsOf, PLENTY_OF_BRIDGE } from './tutorial.js';
 import { m } from './paraglide/messages.js';
@@ -59,6 +69,47 @@ interface Fighter extends MissionPlayer {
   theme: PlayableTheme;
 }
 
+const COLOUR_NAMES: Record<SideColour, () => string> = {
+  blue: m.colour_blue,
+  red: m.colour_red,
+  white: m.colour_white,
+  green: m.colour_green,
+  purple: m.colour_purple,
+  yellow: m.colour_yellow,
+  lightblue: m.colour_lightblue,
+  orange: m.colour_orange,
+};
+
+/** A side as the menu shows it before the battle. */
+export interface Entrant extends Side {
+  name: string;
+  theme: PlayableTheme;
+}
+
+/**
+ * Who fights in a skirmish. The Fury chosen for the opponent is the first enemy's; the others take
+ * the three in turn, the enemies before the allies (invented). A lone opponent is just that; of
+ * several each goes by the colour he has on the map.
+ */
+export function lineUp(options: Pick<MatchOptions, 'sides' | 'teams' | 'theme' | 'enemyTheme'>) {
+  const sides = battleSides(options.sides, options.teams);
+  const others = sides.filter(({ id }) => id !== ME).sort((a, b) => b.team - a.team || a.id - b.id);
+  const first = PLAYABLE_THEMES.indexOf(options.enemyTheme);
+  return sides.map(({ id, team }): Entrant => {
+    if (id === ME) {
+      return { id, team, name: m.player_you(), theme: options.theme };
+    }
+
+    const turn = others.findIndex((side) => side.id === id);
+    return {
+      id,
+      team,
+      name: sides.length > 2 ? COLOUR_NAMES[colourOf(id)]() : m.player_opponent(),
+      theme: PLAYABLE_THEMES[(first + turn) % PLAYABLE_THEMES.length]!,
+    };
+  });
+}
+
 const battleOf = (options: MatchOptions) => ({
   bridges: options.bridges,
   slots: options.slots,
@@ -68,7 +119,7 @@ const battleOf = (options: MatchOptions) => ({
 });
 
 /** A battle on a map made up from its seed as a multiplayer battle's is, with its geysers. */
-function fight(defs: DefTable, options: MatchOptions, sides: readonly [Fighter, Fighter]): World {
+function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[]): World {
   const { mapSize: size, mapDensity: density } = options;
   const made = generateMap(options.seed, { size, density, sides });
   return createMission(defs, options.seed, made, (id) => sides.find((side) => side.id === id)!, {
@@ -99,7 +150,7 @@ export function createNetWorld(defs: DefTable, seats: readonly Seat[], settings:
     altarLevel,
     ai: false,
   }));
-  return fight(defs, options, [sides[0]!, sides[1]!]);
+  return fight(defs, options, sides);
 }
 
 export function createMatchWorld(
@@ -180,7 +231,8 @@ export function createMatchWorld(
   if (options.mode === 'skirmish') {
     // The player knows what a multiplayer battle starts with and what the Furies have granted him
     // in the battles before; the computer, the same start and one of the original's alignments.
-    const sideOf = (id: number, name: string, theme: PlayableTheme): Fighter => {
+    const entrants = lineUp(options);
+    const sides = entrants.map(({ id, name, theme }): Fighter => {
       const mine = id === ME && !computer(id);
       const draw = alignmentDraw(options.seed, id, options.difficulty);
       const known = computer(id) ? aiAlignment(draw).tech : profile.known;
@@ -194,12 +246,10 @@ export function createMatchWorld(
         tech: [...MULTIPLAYER_TECH, ...(mine || computer(id) ? known : [])],
         altarLevel: mine ? profile.altarLevel : 1,
         ai: computer(id),
+        allies: alliesOf(entrants, id),
       };
-    };
-    return fight(defs, options, [
-      sideOf(ME, m.player_you(), options.theme),
-      sideOf(ENEMY, enemy, options.enemyTheme),
-    ]);
+    });
+    return fight(defs, options, sides);
   }
 
   // A mission without a map: both bases are rectangles at fixed spots, each with the Fury the

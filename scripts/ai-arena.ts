@@ -7,12 +7,15 @@
  *   LEVELS=knight,prince npm run ai:arena              # side 1 a knight, side 2 a prince
  *   SPELLS=obelisks npm run ai:arena                   # with the Spells option of the menu
  *   SIZE=3 DENSITY=low npm run ai:arena                # Map Size (3 to 6) and Map Density
+ *   SIDES=6 TEAMS=teams npm run ai:arena               # 2 to 8 sides: free, teams or hunted
  */
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   AI_ALIGNMENTS,
+  alliesOf,
+  battleSides,
   MULTIPLAYER_TECH,
   aiAlignment,
   aiMove,
@@ -25,13 +28,14 @@ import {
   MAP_DENSITIES,
   MAP_SIZES,
   SPELL_OPTIONS,
+  TEAM_MODES,
   TPS,
   type Command,
   type Difficulty,
 } from '../packages/sim/src/index.js';
 import { atAltar } from '../packages/sim/src/rules/capture.js';
 
-const SIDES = [1, 2] as const;
+const THEMES = ['wind', 'rain', 'thunder'] as const;
 const STORM = 2000;
 const MINUTE = 60 * TPS;
 const defs = loadDefs(
@@ -43,6 +47,10 @@ const levels = (process.env.LEVELS ?? 'emperor,emperor').split(',') as Difficult
 const idle = process.env.IDLE === '1';
 const size = MAP_SIZES.find((s) => s === Number(process.env.SIZE));
 const density = MAP_DENSITIES.find((d) => d === process.env.DENSITY);
+const mode = TEAM_MODES.find((t) => t === process.env.TEAMS) ?? 'free';
+const places = battleSides(Number(process.env.SIDES ?? 2), mode);
+const SIDES = places.map(({ id }) => id);
+const themeOf = (id: number) => THEMES[SIDES.indexOf(id) % THEMES.length]!;
 const spells = SPELL_OPTIONS.find((s) => s === process.env.SPELLS) ?? 'none';
 
 // Several seeds run as one process each, on their own cores; each prints its match whole.
@@ -76,10 +84,7 @@ for (const seed of seeds) {
   const map = generateMap(seed, {
     size,
     density,
-    sides: [
-      { id: 1, theme: 'wind' },
-      { id: 2, theme: 'rain' },
-    ],
+    sides: SIDES.map((id) => ({ id, theme: themeOf(id) })),
   });
   // A skirmish as the menu makes one: a multiplayer battle's geysers and start, each computer
   // side knowing the start and one of the original's alignments.
@@ -89,7 +94,8 @@ for (const seed of seeds) {
     map,
     (id) => ({
       name: `S${id}`,
-      theme: id === 1 ? 'wind' : 'rain',
+      theme: themeOf(id),
+      allies: alliesOf(places, id),
       storm: STORM + handout(id).storm,
       income: handout(id).income,
       advantage: handout(id).advantage,
@@ -97,7 +103,7 @@ for (const seed of seeds) {
         ...MULTIPLAYER_TECH,
         ...aiAlignment(1 + ((seed * 7 + id * 3) % AI_ALIGNMENTS.length)).tech,
       ],
-      ai: !(idle && id === 2),
+      ai: !(idle && id !== 1),
     }),
     { multiplayer: { spells } },
   );
@@ -124,8 +130,10 @@ for (const seed of seeds) {
       },
     ]),
   );
-  const spent = { 1: 0, 2: 0 };
-  const lastStorm = { 1: STORM, 2: STORM };
+  const spent: Record<number, number> = Object.fromEntries(SIDES.map((p) => [p, 0]));
+  const lastStorm: Record<number, number> = Object.fromEntries(SIDES.map((p) => [p, STORM]));
+  /** Milliseconds of the moves and the steps, for what the match costs a browser. */
+  const took = { move: 0, longest: 0, step: 0 };
   console.log(`=== seed ${seed}: ${idle ? `${levels[0]} vs idle` : levels.join(' vs ')} ===`);
 
   for (let t = 0; t < minutes * MINUTE && world.winner === null; t++) {
@@ -135,13 +143,17 @@ for (const seed of seeds) {
       const level = levels[p - 1] ?? levels[0]!;
       const interval = Math.round(DIFFICULTY[level].moveSeconds * TPS);
 
-      if ((idle && p === 2) || (world.tick - p) % interval !== 0) {
+      if ((idle && p !== 1) || (world.tick - p) % interval !== 0) {
         continue;
       }
 
       const player = world.players.get(p)!;
       const full = player.hand.length >= world.bridgeSlots;
+      const from = performance.now();
       const mine = aiMove(world.view(), { player: p, difficulty: level }, memories.get(p)!);
+      const ms = performance.now() - from;
+      took.move += ms;
+      took.longest = Math.max(took.longest, ms);
       const s = stats[p]!;
       s.moves++;
       const drops = mine.filter((c) => c.t === 'dropPiece').length;
@@ -150,13 +162,15 @@ for (const seed of seeds) {
 
       for (const c of mine.filter((command) => command.t === 'build')) {
         s.built[c.type] = (s.built[c.type] ?? 0) + 1;
-        spent[p] += defs.get(c.type)?.cost ?? 0;
+        spent[p]! += defs.get(c.type)?.cost ?? 0;
       }
 
       commands.push(...mine);
     }
 
+    const began = performance.now();
     world.step(commands);
+    took.step += performance.now() - began;
 
     const events = world.drainEvents();
 
@@ -175,14 +189,16 @@ for (const seed of seeds) {
     }
 
     for (const p of SIDES) {
-      const captive = world.priestOf(SIDES.length + 1 - p);
-      const altar =
-        captive?.state === 'chained' && captive.chainedAt !== null
-          ? world.entities.get(captive.chainedAt)
-          : undefined;
       const sacrificer = world.priestOf(p);
+      const altar = SIDES.map((id) => world.priestOf(id))
+        .map((priest) =>
+          priest?.state === 'chained' && priest.chainedAt !== null
+            ? world.entities.get(priest.chainedAt)
+            : undefined,
+        )
+        .find((held) => held?.kind === 'building' && held.owner === p);
 
-      if (altar?.kind === 'building' && altar.owner === p && sacrificer) {
+      if (altar?.kind === 'building' && sacrificer) {
         stats[p]!.ritual++;
         stats[p]!.away += atAltar(sacrificer.x, sacrificer.y, altar) ? 0 : 1;
       }
@@ -199,9 +215,9 @@ for (const seed of seeds) {
         ).length;
         const transports = entities.filter((e) => e.kind === 'transport' && e.owner === p).length;
         const priest = world.priestOf(p);
-        const income = player.storm - lastStorm[p] + spent[p];
+        const income = player.storm - lastStorm[p]! + spent[p]!;
         lastStorm[p] = player.storm;
-        stats[p]!.spent += spent[p];
+        stats[p]!.spent += spent[p]!;
         const line =
           `S${p} storm ${player.storm} +${income}/min geysers ${geysers} transports `
           + `${transports} guns ${guns} buildings ${buildings.length} priest `
@@ -219,5 +235,10 @@ for (const seed of seeds) {
     console.log(`WINNER side ${world.winner} at ${(world.tick / MINUTE).toFixed(1)} min`);
   }
 
+  const moves = SIDES.reduce((sum, p) => sum + stats[p]!.moves, 0);
+  console.log(
+    `ms: a move ${(took.move / Math.max(1, moves)).toFixed(1)}, the longest `
+      + `${took.longest.toFixed(1)}, a step ${(took.step / world.tick).toFixed(2)}`,
+  );
   console.log(JSON.stringify(stats));
 }

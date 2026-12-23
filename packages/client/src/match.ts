@@ -1003,19 +1003,40 @@ export async function runMatch(
   /** The name of a side of the battle. */
   const nameOf = (player: number | undefined) => world.players.get(player ?? 0)?.name ?? '';
 
+  const playOn = { label: m.page_net_play_on(), action: 'DoNothing', arg: '0' };
+  const toMenu = { label: m.page_to_menu(), action: 'MissionAbort', arg: '1' };
+  /** Whether the player has been told that his Priest is dead while the battle goes on. */
+  let fallen = false;
+
   /** A skirmish ends on the simulation's verdict, with the multiplayer end's music. */
   function conclude(): void {
-    const result = mission || ended || world.tick < curtain ? null : outcome(world, me);
+    if (mission || ended || world.tick < curtain) {
+      return;
+    }
+
+    const result = outcome(world, me);
+    const { players } = world;
+
+    // "Priest is Dead!": his side fights on without him, and wins if its allies do.
+    if (!result && !fallen && !ui.watching && players.get(me)?.alive === false) {
+      fallen = true;
+      const helped = [...players.values()].some((p) => p.alive && !world.hostile(p.id, me));
+      show(m.page_fallen(), {
+        text: helped ? m.page_fallen_allies() : m.page_fallen_alone(),
+        buttons: [playOn, toMenu],
+      });
+    }
 
     if (result) {
       ended = true;
       unlink();
       renderLog();
       const won = result === 'won';
+      const beaten = players.size > 2 ? m.page_enemies_sacrificed() : m.page_enemy_sacrificed();
       data.sounds.music(won ? 'fanfare' : 'defeat');
       show(won ? m.page_victory() : m.page_defeat(), {
-        text: won ? m.page_enemy_sacrificed() : m.page_own_sacrificed(),
-        buttons: [{ label: m.page_to_menu(), action: 'MissionAbort', arg: '1' }],
+        text: won ? beaten : m.page_own_sacrificed(),
+        buttons: [toMenu],
       });
     }
   }
@@ -1027,8 +1048,6 @@ export async function runMatch(
   function heed(): void {
     while (link && notices.length && notices[0]!.tick <= world.tick) {
       const { heard } = notices.shift()!;
-      const playOn = { label: m.page_net_play_on(), action: 'DoNothing', arg: '0' };
-      const toMenu = { label: m.page_to_menu(), action: 'MissionAbort', arg: '1' };
 
       if (heard.t === 'waiting') {
         const late = heard.players.find((player) => player !== me);

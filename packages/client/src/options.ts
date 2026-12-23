@@ -15,8 +15,10 @@ import {
   GEYSER_STOCKS,
   HANDOUTS,
   HAND_SIZE,
+  SIDE_COUNTS,
   SPELL_OPTIONS,
   STARTING_GEYSERS,
+  TEAM_MODES,
   KILL_REWARDS,
   MAP_DENSITIES,
   MAP_SIZES,
@@ -26,6 +28,7 @@ import {
   type GeyserPlacement,
   type MapDensity,
   type SpellOption,
+  type TeamMode,
   type Theme,
 } from '@netstorm/sim';
 import type { Settings } from '@netstorm/net';
@@ -53,6 +56,9 @@ export interface MatchOptions {
   seed: number;
   /** Whether the opponent is played by the computer or stands idle. */
   opponent: Opponent;
+  /** The sides of a skirmish, the player's among them, and how they stand to each other. */
+  sides: number;
+  teams: TeamMode;
   /** "AI Difficulty" of a skirmish; the campaign's missions set their own computers up. */
   difficulty: Difficulty;
   /** "Map Size" and "Map Density" of a skirmish: how far apart the homes are, and how much of the
@@ -93,6 +99,11 @@ export const OPPONENTS: readonly Opponent[] = ['ai', 'idle', 'watch'];
 export function opponentOf(options: Pick<MatchOptions, 'mode' | 'opponent'>): Opponent {
   return options.mode === 'mission' ? 'ai' : options.opponent;
 }
+export const TEAM_LABELS: Record<TeamMode, () => string> = {
+  free: m.menu_teams_free,
+  teams: m.menu_teams_two,
+  hunted: m.menu_teams_hunted,
+};
 /** Small, Medium, Large, Extra Large. */
 export const MAP_SIZE_LABELS: (() => string)[] = [
   m.menu_size_small,
@@ -192,6 +203,8 @@ export const DEFAULT_OPTIONS: MatchOptions = {
   storm: DEFAULT_STORM,
   seed: DEFAULT_SEED,
   opponent: 'ai',
+  sides: 2,
+  teams: 'free',
   difficulty: 'knight',
   mapSize: DEFAULT_MAP_SIZE,
   mapDensity: DEFAULT_MAP_DENSITY,
@@ -230,6 +243,8 @@ export function normalizeOptions(
     storm: clamp(given(raw.storm, d.storm), MAX_STORM, d.storm),
     seed: clamp(given(raw.seed, d.seed), MAX_SEED, d.seed),
     opponent: OPPONENTS.find((id) => id === raw.opponent) ?? d.opponent,
+    sides: oneOf(SIDE_COUNTS, Number(raw.sides), d.sides),
+    teams: TEAM_MODES.find((id) => id === raw.teams) ?? d.teams,
     mapSize: oneOf(MAP_SIZES, Number(raw.mapSize), d.mapSize),
     mapDensity: MAP_DENSITIES.find((id) => id === raw.mapDensity) ?? d.mapDensity,
     startGeysers: oneOf(STARTING_GEYSERS, Number(raw.startGeysers), d.startGeysers),
