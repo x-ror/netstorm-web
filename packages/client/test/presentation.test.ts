@@ -17,7 +17,7 @@ import {
 import { createWorldRenderer } from '../src/renderer.js';
 import { hotSpots } from '../src/assets.js';
 import { TH, TW } from '../src/projection.js';
-import { PresentationTime, progress, VisualStates } from '../src/presentation.js';
+import { bridgeHiddenFrom, PresentationTime, progress, VisualStates } from '../src/presentation.js';
 import { slotOf } from '../src/animations.js';
 import { physicalPixel } from '../src/camera.js';
 import { StreamBatch } from '../src/stream-batch.js';
@@ -278,6 +278,20 @@ test('an invisible unit is glass to its owner and gone for the others', () => {
   world.tick++;
   renderer.sync(1);
   assert.deepEqual([own.children[0]!.alpha, enemy.visible, enemy.children[0]!.alpha], [1, true, 1]);
+});
+
+test('invisible bridge is there for its owner alone', () => {
+  const { world } = fixture();
+  const [own, enemy, seen] = [world.at(40, 40), world.at(41, 40), world.at(42, 40)];
+  world.owner[own] = 1;
+  world.owner[enemy] = 2;
+  world.owner[seen] = 2;
+  world.veils.set(own, 10);
+  world.veils.set(enemy, 10);
+  assert.deepEqual(
+    [own, enemy, seen].map((cell) => bridgeHiddenFrom(world, cell, 1)),
+    [false, true, false],
+  );
 });
 
 test('only the selected unit is marked, and an invisible enemy never is', () => {

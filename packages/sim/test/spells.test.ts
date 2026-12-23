@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { World, loadDefs, TPS, Terrain, createMission, type Transport } from '../src/index.js';
+import { collapse } from '../src/rules/bridges.js';
 import { damage } from '../src/rules/combat.js';
 
 const defs = loadDefs(
@@ -141,6 +142,41 @@ test('Paralysis stops a gun, Invisibility hides its target, and Heal undoes both
   assert.equal(target.hp, hidden);
   run(world, 10 * TPS);
   assert.ok(target.hp < hidden);
+});
+
+test('Invisibility hides bridge for 40 s, Heal brings it back, and a fall ends it', () => {
+  const world = mk();
+  const [golem, cast] = caster(world, 'bombinvisible');
+  const [near, own, falls, far] = [52, 48, 53, 60].map((x) => world.at(x, 50)) as number[];
+
+  for (const [i, cell] of [near!, own!, falls!, far!].entries()) {
+    world.terrain[cell] = Terrain.HardBridge;
+    world.owner[cell] = i === 1 ? 1 : 2;
+  }
+
+  cast();
+  run(world, CAST);
+  assert.deepEqual([...world.veils.keys()], [own, near, falls]);
+  // It is walked over as before, and the picture is drawn anew when it goes and when it is back.
+  assert.ok(world.walkable(2, 52, 50));
+  collapse(world, 53, 50);
+  assert.equal(world.veils.has(falls!), false);
+  const copy = World.fromSnapshot(world.snapshot());
+  assert.equal(copy.hash(), world.hash());
+  const { terrainRevision } = world;
+  run(world, 40 * TPS - 1);
+  assert.equal(world.veils.size, 2);
+  run(world, 1);
+  assert.equal(world.veils.size, 0);
+  assert.ok(world.terrainRevision > terrainRevision);
+
+  cast();
+  run(world, CAST);
+  assert.equal(world.veils.size, 2);
+  golem.spell = 'bombheal';
+  cast();
+  run(world, 2 * TPS);
+  assert.equal(world.veils.size, 0);
 });
 
 test('Treason takes units, transports and bridge, but no Priest and no Temple', () => {

@@ -46,7 +46,7 @@ import {
 import { tickTransport, collect, moveTransport, pickupCrystal, unload } from './rules/movement.js';
 import { tickPriest, movePriest } from './rules/priest.js';
 import { altarGift, capturePriest } from './rules/capture.js';
-import { castSpell, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
+import { castSpell, liftVeils, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
 import { Pathfinder, airPath } from './spatial/pathfinding.js';
 import { CellIndex } from './cell-index.js';
 import { Rng } from './rng.js';
@@ -105,6 +105,8 @@ export class World {
   readonly links = new Uint8Array(W * H);
   /** Time a bridge cell has left, 1 to 7, once it has begun to wear; 0 while it has not. */
   readonly wear = new Uint8Array(W * H);
+  /** Bridge cells out of sight under Invisibility, each with the tick it comes back into it. */
+  readonly veils = new Map<number, number>();
   /** Entity id of the building, geyser or Obelisk on the cell, 0 = none. A Priest is not in it:
    * he may stand on the edge of a building's footprint (`priestAt`). */
   readonly occupant = new Int32Array(W * H);
@@ -193,6 +195,10 @@ export class World {
     world.shots.push(...snapshot.shots);
     world.residences.push(...snapshot.residences);
 
+    for (const [cell, until] of snapshot.veils) {
+      world.veils.set(cell, until);
+    }
+
     for (const player of snapshot.players) {
       world.players.set(player.id, { ...player, tech: new Set(player.tech) });
     }
@@ -213,6 +219,7 @@ export class World {
       owner: this.owner.slice(),
       links: this.links.slice(),
       wear: this.wear.slice(),
+      veils: [...this.veils],
       occupant: this.occupant.slice(),
       defs: [...this.defs.values()],
       entities: [...this.entities.values()],
@@ -252,6 +259,7 @@ export class World {
       owner: Array.from(this.owner),
       links: Array.from(this.links),
       wear: Array.from(this.wear),
+      veils: [...this.veils],
       occupant: Array.from(this.occupant),
       defs: [...this.defs.values()],
       entities: [...this.entities.values()],
@@ -745,6 +753,7 @@ export class World {
       ageBridges(this);
     }
 
+    liftVeils(this);
     landShots(this);
     tickGeysers(this);
     tickObelisks(this);
