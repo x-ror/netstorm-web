@@ -887,6 +887,17 @@ export class World {
       : this.findPath(e.owner, e.x, e.y, goal, e.kind === 'priest');
   }
 
+  /** The way of a carrier to a thing it is to pick up: onto its cell, where the original takes it
+   * (FUN_0042afe0), or beside it where nobody can stand there: over the sky, or for a Priest at an
+   * Obelisk. */
+  wayOnto(
+    e: DeepReadonly<Transport> | DeepReadonly<Priest>,
+    thing: { readonly x: number; readonly y: number },
+  ): [number, number][] | null {
+    const away = ([x, y]: [number, number]) => Math.abs(x - thing.x) + Math.abs(y - thing.y);
+    return this.wayOf(e, (cell) => away(cell) === 0) ?? this.wayOf(e, (cell) => away(cell) <= 1);
+  }
+
   /** Call after bulk edits to terrain/owner arrays, e.g. a scenario editor. */
   invalidateTerrain(): void {
     this.terrainRevision++;

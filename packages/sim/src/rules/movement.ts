@@ -285,16 +285,15 @@ export function tickTransport(world: World, t: Transport): void {
     return;
   }
 
-  if (t.goal === 'obelisk') {
-    arriveAtObelisk(world, t);
-  } else if (t.goal === 'capture') {
+  if (t.goal === 'capture') {
     arriveAtPriest(world, t);
   } else if (t.goal === 'altar') {
     arriveAtAltar(world, t);
   }
 }
 
-/** What a carrier of crystals does at the end of its way; false if it was on another errand. */
+/** What a carrier of crystals and Spells does at the end of its way; false if it was on another
+ * errand. */
 export function arrive(world: World, t: Carrier): boolean {
   if (t.goal === 'collect') {
     arriveAtGeyser(world, t);
@@ -302,6 +301,8 @@ export function arrive(world: World, t: Carrier): boolean {
     arriveAtCrystal(world, t);
   } else if (t.goal === 'home') {
     deliver(world, t);
+  } else if (t.goal === 'obelisk') {
+    arriveAtObelisk(world, t);
   } else {
     return false;
   }
@@ -697,10 +698,7 @@ export function pickupCrystal(
     return 'no temple';
   }
 
-  const path = world.wayOf(
-    t,
-    (cell) => Math.abs(cell[0] - crystal.x) + Math.abs(cell[1] - crystal.y) <= 1,
-  );
+  const path = world.wayOnto(t, crystal);
 
   if (!path) {
     return 'no path';

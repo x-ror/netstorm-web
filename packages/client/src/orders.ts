@@ -124,7 +124,7 @@ export function orderAt(
     return selected.kind === 'priest' ? toRune(world, viewer, selected, altar) : null;
   }
 
-  // The Priest fetches crystals as a transport does; everything else is for transports only.
+  // The Priest fetches crystals and Spells as a transport does, but no other Priest.
   if ((selected.kind === 'transport' || selected.kind === 'priest') && target) {
     const transport = selected.id;
 
@@ -142,7 +142,7 @@ export function orderAt(
       };
     }
 
-    if (selected.kind === 'transport' && target.kind === 'obelisk') {
+    if (target.kind === 'obelisk') {
       return {
         command: { t: 'takeSpell', player: viewer, transport, obelisk: target.id },
         sign: 'take',

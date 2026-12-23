@@ -41,8 +41,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 54;
-export const RULES_VERSION = 116;
+export const SNAPSHOT_VERSION = 55;
+export const RULES_VERSION = 117;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -402,7 +402,11 @@ function parseEntity(raw: unknown): Entity {
     path: parsePath(value.path),
     move: integer(value.move, 'priest.move'),
     carrying: nullableId(value.carrying, 'priest.carrying'),
-    goal: choice(value.goal, ['idle', 'collect', 'pickup', 'home', 'build'], 'priest.goal'),
+    goal: choice(
+      value.goal,
+      ['idle', 'collect', 'pickup', 'home', 'build', 'obelisk'],
+      'priest.goal',
+    ),
     target: nullableId(value.target, 'priest.target'),
     spell: value.spell === null ? null : text(value.spell, 'priest.spell'),
     prayer: value.prayer === null ? null : text(value.prayer, 'priest.prayer'),

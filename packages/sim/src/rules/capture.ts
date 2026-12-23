@@ -259,7 +259,7 @@ export function capturePriest(
     return 'target not incapacitated';
   }
 
-  const path = world.wayOf(t, (cell) => Math.abs(cell[0] - p.x) + Math.abs(cell[1] - p.y) <= 1);
+  const path = world.wayOnto(t, p);
 
   if (!path) {
     return 'no path';

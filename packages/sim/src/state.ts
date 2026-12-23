@@ -508,8 +508,9 @@ export interface Priest {
   move: number;
   /** "Like the Golem, your Priest also serves as a Transport": the crystal he carries. */
   carrying: number | null;
-  goal: 'idle' | 'collect' | 'pickup' | 'home' | 'build';
-  /** Geyser he mines, the crystal he was sent for, or the building he walks to to construct. */
+  goal: 'idle' | 'collect' | 'pickup' | 'home' | 'build' | 'obelisk';
+  /** Geyser he mines, the crystal or the Obelisk he was sent for, or the building he walks to to
+   * construct. */
   target: number | null;
   /** The Spell he holds, from an Obelisk or a prayer. */
   spell: string | null;

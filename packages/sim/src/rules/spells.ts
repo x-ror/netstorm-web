@@ -30,7 +30,7 @@ const VAST: ReadonlySet<string> = new Set(['Energy', 'Production']);
 /** With Altars, the buildings that are not "emplacements": several Spells pass them by. */
 const NOT_EMPLACED: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
 
-/** A transport, or a Priest with the Spell his prayer gave him. */
+/** A transport, or a Priest: "you can use him to acquire and cast Spells". */
 type Caster = Transport | Priest;
 type Spell = (world: World, t: Caster, range: number) => void;
 
@@ -410,10 +410,10 @@ export function cast(world: World, t: Caster): void {
   }
 }
 
-/** The transport has come to the Obelisk: the Spell is its own, "displacing the previous one".
+/** The carrier has come to the Obelisk: the Spell is its own, "displacing the previous one".
  * The help has transports "pick up Storm Crystals, High Priests, and Spells in the form of
  * Obelisks", cargo like the rest, so the Obelisk is taken off the map with its Spell. */
-export function arriveAtObelisk(world: World, t: Transport): void {
+export function arriveAtObelisk(world: World, t: Caster): void {
   const o = t.target === null ? undefined : world.entities.get(t.target);
   t.goal = 'idle';
   t.target = null;
@@ -427,26 +427,36 @@ export function arriveAtObelisk(world: World, t: Transport): void {
   }
 }
 
-function ownTransport(world: World, player: number, id: number): Transport | null {
+/** A transport of the player's, or the Priest when he is on his feet. */
+function ownCaster(world: World, player: number, id: number): Caster | null {
   const t = world.entities.get(id);
-  return t?.kind === 'transport' && t.owner === player ? t : null;
+
+  if ((t?.kind !== 'transport' && t?.kind !== 'priest') || t.owner !== player) {
+    return null;
+  }
+
+  return t.kind === 'transport' || t.state === 'normal' ? t : null;
 }
 
 export function takeSpell(
   world: World,
   c: Extract<Command, { t: 'takeSpell' }>,
 ): CommandError | null {
-  const t = ownTransport(world, c.player, c.transport);
+  const t = ownCaster(world, c.player, c.transport);
   const o = world.entities.get(c.obelisk);
 
   if (!t || o?.kind !== 'obelisk') {
     return 'bad target';
   }
 
-  const path = world.wayOf(t, (cell) => near(o, { x: cell[0], y: cell[1] }));
+  const path = world.wayOnto(t, o);
 
   if (!path) {
     return 'no path';
+  }
+
+  if (t.kind === 'priest') {
+    breakPrayer(t);
   }
 
   t.path = path;
@@ -461,17 +471,9 @@ export function castSpell(
   world: World,
   c: Extract<Command, { t: 'castSpell' }>,
 ): CommandError | null {
-  const caster = world.entities.get(c.transport);
-  const priest =
-    caster?.kind === 'priest'
-    && caster.owner === c.player
-    && caster.state === 'normal'
-    && caster.praying === 0
-      ? caster
-      : null;
-  const t = ownTransport(world, c.player, c.transport) ?? priest;
+  const t = ownCaster(world, c.player, c.transport);
 
-  if (!t?.spell) {
+  if (!t?.spell || (t.kind === 'priest' && t.praying > 0)) {
     return 'bad target';
   }
 
