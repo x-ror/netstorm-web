@@ -106,6 +106,7 @@ function randomBattle(
       () => ({ t: 'takeSpell', player, transport, obelisk: pick(all).id }),
       () => ({ t: 'castSpell', player, transport }),
       () => ({ t: 'pray', player, spell: pick(UNITS) }),
+      () => ({ t: 'sendStorm', player, to: pick(SIDES), amount: 1 + rng.int(300) }),
       () => ({
         t: 'altarGift',
         player,

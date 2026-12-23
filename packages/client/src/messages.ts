@@ -51,6 +51,7 @@ const COMMANDS: Record<string, () => string> = {
   takeSpell: m.command_take_spell,
   castSpell: m.command_cast_spell,
   dropCargo: m.command_drop_cargo,
+  sendStorm: m.command_send_storm,
   produce: m.command_produce,
   upgradeWorkshop: m.command_upgrade_workshop,
 };
@@ -213,6 +214,17 @@ export function describeEvent(
       };
     case 'injection':
       return mine ? { text: m.event_injection({ amount: event.data.amount }), tone: 'good' } : null;
+    case 'storm sent': {
+      const { to, amount } = event.data;
+
+      if (mine) {
+        return { text: m.event_storm_given({ player: player(to), amount }), tone: 'info' };
+      }
+
+      return to === me
+        ? { text: m.event_storm_received({ player: player(event.who), amount }), tone: 'good' }
+        : null;
+    }
     case 'released':
       return {
         text: mine ? m.event_released() : m.event_escaped(),

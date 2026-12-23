@@ -922,6 +922,9 @@ export function createControls(options: {
         submit({ t: 'meltdown', player: ui.viewer, target: ui.selected });
       }
     },
+    sendStorm(to: number, amount: number) {
+      submit({ t: 'sendStorm', player: ui.viewer, to, amount });
+    },
     salvageSelected() {
       salvage(ui.selected === null ? undefined : world.entities.get(ui.selected));
     },

@@ -21,6 +21,8 @@ export type Command =
   | { t: 'produce'; player: number; workshop: number; type: string }
   | { t: 'upgradeWorkshop'; player: number; workshop: number }
   | { t: 'declareDraw'; player: number }
+  /** Storm Power of the player's own to another side. */
+  | { t: 'sendStorm'; player: number; to: number; amount: number }
   /** Given by the server of a battle over the network when the player leaves it or is back. */
   | { t: 'presence'; player: number; absent: boolean };
 
@@ -83,6 +85,7 @@ export function parseCommand(raw: unknown): Command {
       'produce',
       'upgradeWorkshop',
       'declareDraw',
+      'sendStorm',
       'presence',
     ],
     'command type',
@@ -176,6 +179,14 @@ export function parseCommand(raw: unknown): Command {
     case 'declareDraw':
       keys(value, ['t', 'player'], 'command');
       return { t, player };
+    case 'sendStorm':
+      keys(value, ['t', 'player', 'to', 'amount'], 'command');
+      return {
+        t,
+        player,
+        to: integer(value.to, 'command.to', 1, MAX_PLAYERS),
+        amount: integer(value.amount, 'command.amount', 1),
+      };
     case 'presence':
       keys(value, ['t', 'player', 'absent'], 'command');
       return { t, player, absent: boolean(value.absent, 'command.absent') };

@@ -51,8 +51,8 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 58;
-export const RULES_VERSION = 122;
+export const SNAPSHOT_VERSION = 59;
+export const RULES_VERSION = 123;
 /** An island's number is a byte. */
 const MAX_ISLES = 0xff;
 
@@ -82,6 +82,7 @@ export interface WorldSnapshot {
   obelisks: { left: number; next: number };
   geysers: GeyserState;
   injections: Injections;
+  sending: boolean;
   terrain: Runs;
   owner: Runs;
   links: Runs;
@@ -711,6 +712,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
       'obelisks',
       'geysers',
       'injections',
+      'sending',
       'terrain',
       'owner',
       'links',
@@ -765,6 +767,7 @@ export function parseSnapshot(raw: unknown): WorldSnapshot {
     obelisks: parseObelisks(value.obelisks),
     geysers: parseGeysers(value.geysers),
     injections: parseInjections(value.injections),
+    sending: boolean(value.sending, 'snapshot.sending'),
     terrain: grid(value.terrain, 'terrain', Terrain.EdgeFarm),
     owner: grid(value.owner, 'owner', MAX_PLAYERS),
     links: grid(value.links, 'links', LINK_ALL),

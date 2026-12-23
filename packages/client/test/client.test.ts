@@ -1700,6 +1700,8 @@ test('an emptied number field starts with nothing; a missing one keeps the defau
   const sent = normalizeOptions({ injections: 300, injection: 2500 }, missions);
   assert.deepEqual([sent.injections, sent.injection], [300, 2500]);
   assert.equal(normalizeOptions({ injections: 7 }, missions).injections, 0);
+  assert.equal(normalizeOptions({ sending: 'no' }, missions).sending, 'no');
+  assert.equal(normalizeOptions({ sending: true }, missions).sending, 'yes');
 });
 
 test('a component missing a function its contract promises fails at mount', () => {
@@ -2036,6 +2038,45 @@ test('an Ice Cannon’s smoke blows ten puffs and fades from pale to deep blue-g
   assert.ok(smoke.puffs.every((p) => p.x < 0 && p.y < 0)); // up and to the left
   assert.equal(puffColour(100), 0x9bd2ce);
   assert.equal(puffColour(0), 0x366482);
+});
+
+test("the menu of another side's unit offers to send it Storm Power", () => {
+  const opts = { ...DEFAULT_OPTIONS, mode: 'skirmish' as const, storm: 700 };
+  const ui = createUiState(ME);
+  const offered = (world: ReturnType<typeof createMatchWorld>, owner: number) => {
+    ui.selected = world.templeOf(owner)!.id;
+    return hudModel(world.view(), ME, ui, { atlases: [], frames: {} }).selected!.send;
+  };
+  const world = createMatchWorld(defs, maps, missions, opts);
+  world.players.get(ME)!.storm = 700;
+  assert.equal(offered(world, ME), null);
+  assert.deepEqual(offered(world, ENEMY), {
+    to: ENEMY,
+    amounts: [
+      { amount: 200, short: false },
+      { amount: 600, short: false },
+      { amount: 1000, short: true },
+    ],
+    all: 700,
+  });
+  const line = (me: number) =>
+    describeEvent(world.view(), me, {
+      tick: 1,
+      what: 'storm sent',
+      who: ENEMY,
+      data: { to: ME, amount: 600 },
+    });
+  assert.equal(line(ME)?.tone, 'good');
+  assert.match(line(ME)!.text, /^Отримано 600 Буресили: /);
+  assert.match(line(ENEMY)!.text, /^Надіслано 600 Буресили: /);
+  assert.equal(line(3), null);
+  // Not where the option forbids it, nor in a mission.
+  assert.equal(
+    offered(createMatchWorld(defs, maps, missions, { ...opts, sending: 'no' }), ENEMY),
+    null,
+  );
+  const mission = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, mode: 'mission' });
+  assert.equal(mission.sending, false);
 });
 
 test('the Priest and the Workshops are offered what the original offers them', () => {

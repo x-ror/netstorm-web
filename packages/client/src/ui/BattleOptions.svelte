@@ -164,6 +164,13 @@
     </select>
   </label>
   <label>
+    {m.menu_sending()}
+    <select name="sending" bind:value={options.sending}>
+      <option value="yes">{m.menu_sending_yes()}</option>
+      <option value="no">{m.menu_sending_no()}</option>
+    </select>
+  </label>
+  <label>
     {m.menu_bridges()}
     <select name="bridges" bind:value={options.bridges}>
       {#each BRIDGE_SETS as id (id)}

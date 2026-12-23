@@ -32,7 +32,7 @@ import {
 } from './rules/bridges.js';
 import { landShots, tickBuilding } from './rules/combat.js';
 import { FLYER_SCALE, flightTicks, tickAirBase, tickFlyer } from './rules/flyers.js';
-import { inject, pieceInterval, tickPlayer } from './rules/economy.js';
+import { inject, pieceInterval, sendStorm, tickPlayer } from './rules/economy.js';
 import { campaignGeysers, tickGeysers } from './rules/geysers.js';
 import {
   energy,
@@ -167,6 +167,8 @@ export class World {
   /** New geysers during the battle: their options, pool and timer. */
   geysers: GeyserState = campaignGeysers();
   /** The Resource Injections and Injection Value options; the campaign has none. */
+  /** "Allow Sending Money": whether the sides may send Storm Power to each other. */
+  sending = false;
   injections: Injections = { interval: 0, value: INJECTION_VALUES[0] };
 
   constructor(
@@ -194,6 +196,7 @@ export class World {
     world.obelisks = snapshot.obelisks;
     world.geysers = snapshot.geysers;
     world.injections = snapshot.injections;
+    world.sending = snapshot.sending;
     unpackGrid(snapshot.terrain, world.terrain);
     unpackGrid(snapshot.owner, world.owner);
     unpackGrid(snapshot.links, world.links);
@@ -267,6 +270,7 @@ export class World {
       obelisks: { ...this.obelisks },
       geysers: structuredClone(this.geysers),
       injections: { ...this.injections },
+      sending: this.sending,
     };
   }
 
@@ -725,6 +729,8 @@ export class World {
         return altarGift(this, c);
       case 'declareDraw':
         return declareDraw(this, c);
+      case 'sendStorm':
+        return sendStorm(this, c);
       case 'presence':
         return presence(this, c);
       case 'dropCargo':

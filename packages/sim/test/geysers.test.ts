@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  parseCommand,
   World,
   applyOptions,
   assertWorldInvariants,
@@ -138,6 +139,35 @@ test('Resource Injections: the Furies send every side as much, the first after a
   const plain = battle({ placement: 'none' });
   run(plain, 60 * TPS);
   assert.equal(plain.players.get(1)!.storm, 5000);
+});
+
+test('a side sends its Storm Power to any other, no more than it has, unless the option forbids', () => {
+  const world = battle({ placement: 'none' });
+  const storm = () => [1, 2].map((id) => world.players.get(id)!.storm);
+  const send = (to: number, amount: number) =>
+    world.apply({ t: 'sendStorm', player: 1, to, amount });
+  // A computer of a high rank gets as much as was sent, not a share on top as of what it earns.
+  world.players.get(2)!.advantage = { gain: 1.5, unitSeconds: 1, pieceSeconds: 1, hand: 6 };
+  assert.equal(send(2, 600), null);
+  assert.deepEqual(storm(), [4400, 5600]);
+  assert.deepEqual(world.events.at(-1), {
+    tick: world.tick,
+    what: 'storm sent',
+    who: 1,
+    data: { to: 2, amount: 600 },
+  });
+  assert.equal(send(2, 4401), 'no storm power');
+  assert.equal(send(1, 100), 'bad target');
+  assert.equal(send(3, 100), 'bad target');
+  assert.equal(send(2, 4400), null);
+  assert.deepEqual(storm(), [0, 10000]);
+  assert.throws(() => parseCommand({ t: 'sendStorm', player: 1, to: 2, amount: -100 }));
+  assert.throws(() => parseCommand({ t: 'sendStorm', player: 1, to: 2, amount: 0.5 }));
+
+  const strict = battle({ placement: 'none', sending: false });
+  assert.equal(strict.apply({ t: 'sendStorm', player: 1, to: 2, amount: 100 }), 'bad target');
+  assert.equal(World.fromSnapshot(world.snapshot()).sending, true);
+  assert.equal(World.fromSnapshot(strict.snapshot()).sending, false);
 });
 
 test('what the killer is not paid, and what Salvage does not return, goes to the pool', () => {

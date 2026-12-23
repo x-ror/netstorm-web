@@ -1,3 +1,4 @@
+import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import type { UnitDef } from '../defs.js';
 import type { DeepReadonly, WorldView } from '../view.js';
@@ -77,6 +78,32 @@ export function inject(world: World): void {
     earn(player, value);
     world.emit({ what: 'injection', who: player.id, data: { amount: player.storm - before } });
   }
+}
+
+/**
+ * "Normally you can send Storm Power to other players" (help 2691): to any other side of a
+ * multiplayer battle, an enemy too, as much as the sender has, and it comes at once and whole
+ * (FUN_00517940).
+ */
+export function sendStorm(
+  world: World,
+  { player, to, amount }: Extract<Command, { t: 'sendStorm' }>,
+): CommandError | null {
+  const from = world.players.get(player)!;
+  const receiver = world.players.get(to);
+
+  if (!world.sending || !receiver || to === player) {
+    return 'bad target';
+  }
+
+  if (from.storm < amount) {
+    return 'no storm power';
+  }
+
+  from.storm -= amount;
+  receiver.storm += amount;
+  world.emit({ what: 'storm sent', who: player, data: { to, amount } });
+  return null;
 }
 
 /** One piece by weight. The running total is compared with `>=`, as the original does. */

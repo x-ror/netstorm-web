@@ -419,6 +419,7 @@ export async function runMatch(
       produceSelected: (type) => controls.produceSelected(type),
       upgradeSelected: () => controls.upgradeSelected(),
       meltdownSelected: () => controls.meltdownSelected(),
+      sendStorm: (to, amount) => controls.sendStorm(to, amount),
       castSelected: () => controls.castSelected(),
       gift: (gift) => {
         if (ui.gift) {
