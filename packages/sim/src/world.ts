@@ -86,7 +86,14 @@ import {
 import type { Command, CommandError, CommandResult } from './commands.js';
 import type { Event, EventInput } from './events.js';
 import type { DeepReadonly, WorldView } from './view.js';
-import { parseSnapshot, SNAPSHOT_VERSION, RULES_VERSION, type WorldSnapshot } from './snapshot.js';
+import {
+  packGrid,
+  parseSnapshot,
+  RULES_VERSION,
+  SNAPSHOT_VERSION,
+  unpackGrid,
+  type WorldSnapshot,
+} from './snapshot.js';
 import { assertWorldInvariants } from './invariants.js';
 export * from './state.js';
 
@@ -179,11 +186,11 @@ export class World {
     world.spells = snapshot.spells;
     world.obelisks = snapshot.obelisks;
     world.geysers = snapshot.geysers;
-    world.terrain.set(snapshot.terrain);
-    world.owner.set(snapshot.owner);
-    world.links.set(snapshot.links);
-    world.wear.set(snapshot.wear);
-    world.occupant.set(snapshot.occupant);
+    unpackGrid(snapshot.terrain, world.terrain);
+    unpackGrid(snapshot.owner, world.owner);
+    unpackGrid(snapshot.links, world.links);
+    unpackGrid(snapshot.wear, world.wear);
+    unpackGrid(snapshot.occupant, world.occupant);
 
     for (const entity of snapshot.entities) {
       world.entities.set(entity.id, entity);
@@ -209,19 +216,19 @@ export class World {
   }
 
   /**
-   * The world as data for another thread, unchecked: the grids are copies of the typed arrays and
-   * the rest is as it stands, to be cloned by the message. `fromSnapshot` on the other side checks
-   * it as it reads it; checking here would cost the frame what the hand-off is meant to save.
+   * The world as data for another thread, unchecked: the grids are packed and the rest is as it
+   * stands, to be cloned by the message. `fromSnapshot` on the other side checks it as it reads it;
+   * checking here would cost the frame what the hand-off is meant to save.
    */
   handoff(): unknown {
     return {
       ...this.header(),
-      terrain: this.terrain.slice(),
-      owner: this.owner.slice(),
-      links: this.links.slice(),
-      wear: this.wear.slice(),
+      terrain: packGrid(this.terrain),
+      owner: packGrid(this.owner),
+      links: packGrid(this.links),
+      wear: packGrid(this.wear),
       veils: [...this.veils],
-      occupant: this.occupant.slice(),
+      occupant: packGrid(this.occupant),
       defs: [...this.defs.values()],
       entities: [...this.entities.values()],
       shots: this.shots,
@@ -252,22 +259,10 @@ export class World {
     };
   }
 
+  /** The world as JSON-safe data of its own, checked. */
   snapshot(): WorldSnapshot {
     assertWorldInvariants(this);
-    return parseSnapshot({
-      ...this.header(),
-      terrain: Array.from(this.terrain),
-      owner: Array.from(this.owner),
-      links: Array.from(this.links),
-      wear: Array.from(this.wear),
-      veils: [...this.veils],
-      occupant: Array.from(this.occupant),
-      defs: [...this.defs.values()],
-      entities: [...this.entities.values()],
-      shots: this.shots,
-      residences: this.residences,
-      players: [...this.players.values()].map((player) => ({ ...player, tech: [...player.tech] })),
-    });
+    return parseSnapshot(this.handoff());
   }
 
   // ---------- setup ----------

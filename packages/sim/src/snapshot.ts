@@ -41,8 +41,12 @@ import {
   text,
 } from './validation.js';
 
-export const SNAPSHOT_VERSION = 55;
+export const SNAPSHOT_VERSION = 56;
 export const RULES_VERSION = 119;
+
+/** A grid of the map, row by row, as runs of one value: value, cells, value, cells… Most of the map is
+ * sky, so they are far shorter than its cells written out. */
+export type Runs = number[];
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 
@@ -65,13 +69,13 @@ export interface WorldSnapshot {
   spells: SpellOption;
   obelisks: { left: number; next: number };
   geysers: GeyserState;
-  terrain: number[];
-  owner: number[];
-  links: number[];
-  wear: number[];
+  terrain: Runs;
+  owner: Runs;
+  links: Runs;
+  wear: Runs;
   /** Bridge cells under Invisibility and the ticks they come back into sight. */
   veils: [number, number][];
-  occupant: number[];
+  occupant: Runs;
   defs: UnitDef[];
   entities: Entity[];
   shots: Shot[];
@@ -559,14 +563,45 @@ function unique<T>(values: T[], id: (value: T) => string | number, label: string
   }
 }
 
-function grid(raw: unknown, label: string, max: number): number[] {
-  const values = list(raw, label);
+export function packGrid(cells: ArrayLike<number>): Runs {
+  const runs: Runs = [];
 
-  if (values.length !== W * H) {
+  for (let start = 0, at = 1; at <= cells.length; at++) {
+    if (at === cells.length || cells[at] !== cells[start]) {
+      runs.push(cells[start]!, at - start);
+      start = at;
+    }
+  }
+
+  return runs;
+}
+
+/** Write a grid of a parsed snapshot out into the world's own. */
+export function unpackGrid(runs: Runs, cells: { fill(v: number, from: number, to: number): void }) {
+  for (let run = 0, at = 0; run < runs.length; run += 2) {
+    const next = at + runs[run + 1]!;
+    cells.fill(runs[run]!, at, next);
+    at = next;
+  }
+}
+
+function grid(raw: unknown, label: string, max: number): Runs {
+  let cells = 0;
+  const runs = list(raw, label).map((value, at) => {
+    if (at % 2 === 0) {
+      return integer(value, label, 0, max);
+    }
+
+    const run = integer(value, `${label} run`, 1, W * H);
+    cells += run;
+    return run;
+  });
+
+  if (runs.length % 2 !== 0 || cells !== W * H) {
     throw new TypeError(`Invalid ${label} dimensions`);
   }
 
-  return values.map((value) => integer(value, label, 0, max));
+  return runs;
 }
 
 function parseObelisks(raw: unknown): { left: number; next: number } {
