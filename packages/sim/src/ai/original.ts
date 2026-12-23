@@ -645,11 +645,11 @@ function buyTransport(turn: Turn): boolean {
     return false;
   }
 
-  const kinds = turn.known.filter(
-    (def) => def.cls.includes('Transport') && turn.storm >= def.cost && ready(turn, def),
-  );
+  const all = turn.known.filter((def) => def.cls.includes('Transport') && inWindow(turn, def));
+  const kinds = all.filter((def) => turn.storm >= def.cost && ready(turn, def));
   const flying = turn.transports.some((t) => flies(world.def(t.type)));
-  const wings = kinds.find(flies);
+  // For the Priest it asks neither for the price nor for the clock, and goes into debt.
+  const wings = all.find(flies);
 
   if (wings && !flying && mayCarry(turn) && layOnIsland(turn, wings)) {
     turn.say(`the enemy's Priest is down: a ${wings.name} to fetch him`);
