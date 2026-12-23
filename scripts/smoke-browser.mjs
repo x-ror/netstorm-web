@@ -273,7 +273,11 @@ try {
   const briefing = page.locator('#overlay');
   await briefing.getByRole('button', { name: 'Далі' }).click();
   await briefing.getByRole('button', { name: 'База знань' }).click();
-  await briefing.getByRole('dialog', { name: 'База знань' }).getByText('Крижана вежа').waitFor();
+  // A unit there opens its article, though none stands in the battle; Escape leads back a step.
+  await briefing.getByRole('button', { name: 'Крижана вежа' }).click();
+  await briefing.getByText('спершу вмов кригу танути навспак').waitFor();
+  await page.keyboard.press('Escape');
+  await briefing.getByRole('button', { name: 'Крижана вежа' }).waitFor();
   const readAt = await page.evaluate(() => window.ns.world.tick);
   await page.keyboard.press('Escape');
   await briefing.getByRole('button', { name: 'Грати' }).waitFor();
