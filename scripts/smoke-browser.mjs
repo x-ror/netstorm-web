@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 
 const url = 'http://127.0.0.1:4173/';
@@ -22,6 +24,14 @@ const server = spawn(
     stdio: 'pipe',
   },
 );
+// Ten minutes of battle, played in Node beside the rest of the test.
+const golden = promisify(execFile)(
+  process.execPath,
+  ['--import', 'tsx', fileURLToPath(new URL('golden-replay.ts', import.meta.url))],
+  { maxBuffer: 1 << 26 }, // 64 MiB of record
+).then(({ stdout }) => JSON.parse(stdout));
+// Awaited at the end; a failure before that is not to go unhandled.
+golden.catch(() => {});
 let browser;
 let serverOutput = '';
 server.stdout.on('data', (data) => {
@@ -195,6 +205,8 @@ try {
   });
   assert.equal(replay.actual, replay.replayed);
   assert.ok(replay.tick > result.tick);
+  // Kept for the end of the test, when this match is closed.
+  const playReplay = await page.evaluateHandle(() => window.ns.playReplay);
 
   // Synthetic key schedules are independent of OS repeats and display refresh rate.
   const cameraTiming = await page.evaluate(() => {
@@ -301,8 +313,17 @@ try {
     await pixelPage.close();
   }
 
+  // The ten minutes of battle come out alike in Node, which played them, and in the browser.
+  const record = await golden;
+  assert.ok(record.frames.length > 0);
+  const played = await playReplay.evaluate((play, battle) => {
+    const world = play(battle);
+    return { hash: world.hash(), tick: world.tick };
+  }, record);
+  assert.deepEqual(played, { hash: record.frames.at(-1).hash, tick: record.frames.at(-1).tick });
+
   console.log(
-    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera and replay.',
+    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay and ten minutes of battle as in Node.',
   );
 } finally {
   await browser?.close();
