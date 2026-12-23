@@ -63,6 +63,11 @@ test('the cursor tells what a click would do, and the click does it', () => {
     }
   }
 
+  // "You can use him to acquire and cast Spells or to transport Storm Crystals."
+  const priest = world.addPriest(ME, 57, 62);
+  assert.equal(sign(priest, obelisk.x, obelisk.y), 'take');
+  assert.equal(order(priest, obelisk.x, obelisk.y)?.t, 'takeSpell');
+
   // The air has no edges, and full hands take nothing more.
   const balloon = world.spawnTransport('sunballoon', ME, 58, 62);
   assert.equal(sign(balloon, 90, 60), 'go');

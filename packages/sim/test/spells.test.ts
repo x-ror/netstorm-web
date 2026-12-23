@@ -57,6 +57,49 @@ test('a transport takes a Spell at an Obelisk and pays Storm Power for every cas
   assert.equal(cast(), 'no storm power');
 });
 
+test('the Priest takes a Spell at an Obelisk and casts it, as a transport does', () => {
+  const world = mk(900);
+  const obelisk = world.addObelisk(60, 50, 'bombheal');
+  const priest = world.addPriest(1, 50, 50);
+  const take = { t: 'takeSpell', player: 1, transport: priest.id, obelisk: obelisk.id } as const;
+  priest.state = 'down';
+  assert.equal(world.apply(take), 'bad target');
+  priest.state = 'normal';
+  assert.equal(world.apply({ ...take, player: 2 }), 'bad target');
+  priest.prayer = 'bombspecialone';
+  priest.praying = TPS;
+  assert.equal(world.apply(take), null);
+  assert.equal(priest.praying, 0);
+  run(world, 10 * TPS);
+  assert.equal(priest.spell, 'bombheal');
+  assert.equal(priest.goal, 'idle');
+  assert.ok(!world.entities.has(obelisk.id));
+  // An Obelisk keeps him off its cell, as a geyser does.
+  assert.deepEqual([priest.x, priest.y], [59, 50]);
+  assert.equal(world.apply({ t: 'castSpell', player: 1, transport: priest.id }), null);
+  assert.equal(world.players.get(1)!.storm, 900 - defs.get('bombheal')!.cost);
+});
+
+test('a carrier steps onto the cell of what it picks up, or stops beside it over the sky', () => {
+  const world = mk();
+  const golem = world.spawnTransport('sunwalker', 1, 50, 50);
+  const obelisk = world.addObelisk(54, 50, 'bombheal');
+  const take = { t: 'takeSpell', player: 1, transport: golem.id } as const;
+  assert.equal(world.apply({ ...take, obelisk: obelisk.id }), null);
+  run(world, 5 * TPS);
+  assert.deepEqual([golem.x, golem.y, golem.spell], [54, 50, 'bombheal']);
+
+  const priest = world.addPriest(2, 58, 50);
+  priest.state = 'down';
+  priest.hp = 1;
+  world.terrain[world.at(58, 50)] = Terrain.Sky;
+  world.invalidateTerrain();
+  const fetch = { t: 'capturePriest', player: 1, transport: golem.id, target: priest.id } as const;
+  assert.equal(world.apply(fetch), null);
+  run(world, 5 * TPS);
+  assert.deepEqual([golem.x, golem.y, golem.carrying], [57, 50, priest.id]);
+});
+
 test('Decimation destroys what stands in range, friend or foe, and spares the caster', () => {
   const world = mk();
   const [golem, cast] = caster(world, 'bombexplodelarge');

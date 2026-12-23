@@ -1086,8 +1086,13 @@ test('the Priest walks to an Altar he was told to build, and only then it rises'
   world.step();
   const take = { t: 'capturePriest', player: 1, transport: crab.id, target: captive.id } as const;
   assert.equal(world.apply(take), null);
-  world.step();
+
+  for (let i = 0; i < TPS; i++) {
+    world.step();
+  }
+
   assert.deepEqual([captive.state, crab.carrying, crab.goal], ['carried', captive.id, 'idle']);
+  assert.deepEqual([crab.x, crab.y], [41, 40]);
   // An unfinished Altar is no Altar yet.
   assert.equal(world.apply(take), 'no altar');
 
