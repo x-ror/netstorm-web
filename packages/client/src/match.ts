@@ -15,7 +15,7 @@ import {
   type Entity,
   type Event as SimEvent,
 } from '@netstorm/sim';
-import { HASH_EVERY, Lockstep, MAX_ORDERS, REPORT_EVERY } from '@netstorm/net';
+import { HASH_EVERY, Lockstep, MAX_ORDERS, REPORT_EVERY, type Refusal } from '@netstorm/net';
 import {
   DEFAULT_AI_DELAY,
   outcome,
@@ -27,7 +27,7 @@ import {
 } from './game-data.js';
 import { normalizeOptions, opponentOf, type MatchOptions } from './options.js';
 import { createMatchWorld, createNetWorld, ME } from './setup.js';
-import type { Heard, NetBattle } from './net.js';
+import { saveTicket, type Heard, type NetBattle } from './net.js';
 import { saveProfile } from './profile.js';
 import { hiddenFrom } from './presentation.js';
 import { markDone } from './campaign.js';
@@ -55,6 +55,11 @@ import type { AiReply, AiRequest } from './ai-worker.js';
 const HUD_REFRESH_TICKS = 5;
 /** Turns of a shared battle still to be played at which the player is told he is behind. */
 const FAR_BEHIND = 10;
+/** And at which they are played unseen, as fast as they go: only one who comes back has so many. */
+const RUSH_ABOVE = 50;
+/** Milliseconds of that at once, between which the page answers. */
+const RUSH_MS = 40;
+const PERCENT = 100;
 const MS_PER_SECOND = 1000;
 /** The gift window of a Sacrifice closes by itself after this, keeping the gift chosen. */
 const GIFT_SECONDS = 15;
@@ -252,17 +257,23 @@ export async function runMatch(
   const schedule = new AiSchedule(AI_LEAD);
   /** The tick each side of a mission is to be asked on next. */
   const wakes = new Map<number, number>();
-  const aiWorker = [...world.players.keys()].some(computer)
-    ? new Worker(new URL('./ai-worker.ts', import.meta.url), { type: 'module' })
-    : undefined;
-  aiWorker?.addEventListener('message', ({ data: reply }: MessageEvent<AiReply>) => {
-    schedule.deliver(reply.due, reply.player, reply.commands);
-    // It is not asked again before this move is in the world.
-    wakes.set(reply.player, Math.max(reply.wakeAt, reply.due + 1));
-    reply.lines.forEach(explain);
-    perf?.record('ai', reply.ms);
-    catchUp();
-  });
+  /** Each side thinks in a worker of its own, all at once: a battle come back to is played anew as
+   * fast as they can. */
+  const thinkers = new Map<number, Worker>();
+
+  for (const player of [...world.players.keys()].filter(computer)) {
+    const thinker = new Worker(new URL('./ai-worker.ts', import.meta.url), { type: 'module' });
+    thinker.addEventListener('message', ({ data: reply }: MessageEvent<AiReply>) => {
+      schedule.deliver(reply.due, reply.player, reply.commands);
+      // It is not asked again before this move is in the world.
+      wakes.set(reply.player, Math.max(reply.wakeAt, reply.due + 1));
+      reply.lines.forEach(explain);
+      perf?.record('ai', reply.ms);
+      catchUp();
+    });
+    thinkers.set(player, thinker);
+  }
+
   /** Whether a side is to be asked for a move on this tick. A side of a mission keeps its own clock,
    * as the original's does; the sides of a skirmish take turns on successive ticks, so that no
    * frame carries every move. */
@@ -279,9 +290,9 @@ export async function runMatch(
     for (const player of world.players.keys()) {
       const side = mission?.sides[player];
       const between = side?.delay ?? mission?.aiDelay ?? DEFAULT_AI_DELAY;
-      const due = computer(player) && isDue(player);
+      const thinker = thinkers.get(player);
 
-      if (due && aiWorker) {
+      if (thinker && isDue(player)) {
         const request: AiRequest = {
           due: schedule.request(world.tick, player),
           world: world.handoff(),
@@ -293,7 +304,7 @@ export async function runMatch(
           seed,
         };
         wakes.set(player, Infinity);
-        aiWorker.postMessage(request);
+        thinker.postMessage(request);
       }
     }
   };
@@ -615,13 +626,27 @@ export async function runMatch(
     }
   }
 
+  /** What stays of an event after it has been seen. */
+  function keep(event: SimEvent): void {
+    if (event.what === 'build' && event.who === ui.viewer) {
+      hotkeys.laid(event.data.id);
+    } else if (event.what === 'sacrifice') {
+      curtain = world.tick + AFTERMATH_SECONDS * TPS;
+
+      if (event.who === me && world.multiplayer && !ui.watching) {
+        // What the Furies gave is the player's for the battles to come.
+        saveProfile(world.players.get(me)!);
+      }
+    }
+  }
+
   function takeEvents(): void {
     for (const event of match.drainEvents()) {
       hear(event);
+      keep(event);
 
       if (event.what === 'sacrifice') {
         renderer.sacrificed(event.data.altar);
-        curtain = world.tick + AFTERMATH_SECONDS * TPS;
       }
 
       if ((event.what === 'destroyed' || event.what === 'dissolved') && event.who === ui.viewer) {
@@ -662,18 +687,6 @@ export async function runMatch(
         renderer.placed(event.data);
       } else if (event.what === 'build') {
         renderer.laid(event.data.id, event.who === ui.viewer);
-
-        if (event.who === ui.viewer) {
-          hotkeys.laid(event.data.id);
-        }
-      } else if (
-        event.what === 'sacrifice'
-        && event.who === me
-        && world.multiplayer
-        && !ui.watching
-      ) {
-        // What the Furies gave is the player's for the battles to come.
-        saveProfile(world.players.get(me)!);
       }
 
       tutorial?.note(event);
@@ -777,7 +790,8 @@ export async function runMatch(
     }
 
     reading = true;
-    ui.paused = true;
+    // The others fight on in a shared battle, whatever one of them reads.
+    ui.paused = !ui.online;
     resetClock();
     clearTimeout(timeout);
     const reviews = (button: MissionButton) => button.action === 'ShowTechnology';
@@ -974,32 +988,73 @@ export async function runMatch(
     if (heard.t === 'turn') {
       lockstep.receive(heard.tick, heard.commands);
       catchUp();
+    } else if (heard.t === 'turns') {
+      lockstep.receiveAll(heard.from, heard.to, heard.commands);
+      catchUp();
     } else {
       notices.push({ tick: lockstep.latest, heard });
     }
   };
 
+  /** Whether so many turns are to be played that they are not shown, as when he comes back. */
+  const rushing = (): boolean => link !== undefined && lockstep.backlog > RUSH_ABOVE;
+  let rush: ReturnType<typeof setTimeout> | undefined;
+
   /** Behind another tab nothing is drawn and no frame comes, but the others fight on: take every step
    * there is. Whatever a step may wait for has to call this when it comes, a turn and a move of the
-   * computer alike: the server sends no more turns to one who is far behind. */
+   * computer alike: the server sends no more turns to one who is far behind. A battle come back to
+   * is caught up with in the same way, in the tab one looks at too. */
   function catchUp(): void {
-    if (!link || !document.hidden) {
+    if (!link || !(document.hidden || rushing())) {
       return;
     }
 
-    while (link && stepOnce()) {
-      // Every step there is.
+    clearTimeout(rush);
+    const missed = rushing();
+    const until = performance.now() + RUSH_MS;
+    let more = true;
+
+    while (link && more && performance.now() < until && (document.hidden || rushing())) {
+      more = stepOnce();
     }
 
-    renderer.sync();
-    conclude();
-    heed();
+    if (more && lockstep.backlog) {
+      rush = setTimeout(catchUp);
+    }
+
+    if (rushing()) {
+      const percent = Math.floor((world.tick / lockstep.latest) * PERCENT);
+      ui.holdup = m.net_catching_up({ percent });
+      hud.render();
+      return;
+    }
+
+    if (missed) {
+      // The battle as it is now, all at once.
+      resetClock();
+      renderer.repaint();
+      minimap.repaint();
+      hud.render();
+    }
+
+    if (document.hidden) {
+      renderer.sync();
+      conclude();
+      heed();
+    }
   }
 
-  /** The battle is the player's own from here on: it steps by itself, and can be paused. */
-  function unlink(): void {
+  /** The battle is the player's own from here on: it steps by itself, and can be paused. `returning`:
+   * the one the others fight is still there to come back to. */
+  function unlink(returning = false): void {
     link?.close();
     link = undefined;
+    clearTimeout(rush);
+
+    if (!returning) {
+      saveTicket(null);
+    }
+
     ui.online = false;
     ui.holdup = '';
     resetClock();
@@ -1008,7 +1063,8 @@ export async function runMatch(
 
   /** How far this battle is, with its hash now and then, for the server to compare. */
   function report(): void {
-    if (world.tick % REPORT_EVERY === 0) {
+    // The server takes only so many messages a second.
+    if (world.tick % (rushing() ? HASH_EVERY : REPORT_EVERY) === 0) {
       const hash = world.tick % HASH_EVERY === 0 ? world.hash() : null;
       link?.say({ t: 'at', tick: world.tick, hash });
     }
@@ -1058,41 +1114,100 @@ export async function runMatch(
     }
   }
 
-  /** Those on the line besides the player. */
+  /** Those on the line besides the player, and those who may be back on it. */
   const others = new Set(net?.seats.map(({ id }) => id).filter((id) => id !== me));
-  /** Whom the battle waits for, in words. */
+  const away = new Set<number>();
+  /** What the battle waits for, in words. */
   let awaited = '';
+
+  const holdUp = (what: string): void => {
+    awaited = what;
+    ui.holdup = what;
+    hud.render();
+  };
+
+  /** One of the others is out of the battle, for good or while his line is broken. */
+  function parted(player: number, lost: boolean): void {
+    if (!others.delete(player)) {
+      return;
+    }
+
+    const name = nameOf(player);
+
+    if (lost) {
+      away.add(player);
+    }
+
+    if (others.size > 0) {
+      tell(lost ? m.net_dropped({ name }) : m.net_left_battle({ name }));
+    } else if (away.size > 0) {
+      show(m.page_net_left(), {
+        text: m.page_net_away_text({ name: [...away].map(nameOf).join(', ') }),
+        buttons: [playOn, toMenu],
+      });
+    } else {
+      unlink();
+      show(m.page_net_left(), {
+        text: m.page_net_left_text({ name }),
+        buttons: [playOn, toMenu],
+      });
+    }
+  }
+
+  /** Why there is no line any more, and whether the battle may be come back to. */
+  function cutOff(why: Refusal | 'lost'): void {
+    const returning = why === 'lost' || why === 'late' || why === 'moved';
+    unlink(returning);
+
+    if (why === 'moved') {
+      ended = true;
+      show(m.page_net_moved(), { text: m.page_net_moved_text(), buttons: [toMenu] });
+    } else {
+      const text = returning ? m.page_net_lost_text() : m.page_net_gone_text();
+      show(m.page_net_lost(), { text, buttons: [playOn, toMenu] });
+    }
+  }
 
   /** Heed what has come over the line, as far as the battle has got. */
   function heed(): void {
     while (link && notices.length && notices[0]!.tick <= world.tick) {
       const { heard } = notices.shift()!;
 
-      if (heard.t === 'waiting') {
-        const late = heard.players.find((player) => player !== me);
-        awaited = late === undefined ? '' : m.net_waiting({ name: nameOf(late) });
-        ui.holdup = awaited;
-        hud.render();
-      } else if (heard.t === 'left') {
-        others.delete(heard.player);
-        const name = nameOf(heard.player);
-
-        if (others.size > 0) {
-          tell(m.net_left_battle({ name }));
-        } else {
-          unlink();
-          show(m.page_net_left(), {
-            text: m.page_net_left_text({ name }),
-            buttons: [playOn, toMenu],
-          });
+      switch (heard.t) {
+        case 'waiting': {
+          const late = heard.players.find((player) => player !== me);
+          holdUp(late === undefined ? '' : m.net_waiting({ name: nameOf(late) }));
+          break;
         }
-      } else if (heard.t === 'split') {
-        unlink();
-        ended = true;
-        show(m.page_net_split(), { text: m.page_net_split_text(), buttons: [toMenu] });
-      } else if (heard.t === 'lost' || heard.t === 'refused') {
-        unlink();
-        show(m.page_net_lost(), { text: m.page_net_lost_text(), buttons: [playOn, toMenu] });
+
+        case 'broken':
+          holdUp(m.net_broken());
+          break;
+        case 'resumed':
+          holdUp('');
+          tell(m.net_restored());
+          break;
+        case 'left':
+          parted(heard.player, heard.away === true);
+          break;
+        case 'back':
+          if (away.delete(heard.player)) {
+            others.add(heard.player);
+            tell(m.net_back({ name: nameOf(heard.player) }));
+          }
+
+          break;
+        case 'split':
+          unlink();
+          ended = true;
+          show(m.page_net_split(), { text: m.page_net_split_text(), buttons: [toMenu] });
+          break;
+        case 'lost':
+          cutOff('lost');
+          break;
+        case 'refused':
+          cutOff(heard.why);
+          break;
       }
     }
   }
@@ -1119,10 +1234,16 @@ export async function runMatch(
 
   /** One tick and what is seen and heard of it, or false while it cannot be taken yet. */
   const stepOnce = (): boolean => {
+    const unseen = rushing();
     const stepped = perf ? perf.measure('simulationTick', stepWorld) : stepWorld();
 
     if (!stepped) {
       return false;
+    }
+
+    if (unseen) {
+      match.drainEvents().forEach(keep);
+      return true;
     }
 
     takeEvents();
@@ -1140,7 +1261,8 @@ export async function runMatch(
     sky.setSize(app.screen.width, app.screen.height);
     sky.tileScale.set(camera.scale.x);
 
-    if (document.hidden) {
+    // What has been missed is not shown: see catchUp.
+    if (document.hidden || rushing()) {
       return;
     }
 
@@ -1200,7 +1322,11 @@ export async function runMatch(
   data.sounds.ambience(true);
   playFury(Math.floor(Math.random() * FURY_TRACKS.length));
   const next = await left;
-  link?.close();
+
+  if (link) {
+    unlink();
+  }
+
   data.sounds.ambience(false);
   data.sounds.music(null);
   controls.dispose();
@@ -1209,7 +1335,7 @@ export async function runMatch(
   document.removeEventListener('visibilitychange', resetClock);
   window.removeEventListener('keydown', onKey);
   perf?.dispose();
-  aiWorker?.terminate();
+  thinkers.forEach((thinker) => thinker.terminate());
   app.destroy(true, { children: true });
   root.hidden = true;
   delete (window as unknown as { ns?: unknown }).ns;

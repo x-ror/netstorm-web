@@ -52,6 +52,8 @@ function worldOf(seats: readonly Seat[], settings: Settings): World {
 export class Hand {
   world: World | null = null;
   you = 0;
+  /** What brings him back when his line is lost. */
+  key = '';
   readonly heard: ServerMessage[] = [];
   /** Commands of the turns, as they came. */
   readonly played: Command[] = [];
@@ -66,11 +68,18 @@ export class Hand {
     this.heard.push(message);
 
     if (message.t === 'start') {
+      this.key = message.key;
+    }
+
+    if (message.t === 'start' || (message.t === 'resumed' && !this.world)) {
       this.you = message.you;
       this.world = worldOf(message.seats, message.settings);
       this.say({ t: 'at', tick: 0, hash: this.world.hash() });
     } else if (message.t === 'turn') {
       this.lockstep.receive(message.tick, message.commands);
+      this.play();
+    } else if (message.t === 'turns') {
+      this.lockstep.receiveAll(message.from, message.to, message.commands);
       this.play();
     }
   }

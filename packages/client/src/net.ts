@@ -2,17 +2,26 @@
  * The line to the server of battles between people, and where that server is. A build is told its
  * server by VITE_NET_SERVER; without one the menu has no such battles.
  */
+import { RULES_VERSION } from '@netstorm/sim';
 import {
   isServerMessage,
   MAX_NAME,
+  PROTOCOL_VERSION,
   type ClientMessage,
   type Seat,
   type ServerMessage,
   type Settings,
 } from '@netstorm/net';
 
-/** What comes over the line: the server's messages, and that the line is gone. */
-export type Heard = ServerMessage | { t: 'lost' };
+/** What comes over the line: the server's messages, that the line is broken and is being taken up
+ * again, and that it is gone. */
+export type Heard = ServerMessage | { t: 'broken' } | { t: 'lost' };
+
+/** What lets a player back into his battle: the room and the key of his seat. */
+export interface Ticket {
+  room: string;
+  key: string;
+}
 
 /** A battle the server has started: who is in it, and the line its turns come over. */
 export interface NetBattle {
@@ -23,6 +32,16 @@ export interface NetBattle {
 }
 
 const NAME_KEY = 'netstorm.name';
+const TICKET_KEY = 'netstorm.battle';
+/** Milliseconds without a word from the server at which the line is taken for dead: in battle it says
+ * something every two seconds at least. */
+const SILENCE_MS = 6000;
+const WATCH_MS = 1000;
+/** Milliseconds before the first try to take a line up again, twice as many before each next one up to
+ * the longest wait, and until the last of them. */
+const FIRST_TRY_MS = 250;
+const LONGEST_WAIT_MS = 4000;
+const GIVE_UP_MS = 90_000;
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
@@ -93,37 +112,75 @@ export function saveName(name: string): void {
   }
 }
 
+/** The battle this tab is in, to come back to after the page is loaded anew. */
+export function loadTicket(): Ticket | null {
+  try {
+    const ticket = JSON.parse(sessionStorage.getItem(TICKET_KEY) ?? 'null') as Ticket | null;
+    return typeof ticket?.room === 'string' && typeof ticket.key === 'string' ? ticket : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTicket(ticket: Ticket | null): void {
+  try {
+    if (ticket) {
+      sessionStorage.setItem(TICKET_KEY, JSON.stringify(ticket));
+    } else {
+      sessionStorage.removeItem(TICKET_KEY);
+    }
+  } catch {
+    // Then there is no way back after a reload, and that is all.
+  }
+}
+
 /** A line to the server. What comes while nobody listens is kept for the next who does: the menu
  * hands the line over to the battle, and no turn may be lost between them. */
 export class Link {
-  private readonly socket: WebSocket;
+  private socket: WebSocket | null = null;
   private readonly unsaid: ClientMessage[] = [];
   private readonly unheard: Heard[] = [];
   private listener: ((heard: Heard) => void) | null = null;
   private closed = false;
+  private refused = false;
+  /** With it, a broken line is taken up again. */
+  private ticket: Ticket | null = null;
+  /** The last turn that has come: the server sends those after it. */
+  private turn = 0;
+  private heardAt = 0;
+  private brokenAt: number | null = null;
+  private wait = FIRST_TRY_MS;
+  private redial: ReturnType<typeof setTimeout> | undefined;
+  private watch: ReturnType<typeof setInterval> | undefined;
 
-  constructor(address: string) {
-    this.socket = new WebSocket(address);
-    this.socket.addEventListener('open', () => {
-      for (const message of this.unsaid.splice(0)) {
-        this.say(message);
-      }
-    });
-    this.socket.addEventListener('message', ({ data }: MessageEvent) => {
-      const message: unknown = JSON.parse(String(data));
+  /** With a ticket, the line leads straight back to its battle. */
+  constructor(
+    private readonly address: string,
+    ticket: Ticket | null = null,
+  ) {
+    this.dial();
 
-      if (isServerMessage(message)) {
-        this.hear(message);
+    if (ticket) {
+      this.hold(ticket);
+    }
+  }
+
+  /** From now on the line is one of a battle, and is taken up again whenever it breaks. */
+  hold(ticket: Ticket): void {
+    this.ticket = ticket;
+    this.watch ??= setInterval(() => {
+      if (this.socket && performance.now() - this.heardAt > SILENCE_MS) {
+        this.drop();
       }
-    });
-    this.socket.addEventListener('close', () => this.hear({ t: 'lost' }));
+    }, WATCH_MS);
   }
 
   say(message: ClientMessage): void {
-    if (this.socket.readyState === WebSocket.CONNECTING) {
-      this.unsaid.push(message);
-    } else if (this.socket.readyState === WebSocket.OPEN) {
+    if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
+    } else if (this.socket?.readyState === WebSocket.CONNECTING || message.t === 'orders') {
+      // Orders given while the line is broken are carried out once it is whole.
+      this.unsaid.push(message);
     }
   }
 
@@ -136,11 +193,107 @@ export class Link {
     }
   }
 
-  /** Hang up: nothing is heard any more, not even that the line is gone. */
+  /** Hang up for good: nothing is heard any more, and nobody waits for the player. */
   close(): void {
+    // One who was refused may still have his seat, to come back to.
+    if (!this.refused) {
+      this.say({ t: 'leave' });
+    }
+
+    this.leaveBe();
+  }
+
+  /** Hang up, the seat in the battle being kept. */
+  leaveBe(): void {
     this.closed = true;
     this.listener = null;
-    this.socket.close();
+    this.release();
+    this.socket?.close();
+  }
+
+  private dial(): void {
+    const socket = new WebSocket(this.address);
+    this.socket = socket;
+    this.heardAt = performance.now();
+    // What a line given up may still say is not heard.
+    const current = (heed: () => void) => () => {
+      if (this.socket === socket) {
+        heed();
+      }
+    };
+    socket.addEventListener(
+      'open',
+      current(() => {
+        if (this.ticket) {
+          const { room, key } = this.ticket;
+          const versions = { protocol: PROTOCOL_VERSION, rules: RULES_VERSION };
+          this.say({ t: 'rejoin', ...versions, room, key, tick: this.turn });
+        }
+
+        for (const message of this.unsaid.splice(0)) {
+          this.say(message);
+        }
+      }),
+    );
+    socket.addEventListener('message', ({ data }: MessageEvent) => {
+      const message: unknown = JSON.parse(String(data));
+
+      if (this.socket === socket && isServerMessage(message)) {
+        this.heardAt = performance.now();
+        this.heed(message);
+      }
+    });
+    socket.addEventListener(
+      'close',
+      current(() => this.drop()),
+    );
+  }
+
+  /** What the line itself has to know of what the server says. */
+  private heed(message: ServerMessage): void {
+    if (message.t === 'turn') {
+      this.turn = message.tick;
+    } else if (message.t === 'turns') {
+      this.turn = message.to;
+    } else if (message.t === 'resumed') {
+      this.brokenAt = null;
+      this.wait = FIRST_TRY_MS;
+    } else if (message.t === 'refused') {
+      this.refused = true;
+      this.release();
+    }
+
+    this.hear(message);
+  }
+
+  /** The line is broken: take it up again, unless there is no battle on it or it has been too long. */
+  private drop(): void {
+    this.socket?.close();
+    this.socket = null;
+
+    if (this.closed) {
+      return;
+    }
+
+    if (this.ticket && this.brokenAt === null) {
+      this.brokenAt = performance.now();
+      this.hear({ t: 'broken' });
+    }
+
+    if (!this.ticket || performance.now() - this.brokenAt! > GIVE_UP_MS) {
+      this.release();
+      this.hear({ t: 'lost' });
+      return;
+    }
+
+    this.redial = setTimeout(() => this.dial(), this.wait);
+    this.wait = Math.min(2 * this.wait, LONGEST_WAIT_MS);
+  }
+
+  private release(): void {
+    this.ticket = null;
+    clearInterval(this.watch);
+    clearTimeout(this.redial);
   }
 
   private hear(heard: Heard): void {

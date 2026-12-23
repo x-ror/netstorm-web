@@ -19,6 +19,7 @@
   import Intro from './Intro.svelte';
   import LineUp from './LineUp.svelte';
   import Lobby from './Lobby.svelte';
+  import Return from './Return.svelte';
   import UnitIcon from './UnitIcon.svelte';
   import { knowledgeOf } from '../knowledge.js';
   import { m } from '../paraglide/messages.js';
@@ -166,6 +167,12 @@
 
     {#if screen === 'main'}
       <nav class="plate categories" aria-label={m.menu_title()}>
+        {#if server}
+          <Return
+            {server}
+            onbattle={(battle) => onbattle(normalizeOptions(options, missions), battle)}
+          />
+        {/if}
         <button type="button" class="category" onclick={() => (screen = 'missions')}>
           {m.menu_missions()}<small>{m.menu_missions_note()}</small>
         </button>

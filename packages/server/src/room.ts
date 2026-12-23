@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { MAX_PLAYERS, TPS, type Command } from '@netstorm/sim';
 import { MAX_ORDERS, type Kit, type Seat, type ServerMessage, type Settings } from '@netstorm/net';
 
@@ -6,6 +7,15 @@ const MS_PER_SECOND = 1000;
 export const MAX_LAG = 30;
 /** How long they wait before going on without him. */
 export const PATIENCE_MS = 60_000;
+/** And for one whose line is lost: he may have gone, or be back in a moment. */
+export const AWAY_MS = 20_000;
+/** How long a battle is kept that everybody has lost his line to, as when the proxy starts anew. */
+export const DESERTED_MS = 60_000;
+/** How often those who wait are told so again: a line on which nothing comes at all is a dead one. */
+export const REMIND_MS = 2000;
+/** Commands kept for those who come back; of more than that the older half is forgotten, and with it
+ * the way back for those who would have to begin anew. */
+const MAX_LOG = 10_000;
 /** Turns sent at once after the server itself was held up; time lost beyond them is lost. */
 const CATCH_UP = 5;
 
@@ -25,6 +35,14 @@ interface Member {
   tick: number;
   /** Since when the battle waits for him. */
   late: number | null;
+  /** What he shows to come back. */
+  key: string;
+  /** His line is lost. */
+  away: boolean;
+  /** The others have been told that he has left, though he may still come back. */
+  out: boolean;
+  /** He is still playing what he has missed, and nobody waits for him. */
+  behind: boolean;
 }
 
 /**
@@ -41,15 +59,24 @@ export class Room {
   private entered = 0;
   /** Commands that have come since the last turn, in the order they came. */
   private orders: { player: number; command: Command }[] = [];
-  /** The first hash reported of a tick, until every player still in the battle has given his. */
-  private readonly hashes = new Map<number, { hash: number; from: Set<number> }>();
+  /** The first hash reported of each tick. */
+  private readonly hashes = new Map<number, number>();
+  /** The turns that had commands, and the tick after which every one of them is here. */
+  private log: [number, Command[]][] = [];
+  private logged = 0;
+  private since = 0;
   /** The last turn sent. */
   tick = 0;
   /** When the next turn is due. */
   private due = 0;
   private state: 'open' | 'fighting' | 'over' = 'open';
-  /** Whom the battle waits for, as last told. */
+  /** Everybody who was there at the start, whoever has left since. */
+  private entrants: Seat[] = [];
+  /** Whom the battle waits for, as last told, and when that was. */
   private awaited = '';
+  private reminded = 0;
+  /** Since when nobody has a line to the battle. */
+  private deserted: number | null = null;
 
   constructor(
     readonly code: string,
@@ -83,7 +110,15 @@ export class Room {
       id++;
     }
 
-    this.members.set(player, { seat: { ...kit, id }, tick: 0, late: null });
+    this.members.set(player, {
+      seat: { ...kit, id },
+      tick: 0,
+      late: null,
+      key: randomUUID(),
+      away: false,
+      out: false,
+      behind: false,
+    });
     this.host ||= player;
     known?.(player);
     this.tell();
@@ -130,9 +165,11 @@ export class Room {
     this.due = now + this.turnMs;
     const seats = this.seats();
 
-    for (const [member, { seat }] of this.members) {
-      this.say(member, { t: 'start', you: seat.id, seats, settings: this.settings });
+    for (const [member, { seat, key }] of this.members) {
+      this.say(member, { t: 'start', you: seat.id, seats, settings: this.settings, key });
     }
+
+    this.entrants = seats;
   }
 
   /** Commands for the next turn. Whoever they say they are from, they are the sender's. */
@@ -162,6 +199,7 @@ export class Room {
     }
 
     member.tick = Math.max(member.tick, tick);
+    member.behind &&= this.tick - member.tick >= MAX_LAG / 2;
 
     if (hash === null) {
       return;
@@ -169,18 +207,76 @@ export class Room {
 
     const first = this.hashes.get(tick);
 
-    if (first && first.hash !== hash) {
+    if (first === undefined) {
+      this.hashes.set(tick, hash);
+    } else if (first !== hash && member.behind) {
+      // He has come back with another battle than the one the others are still fighting.
+      this.say(player, { t: 'split', tick });
+      this.leave(player);
+    } else if (first !== hash) {
       this.state = 'over';
       this.tellAll({ t: 'split', tick });
-      return;
     }
-
-    const from = first?.from ?? new Set();
-    from.add(player);
-    this.hashes.set(tick, { hash, from });
-    this.forget();
   }
 
+  /** His line is lost: before the battle his seat is free again, in it he may come back. */
+  lose(player: number): void {
+    const member = this.members.get(player);
+
+    if (this.state !== 'fighting' || !member) {
+      return this.leave(player);
+    }
+
+    member.away = true;
+
+    if (member.behind) {
+      // Nobody was waiting for him.
+      this.giveUp(member);
+    }
+  }
+
+  /**
+   * A player is back with the key of his seat, having played the battle up to `tick`. Returns his
+   * number, told to `known` before anything is said to him; null when there is no way back.
+   */
+  resume(key: string, tick: number, known?: (player: number) => void): number | null {
+    const found = [...this.members].find(([, member]) => member.key === key);
+
+    if (this.state !== 'fighting' || !found || tick < this.since || tick > this.tick) {
+      return null;
+    }
+
+    const [player, member] = found;
+    const { out, seat } = member;
+    const behind = this.tick - tick >= MAX_LAG;
+    Object.assign(member, { tick, behind, late: null, away: false, out: false });
+    known?.(player);
+    this.say(player, {
+      t: 'resumed',
+      you: seat.id,
+      seats: this.entrants,
+      settings: this.settings,
+    });
+    const commands = this.log.filter(([at]) => at > tick);
+    this.say(player, { t: 'turns', from: tick, to: this.tick, commands });
+
+    // Who is not there any more: he may have missed that too.
+    for (const { id } of this.entrants) {
+      const other = [...this.members.values()].find((one) => one.seat.id === id);
+
+      if (!other || other.out) {
+        this.say(player, { t: 'left', player: id, ...(other && { away: true }) });
+      }
+    }
+
+    if (out) {
+      this.tellAll({ t: 'back', player: seat.id });
+    }
+
+    return player;
+  }
+
+  /** He is gone for good. */
   leave(player: number): void {
     const member = this.members.get(player);
 
@@ -195,17 +291,46 @@ export class Room {
       this.host = [...this.members.keys()][0] ?? 0;
     }
 
-    if (this.begun) {
-      this.tellAll({ t: 'left', player: member.seat.id });
-      this.forget();
-    } else {
+    if (!this.begun) {
       this.tell();
+    } else if (!member.out) {
+      this.tellAll({ t: 'left', player: member.seat.id });
+    }
+
+    if ([...this.members.values()].every(({ out }) => out)) {
+      // Whoever could still come back would find nobody.
+      this.members.clear();
     }
   }
 
   /** Send the turns due by `now`, unless someone is too far behind for the battle to go on. */
   advance(now: number): void {
-    if (this.state !== 'fighting') {
+    if (!this.begun) {
+      return;
+    }
+
+    if ([...this.members.values()].every(({ away }) => away)) {
+      // Nobody hears the turns: the battle stands until the first of them is back.
+      this.deserted ??= now;
+      this.due = now + this.turnMs;
+
+      if (now - this.deserted >= DESERTED_MS) {
+        this.members.clear();
+      }
+
+      return;
+    }
+
+    if (this.deserted !== null) {
+      this.deserted = null;
+
+      // The others are likely to be back in a moment too.
+      for (const member of this.members.values()) {
+        member.late = null;
+      }
+    }
+
+    if (this.state === 'over') {
       return;
     }
 
@@ -222,46 +347,67 @@ export class Room {
       this.due += this.turnMs;
       const commands = this.orders.map(({ command }) => command);
       this.orders = [];
+      this.keep(commands);
       this.tellAll({ t: 'turn', tick: this.tick, commands });
     }
   }
 
+  /** Keep the commands of this tick for those who come back. */
+  private keep(commands: Command[]): void {
+    if (!commands.length) {
+      return;
+    }
+
+    this.log.push([this.tick, commands]);
+    this.logged += commands.length;
+
+    if (this.logged > MAX_LOG) {
+      const forgotten = this.log.splice(0, Math.ceil(this.log.length / 2));
+      this.since = forgotten.at(-1)![0];
+      this.logged = this.log.reduce((sum, [, kept]) => sum + kept.length, 0);
+    }
+  }
+
   /** Whether the battle has to wait for somebody. One who keeps the others waiting too long is out
-   * of it. */
+   * of it, until he comes back. */
   private wait(now: number): boolean {
     const late: number[] = [];
 
     for (const [id, member] of [...this.members]) {
-      if (this.tick - member.tick < MAX_LAG) {
+      if (member.out || member.behind || this.tick - member.tick < MAX_LAG) {
         member.late = null;
         continue;
       }
 
       member.late ??= now;
 
-      if (now - member.late >= PATIENCE_MS) {
-        this.say(id, { t: 'refused', why: 'late' });
-        this.leave(id);
-      } else {
+      if (now - member.late < (member.away ? AWAY_MS : PATIENCE_MS)) {
         late.push(member.seat.id);
+        continue;
       }
+
+      if (!member.away) {
+        this.say(id, { t: 'refused', why: 'late' });
+        member.away = true;
+      }
+
+      this.giveUp(member);
     }
 
-    if (late.join() !== this.awaited) {
+    if (late.join() !== this.awaited || (late.length && now - this.reminded >= REMIND_MS)) {
       this.awaited = late.join();
+      this.reminded = now;
       this.tellAll({ t: 'waiting', players: late });
     }
 
     return late.length > 0;
   }
 
-  /** Hashes every player has agreed on are of no more use. */
-  private forget(): void {
-    for (const [tick, { from }] of this.hashes) {
-      if ([...this.members.keys()].every((id) => from.has(id))) {
-        this.hashes.delete(tick);
-      }
-    }
+  /** The others fight on without one whose line is lost, though he may still come back. */
+  private giveUp(member: Member): void {
+    member.out = true;
+    member.behind = false;
+    this.tellAll({ t: 'left', player: member.seat.id, away: true });
   }
 
   private seats(): Seat[] {
@@ -284,8 +430,10 @@ export class Room {
   }
 
   private tellAll(message: ServerMessage): void {
-    for (const player of this.members.keys()) {
-      this.say(player, message);
+    for (const [player, { away }] of this.members) {
+      if (!away) {
+        this.say(player, message);
+      }
     }
   }
 }
