@@ -41,7 +41,7 @@ import {
 } from './validation.js';
 
 export const SNAPSHOT_VERSION = 51;
-export const RULES_VERSION = 112;
+export const RULES_VERSION = 113;
 
 export type SnapshotPlayer = Omit<Player, 'tech'> & { tech: string[] };
 

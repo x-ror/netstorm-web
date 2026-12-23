@@ -1,6 +1,6 @@
 # NetStorm Web
 
-Фан-ремейк NetStorm: Islands At War для браузера. `packages/sim` — детерміноване ядро на TypeScript, `packages/client` — клієнт на PixiJS.
+Фан-ремейк NetStorm: Islands At War для браузера. `packages/sim` — детерміноване ядро на TypeScript, `packages/client` — клієнт на PixiJS, `packages/net` і `packages/server` — бій через мережу.
 
 ## Документи
 
@@ -19,6 +19,7 @@
 - `npm run check` — lint, формат, typecheck, тести, збірка, звіт про розмір. Запускати перед комітом.
 - `npm run test:browser` — smoke у Chromium, включно з replay.
 - `npm test` — тести симуляції й чистих модулів клієнта (без браузера).
+- `npm run test:engines` — той самий бій у рушіях Chrome, Firefox і Safari; запускати, коли міняється арифметика ядра.
 - `npm run lint:fix`, `npm run format` — автовиправлення Biome.
 
 ## Правила роботи з кодом
