@@ -95,6 +95,7 @@
 - [x] CI: GitHub Actions — `npm ci`, `npm run check`, browser smoke
 - [x] Деплой клієнта на GitHub Pages з `packages/client/dist` (workflow `pages.yml`; у налаштуваннях репозиторію вибрати Pages → GitHub Actions)
 - [x] Деплой клієнта на власний сервер, https://netstorm.x-ror.win (workflow `deploy.yml`, [deploy.md](deploy.md))
+- [x] SEO: сторінки `/` і `/en/`, заставки для посилань, іконки, `robots.txt`, `sitemap.xml` (`packages/client/seo.ts`)
 - [ ] Git LFS для `*.png` / `*.webp`, якщо атласи переростуть ~20 МБ
 - [x] Лінтер і форматер у pre-commit (Biome)
 

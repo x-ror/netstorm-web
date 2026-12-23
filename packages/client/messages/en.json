@@ -389,5 +389,10 @@
   "rejected_no_knowledge": "you control no Knowledge of this Fury yet",
   "rejected_one_temple": "you have a Temple already",
   "rejected_temple_here": "this island has a Temple already",
-  "rejected_one_altar": "you have an Altar already"
+  "rejected_one_altar": "you have an Altar already",
+  "page_title": "NetStorm Web — floating-island strategy in the browser",
+  "page_description": "A free fan remake of NetStorm: Islands At War (1997), played in the browser. Bridge the floating islands, capture the enemy Priest and sacrifice him.",
+  "page_card": "Strategy on floating islands",
+  "page_card_note": "A non-commercial fan remake of the 1997 game · play in your browser",
+  "page_card_alt": "The NetStorm: Islands At War logo in a stormy sky above floating islands joined by bridges"
 }
