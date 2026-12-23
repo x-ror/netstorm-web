@@ -109,8 +109,12 @@ const PRIEST_FURIES = ['wind', 'rain', 'thunder'] as const;
 /** What the player's Priest can be sent to build, in the order it is offered: "Use your High Priest
  * to build Temples, Workshops, and Altars." Any of the three Temples, his own Fury's first, while he
  * has none; the Workshops of the Furies he has Knowledge of. The Outpost is offered to a side that
- * has it: in the original, in multiplayer only. */
-export function priestBuilds(world: WorldView, me: number): Readonly<UnitDef>[] {
+ * has it: in the original, in multiplayer only. Nothing the mission has `refused` is offered. */
+export function priestBuilds(
+  world: WorldView,
+  me: number,
+  refused: ReadonlySet<string>,
+): Readonly<UnitDef>[] {
   const own = world.players.get(me)?.theme;
   const furies = [...PRIEST_FURIES].sort((a, b) => Number(b === own) - Number(a === own));
 
@@ -122,7 +126,7 @@ export function priestBuilds(world: WorldView, me: number): Readonly<UnitDef>[] 
     OUTPOST,
   ].flatMap((id) => {
     const def = world.defs.get(id);
-    const denied = id === OUTPOST && !world.players.get(me)?.tech.has(OUTPOST);
+    const denied = refused.has(id) || (id === OUTPOST && !world.players.get(me)?.tech.has(OUTPOST));
     return def && !denied && priestError(world, me, def) === null ? def : [];
   });
 }
@@ -494,6 +498,7 @@ function unitCards(world: WorldView, me: number, ui: UiState): UnitCard[] {
     [...player.tech]
       .map((id) => world.defs.get(id))
       .filter((def): def is Readonly<UnitDef> => def !== undefined && placeable(def))
+      .filter((def) => !ui.denied.has(def.id))
       // As the original's Production Window: the Golem of the Temple, and what a Workshop has in
       // its Production Slots, nothing that has no maker yet.
       .filter((def) => makerError(world, me, def) === null)
@@ -588,6 +593,7 @@ function workshop(
   world: WorldView,
   me: number,
   b: DeepReadonly<Building>,
+  denied: ReadonlySet<string>,
   say: (text: string, muted?: boolean) => void,
   actions: SelectedAction[],
 ): void {
@@ -602,6 +608,7 @@ function workshop(
 
   // Generators first, as the original lists them, then the units.
   const offered = [...(world.players.get(me)?.tech ?? [])]
+    .filter((id) => !denied.has(id))
     .flatMap((id) => world.defs.get(id) ?? [])
     .filter((def) =>
       [null, 'no free slot'].includes(
@@ -668,7 +675,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
     }
 
     if (world.defs.get(entity.type)?.cls === 'Production') {
-      workshop(world, me, entity, say, actions);
+      workshop(world, me, entity, ui.denied, say, actions);
     }
 
     if (world.defs.get(entity.type)?.cls === 'Altar' && entity.rising === 0) {
@@ -756,7 +763,7 @@ function selected(world: WorldView, me: number, ui: UiState): Selected | null {
         }
       }
 
-      for (const def of priestBuilds(world, me)) {
+      for (const def of priestBuilds(world, me, ui.denied)) {
         actions.push({
           kind: 'build',
           type: def.id,

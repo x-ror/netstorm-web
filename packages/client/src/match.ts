@@ -31,12 +31,13 @@ import { markDone } from './campaign.js';
 import { nextEvent } from './mission-events.js';
 import { createWorldRenderer } from './renderer.js';
 import { createControls } from './controls.js';
-import { createHotkeys, keyList } from './hotkeys.js';
+import { createHotkeys, hotkeyOf, keyList } from './hotkeys.js';
 import { knowledgeCard, priestBuilds } from './hud-model.js';
 import { createHud } from './hud.js';
 import { paintSides, type Atlas } from './assets.js';
 import { colourOf } from './owner-colours.js';
 import { loudness, sideOf, type Sounds, unitSound } from './sound.js';
+import { Tutorial } from './tutorial.js';
 import { createMinimap } from './minimap.js';
 import { describeEvent } from './messages.js';
 import { m } from './paraglide/messages.js';
@@ -108,8 +109,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       : undefined;
   const match = new ReplayRecorder(world);
   const view = match.view();
+  const lesson = mission?.tutorial;
+  const tutorial = lesson && new Tutorial(lesson.number, lesson.allowed, view, ME);
   const commands: Command[] = [];
   const ui = createUiState(ME);
+  ui.denied = tutorial?.denied ?? ui.denied;
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
   const opponent = opponentOf(options);
@@ -212,7 +216,9 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     }
   };
   // Watching, the computer plays the player's side too.
-  const computer = (player: number) => ui.watching || (opponent === 'ai' && player !== ME);
+  // A tutorial has nobody to play its other side.
+  const computer = (player: number) =>
+    !mission?.tutorial && (ui.watching || (opponent === 'ai' && player !== ME));
   // The move is worked out in a worker from the world as it stands and applied AI_LEAD ticks
   // later, so the frame never waits for it; a tick whose moves are late waits instead.
   const schedule = new AiSchedule(AI_LEAD);
@@ -380,13 +386,22 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     picked: (id) => renderer.flash(id),
     spotOf: (id) => renderer.spotOf(id),
     togglePause,
+    allows: (what) => {
+      const page = refusal(what);
+
+      if (page) {
+        show('', page);
+      }
+
+      return !page;
+    },
     context: (x, y) => hud.context(x, y),
   });
   const hotkeys = createHotkeys({
     world: view,
     ui,
     setTool,
-    priestBuilds: () => priestBuilds(view, ui.viewer).map((def) => def.id),
+    priestBuilds: () => priestBuilds(view, ui.viewer, ui.denied).map((def) => def.id),
     goTo: (x, y) => centerOn(camera, x, y),
     selected: () => {
       if (ui.selected !== null) {
@@ -604,6 +619,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
         saveProfile(world.players.get(ME)!);
       }
 
+      tutorial?.note(event);
       pending.push(event);
     }
   }
@@ -670,6 +686,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
 
   /** The pages of tell.english the missions' buttons lead to. */
   const TELL: Record<string, MissionPage> = {
+    denysalvage: { text: m.page_deny_salvage(), buttons: [] },
     tryagain: {
       text: m.page_try_again({ title: mission?.title ?? '' }),
       buttons: [
@@ -712,11 +729,58 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
       timeout = setTimeout(() => press(button), page.timeout.seconds * MS_PER_SECOND);
     }
 
+    // The heading is the first line, on its own, unless it is the epigraph.
+    const heading = title ? null : /^([^"\n]{1,60})\n\n/.exec(page.text);
     hud.showPage(
-      title,
-      page.text,
+      heading?.[1] ?? title,
+      page.text.slice(heading?.[0].length ?? 0),
       shown.map((button) => button.label),
     );
+  }
+
+  /** The page that says no to what a tutorial does not let the player do yet. */
+  function refusal(what: 'bridge' | 'salvage'): MissionPage | undefined {
+    if (what === 'bridge') {
+      return tutorial?.bridges === false ? mission?.pages.nobridgeyet : undefined;
+    }
+
+    return lesson?.noSalvage && !tutorial?.salvage ? TELL.denysalvage : undefined;
+  }
+
+  /** The page that says what to do: the first of the briefing, or of a tutorial's step. */
+  const objectives = () => tutorial?.page ?? 'a.';
+
+  /** The player has looked around and come back to his Temple, by the key or by scrolling. */
+  let strayed = false;
+
+  function comesHome(): void {
+    const temple = world.templeOf(ME);
+
+    if (!tutorial || !temple) {
+      return;
+    }
+
+    const { sx, sy } = project(temple.x + temple.fx / 2, temple.y + temple.fy / 2);
+    const [x, y] = [sx * camera.scale.x + camera.x, sy * camera.scale.y + camera.y];
+    const seen = x > 0 && y > 0 && x < window.innerWidth && y < window.innerHeight;
+    tutorial.wentHome ||= strayed && seen;
+    strayed ||= !seen;
+  }
+
+  /** What the tutorial makes of the battle: its next page, if it is time for one. */
+  function teach(): MissionPage | undefined {
+    comesHome();
+    const move = tutorial?.look(
+      ui.selected === null ? undefined : (view.entities.get(ui.selected) ?? undefined),
+    );
+
+    if (move?.deselect) {
+      ui.selected = null;
+      hud.render();
+      controls.drawOverlay();
+    }
+
+    return move?.page === undefined ? undefined : mission?.pages[move.page];
   }
 
   /** Do what a button of the script says (guide.cpp, FUN_0047b540, FUN_0047b3c0). */
@@ -750,7 +814,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     return {
       text: mission?.title ?? '',
       buttons: [
-        { label: m.page_review(), action: 'Tell', arg: 'a.' },
+        { label: m.page_review(), action: 'Tell', arg: objectives() },
         { label: m.page_replay(), action: 'MissionRestart', arg: '0' },
         { label: m.page_leave_mission(), action: 'MissionAbort', arg: '0' },
         { label: m.page_continue_mission(), action: 'DoNothing', arg: '0' },
@@ -767,16 +831,21 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     );
   }
 
-  /** "Review Mission Objectives - F8": the first page of the briefing again; and the other keys of
+  /** "Review Mission Objectives - F8": the first page of the briefing again, or the page of the
+   * tutorial's step; and the other keys of
    * the original, unless a page is open. */
   function onKey(event: KeyboardEvent): void {
-    const objectives = mission?.pages['a.'];
+    const page = mission?.pages[objectives()];
 
-    if (event.key === 'F8' && objectives && !reading) {
+    if (event.key === 'F8' && page && !reading) {
       event.preventDefault();
-      show('', objectives);
+      show('', page);
     } else if (!reading && !event.repeat && !elsewhere(event) && hotkeys.press(event)) {
       event.preventDefault();
+
+      if (tutorial && hotkeyOf(event) === 'temple') {
+        tutorial.wentHome = true;
+      }
     }
   }
 
@@ -809,6 +878,11 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
   hud.render();
   renderer.sync();
   minimap.draw();
+
+  // A tutorial opens on its first page: how to play is what it is there to say.
+  if (tutorial && mission?.pages['a.']) {
+    show('', mission.pages['a.']);
+  }
 
   /** One tick, or false while the computer's moves owed on it are still to come. */
   const stepWorld = (): boolean => {
@@ -879,7 +953,7 @@ export async function runMatch(root: HTMLElement, data: GameData, options: Match
     }
 
     const watched = world.tick < curtain;
-    const told = reading || ended || watched ? undefined : nextPage();
+    const told = reading || ended || watched ? undefined : (nextPage() ?? teach());
 
     if (told) {
       show('', told);

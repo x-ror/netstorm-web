@@ -39,6 +39,8 @@ export interface UiState {
   seeThrough: boolean;
   /** "Toggle island colors and unit flags" (F7): the flags in place of the coloured rims. */
   banners: boolean;
+  /** Units a mission does not allow: they are left out of the windows. */
+  denied: ReadonlySet<string>;
 }
 
 export function createUiState(viewer = 1): UiState {
@@ -55,6 +57,7 @@ export function createUiState(viewer = 1): UiState {
     gift: null,
     seeThrough: false,
     banners: false,
+    denied: new Set(),
   };
 }
 

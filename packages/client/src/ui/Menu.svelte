@@ -74,10 +74,10 @@
   // The same missions in the language chosen; a mission keeps its id in both.
   const missions = $derived(options.lang === 'en' ? english : translated);
   const mission = $derived(missions.find((entry) => entry.id === options.mission));
-  /** The chapters at the difficulty chosen, in the language chosen. */
+  /** The chapters at the difficulty chosen, in the language chosen; the tutorials at any. */
   const chapters = $derived(
     (options.lang === 'en' ? campaign.en : campaign.uk).filter(
-      (chapter) => chapter.difficulty === options.campaignLevel,
+      ({ difficulty }) => difficulty === null || difficulty === options.campaignLevel,
     ),
   );
   const byId = $derived(new Map(missions.map((entry) => [entry.id, entry])));
@@ -90,10 +90,12 @@
 
   /** At another difficulty, the first mission not yet done that can be played. */
   function chooseLevel(): void {
-    const all = chapters.flatMap((chapter) => chapter.missions);
+    const all = chapters
+      .filter((chapter) => chapter.difficulty !== null)
+      .flatMap((chapter) => chapter.missions);
     const next = all.find((entry) => open(entry) && !done.has(entry.id)) ?? all[0];
 
-    if (next && !all.some((entry) => entry.id === options.mission)) {
+    if (next && !chapters.some(({ missions: own }) => own.some((e) => e.id === options.mission))) {
       options.mission = next.id;
     }
   }

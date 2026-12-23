@@ -69,6 +69,11 @@ export interface Mission {
   timed: { at: number; page: string }[];
   /** `[Init]`'s `<$ViewSpot,(XxY)>`: the cell the view starts on. */
   view?: [number, number];
+  /** What sets a tutorial apart ("Early Missions"): its number, whose steps are in tutorial.ts
+   * (`tutorialNumber`); the only units it allows, in our names (`techAllowed`); whether the enemy
+   * starts without his Temple (`aiNoTemple`), and whether salvage is denied (`denySalvage`). No
+   * computer plays the other side (`aiOff`). */
+  tutorial?: { number: number; allowed: string[]; noTemple: boolean; noSalvage: boolean };
 }
 
 /** How a skirmish stands for the player `me`: won, lost or still on. A mission has no verdict
@@ -259,6 +264,12 @@ function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
   };
   const shared = read('ai');
   const sides: Record<string, MissionSide> = { 1: { ...read('ai1'), ...read('my') } };
+
+  // "myTech =": he knows nothing yet.
+  if (lower.mytech === '') {
+    sides[1]!.tech = [];
+  }
+
   delete sides[1]!.name; // the header calls him "Player"
 
   // What the computer is told belongs to the computer sides only.
@@ -328,7 +339,8 @@ export interface Chapter {
   id: string;
   /** Its title, the difficulty left out: "Struggle For Freedom". */
   name: string;
-  difficulty: 'easy' | 'normal' | 'hard';
+  /** None for the tutorials ("Early Missions"), which are the same at each. */
+  difficulty: 'easy' | 'normal' | 'hard' | null;
   /** The text of its Overview page. */
   text: string;
   /** Its missions in order, each with the mission completed before it can be played (its
@@ -336,11 +348,14 @@ export interface Chapter {
   missions: { id: string; after: string | null }[];
 }
 
+/** The chapter "Early Missions". */
+const TUTORIALS = 'offical1';
+
 /**
  * The campaign as the original's Campaign menu lists it (tell.english [UCampaign], FUN_00507ee0):
  * the `offical*` files in the order of their names, each a chapter at one difficulty with an
  * Overview whose `$Checked=label,MissionBegin,File,{DoneFile},{DonePrevious}` lines are its
- * missions. The tutorials and the boot camp are left out.
+ * missions. The boot camp of the players' making ("Priest Training") is left out.
  */
 export function campaignOf(raw: unknown): Chapter[] {
   const chapters: Chapter[] = [];
@@ -360,14 +375,14 @@ export function campaignOf(raw: unknown): Chapter[] {
       after: /\{Done(.+)\}/i.exec(after ?? '')?.[1]?.toLowerCase() ?? null,
     }));
 
-    if (!level || !missions.length) {
+    if ((!level && file.file !== TUTORIALS) || !missions.length) {
       continue;
     }
 
     chapters.push({
       id: String(file.file),
-      name: level[1]!,
-      difficulty: level[2]!.toLowerCase() as Chapter['difficulty'],
+      name: level?.[1] ?? title,
+      difficulty: (level?.[2]?.toLowerCase() ?? null) as Chapter['difficulty'],
       text: reflow(
         overview
           .split('\n')
@@ -409,6 +424,7 @@ export function slimMissions(raw: unknown, maps: Maps): Mission[] {
     }
 
     const goals = asRecord(file.goals);
+    const tutorial = tutorialOf(header);
     missions.push({
       id,
       map,
@@ -424,11 +440,52 @@ export function slimMissions(raw: unknown, maps: Maps): Mission[] {
         .join('\n\n'),
       anyCapture: Number(header.allowAnyCapture) === 1,
       moreGeysers: Number(header.moreGeysers) === 1,
-      ...scriptOf(goals, sections),
+      ...(tutorial ? { tutorial } : {}),
+      ...scriptOf(goals, tutorial ? lessonsIn(sections) : sections),
     });
   }
 
   return missions;
+}
+
+/** Captions of the pictures a tutorial's page shows, which ours does not: `"Rain Generator"
+ * "Wind Generator"`. */
+const CAPTIONS = /^\s*(?:"[A-Z][A-Za-z ]+"\s*)+$/gm;
+
+/** The pages of a tutorial with their headings on a line of their own, and without what is left of
+ * their pictures. */
+function lessonsIn(sections: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.keys(sections).map((name) => [
+      name,
+      text(sections, name)
+        .trim()
+        .replace(CAPTIONS, '')
+        .replace(/^([^\n]+)\n(?!\n)/, '$1\n\n')
+        .replace(/ +([,.])/g, '$1')
+        .replace(/ {2,}/g, ' '),
+    ]),
+  );
+}
+
+/** What the header of a tutorial says; undefined for a mission. The type the original calls `altar`
+ * is only the slab of an Altar in the making: the Altar is its `dais`. */
+function tutorialOf(header: Record<string, unknown>): Mission['tutorial'] {
+  const number = Number(header.tutorialNumber) || 0;
+  // "deny;all;allow;windVortex;sunArcher": all is denied but what follows.
+  const listed = items(header.techAllowed) ?? [];
+  const allowed = listed
+    .slice(listed.indexOf('allow') + 1)
+    .map((type) => type.toLowerCase())
+    .flatMap((type) => (type === 'altar' ? [] : [type === 'dais' ? 'altar' : type]));
+  return number
+    ? {
+        number,
+        allowed,
+        noTemple: Number(header.aiNoTemple) === 1,
+        noSalvage: Number(header.denySalvage) === 1,
+      }
+    : undefined;
 }
 
 /** The sections of a script as scripts/mission-goals.py lists them, made pages. */

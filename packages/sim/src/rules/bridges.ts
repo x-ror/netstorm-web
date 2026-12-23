@@ -2,6 +2,7 @@ import type { World } from '../world.js';
 import { flies } from '../defs.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 import type { Rect } from './fences.js';
+import { bridgeLaid } from './geysers.js';
 import type { Command, CommandError } from '../commands.js';
 import {
   W,
@@ -271,6 +272,7 @@ export function dropPiece(
   world.invalidateTerrain();
   pl.hand.splice(c.hand, 1);
   world.emit({ what: 'bridge', who: c.player, data: cells });
+  bridgeLaid(world, cells.length);
   return null;
 }
 
