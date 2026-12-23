@@ -679,15 +679,13 @@ export async function runMatch(
   function watchHome(): void {
     if (alarm(ui.viewer)) {
       data.sounds.play('islandunderattack');
-      hud.log([
-        {
-          id: logId++,
-          time: formatTime(world.tick),
-          text: m.event_island_attacked(),
-          tone: 'bad',
-        },
-      ]);
+      tell(m.event_island_attacked());
     }
+  }
+
+  /** A line of the log that is no event of the battle's. */
+  function tell(text: string): void {
+    hud.log([{ id: logId++, time: formatTime(world.tick), text, tone: 'bad' }]);
   }
 
   function renderLog(): void {
@@ -1041,6 +1039,8 @@ export async function runMatch(
     }
   }
 
+  /** Those on the line besides the player. */
+  const others = new Set(net?.seats.map(({ id }) => id).filter((id) => id !== me));
   /** Whom the battle waits for, in words. */
   let awaited = '';
 
@@ -1055,12 +1055,18 @@ export async function runMatch(
         ui.holdup = awaited;
         hud.render();
       } else if (heard.t === 'left') {
-        // There are two in a battle, so nobody is left on the line.
-        unlink();
-        show(m.page_net_left(), {
-          text: m.page_net_left_text({ name: nameOf(heard.player) }),
-          buttons: [playOn, toMenu],
-        });
+        others.delete(heard.player);
+        const name = nameOf(heard.player);
+
+        if (others.size > 0) {
+          tell(m.net_left_battle({ name }));
+        } else {
+          unlink();
+          show(m.page_net_left(), {
+            text: m.page_net_left_text({ name }),
+            buttons: [playOn, toMenu],
+          });
+        }
       } else if (heard.t === 'split') {
         unlink();
         ended = true;

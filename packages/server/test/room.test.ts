@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseClientMessage, type ClientMessage, type ServerMessage } from '@netstorm/net';
+import {
+  parseClientMessage,
+  type ClientMessage,
+  type Kit,
+  type ServerMessage,
+} from '@netstorm/net';
 import { TPS, type Command } from '@netstorm/sim';
 import { MAX_LAG, PATIENCE_MS, Room } from '../src/room.js';
 import { Hand, kitOf } from './battle.js';
@@ -9,7 +14,7 @@ const TURN_MS = 1000 / TPS;
 const move = (player: number, x = 3): Command => ({ t: 'movePriest', player, x, y: 4 });
 
 /** A room whose messages are kept by who they were for. */
-function quiet(size = 2) {
+function quiet(size?: number) {
   const said = new Map<number, ServerMessage[]>();
   const room = new Room('ABC234', { seed: 7 }, { size }, (player, message) => {
     said.set(player, [...(said.get(player) ?? []), message]);
@@ -27,10 +32,10 @@ function begun() {
   return made;
 }
 
-/** A room and two players with the computer's hands, on a clock of the test's own. */
-function fought(seed: number) {
+/** A room and players with the computer's hands, on a clock of the test's own. */
+function fought(seed: number, themes: readonly Kit['theme'][] = ['wind', 'thunder']) {
   const hands = new Map<number, Hand>();
-  const room = new Room('ABC234', { seed }, { size: 2 }, (player, message) => {
+  const room = new Room('ABC234', { seed }, {}, (player, message) => {
     // Through JSON, as on the wire.
     hands.get(player)?.hear(JSON.parse(JSON.stringify(message)));
   });
@@ -44,12 +49,12 @@ function fought(seed: number) {
     }
   };
 
-  for (const theme of ['wind', 'thunder'] as const) {
+  for (const theme of themes) {
     room.enter(kitOf(theme, theme), (id) => hands.set(id, new Hand((said) => hear(id, said))));
   }
 
   room.begin(1, 0);
-  return { room, one: hands.get(1)!, two: hands.get(2)! };
+  return { room, one: hands.get(1)!, two: hands.get(2)!, hands: [...hands.values()] };
 }
 
 test('two players see the same battle, whatever each of them does in it', () => {
@@ -69,6 +74,34 @@ test('two players see the same battle, whatever each of them does in it', () => 
   assert.deepEqual([...givers].sort(), [1, 2]);
   assert.ok(one.played.length > 40, `${one.played.length} commands`);
   assert.deepEqual(two.played, one.played);
+});
+
+test('eight players see the same battle, and those who stay fight on when some have left', () => {
+  const themes = ['wind', 'rain', 'thunder', 'wind', 'rain', 'thunder', 'wind', 'rain'] as const;
+  const { room, hands } = fought(9, themes);
+  let now = 0;
+  const until = (seconds: number) => {
+    for (; now <= seconds * 1000; now += TURN_MS) {
+      room.advance(now);
+    }
+  };
+  until(60);
+  assert.deepEqual([...new Set(hands[0]!.played.map(({ player }) => player))].length, 8);
+  room.leave(3);
+  room.leave(1);
+  until(100);
+  const staying = hands.filter((_, i) => i !== 0 && i !== 2);
+  const [first] = staying;
+  assert.equal(first!.world!.tick, room.tick);
+  assert.ok(staying.every(({ world }) => world!.hash() === first!.world!.hash()));
+  assert.ok(!first!.heard.some(({ t }) => t === 'split' || t === 'waiting'));
+  assert.deepEqual(
+    first!.heard.filter(({ t }) => t === 'left'),
+    [
+      { t: 'left', player: 3 },
+      { t: 'left', player: 1 },
+    ],
+  );
 });
 
 test('battles that part are stopped at the next hash', () => {
@@ -94,7 +127,7 @@ test('games that do not begin the same are told before the first turn', () => {
 });
 
 test('players take the seats in turn and the room tells everyone', () => {
-  const { room, last } = quiet();
+  const { room, last } = quiet(2);
   assert.equal(room.enter(kitOf('One', 'wind')), 1);
   room.begin(1, 0);
   assert.ok(!room.begun, 'not alone');
@@ -140,10 +173,31 @@ test('when the host leaves before the battle, the other is the host and his seat
   room.enter(kitOf('Two', 'rain'));
   room.leave(1);
   assert.equal((last(2) as { host: number }).host, 2);
-  assert.equal(room.enter(kitOf('Three', 'wind')), 1);
-  assert.equal((last(1) as { host: number }).host, 2);
+  const third = room.enter(kitOf('Three', 'wind'));
+  const { you, host } = last(third) as { you: number; host: number };
+  assert.deepEqual([you, host], [1, 2]);
   room.begin(2, 0);
   assert.ok(room.begun);
+});
+
+test('a player may move to a free seat before the battle, and commands from there', () => {
+  const { room, last, told } = quiet();
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  room.sit(1, 2);
+  assert.equal((last(1) as { you: number }).you, 1, 'taken');
+  room.sit(1, 6);
+  const said = last(2) as Extract<ServerMessage, { t: 'room' }>;
+  assert.deepEqual([said.host, said.seats.map(({ id }) => id)], [6, [2, 6]]);
+  room.begin(1, 0);
+  room.sit(1, 5);
+  const start = last(1) as Extract<ServerMessage, { t: 'start' }>;
+  assert.deepEqual([start.t, start.you], ['start', 6]);
+  room.order(1, [move(2)]);
+  room.advance(TURN_MS);
+  assert.deepEqual(told(2, 'turn'), [{ t: 'turn', tick: 1, commands: [move(6)] }]);
+  room.leave(1);
+  assert.deepEqual(last(2), { t: 'left', player: 6 });
 });
 
 test('a turn goes out each tenth of a second, with the commands that came before it', () => {

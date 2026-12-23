@@ -92,6 +92,11 @@ export interface MatchOptions {
 }
 
 export const PLAYABLE_THEMES: readonly PlayableTheme[] = ['wind', 'rain', 'thunder'];
+export const FURY_LABELS: Record<PlayableTheme, () => string> = {
+  wind: m.fury_wind,
+  rain: m.fury_rain,
+  thunder: m.fury_thunder,
+};
 export const OPPONENTS: readonly Opponent[] = ['ai', 'idle', 'watch'];
 
 /** Who plays the other sides in the match: chosen on the skirmish screen, while a mission is
@@ -271,6 +276,7 @@ export function normalizeOptions(
 /** The options that make a battle what it is, for everybody in it. */
 const BATTLE_OPTIONS = [
   'seed',
+  'teams',
   'mapSize',
   'mapDensity',
   'storm',

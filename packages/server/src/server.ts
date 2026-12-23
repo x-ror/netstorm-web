@@ -17,8 +17,6 @@ export const PATH = '/net';
 /** Letters and digits of a room's code that are not taken for one another. */
 const CODE_SIGNS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
-/** Players of a battle, for now: the skirmish's maps have two homes. */
-const ROOM_SIZE = 2;
 const MAX_ROOMS = 200;
 const MAX_SOCKETS = 500;
 const MAX_MESSAGE = 16_384;
@@ -51,7 +49,7 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-/** One connection: the seat it has taken, and how much it has been saying. */
+/** One connection: the room it is in and the number it has there, and how much it has been saying. */
 interface Player {
   socket: WebSocket;
   room: Room | null;
@@ -116,20 +114,15 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
       code = newCode();
       const seats = new Map<number, WebSocket>();
-      const room = new Room(
-        code,
-        message.settings,
-        { size: ROOM_SIZE, turnMs: options.turnMs },
-        (id, said) => {
-          const socket = seats.get(id);
+      const room = new Room(code, message.settings, { turnMs: options.turnMs }, (id, said) => {
+        const socket = seats.get(id);
 
-          if (socket && said.t === 'refused') {
-            refuse(socket, said.why);
-          } else if (socket) {
-            send(socket, said);
-          }
-        },
-      );
+        if (socket && said.t === 'refused') {
+          refuse(socket, said.why);
+        } else if (socket) {
+          send(socket, said);
+        }
+      });
       rooms.set(code, { room, opened: performance.now(), sockets: seats });
     }
 
@@ -161,6 +154,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     switch (message.t) {
       case 'kit':
         return room?.change(id, message.kit);
+      case 'sit':
+        return room?.sit(id, message.seat);
       case 'settings':
         return room?.choose(id, message.settings);
       case 'begin':

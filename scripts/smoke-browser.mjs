@@ -475,8 +475,8 @@ try {
   await viewer.close();
   assert.deepEqual(errors, []);
 
-  // Two people in two browsers, each in his own language: one opens a room, the other comes by its
-  // link, and both see the same battle, on the server's turns.
+  // Three people in browsers of their own, one of them in English: one opens a room, the others come
+  // by its link and one takes another seat, and all see the same battle, on the server's turns.
   await serving;
   const people = [];
 
@@ -496,12 +496,18 @@ try {
   await guest.getByLabel('Your name').fill('Marquis');
   await guest.getByRole('button', { name: 'Join' }).click();
   await host.getByText('Marquis').waitFor();
+  const third = await arrive(invitation);
+  await third.getByRole('button', { name: 'Увійти' }).click();
+  await third.getByRole('button', { name: 'Пересісти: Зелений' }).click();
+  await host.getByRole('button', { name: 'Пересісти: Білий' }).waitFor();
   await host.getByRole('button', { name: 'Почати бій' }).click();
   await Promise.all(people.map((p) => p.waitForFunction(() => window.ns?.world.tick > 5)));
 
   // Each sends his Priest a step away, by the click that does it.
   const priests = (person) =>
-    person.evaluate(() => [1, 2].map((id) => [ns.world.priestOf(id).x, ns.world.priestOf(id).y]));
+    person.evaluate(() =>
+      [1, 2, 4].map((id) => [ns.world.priestOf(id).x, ns.world.priestOf(id).y]),
+    );
   const homes = await priests(host);
   assert.deepEqual(await priests(guest), homes);
 
@@ -540,9 +546,10 @@ try {
     people.map((p) =>
       p.waitForFunction(
         (at) =>
-          at.every(
-            ([x, y], i) => ns.world.priestOf(i + 1).x !== x || ns.world.priestOf(i + 1).y !== y,
-          ),
+          at.every(([x, y], i) => {
+            const priest = ns.world.priestOf([1, 2, 4][i]);
+            return priest.x !== x || priest.y !== y;
+          }),
         homes,
       ),
     ),
@@ -557,10 +564,13 @@ try {
   );
   assert.equal(hashes[0].length, 2);
   assert.deepEqual(hashes[1], hashes[0]);
+  assert.deepEqual(hashes[2], hashes[0]);
 
-  // One leaves, and the other is told and plays on by himself.
+  // One leaves, and the others fight on; when the last of them has left, the host plays by himself.
+  await third.close();
+  await host.getByText('виходить із бою').waitFor();
   await guest.close();
-  await host.getByText('Суперник вийшов').waitFor();
+  await host.getByText('Ви лишилися самі').waitFor();
   await host.getByRole('button', { name: 'Воювати далі' }).click();
   const alone = await host.evaluate(() => ns.world.tick);
   await host.waitForFunction((tick) => ns.world.tick > tick + 5, alone);
@@ -587,7 +597,7 @@ try {
   assert.deepEqual(errors, []);
 
   console.log(
-    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay, ten minutes of battle as in Node, a battle of two over the network and a start without one.',
+    'Browser smoke passed: menu, assets, ticking, bridge redraw, production, orders, pause, minimap, camera, replay, ten minutes of battle as in Node, a battle of three over the network and a start without one.',
   );
 } finally {
   await browser?.close();

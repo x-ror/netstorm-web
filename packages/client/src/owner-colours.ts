@@ -78,6 +78,14 @@ export const MAP_COLOURS: Readonly<Record<SideColour, number>> = {
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
+const HEX = 16;
+const HEX_DIGITS = 6;
+
+/** The colour of a side on the minimap, for a style sheet. */
+export function cssColour(side: number): string {
+  return `#${MAP_COLOURS[colourOf(side)].toString(HEX).padStart(HEX_DIGITS, '0')}`;
+}
+
 const TABLES = Object.fromEntries(
   Object.entries(PALETTES).map(([paint, rows]) => [paint, tables(rows)]),
 ) as Record<Paint, Record<SideColour, Map<number, number>>>;

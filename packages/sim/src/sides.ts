@@ -35,21 +35,31 @@ export interface Side {
   team: number;
 }
 
+/** The team of a side: 0 is that of the first. */
+export function teamOf(id: number, mode: TeamMode): number {
+  if (mode === 'free') {
+    return id - 1;
+  }
+
+  const own: readonly number[] = mode === 'teams' ? TEAMS[0] : [1];
+  return own.includes(id) ? 0 : 1;
+}
+
 /** The sides of a battle of so many, in the order of their numbers. Of an odd count in two teams
  * the first side's has one fewer, as in "1 vs 2". */
 export function battleSides(count: number, mode: TeamMode): Side[] {
+  const seated = (ids: readonly number[]) =>
+    ids.map((id) => ({ id, team: teamOf(id, mode) })).sort((a, b) => a.id - b.id);
+
   if (mode === 'free') {
-    return Array.from({ length: count }, (_, i) => ({ id: i + 1, team: i }));
+    return seated(Array.from({ length: count }, (_, i) => i + 1));
   }
 
   const [own, others] = TEAMS;
   const friends = mode === 'teams' ? count >> 1 : 1;
   // Hunted by all, the first side faces the team opposite before those at its own side of the ring.
   const foes = [...others, ...own.slice(1).reverse()].slice(0, count - friends);
-  return [
-    ...own.slice(0, friends).map((id) => ({ id, team: 0 })),
-    ...foes.map((id) => ({ id, team: 1 })),
-  ].sort((a, b) => a.id - b.id);
+  return seated([...own.slice(0, friends), ...foes]);
 }
 
 /** The other sides of a side's team. */

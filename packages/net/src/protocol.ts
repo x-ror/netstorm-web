@@ -19,7 +19,7 @@ import {
 } from '@netstorm/sim';
 
 /** Raised whenever a message changes its shape or meaning. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 /** Ticks between the hashes of the battle that the players' reports carry: 5 s. */
 export const HASH_EVERY = 50;
 /** Ticks between two reports of how far a player is. */
@@ -44,7 +44,7 @@ export interface Kit {
 }
 
 export interface Seat extends Kit {
-  /** The side he plays, 1 and up. */
+  /** The side he plays, 1 to 8: his colour, his home on the map and his team go by it. */
   id: number;
 }
 
@@ -58,6 +58,8 @@ export type ClientMessage =
   | { t: 'join'; protocol: number; rules: number; kit: Kit; room: string }
   /** Another Fury or name, before the battle. */
   | { t: 'kit'; kit: Kit }
+  /** To a free seat, before the battle. */
+  | { t: 'sit'; seat: number }
   /** The host's: other options, and the start of the battle. */
   | { t: 'settings'; settings: Settings }
   | { t: 'begin' }
@@ -148,7 +150,7 @@ export function parseClientMessage(raw: unknown): ClientMessage {
   const value = record(raw, 'message');
   const t = choice(
     value.t,
-    ['open', 'join', 'kit', 'settings', 'begin', 'orders', 'at'],
+    ['open', 'join', 'kit', 'sit', 'settings', 'begin', 'orders', 'at'],
     'message type',
   );
 
@@ -174,6 +176,9 @@ export function parseClientMessage(raw: unknown): ClientMessage {
     case 'kit':
       keys(value, ['t', 'kit'], 'message');
       return { t, kit: parseKit(value.kit) };
+    case 'sit':
+      keys(value, ['t', 'seat'], 'message');
+      return { t, seat: integer(value.seat, 'seat', 1, MAX_PLAYERS) };
     case 'settings':
       keys(value, ['t', 'settings'], 'message');
       return { t, settings: parseSettings(value.settings) };

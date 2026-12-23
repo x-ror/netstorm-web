@@ -1,16 +1,19 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { RULES_VERSION } from '@netstorm/sim';
+  import { RULES_VERSION, TEAM_MODES, teamOf } from '@netstorm/sim';
   import {
     MAX_NAME,
+    MAX_PLAYERS,
     PROTOCOL_VERSION,
     type Kit,
     type Refusal,
     type ServerMessage,
   } from '@netstorm/net';
   import { codeOf, inviteTo, Link, loadName, saveName, type Heard } from '../net.js';
-  import { normalizeOptions, settingsOf } from '../options.js';
+  import { FURY_LABELS, normalizeOptions, settingsOf, TEAM_LABELS } from '../options.js';
+  import { colourOf, cssColour } from '../owner-colours.js';
   import { loadProfile } from '../profile.js';
+  import { COLOUR_NAMES } from '../setup.js';
   import { m } from '../paraglide/messages.js';
   import BattleOptions from './BattleOptions.svelte';
   import type { LobbyProps } from './contracts.js';
@@ -50,6 +53,17 @@
   /** The host's options, as a guest sees them. */
   const theirs = $derived(room ? normalizeOptions({ ...options, ...room.settings }, []) : options);
   const mine = $derived(settingsOf(normalizeOptions(options, [])));
+  const SEATS = Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1);
+  const teams = $derived(host ? options.teams : theirs.teams);
+  /** The seats, each team's together; with everybody for himself, all in one. */
+  const tables = $derived(
+    (teams === 'free'
+      ? [SEATS]
+      : [0, 1].map((team) => SEATS.filter((id) => teamOf(id, teams) === team))
+    ).map((ids) => ids.map((id) => ({ id, seat: room?.seats.find((taken) => taken.id === id) }))),
+  );
+  /** Whether those who sit are of two teams at least: somebody to fight. */
+  const ready = $derived(new Set(room?.seats.map(({ id }) => teamOf(id, teams))).size > 1);
 
   const kit = (): Kit => ({
     name: name.trim() || m.net_name_default(),
@@ -150,26 +164,61 @@
     </div>
     {#if room}
       <h3>{m.net_players()}</h3>
-      <ul class="players">
-        {#each room.seats as seat (seat.id)}
-          <li class="theme-{seat.theme}">
-            <b>{seat.name}</b>
-            <small>{rolesOf(seat.id)}</small>
-          </li>
-        {/each}
-        {#if room.seats.length < 2}
-          <li class="empty">{m.net_awaiting_player()}</li>
+      <div class="menu-form">
+        <label>
+          {m.menu_teams()}
+          <select
+            name="netTeams"
+            disabled={!host}
+            value={teams}
+            onchange={({ currentTarget }) => {
+              options.teams = TEAM_MODES.find((id) => id === currentTarget.value) ?? 'free';
+            }}
+          >
+            {#each TEAM_MODES as id (id)}
+              <option value={id}>{TEAM_LABELS[id]()}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
+      {#each tables as table, i (i)}
+        {#if i > 0}
+          <span class="versus">{m.menu_versus()}</span>
         {/if}
-      </ul>
+        <ul class="players">
+          {#each table as { id, seat } (id)}
+            <li class={{ empty: !seat }}>
+              <i style:background={cssColour(id)}></i>
+              {#if seat}
+                <b>{seat.name}</b>
+                <small>{[FURY_LABELS[seat.theme](), rolesOf(id)].filter(Boolean).join(', ')}</small>
+              {:else}
+                <button
+                  type="button"
+                  aria-label={m.net_seat_take({ colour: COLOUR_NAMES[colourOf(id)]() })}
+                  onclick={() => link?.say({ t: 'sit', seat: id })}
+                >
+                  {m.net_seat_free()}
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/each}
       {#if host}
         <button
           type="button"
           class="primary"
-          disabled={room.seats.length < 2}
+          disabled={!ready}
           onclick={() => link?.say({ t: 'begin' })}
         >
           {m.menu_start()}
         </button>
+        {#if !ready}
+          <p class="awaiting">
+            {room.seats.length < 2 ? m.net_awaiting_player() : m.net_one_team()}
+          </p>
+        {/if}
       {:else}
         <p class="awaiting">{m.net_awaiting_host()}</p>
       {/if}
@@ -179,7 +228,7 @@
     {#if room}
       <h3>{m.net_room()}</h3>
       <p class="room-code">{room.room}</p>
-      {#if room.seats.length < 2}
+      {#if room.seats.length < MAX_PLAYERS}
         <p>{m.net_invite()}</p>
         <div class="invitation">
           <input type="text" readonly value={invitation} aria-label={m.net_link()} />

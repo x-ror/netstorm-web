@@ -1,16 +1,12 @@
 <script lang="ts">
-  import { MAP_COLOURS, colourOf } from '../owner-colours.js';
+  import { FURY_LABELS } from '../options.js';
+  import { cssColour } from '../owner-colours.js';
   import { m } from '../paraglide/messages.js';
   import type { LineUpProps } from './contracts.js';
 
   /** Who fights whom: each side in the colour it has on the map, the teams one after the other. */
   let { entrants }: LineUpProps = $props();
 
-  const FURIES = { wind: m.fury_wind, rain: m.fury_rain, thunder: m.fury_thunder };
-  const HEX = 16;
-  const HEX_DIGITS = 6;
-  const css = (side: number) =>
-    `#${MAP_COLOURS[colourOf(side)].toString(HEX).padStart(HEX_DIGITS, '0')}`;
   const teams = $derived([...new Set(entrants.map(({ team }) => team))].sort((a, b) => a - b));
   /** With everybody for himself there are as many teams as sides: one list tells it. */
   const groups = $derived(
@@ -27,7 +23,9 @@
     {/if}
     <ul>
       {#each group as { id, name, theme } (id)}
-        <li><i style:background={css(id)}></i>{name} <small>{FURIES[theme]()}</small></li>
+        <li>
+          <i style:background={cssColour(id)}></i>{name} <small>{FURY_LABELS[theme]()}</small>
+        </li>
       {/each}
     </ul>
   {/each}

@@ -9,6 +9,7 @@ import {
   aiAlignment,
   alliesOf,
   battleSides,
+  teamOf,
   type Difficulty,
   W,
   type DefTable,
@@ -69,7 +70,7 @@ interface Fighter extends MissionPlayer {
   theme: PlayableTheme;
 }
 
-const COLOUR_NAMES: Record<SideColour, () => string> = {
+export const COLOUR_NAMES: Record<SideColour, () => string> = {
   blue: m.colour_blue,
   red: m.colour_red,
   white: m.colour_white,
@@ -141,6 +142,7 @@ function fight(defs: DefTable, options: MatchOptions, sides: readonly Fighter[])
  */
 export function createNetWorld(defs: DefTable, seats: readonly Seat[], settings: Settings): World {
   const options = normalizeOptions(settings, []);
+  const teams = seats.map(({ id }) => ({ id, team: teamOf(id, options.teams) }));
   const sides = seats.map(({ id, name, theme, known, altarLevel }) => ({
     id,
     name,
@@ -149,6 +151,7 @@ export function createNetWorld(defs: DefTable, seats: readonly Seat[], settings:
     tech: [...new Set([...MULTIPLAYER_TECH, ...known.filter((unit) => defs.has(unit))])],
     altarLevel,
     ai: false,
+    allies: alliesOf(teams, id),
   }));
   return fight(defs, options, sides);
 }

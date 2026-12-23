@@ -111,9 +111,14 @@ test('a room that is not there, taken or fought in is refused, and so is another
   assert.equal(await refused({ t: 'join', ...hello, kit, room: 'ZZZZZZ' }), 'no room');
   assert.equal(await refused({ t: 'join', ...hello, rules: 1, kit, room }), 'version');
   assert.equal(await refused({ t: 'open', ...hello, protocol: 0, kit, settings }), 'version');
-  const guest = await connect(address);
-  guest.say({ t: 'join', ...hello, kit, room });
-  await guest.until(({ t: type }) => type === 'room');
+  const guests = await Promise.all(Array.from({ length: 7 }, () => connect(address)));
+
+  for (const guest of guests) {
+    guest.say({ t: 'join', ...hello, kit, room });
+  }
+
+  const guest = guests[0]!;
+  await host.until((m) => m.t === 'room' && m.seats.length === 8);
   assert.equal(await refused({ t: 'join', ...hello, kit, room }), 'full');
   host.say({ t: 'begin' });
   await guest.until(({ t: type }) => type === 'start');
