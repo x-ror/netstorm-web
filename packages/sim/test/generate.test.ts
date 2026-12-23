@@ -204,10 +204,14 @@ test('a home has as many Edge Farms on any map, 20 to a chunk drawn', () => {
   assert.deepEqual(farmsOf({ mode: 'single' }), usual);
 });
 
-test('homes never touch, whatever the mode and however many there are', () => {
+test('a home is an island of its own, whatever it touches and however many there are', () => {
+  let touched = 0;
+
   for (const mode of MAP_MODES) {
     for (const [seed, size] of MAP_SIZES.entries()) {
       const { world } = worldOf(seed + 20, { mode, size, sides: sidesOf(8) });
+      const { isles } = world;
+      touched += isles.filter((isle, i) => isle && isles[i + 1] && isle !== isles[i + 1]).length;
 
       for (const id of world.players.keys()) {
         const home = [...homeIsland(world, id)];
@@ -216,4 +220,24 @@ test('homes never touch, whatever the mode and however many there are', () => {
       }
     }
   }
+
+  // The ground between the homes comes right up to them, as do the homes of a Duel of eight.
+  assert.ok(touched > 0);
+});
+
+test("ground that touches a home is joined to its Temple without a bridge, and is nobody's", () => {
+  const { world } = worldOf(2, { density: 'medium', sides: sidesOf(8) });
+  const joint = world.isles.findIndex(
+    (isle, i) =>
+      isle > 0
+      && isle <= 8
+      && world.isles[i + 1] === 9
+      && [i, i + 1].every((cell) => world.terrain[cell] === Terrain.Island),
+  );
+  assert.ok(joint > 0);
+  const owner = world.owner[joint]!;
+  assert.equal(owner, world.isles[joint]);
+  assert.equal(world.owner[joint + 1], 0);
+  assert.equal(world.attachedGround(owner)![joint + 1], 1);
+  assert.ok(!homeIsland(world, owner).has(joint + 1));
 });

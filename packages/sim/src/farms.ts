@@ -7,7 +7,7 @@
 import { battleField, reachOf, type Archipelago, type Rect } from './archipelago.js';
 import { syncRand } from './rng.js';
 import { H, W } from './state.js';
-import { islandChunks, shapeCells, type IslandSpec } from './terrain.js';
+import { AROUND, islandChunks, shapeCells, type IslandSpec } from './terrain.js';
 
 /* biome-ignore-start lint/style/noMagicNumbers: the constants of FUN_00402890 */
 const CHUNK = 16;
@@ -35,6 +35,8 @@ const DIAGONALS = [
 
 /** The farms of one island, or of the whole ground strewn between the homes. */
 interface Rim {
+  /** The ground there is when its farms grow, by islands; -1 for sky. */
+  ground: Int16Array;
   /** Whether a cell is of the island, by the chunk it lies in (FUN_00401660): ground that reaches
    * over into a chunk that is not the island's own grows no farm. */
   of: (x: number, y: number) => boolean;
@@ -52,8 +54,7 @@ const perChunk = (map: Archipelago): number => {
 
 const chunkOf = (x: number, y: number) => Math.floor(y / CHUNK) * W + Math.floor(x / CHUNK);
 
-function rims(specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
-  const taken = new Set(specs.flatMap(islandChunks).map(([cx, cy]) => cy * W + cx));
+function rims(ground: Int16Array, specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
   const list = specs.flatMap((spec): Rim[] => {
     const chunks = islandChunks(spec);
     const own = new Set(chunks.map(([cx, cy]) => cy * W + cx));
@@ -66,6 +67,7 @@ function rims(specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
     const ys = chunks.map(([, cy]) => cy);
     return [
       {
+        ground,
         of: (x, y) => own.has(chunkOf(x, y)),
         box: {
           x0: Math.min(...xs) * CHUNK,
@@ -80,10 +82,13 @@ function rims(specs: readonly IslandSpec[], map?: Archipelago): Rim[] {
     ];
   });
 
+  // The ground between the homes is one island here, and its farms grow before there are homes
+  // (0x4885da): the players' islands are laid down after it.
   if (map && map.mode !== 'single') {
     const box = battleField(map);
-    list.push({
-      of: (x, y) => !taken.has(chunkOf(x, y)),
+    list.unshift({
+      ground: ground.map((island) => (island < specs.length ? -1 : specs.length)),
+      of: () => true,
       box,
       target: ((box.x1 - box.x0) / CHUNK) * ((box.y1 - box.y0) / CHUNK) * perChunk(map),
       reach: ARCHIPELAGO_REACH,
@@ -105,30 +110,17 @@ export function growFarms(
   map?: Archipelago,
 ): Set<number> {
   const farms = new Set<number>();
-  const isle = (x: number, y: number) =>
-    x >= 0 && y >= 0 && x < W && y < H && ground[y * W + x]! >= 0 && !farms.has(y * W + x);
-  // The ground between the homes is one island here.
-  const island = (i: number) => Math.min(ground[i]!, specs.length);
-  // A rim cell: island with some sky or another island about it, as the rim frames of isle.type
-  // are.
-  const rim = (x: number, y: number) => {
-    const own = island(y * W + x);
 
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = x + dx;
-        const ny = y + dy;
-
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H || island(ny * W + nx) !== own) {
-          return true;
-        }
-      }
-    }
-
-    return false;
-  };
-
-  for (const { of, box, target, reach, seed } of rims(specs, map)) {
+  for (const { ground: land, of, box, target, reach, seed } of rims(ground, specs, map)) {
+    const isle = (x: number, y: number) =>
+      x >= 0 && y >= 0 && x < W && y < H && land[y * W + x]! >= 0 && !farms.has(y * W + x);
+    // A rim cell: island with some sky or another island about it, as the rim frames of isle.type
+    // are.
+    const rim = (x: number, y: number) =>
+      AROUND.some(([dx, dy]) => {
+        const [nx, ny] = [x + dx, y + dy];
+        return nx < 0 || ny < 0 || nx >= W || ny >= H || land[ny * W + nx] !== land[y * W + x];
+      });
     const { x0, y0, x1, y1 } = box;
     const side = 2 * reach + 1;
     const rng = { s: Math.imul(seed, SEED_STEP) >>> 0 };
@@ -140,7 +132,7 @@ export function growFarms(
     const plant = (x: number, y: number) => {
       const i = y * W + x;
 
-      if (x < 0 || y < 0 || x >= W || y >= H || !isle(x, y) || !of(x, y) || !rim(x, y)) {
+      if (!isle(x, y) || !of(x, y) || !rim(x, y)) {
         return false;
       }
 

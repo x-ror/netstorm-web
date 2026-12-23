@@ -172,7 +172,7 @@ export function createMission(
     if (island >= 0) {
       w.terrain[i] = Terrain.Island;
       w.owner[i] = lords[island]!;
-      // The ground strewn between the homes has one number.
+      // The islands strewn between the homes never touch each other: one number does for them.
       w.isles[i] = Math.min(island, specs.length) + 1;
     }
   }

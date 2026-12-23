@@ -739,12 +739,13 @@ function priestBars(
 
 /** What keeps a unit with its first cell at `corner` off one cell whatever its neighbours are:
  * something there already, or an island that is not the player's to build on. Open sky is no fault
- * here. */
+ * here, nor with `cleared` a building. */
 function cellFaults(
   world: WorldView,
   player: number,
   def: UnitDef,
   corner: readonly [number, number],
+  cleared = false,
 ): (x: number, y: number) => 'taken' | 'foreign' | null {
   let joined: Uint8Array | null | undefined;
   const open = (x: number, y: number) => {
@@ -756,7 +757,7 @@ function cellFaults(
   return (x, y) => {
     if (
       !world.inside(x, y)
-      || world.occupant[world.at(x, y)]
+      || (!cleared && world.occupant[world.at(x, y)])
       || priestBars(world, player, def, corner, [x, y])
       || world.residenceAt(x, y)
     ) {
@@ -822,6 +823,34 @@ export function siteFaults(
     cells: def.createsIsland && sky.length === def.footX * def.footY ? cells : [...cells, ...sky],
     foreign: foreign || (TRANSPORTS.has(def.cls) && sky.length > 0),
   };
+}
+
+/** The buildings that alone keep a unit from an island site, or null where something else does. */
+export function unitsOnSite(
+  world: WorldView,
+  player: number,
+  def: UnitDef,
+  x0: number,
+  y0: number,
+): number[] | null {
+  const fault = cellFaults(world, player, def, [x0, y0], true);
+  const found = new Set<number>();
+
+  for (let y = y0; y < y0 + def.footY; y++) {
+    for (let x = x0; x < x0 + def.footX; x++) {
+      if (fault(x, y) || world.terrain[world.at(x, y)] !== Terrain.Island) {
+        return null;
+      }
+
+      const unit = world.occupant[world.at(x, y)]!;
+
+      if (unit !== 0) {
+        found.add(unit);
+      }
+    }
+  }
+
+  return [...found];
 }
 
 /** "You can build units on your home island, on any un-owned island connected by bridges, or off of

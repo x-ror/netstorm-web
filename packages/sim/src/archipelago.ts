@@ -55,11 +55,9 @@ export const HOME_SHAPE = 7;
 /** The chunks 7 and 8 of the map are the middle; a home is so many chunks off to its side. */
 const MIDDLE = 7;
 const MIDDLE_END = 9;
-/** Chunks from the middle to a home of a Duel, whatever the Map Size (FUN_00435fe0). Those of
- * players 5 to 8 are put one farther, as they would touch the rest (invented: there they are no
- * farther, but each island is known by a number of its own). */
+/** Chunks from the middle to a home of a Duel, whatever the Map Size (FUN_00435fe0). With more than
+ * four players the homes stand side by side. */
 const DUEL_SIZE = 2;
-const DUEL_CORNER = 3;
 /** Chunks the ground of a Wide Divide reaches west and east of the middle, and the least per cent of
  * ground there for each chunk it reaches north and south (0x4f5d65). */
 const DIVIDE_WIDTH = 6;
@@ -81,9 +79,6 @@ const SEEDS_SALT = 93;
 const GROWTH_SALT = 443;
 /** A cell of ground stays while its neighbours weigh more: two beside it, one on a diagonal. */
 const LONELY = 4;
-/** Cells of sky kept between a home and the ground strewn. The original keeps none, but tells the
- * islands apart by a number of their own; here ground that touches is one island (invented). */
-const SHORE = 2;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 type Layout = Pick<Archipelago, 'size' | 'mode'>;
@@ -91,8 +86,7 @@ type Layout = Pick<Archipelago, 'size' | 'mode'>;
 /** The top left chunk of a player's home. */
 export function homeChunk(player: number, { size, mode }: Layout): [cx: number, cy: number] {
   const [dx, dy] = AROUND[HOME_DIRECTIONS[player - 1]!]!;
-  const duel = dx && dy ? DUEL_CORNER : DUEL_SIZE;
-  const away = mode === 'duel' ? duel : size;
+  const away = mode === 'duel' ? DUEL_SIZE : size;
   return [MIDDLE + dx * away, MIDDLE + dy * away];
 }
 
@@ -220,8 +214,8 @@ function growGround(land: Uint8Array, square: Rect, { coverage, seed }: Archipel
 /** No ground where a home is (FUN_004f54d0). */
 function clearHome(land: Uint8Array, home: IslandSpec): void {
   for (const [cx, cy] of islandChunks(home)) {
-    for (let y = cy * CHUNK - SHORE; y < (cy + 1) * CHUNK + SHORE; y++) {
-      land.fill(0, y * W + cx * CHUNK - SHORE, y * W + (cx + 1) * CHUNK + SHORE);
+    for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) {
+      land.fill(0, y * W + cx * CHUNK, y * W + (cx + 1) * CHUNK);
     }
   }
 }
