@@ -168,6 +168,9 @@ export const SACRIFICE = { first: 15, frames: 74, frame: 0.12 } as const;
 const ICE_CANNON_FRAMES = 3;
 const ICE_CANNON_FRAME = 0.08;
 const THUNDER_CANNON_FRAMES = 9;
+/** Of the Thunder Cannon's nine frames, the first to the sixth of its charge are no more than the
+ * light that climbs its neck, and go over the gun at rest; from the seventh on each is the whole gun. */
+const THUNDER_CANNON_WHOLE = 7;
 /** The frames of a Sun Barricade's post, and of an Acid Barricade's with the ticks of each. */
 const SUN_POST = 9;
 const ACID_POST = 3;
@@ -747,12 +750,13 @@ function buildingSlot(b: DeepReadonly<Building>, tick: number, scene: Scene): Sl
       const at = turnTo(scene.aims, b.id, b.barrel < 0 ? rest : b.barrel, CROSSBOW_BEARINGS.length);
       return [b.type, at * CROSSBOW.shot + crossbowFrame(tick - gun.fired)];
     }
-    case 'thundercannon':
+    case 'thundercannon': {
+      const frame = thunderCannonFrame(tick - gunOf(scene.guns, b, tick, world).fired);
       return [
         b.type,
-        b.facing * THUNDER_CANNON_FRAMES
-          + thunderCannonFrame(tick - gunOf(scene.guns, b, tick, world).fired),
+        b.facing * THUNDER_CANNON_FRAMES + (frame < THUNDER_CANNON_WHOLE ? 0 : frame),
       ];
+    }
     case 'thunderarcher':
       // It fires lightning without a frame of its own (GunAnim.cpp, FUN_0047e150).
       return [b.type, 0];
@@ -1073,6 +1077,13 @@ export function overlayOf(
     }
 
     return entity.barrel < 0 ? null : [entity.type, entity.barrel];
+  }
+
+  if (entity.type === 'thundercannon') {
+    const frame = thunderCannonFrame(tick - gunOf(guns, entity, tick, world).fired);
+    return frame > 0 && frame < THUNDER_CANNON_WHOLE
+      ? [entity.type, entity.facing * THUNDER_CANNON_FRAMES + frame]
+      : null;
   }
 
   // A Dust Devil forming beside its Devil Maker before it is let go.

@@ -36,7 +36,7 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   daisextraframes: 90, // an Altar's Upgrade: Level 1 to 2, then 2 to 3
   playerbanner: 8, // the flag of each player over his units (F7)
   altar: 89,
-  windarcher: 80,
+  windarcher: 100, // five frames for each of twenty bearings
   anim: 88,
   bolt: 20,
   raincannonmissile: 29,

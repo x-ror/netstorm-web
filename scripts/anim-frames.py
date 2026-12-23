@@ -49,7 +49,7 @@ SLOTS = {
     "daisextraframes": 90,  # an Altar's Upgrade: Level 1 to 2, then 2 to 3
     "playerbanner": 8,  # the flag of each player over his units (F7)
     "altar": 89,  # its horns, the captive struggling between them, then the sacrifice
-    "windarcher": 80,  # for each facing: five frames of a shot, then twenty of turning
+    "windarcher": 100,  # five frames of a shot for each of twenty bearings
     "anim": 88,  # the explosions: two large ones, a middling one and a small one
     "bolt": 20,  # the missiles, a frame for each bearing
     "raincannonmissile": 29,
