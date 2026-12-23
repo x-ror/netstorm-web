@@ -57,7 +57,7 @@ export interface AiParams {
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: the tuning tables of the opponent */
-/** A computer side of a mission, whose header turns its abilities on and off. */
+/** The set the ranks are measured from; a move asked for without a rank is made by it. */
 export const CAMPAIGN: Readonly<AiParams> = {
   moveSeconds: 5,
   reactionMoves: 1,

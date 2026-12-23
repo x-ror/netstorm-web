@@ -288,7 +288,6 @@ export class World {
       alive: true,
       allies: [...allies].sort((a, b) => a - b),
       income,
-      start: storm,
       advantage: advantage && { ...advantage },
       altarLevel,
       ai,

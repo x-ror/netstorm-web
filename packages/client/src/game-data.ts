@@ -93,8 +93,8 @@ export function outcome(
   return world.hostile(world.winner, me) ? 'lost' : 'won';
 }
 
-/** aiTimeBetweenMoves of the campaign missions that leave it out; most set 6. */
-export const DEFAULT_AI_DELAY = 6;
+/** aiTimeBetweenMoves of a mission that leaves it out (FUN_00404c70). */
+export const DEFAULT_AI_DELAY = 3;
 
 /** Fields of a unit that `loadDefs` reads; the rest of the extraction is not shipped. */
 const UNIT_FIELDS = [
@@ -233,15 +233,15 @@ function sidesOf(header: Record<string, unknown>): Record<string, MissionSide> {
     const ai = {
       ...(denied.has('!COLLECT_STORM_POWER') ? { collect: false } : {}),
       ...(denied.has('!ATTACH_TO_ENEMY_ISLAND') ? { attack: false } : {}),
-      ...(denied.has('!SACRIFICE_ENEMY_PRIEST') ? { capture: false } : {}),
+      ...(denied.has('!SACRIFICE_ENEMY_PRIEST') ? { sacrifice: false } : {}),
       ...(denied.has('!CONCENTRATE_FIRE') ? { concentrate: false } : {}),
       ...(denied.has('!ENCIRCLE_ENEMY_ISLAND') ? { encircle: false } : {}),
       ...(denied.has('!STOP_COLLECTING_FROM_DANGEROUS_GEYSERS') ? { avoidDanger: false } : {}),
       ...(denied.has('!USE_PRIEST_TO_COLLECT') ? { priestCollects: false } : {}),
+      ...(denied.has('!REPEAT_SUCCESSFUL_DROPS') ? { repeat: false } : {}),
       ...(count('collectors') === undefined ? {} : { transports: count('collectors')! }),
       ...(count('geyserattachments') === undefined ? {} : { geysers: count('geyserattachments')! }),
       ...(count('enemy') === undefined ? {} : { enemy: count('enemy')! }),
-      ...(count('salvagechance') === undefined ? {} : { wreckChance: count('salvagechance')! }),
     };
     return {
       ...(typeof name === 'string' && name ? { name: name.split('\n')[0] } : {}),

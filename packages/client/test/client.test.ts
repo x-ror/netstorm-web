@@ -877,8 +877,8 @@ test('a mission gives its computer sides their orders, income and pace, and its 
   });
   assert.equal(side('enemyterritory', 3).delay, 4);
   assert.equal(side('guardmyback', 3).ai?.enemy, 2);
-  // "aiSalvageChance = 100": of 10,000, for a unit about to fall.
-  assert.equal(side('runforithard', 2).ai?.wreckChance, 100);
+  assert.equal(side('dissolvedalliance', 3).ai?.repeat, false);
+  assert.equal(side('thunderingpower', 2).delay, 2);
   // The first mission: one collector, one geyser, a Priest who carries no crystals, and the keys
   // this AI has no use for dropped.
   assert.deepEqual(side('thewarbegins', 2).ai, {

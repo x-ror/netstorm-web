@@ -38,7 +38,7 @@ function aiMove(view: WorldView, options: AiOptions, memory?: AiMemory): Command
 
 ### 1.1 Хід і частота
 
-Хід раз на `params.moveSeconds` (від 6 с у Лицаря до 2 с у Безсмертного, у місії 5; місійний `aiTimeBetweenMoves` має пріоритет, якщо заданий). За хід дозволено до `params.actionsPerMove` будівництв (від 2 до 10), по одному на тип (бо `UNIT_REFRESH`), і один сегмент на кожну активну голову мосту (до `params.bridgeHeads`). Це прибирає стелю «один юніт за 6 с» (A-4) і дає складності чесний важіль: людина теж обмежена лише `UNIT_REFRESH` і швидкістю рук.
+Хід раз на `params.moveSeconds` (від 6 с у Лицаря до 2 с у Безсмертного). За хід дозволено до `params.actionsPerMove` будівництв (від 2 до 10), по одному на тип (бо `UNIT_REFRESH`), і один сегмент на кожну активну голову мосту (до `params.bridgeHeads`). Це прибирає стелю «один юніт за 6 с» (A-4) і дає складності чесний важіль: людина теж обмежена лише `UNIT_REFRESH` і швидкістю рук.
 
 ### 1.2 Пам'ять
 
@@ -179,7 +179,7 @@ function aiMove(view: WorldView, options: AiOptions, memory?: AiMemory): Command
 | `concentrate` | 1 | 2 | 3 | стрільців на клітинку жерця |
 | ~~`salvageChance`~~ | — | — | — | прибрано 2026-12-23: оригінал простоюючих не розбирає |
 
-Місійні `aiTimeBetweenMoves`, `aiCollectors`, `aiGeyserAttachments`, `aiSalvageChance`, `aiAbility` перекривають відповідні поля; `aiAbility` з TODO стає повністю підтриманим. Ранг вибирається в меню сутички; кампанія грає набором `CAMPAIGN`, якщо місія не каже інакше.
+Ранг вибирається в меню сутички. За сторони місій цей ШІ не грає: там ШІ оригіналу ([ai-original.md](ai-original.md)).
 
 ## 9. Тести й перевірка
 

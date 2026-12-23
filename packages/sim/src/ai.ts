@@ -1,25 +1,18 @@
 /**
- * A simple computer opponent. It reads the world through the read-only view and returns commands,
- * which the caller submits like a player's: the commands, not this code, go into a replay, so
- * changing the AI never breaks recorded matches. It keeps no state and draws no random numbers.
+ * The computer opponent. It reads the world through the read-only view and returns commands, which
+ * the caller submits like a player's: the commands, not this code, go into a replay, so changing the
+ * AI never breaks recorded matches. What it carries from one move to the next is in `AiMemory`.
  *
- * Invented behaviour, not the original's AI: the mission files only name its options
- * (COLLECT_STORM_POWER, ATTACH_TO_ENEMY_ISLAND, aiTimeBetweenMoves, …), not how it plays. Each move
- * it does the first of: send idle transports to geysers; carry off a downed enemy priest; walk its
- * priest to a captive on its altar; lay a bridge toward the nearest free geyser, or toward the enemy
- * Temple once none is left; put a shooter near the bridge head or a Generator when energy runs out.
- * It also sends Aerial Transports to geysers no bridge reaches, lays an air base within reach of
- * the enemy, answers enemy air with anti-air guns, and closes its bridge head with a barrier.
- * One of its transports fetches a Spell from an Obelisk it can reach and casts it when enough
- * stands in range, and its Priest raises an Outpost on unowned ground its transports can walk to.
- * Its Priest raises a Workshop for each Fury it knows units of, it fills their Production Slots,
- * shooters first, and Upgrades a full Workshop once Storm Power is plenty. Between builds the
- * Priest carries crystals from a geyser out of the enemy's fire. Its guns face the
- * enemy: they stand at its bridge heads nearest him, never by a geyser he is not at.
+ * There are two. The sides of a mission are played by the original's, ported from its code
+ * (ai/original.ts). Those of a skirmish are played by the one below, whose behaviour is invented:
+ * only its nine ranks and what they are given are the original's (ai/params.ts). It does several
+ * things a move: defends, buys transports, joins geysers, pushes for the enemy once its guns
+ * outweigh his, besieges his Temple, carries his fallen Priest off and sacrifices him.
  */
 import type { Command, CommandError } from './commands.js';
 import { ALARM_DISTANCE, defendScore, pushing, type Pressure } from './ai/goals.js';
-import { LOSS_MOVES, random, remember, type AiMemory } from './ai/memory.js';
+import { createAiMemory, LOSS_MOVES, random, remember, type AiMemory } from './ai/memory.js';
+import { originalMove, type OriginalOptions } from './ai/original.js';
 import { hoarding, useful, wantedTransports, worth } from './ai/economy.js';
 import { CAMPAIGN, DIFFICULTY, type AiParams, type Difficulty } from './ai/params.js';
 import { skyCosts, threatMap, type ThreatMap } from './ai/threat.js';
@@ -100,37 +93,13 @@ const UPGRADE_SAVINGS = 1000;
 /** Classes the Priest builds: one at a time, or the second order calls him off the first. */
 const PRIEST_BUILT: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);
 
-/**
- * How a mission sets its computer sides up, from the keys of its header. The original's AI is not
- * read; these are the keys this one can honour.
- */
-export interface AiOptions {
-  player: number;
-  /** `!COLLECT_STORM_POWER`: false keeps it from mining geysers and buying transports. */
-  collect?: boolean;
-  /** `!ATTACH_TO_ENEMY_ISLAND`: false keeps its bridge away from the enemy. */
-  attack?: boolean;
-  /** `!SACRIFICE_ENEMY_PRIEST`: false keeps its transports from a fallen enemy Priest. */
-  capture?: boolean;
-  /** `aiCollectors`: transports it keeps. */
-  transports?: number;
-  /** `aiGeyserAttachments`: geysers it joins to its ground before it turns to the enemy. */
-  geysers?: number;
-  /** `aiNEnemy`: the side it goes for while that side stands. */
-  enemy?: number;
-  /** The rank chosen for a skirmish; a side of a mission has none and plays as `CAMPAIGN`. */
+/** How a computer side is set up: in a mission by the keys of its header, in a skirmish by the rank
+ * chosen for it. */
+export interface AiOptions extends OriginalOptions {
+  /** Played as the original's computer plays (ai/original.ts): every side of a mission. */
+  original?: boolean;
+  /** The rank chosen for a skirmish; without one it plays as `CAMPAIGN`. */
   difficulty?: Difficulty;
-  /** `aiSalvageChance`: of 10,000, the chance that a unit about to fall is salvaged each time it
-   * is looked at. */
-  wreckChance?: number;
-  /** `!CONCENTRATE_FIRE`: false has it content with one gun on the enemy's Priest. */
-  concentrate?: boolean;
-  /** `!ENCIRCLE_ENEMY_ISLAND`: false has it grow one bridge a move. */
-  encircle?: boolean;
-  /** `!STOP_COLLECTING_FROM_DANGEROUS_GEYSERS`: false sends transports to geysers under fire. */
-  avoidDanger?: boolean;
-  /** `!USE_PRIEST_TO_COLLECT`: false keeps its Priest from carrying crystals between builds. */
-  priestCollects?: boolean;
 }
 
 /** Takes the AI's reasons, a line at a time, for a person who reads why it did what it did. */
@@ -148,7 +117,10 @@ export function aiMove(
   memory?: AiMemory,
   explain?: AiExplain,
 ): Command[] {
-  return aiMoveOn(withAnswersKept(world), options, memory, explain);
+  const kept = withAnswersKept(world);
+  return options.original
+    ? originalMove(kept, options, memory ?? createAiMemory(), explain)
+    : aiMoveOn(kept, options, memory, explain);
 }
 
 /**
@@ -374,7 +346,7 @@ function aiMoveOn(
   }
 
   if (memory) {
-    salvageWrecks(world, move, memory, options.wreckChance ?? params.wreckChance);
+    salvageWrecks(world, move, memory, params.wreckChance);
     because('a unit about to fall: salvaged before the enemy has it');
   }
 

@@ -396,14 +396,16 @@ test('a side with an income is given its Storm Power every second', () => {
   }
 
   assert.equal(copy.players.get(3)!.storm, 100 + 3 * 8);
-  // No more is given once it has 1800 above what it began with.
-  copy.players.get(3)!.storm = 100 + 1800 - 1;
+  // No more is given once it has 1800 above what the dearest unit it knows costs.
+  const dearest = copy.defs.get('sunwalker')!.cost;
+  copy.players.get(3)!.tech.add('sunwalker');
+  copy.players.get(3)!.storm = dearest + 1800 - 1;
 
   for (let i = 0; i < 3 * TPS; i++) {
     copy.step();
   }
 
-  assert.equal(copy.players.get(3)!.storm, 100 + 1800 - 1 + 8);
+  assert.equal(copy.players.get(3)!.storm, dearest + 1800 - 1 + 8);
 });
 
 test('a high rank earns more, draws and lays faster and holds more pieces, and a snapshot keeps it', () => {
@@ -470,13 +472,15 @@ test('a unit about to fall is salvaged, and a Workshop below half is Upgraded to
   const made = world.spawnBuilding('sunarcher', 2, 150, 84);
   Object.assign(made, { hp: 1, rising: 5 });
   workshop.hp = Math.floor(workshop.hpMax * 0.49);
-  const move = (wreckChance: number) =>
-    aiMove(world.view(), { player: 2, wreckChance }, createAiMemory());
-  const salvaged = (wreckChance: number) =>
-    move(wreckChance).flatMap((c) => (c.t === 'salvage' ? [c.target] : []));
-  assert.deepEqual(salvaged(10_000), [wreck.id]);
-  assert.deepEqual(salvaged(0), []);
-  assert.ok(move(0).some((c) => c.t === 'upgradeWorkshop' && c.workshop === workshop.id));
+  const move = (_: unknown, seed: number) =>
+    aiMove(world.view(), { player: 2, difficulty: 'immortal' }, createAiMemory(seed + 1));
+  // A matter of chance: only ever the wreck, and not every time.
+  const salvaged = Array.from({ length: 40 }, move).map((commands) =>
+    commands.flatMap((c) => (c.t === 'salvage' ? [c.target] : [])),
+  );
+  assert.deepEqual([...new Set(salvaged.flat())], [wreck.id]);
+  assert.ok(salvaged.some((targets) => !targets.length));
+  assert.ok(move(null, 0).some((c) => c.t === 'upgradeWorkshop' && c.workshop === workshop.id));
 });
 
 test('with the geysers it is asked for, the AI bridges to the enemy, unless told to keep off him', () => {
