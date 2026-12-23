@@ -29,7 +29,7 @@ import { burn, burners, rise, streaksOf, type Spark } from '../src/burning.js';
 import { scatter, type Piece } from '../src/shrapnel.js';
 import { createAlarm } from '../src/alarm.js';
 import { MUZZLES } from '../src/muzzles.js';
-import { colourOf, paint, paintOf, SIDE_COLOURS } from '../src/owner-colours.js';
+import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS } from '../src/owner-colours.js';
 import { createMatchWorld, ENEMY, ME } from '../src/setup.js';
 import { DEFAULT_OPTIONS, MAX_STORM, normalizeOptions, opponentOf } from '../src/options.js';
 import { contract } from '../src/ui/contracts.js';
@@ -1089,8 +1089,8 @@ const pixels = () => new Uint8ClampedArray([185, 123, 71, 255, 178, 103, 54, 255
 test('rims and bridge rails take the colour of their side; other pictures keep theirs', () => {
   assert.equal(paintOf('shore:wind:3'), 'rim');
   assert.equal(paintOf('slot:bridge:41'), 'rail');
-  assert.equal(paintOf('slot:bridgeconnector:2'), 'rail');
-  assert.equal(paintOf('slot:priest:0'), null);
+  assert.equal(paintOf('slot:bridgeconnector:2'), 'cloth');
+  assert.equal(paintOf('slot:suntower:0'), null);
   const rim = pixels();
   paint(rim, 'rim', 'red');
   assert.deepEqual(Array.from(rim.slice(0, 3)), [119, 9, 9]);
@@ -1109,6 +1109,20 @@ test('every side has a colour of its own, by its number and not by who it is wit
     return rim.slice(0, 3).join();
   });
   assert.equal(new Set(rims).size, SIDE_COLOURS.length);
+});
+
+test('what a unit wears turns the colour of its side, and a gun wears none', () => {
+  assert.equal(paintOf('slot:sunwalker:3'), 'cloth');
+  assert.equal(paintOf('slot:windballoon:0'), 'airship');
+  assert.equal(paintOf('slot:suncannon:0'), null);
+  assert.equal(paintOf('ground:neutral:0'), null);
+  // A grey of a Priest's robe, and the brown of the skin beside it.
+  const robe = () => new Uint8ClampedArray([0x52, 0x52, 0x6b, 255, 0xc1, 0x87, 0x50, 255]);
+  const red = robe();
+  paint(red, 'cloth', 'red');
+  assert.deepEqual([...red], [0xc9, 0x9b, 0x8d, 255, 0xc1, 0x87, 0x50, 255]);
+  assert.ok(isWorn(robe(), 'cloth'));
+  assert.ok(!isWorn(new Uint8ClampedArray([0xc1, 0x87, 0x50, 255]), 'cloth'));
 });
 
 test('the HUD is built as plain data from the world and the tool in hand', () => {

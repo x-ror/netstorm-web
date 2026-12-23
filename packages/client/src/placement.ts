@@ -29,6 +29,7 @@ import {
 import { MANA_BOLTS, overlayOf, slotOf, type Gun } from './animations.js';
 import { hotSpots } from './assets.js';
 import { pixelsOf } from './burning.js';
+import { colourOf } from './owner-colours.js';
 import { m } from './paraglide/messages.js';
 import { VisualStates } from './presentation.js';
 import { project, TH, TW } from './projection.js';
@@ -243,6 +244,9 @@ export function createPreview(options: {
 
   /** The pictures the unit is made of, each on its place on the map. */
   function pictures(what: Placement): Sprite[] {
+    const frameOf = ([type, slot]: readonly [string, number]) =>
+      textures.get(`slot:${type}:${slot}:${colourOf(what.player)}`)
+      ?? textures.get(`slot:${type}:${slot}`);
     const { def, x, y } = what;
     const unit = standIn(def, what.player, x, y, what.facing);
     const guns = new Map<number, Gun>();
@@ -255,9 +259,8 @@ export function createPreview(options: {
       launches: new Map(),
     });
     const over = overlayOf(unit, world.tick, world, guns);
-    const own =
-      (slot && textures.get(`slot:${slot[0]}:${slot[1]}`)) ?? textures.get(textureKey(unit));
-    const laid = over && textures.get(`slot:${over[0]}:${over[1]}`);
+    const own = (slot && frameOf(slot)) ?? textures.get(textureKey(unit));
+    const laid = over && frameOf(over);
     const stands = unit.kind === 'building';
     const [inX, inY] = hotFeet.get(def.id) ?? [0, 0];
 
