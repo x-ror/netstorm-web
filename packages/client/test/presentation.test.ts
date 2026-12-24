@@ -9,7 +9,7 @@ import {
   VisualStates,
 } from '../src/render/presentation.js';
 import { slotOf } from '../src/render/animations.js';
-import { physicalPixel } from '../src/render/camera.js';
+import { physicalPixel, standAt } from '../src/render/camera.js';
 import { StreamBatch } from '../src/render/stream-batch.js';
 import { Comet } from '../src/render/comet.js';
 import { fixture, frames } from './drawn-world.js';
@@ -22,6 +22,23 @@ test('physical-pixel snapping is bounded at DPR 1, 1.5 and 2, including negative
       assert.ok(Math.abs(snapped * density - Math.round(snapped * density)) < 1e-10);
     }
   }
+});
+
+test('no half of a map pixel falls between two pixels of the screen, at any zoom', () => {
+  for (const density of [1, 1.25, 1.5, 2]) {
+    for (const zoom of [0.5, 1, 2, 3, 4]) {
+      for (const pan of [-301.7, -1, 0, 0.4, 77]) {
+        for (let half = 0; half < 8; half++) {
+          const at = (standAt(pan, density) + ((half / 2) * zoom) / density) * density;
+          const past = at - Math.floor(at);
+          assert.ok(Math.abs(past - 0.5) > 0.1, `${at} at ${density}, zoom ${zoom}`);
+        }
+      }
+    }
+  }
+
+  // Panning from where the camera stands does not carry it off by the way.
+  assert.equal(standAt(standAt(40, 1), 1), standAt(40, 1));
 });
 
 test('stream geometry grows, reuses storage, caps segments and cancels without stale streaks', () => {

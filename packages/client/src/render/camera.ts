@@ -13,10 +13,20 @@ export function physicalPixel(value: number, density: number): number {
   return Math.round(value * density) / density;
 }
 
+/** How far off a whole physical pixel the camera stands. At the zoom of a half every other cell would
+ * else begin right between two pixels, and which of them the graphics card takes is chance: the
+ * ground trembled as the map was moved. No half or quarter of a pixel falls between two with this. */
+const OFF_PIXEL = 0.125;
+
+/** Where the camera stands for a pan to `value`, beside the nearest physical pixel. */
+export function standAt(value: number, density: number): number {
+  return physicalPixel(value, density) + OFF_PIXEL / density;
+}
+
 /** The displayed transform is also the transform used by input and the minimap. */
 export function moveCamera(camera: Container, x: number, y: number): void {
   const density = window.devicePixelRatio || 1;
-  camera.position.set(physicalPixel(x, density), physicalPixel(y, density));
+  camera.position.set(standAt(x, density), standAt(y, density));
 }
 
 /** The zoom levels in CSS pixels on this screen. */
