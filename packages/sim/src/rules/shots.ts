@@ -7,6 +7,7 @@ import type { World } from '../world.js';
 import { airborne, targetable, centre2 } from './aiming.js';
 import { LIGHTNING, PER_CENT } from './combat.js';
 import { damage } from './damage.js';
+import type { Mark } from './reach.js';
 
 /** A missile that has no gun behind it any more deals this share of the Ice Cannon's damage rate,
  * whichever gun fired it, and so does a ricochet (Missile.cpp). */
@@ -27,17 +28,15 @@ const MISSILE_SPEED = 20;
  * hit is at once. */
 export function missileTicks(
   gun: { type: string; x: number; y: number; fx: number; fy: number },
-  target: { kind: string; x: number; y: number; fx?: number; fy?: number },
+  { x, y, fx = 1, fy = 1 }: Mark,
 ): number {
   if (LIGHTNING.has(gun.type)) {
     return 0;
   }
 
-  const width = target.kind === 'building' ? (target.fx ?? 1) : 1;
-  const height = target.kind === 'building' ? (target.fy ?? 1) : 1;
   // Doubled centres, as centre2.
-  const dx = target.x + target.x + width - (gun.x + gun.x + gun.fx);
-  const dy = target.y + target.y + height - (gun.y + gun.y + gun.fy);
+  const dx = x + x + fx - (gun.x + gun.x + gun.fx);
+  const dy = y + y + fy - (gun.y + gun.y + gun.fy);
   const cells = Math.sqrt(dx * dx + dy * dy) / 2;
   const speed = FAST_MISSILES.has(gun.type) ? FAST_SPEED : MISSILE_SPEED;
   return Math.max(1, Math.round((cells / speed) * TPS));

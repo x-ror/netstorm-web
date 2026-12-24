@@ -5,6 +5,8 @@ import {
   TPS,
   WEAR_CRACKED,
   Terrain,
+  W,
+  H,
   isBridge,
   type Building,
   type Entity,
@@ -12,10 +14,45 @@ import {
 } from '../state.js';
 import { damage } from './damage.js';
 import { targetable } from './aiming.js';
+import { FLYER_SCALE } from './reach.js';
+
+type Point = readonly [number, number];
+
+/** Where a flyer keeps from the middle of its base and of its target, in hundredths of a cell. */
+interface Flight {
+  /** When it has just left its base. */
+  start: Point;
+  /** Over its base, with nothing to strike or to refuel. */
+  home: Point;
+  /** Over its target. */
+  strike: Point;
+}
 
 // From flyer.cpp of netstorm.game 10.82 and the help.
-/** A flyer's place is kept in hundredths of a cell, since it flies in a straight line. */
-export const FLYER_SCALE = 100;
+/* biome-ignore-start lint/style/noMagicNumbers: offsets read from the original */
+/**
+ * The board has no height: a flyer truly is as far north of what it is over as it is drawn above it,
+ * and there guns find it. FUN_0046e060 and FUN_0046e4f0 launch it, the methods of its type from
+ * 0x4709b0, 0x470d10 and 0x471090 hold the rest.
+ */
+const FLIGHTS: Readonly<Record<string, Flight>> = {
+  [WHIRLIGIG]: { start: [195, -150], home: [200, -250], strike: [200, -400] },
+  [MAN_O_WAR]: { start: [100, -50], home: [100, 0], strike: [100, 0] },
+};
+/** Several flyers over one target spread out, in the order they took it: to a cell north of their
+ * place, and to a cell west and east of it a cell south (the table at 0x5fcc84). A lone one is the
+ * first of them; over a target of a single cell it keeps to its place (FUN_0046b930). */
+const SPREAD: readonly Point[] = [
+  [0, -100],
+  [-100, 100],
+  [100, 100],
+];
+/** From a Man o' War to the middle of the ground it hunts (FUN_0046c890). */
+const PROWL: Point = [-150, 50];
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
+const NONE: Point = [0, 0];
+/** A Dust Devil spins on the ground itself. */
+const GROUNDED: Flight = { start: NONE, home: NONE, strike: NONE };
 /** The flyer each air base makes. */
 const FLYER_OF: Readonly<Record<string, string>> = {
   sunaviary: WHIRLIGIG,
@@ -87,12 +124,38 @@ export function tickAirBase(world: World, b: Building): void {
   }
 }
 
-type Point = readonly [number, number];
+/** A point so far from another, in hundredths of a cell, and still on the board. */
+function off(at: Point, by: Point): [number, number] {
+  const keep = (v: number, size: number) =>
+    Math.min(Math.max(v, FLYER_SCALE), (size - 1) * FLYER_SCALE);
+  return [keep(at[0] + by[0], W), keep(at[1] + by[1], H)];
+}
+
+function flightOf(type: string): Flight {
+  return FLIGHTS[type] ?? GROUNDED;
+}
+
+/** Where a flyer of this type is when it has just gone up from a base or a caster with this
+ * middle. */
+export function launchSpot(type: string, from: Point): [number, number] {
+  return off(from, flightOf(type).start);
+}
+
+/** The cell a flyer is in: its place is the far corner of its own cell. */
+export function cellOf(at: number): number {
+  return Math.ceil(at / FLYER_SCALE) - 1;
+}
+
+/** From the middle of a target to a flyer of this type that strikes it, in cells. */
+export function strikeHeight(type: string): Point {
+  const [east, south] = flightOf(type).strike;
+  return [east / FLYER_SCALE, south / FLYER_SCALE];
+}
 
 /** The middle of an entity, in hundredths of a cell. */
 function middle(e: Entity): Point {
   if (e.kind === 'flyer') {
-    return [e.px, e.py];
+    return [e.px - FLYER_SCALE / 2, e.py - FLYER_SCALE / 2];
   }
 
   const width = e.kind === 'building' ? e.fx : 1;
@@ -109,7 +172,40 @@ function distance(a: Point, b: Point): number {
 
 /** The point a flyer hunts around: a Man o' War itself, the others where they were launched. */
 function ground(f: Flyer): Point {
-  return f.type === MAN_O_WAR ? [f.px, f.py] : [f.hx, f.hy];
+  return f.type === MAN_O_WAR ? [f.px + PROWL[0], f.py + PROWL[1]] : [f.hx, f.hy];
+}
+
+/** How far a flyer keeps from its place over a target for the others that took it before. */
+function apart(world: World, f: Flyer, target: Entity): Point {
+  if (target.kind !== 'building' || target.fx * target.fy === 1) {
+    return NONE;
+  }
+
+  let before = 0;
+
+  for (const e of world.entities.values()) {
+    if (
+      e.kind === 'flyer'
+      && e.target === target.id
+      && (e.since < f.since || (e.since === f.since && e.id < f.id))
+    ) {
+      before++;
+    }
+  }
+
+  return SPREAD[before] ?? NONE;
+}
+
+/** Where a flyer strikes a target from. */
+function over(world: World, f: Flyer, target: Entity): Point {
+  const [east, south] = flightOf(f.type).strike;
+  const [aside, down] = apart(world, f, target);
+  return off(middle(target), [east + aside, south + down]);
+}
+
+/** Where a flyer waits over its base, and a Whirligig refuels. */
+function berth(f: Readonly<Flyer>): Point {
+  return off([f.hx, f.hy], flightOf(f.type).home);
 }
 
 function reach(world: World, f: Flyer): number {
@@ -183,8 +279,8 @@ function fly(world: World, f: Flyer, to: Point): boolean {
     f.py += Math.round(((to[1] - f.py) * step) / left);
   }
 
-  f.x = Math.floor(f.px / FLYER_SCALE);
-  f.y = Math.floor(f.py / FLYER_SCALE);
+  f.x = cellOf(f.px);
+  f.y = cellOf(f.py);
   return left <= step;
 }
 
@@ -259,7 +355,8 @@ function refuel(world: World, f: Flyer): void {
 
 /** Whether this flyer stands on its base to refuel. */
 export function refuelling(f: Readonly<Flyer>): boolean {
-  return f.returning && f.px === f.hx && f.py === f.hy;
+  const [x, y] = berth(f);
+  return f.returning && f.px === x && f.py === y;
 }
 
 /** The share a flyer has left of its time in the air. A Whirligig on its way home has none, and on
@@ -296,6 +393,7 @@ function chase(world: World, f: Flyer): Entity | undefined {
 
   const found = pick(world, f) ?? undefined;
   f.target = found?.id ?? null;
+  f.since = world.tick;
 
   if (!found) {
     f.cooldown = SEARCH_SECONDS * TPS - 1;
@@ -327,7 +425,7 @@ export function tickFlyer(world: World, f: Flyer): void {
   }
 
   if (f.returning) {
-    if (fly(world, f, [f.hx, f.hy])) {
+    if (fly(world, f, berth(f))) {
       refuel(world, f);
     }
 
@@ -342,7 +440,7 @@ export function tickFlyer(world: World, f: Flyer): void {
   }
 
   // With nothing to strike it waits over the spot it was launched from.
-  const there = fly(world, f, target ? middle(target) : [f.hx, f.hy]);
+  const there = fly(world, f, target ? over(world, f, target) : berth(f));
 
   if (f.type === DUST_DEVIL) {
     sweep(world, f);

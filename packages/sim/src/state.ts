@@ -604,15 +604,16 @@ export interface Flyer {
   type: string;
   owner: number;
   x: number;
-  y: number; // the cell it is over
+  y: number; // the cell it is in: what is in the air is as far north of the ground as it is up
   px: number;
-  py: number; // where it is, in hundredths of a cell
+  py: number; // the far corner of its own cell, in hundredths of a cell
   hp: number;
   hpMax: number;
   home: number | null; // the base that made it
   hx: number;
-  hy: number; // where it was launched, in hundredths of a cell: the middle of its hunting ground
+  hy: number; // the middle of what launched it, in hundredths of a cell, and of its hunting ground
   target: number | null;
+  since: number; // the tick it took its target: those over one target spread out in that order
   life: number; // ticks it has left in the air
   cooldown: number; // ticks until its next strike
   returning: boolean; // a Whirligig on its way back to refuel

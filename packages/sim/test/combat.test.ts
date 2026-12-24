@@ -394,6 +394,25 @@ test('the Wind Tower takes nothing from the side its back is turned to', () => {
   assert.equal(turned.hpMax - turned.hp, 301);
 });
 
+test('a shooter exactly on a diagonal stands north or south of a Wind Tower', () => {
+  for (const [back, safe] of [
+    [3, false], // west
+    [2, true], // south
+  ] as const) {
+    const world = mk();
+    world.addIsland(0, 0, 100, 100, 2);
+    const tower = world.spawnBuilding('windblocker', 2, 50, 40, back);
+    const thrower = world.spawnBuilding('sunarcher', 1, 46, 44);
+
+    for (let i = 0; i < 100; i++) {
+      world.step();
+    }
+
+    assert.equal(thrower.target, tower.id);
+    assert.equal(tower.hp === tower.hpMax, safe);
+  }
+});
+
 test('allies do not fight: guns hold their fire and a Priest cannot be carried off', () => {
   const world = mk();
   world.addPlayer(1, 'Blue', 'wind', 0, [], { allies: [2] });

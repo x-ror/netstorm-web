@@ -42,7 +42,8 @@ function alongAcross(from: Entity, to: Entity, facing: Facing): [number, number]
 
 /** "On three sides it takes normal damage, but on its curved back it is utterly invulnerable":
  * the Wind Tower takes nothing from a ground unit that stands on the side it was faced to, the
- * Arc Spire excepted. */
+ * Arc Spire excepted. A shooter exactly on a diagonal counts as north or south of it
+ * (FUN_004b74e0, FUN_0041cbc0). */
 function shielded(target: Entity, from: Building | undefined): boolean {
   if (
     target.kind !== 'building'
@@ -54,7 +55,8 @@ function shielded(target: Entity, from: Building | undefined): boolean {
   }
 
   const [along, across] = alongAcross(target, from, target.facing);
-  return along > 0 && Math.abs(across) <= along;
+  const upright = DIRS[target.facing]![1] !== 0;
+  return along > 0 && (upright ? Math.abs(across) <= along : Math.abs(across) < along);
 }
 
 // Damage a destroyed Temple deals to everything around it (netstorm.game 10.82).

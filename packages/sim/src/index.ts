@@ -61,8 +61,8 @@ export { holdsCaptive } from './rules/capture.js';
 export { homeIsland, islandAt } from './rules/islands.js';
 export { onePiece } from './spatial/footing.js';
 export { barriers, type Barrier } from './rules/fences.js';
-export { FLYER_SCALE, fuelOf, refuelling } from './rules/flyers.js';
-export { footOf } from './rules/reach.js';
+export { fuelOf, refuelling, strikeHeight } from './rules/flyers.js';
+export { altitude, FLYER_SCALE, footOf } from './rules/reach.js';
 export { hasRoom } from './rules/carrying.js';
 export { stepShare } from './rules/movement.js';
 export {

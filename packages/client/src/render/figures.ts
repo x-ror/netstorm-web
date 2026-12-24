@@ -1,17 +1,16 @@
-import { footOf, H, type DeepReadonly, type Flyer } from '@netstorm/sim';
+import { altitude, footOf, H } from '@netstorm/sim';
 import { Container, Sprite, type Graphics, type Texture } from 'pixi.js';
 import {
   airborne,
   castBy,
   CELL_CENTER,
-  flyerSpot,
   inAir,
   isAltar,
   kindOf,
   middle,
   type EntityView,
 } from './entity-view.js';
-import { altitude, bodyUp, hang, spread, type Offset } from './flight.js';
+import { bodyUp, flyerBody } from './flight.js';
 import type { Growth } from './growth.js';
 import { wears } from './owner-colours.js';
 import { TH, TW, type Point } from './projection.js';
@@ -35,7 +34,6 @@ const CAST_Z = -0.25; // the medallion of a Spell: under the caster, over his sh
 const SHADOW_ALPHA = 0.4; // the ground under a shadow keeps 0.6 of its brightness (FUN_00444f60)
 const TINT = { none: 0xffffff, shadow: 0x000000, enemy: 0xffb0b0 } as const;
 const DEVIL_FORMS_WEST = -1.4;
-const NONE: Offset = [0, 0];
 
 /** A place a unit glides through, and how far from it its shadow lies. */
 type Glide = Point & { shadeX: number; shadeY: number };
@@ -68,8 +66,8 @@ export interface Figure {
   rising: boolean;
   /** The middle of its picture, kept for its explosion. */
   centre?: Point;
-  /** Where its picture hangs from the point it is over, in cells (flight.ts). */
-  hang?: Offset;
+  /** How many cells up it is drawn over its own cell: an Aerial Transport in flight. */
+  up: number;
   /** Where it was drawn on the previous tick and this one: between ticks it glides. */
   glide?: { from: Glide; to: Glide };
   /** The tick a Man o' War last struck: its frames follow it. */
@@ -94,8 +92,6 @@ export class Figures {
   readonly all = new Map<number, Figure>();
   /** As they were on the previous tick. */
   readonly previous = new Map<number, Stood>();
-  /** The flyers over each target, in the order they took it. */
-  private readonly attackers = new Map<number, number[]>();
 
   constructor(private readonly stage: Stage) {}
 
@@ -107,7 +103,7 @@ export class Figures {
     const floor = isAltar(entity) ? this.stage.floorRoot() : null;
     const root = this.stage.entities.addChild(new Container({ sortableChildren: true }));
     (floor ?? root).addChild(sprite);
-    const figure: Figure = { id: entity.id, sprite, root, parts: {}, rising: false };
+    const figure: Figure = { id: entity.id, sprite, root, parts: {}, rising: false, up: 0 };
     this.all.set(entity.id, figure);
     return figure;
   }
@@ -192,10 +188,16 @@ export class Figures {
   bodyOf(e: EntityView): Point {
     const { world } = this.stage;
     const at = middle(e, world);
+
+    if (e.kind === 'flyer') {
+      const [east, south] = flyerBody(e.type);
+      return { x: at.x + east * TW, y: at.y + south * TH };
+    }
+
     const foot = e.kind === 'transport' ? footOf(world.def(e.type), e) : e;
     return {
       x: at.x - ((e.x - foot.x) * TW) / 2,
-      y: at.y - ((e.y - foot.y) * TH) / 2 - bodyUp(-(this.get(e.id)?.hang?.[1] ?? 0)) * TH,
+      y: at.y - ((e.y - foot.y) * TH) / 2 - bodyUp(this.get(e.id)?.up ?? 0) * TH,
     };
   }
 
@@ -221,60 +223,9 @@ export class Figures {
     return e.kind === 'building' || e.kind === 'geyser' || airborne(e, this.stage.world);
   }
 
-  /** Where the picture of a unit hangs this tick from the point it is over, in cells. */
-  hangOf(e: EntityView, figure: Figure): Offset {
-    const { world } = this.stage;
-
-    if (e.kind === 'transport') {
-      return inAir(e) ? [0, -altitude(e, world.def(e.type).speed)] : NONE;
-    }
-
-    if (e.kind !== 'flyer') {
-      return NONE;
-    }
-
-    const target = e.target === null ? undefined : world.entities.get(e.target);
-    const here = middle(e, world);
-    const there = target ? middle(target, world) : flyerSpot(e.hx, e.hy);
-    const left = Math.hypot((there.x - here.x) / TW, (there.y - here.y) / TH);
-    return hang(e, figure.hang, left, world.def(e.type).speed, this.apart(e));
-  }
-
-  /** How far a flyer keeps from the middle of its target or its base, for the others there. */
-  apart(e: DeepReadonly<Flyer>): Offset {
-    const over = e.target ?? e.home;
-    const place = e.target === null ? 0 : (this.attackers.get(e.target)?.indexOf(e.id) ?? 0);
-    return spread(over === null ? undefined : this.stage.world.entities.get(over), place);
-  }
-
-  rankAttackers(): void {
-    const { entities } = this.stage.world;
-
-    for (const [target, ids] of this.attackers) {
-      const left = ids.filter((id) => {
-        const flyer = entities.get(id);
-        return flyer?.kind === 'flyer' && flyer.target === target;
-      });
-
-      if (left.length > 0) {
-        this.attackers.set(target, left);
-      } else {
-        this.attackers.delete(target);
-      }
-    }
-
-    for (const e of entities.values()) {
-      if (e.kind !== 'flyer' || e.target === null) {
-        continue;
-      }
-
-      const over = this.attackers.get(e.target);
-
-      if (!over) {
-        this.attackers.set(e.target, [e.id]);
-      } else if (!over.includes(e.id)) {
-        over.push(e.id);
-      }
-    }
+  /** How far up a unit is drawn over its own cell, in cells. A flyer is drawn at its own place: it
+   * is there on the board as well. */
+  risenOf(e: EntityView): number {
+    return e.kind === 'transport' && inAir(e) ? altitude(e, this.stage.world.def(e.type).speed) : 0;
   }
 }

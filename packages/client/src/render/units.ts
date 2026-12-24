@@ -81,7 +81,6 @@ export class Units {
   /** A tick has gone by. */
   sync(): void {
     const { world } = this.stage;
-    this.figures.rankAttackers();
 
     for (const entity of world.entities.values()) {
       this.syncUnit(entity);
@@ -138,7 +137,7 @@ export class Units {
     const hidden = hiddenFrom(entity, viewer());
     sprite.visible = !(hidden && isAltar(entity)); // its ring is not in the group hidden below
     figure.root.visible = !hidden;
-    figure.hang = this.figures.hangOf(entity, figure);
+    figure.up = this.figures.risenOf(entity);
     figure.centre = this.figures.bodyOf(entity);
 
     for (const noise of noisesOf(entity, world.tick, world, scene.guns, scene.struggles)) {
@@ -197,13 +196,12 @@ export class Units {
     const { sx, sy } = foot
       ? project(foot.x + (bySpot ? foot.w - inX : foot.w / 2), foot.y + foot.h - inY)
       : unitSpot(entity, world);
-    const [hangX, hangY] = figure.hang!;
     const stands =
       foot || !bySpot || entity.kind === 'flyer' ? NOWHERE : this.figures.standing(entity);
-    sprite.position.set(sx + stands.x + hangX * TW, sy + stands.y + hangY * TH);
+    sprite.position.set(sx + stands.x, sy + stands.y - figure.up * TH);
 
     if (!foot) {
-      const [shadeX, shadeY] = airborne(entity, world) ? shade(entity, -hangY) : [0, 0];
+      const [shadeX, shadeY] = airborne(entity, world) ? shade(entity, figure.up) : [0, 0];
       const to = { x: sprite.x, y: sprite.y, shadeX: shadeX * TW, shadeY: shadeY * TH };
       figure.glide = { from: figure.glide?.to ?? to, to };
     }

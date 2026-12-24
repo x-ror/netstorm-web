@@ -10,7 +10,7 @@
  */
 import { THUNDER_CANNON } from '../unit-types.js';
 import { flies, type UnitDef } from '../defs.js';
-import { DIRS, type Entity, type Facing } from '../state.js';
+import { DIRS, TPS, type Entity, type Facing, type Transport } from '../state.js';
 import type { DeepReadonly as View, WorldView } from '../view.js';
 import type { Rect } from './fences.js';
 
@@ -26,6 +26,11 @@ type Shape = Readonly<Pick<UnitDef, 'footX' | 'footY' | 'height'>>;
 type Gun = Shape & Readonly<Pick<UnitDef, 'id' | 'range'>>;
 
 const HALF = 0.5;
+/** A flyer's place is kept in hundredths of a cell, since it flies in a straight line. */
+export const FLYER_SCALE = 100;
+/** Cells an Aerial Transport rises before it flies and sinks before it lands: an altitude of 44 at
+ * 11 a cell (BalloonProcess, FUN_004acce0). Every trip ends landed. */
+export const CLIMB_CELLS = 4;
 /** A flyer is taken before anything else in reach, however far it is: the original adds this to
  * the squared distance of all others. */
 const NOT_A_FLYER = 1000;
@@ -57,9 +62,34 @@ export function footOf(def: Readonly<UnitDef>, unit: Mark): Mark {
     : unit;
 }
 
-/** The footprint of whatever stands or flies over the map. */
+/** Ticks an Aerial Transport of this speed takes to rise, and as many to land. */
+export function climbTicks(speed: number): number {
+  return Math.max(1, Math.round((CLIMB_CELLS / speed) * TPS));
+}
+
+/** Cells an Aerial Transport is off the ground: it climbs and sinks evenly. */
+export function altitude(t: View<Transport>, speed: number): number {
+  const total = climbTicks(speed);
+  return (CLIMB_CELLS * (t.aloft ? total - t.climbing : t.climbing)) / total;
+}
+
+/**
+ * The footprint of whatever stands or flies over the map, where it truly is. The board has no
+ * height: what is in the air is as many cells farther north as it is up, and there the original
+ * measures the way to it, not to the ground under it (FUN_004dcf80).
+ */
 export function markOf(world: WorldView, e: View<Entity>): Mark {
-  return e.kind === 'transport' ? footOf(world.def(e.type), e) : e;
+  if (e.kind === 'flyer') {
+    return { x: e.px / FLYER_SCALE - 1, y: e.py / FLYER_SCALE - 1 };
+  }
+
+  if (e.kind !== 'transport') {
+    return e;
+  }
+
+  const def = world.def(e.type);
+  const foot = footOf(def, e);
+  return flies(def) ? { ...foot, y: foot.y - altitude(e, def.speed) } : foot;
 }
 
 /** A Priest carried or chained is off the board: nothing round about reaches him. */

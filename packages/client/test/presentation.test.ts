@@ -670,10 +670,16 @@ test('a bomb falls on the ground under its Whirligig, a cell off the middle of t
   const { world, renderer, layer } = fixture();
   const target = world.spawnBuilding('sunblocker', 2, 50, 50);
   const base = world.spawnBuilding('sunaviary', 1, 40, 40);
-  const bombers = [0, 1, 2].map(() => {
+  // Two cells east and four north of the target's middle, but for the way they spread out.
+  const places = [
+    [5350, 4650],
+    [5250, 4850],
+    [5450, 4850],
+  ] as const;
+  const bombers = places.map((place) => {
     const flyer = world.spawnFlyer('sunflyer', 1, base);
     flyer.target = target.id;
-    [flyer.px, flyer.py] = [5150, 5150];
+    [flyer.px, flyer.py] = place;
     flyer.cooldown = 0;
     return flyer;
   });

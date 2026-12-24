@@ -26,7 +26,8 @@ import { groundJoined, dropPiece, pieceSite, type PieceCommand } from './rules/b
 import { BRIDGE_SCAN, ageBridges } from './rules/bridge-decay.js';
 import { landShots } from './rules/shots.js';
 import { tickBuilding } from './rules/combat.js';
-import { FLYER_SCALE, flightTicks, tickAirBase, tickFlyer } from './rules/flyers.js';
+import { cellOf, flightTicks, launchSpot, tickAirBase, tickFlyer } from './rules/flyers.js';
+import { FLYER_SCALE } from './rules/reach.js';
 import { inject, pieceInterval, sendStorm, tickPlayer } from './rules/economy.js';
 import { campaignGeysers, tickGeysers } from './rules/geysers.js';
 import { energy } from './rules/energy.js';
@@ -843,24 +844,26 @@ export class World {
   ): Flyer {
     const def = this.def(type);
     const [fx, fy] = from.kind === 'building' ? [from.fx, from.fy] : [1, 1];
-    const px = from.x * FLYER_SCALE + (fx * FLYER_SCALE) / 2;
-    const py = from.y * FLYER_SCALE + (fy * FLYER_SCALE) / 2;
+    const hx = from.x * FLYER_SCALE + (fx * FLYER_SCALE) / 2;
+    const hy = from.y * FLYER_SCALE + (fy * FLYER_SCALE) / 2;
+    const [px, py] = launchSpot(def.id, [hx, hy]);
     const f: Flyer = {
       id: this.nextId++,
       kind: 'flyer',
       type: def.id,
       owner,
-      x: Math.floor(px / FLYER_SCALE),
-      y: Math.floor(py / FLYER_SCALE),
+      x: cellOf(px),
+      y: cellOf(py),
       px,
       py,
       // The Dust Devil has no hit points in its data: nothing can shoot it down.
       hp: def.hp || 1,
       hpMax: def.hp || 1,
       home: from.kind === 'building' ? from.id : null,
-      hx: px,
-      hy: py,
+      hx,
+      hy,
       target: null,
+      since: 0,
       life: flightTicks(def),
       cooldown: 0,
       returning: false,

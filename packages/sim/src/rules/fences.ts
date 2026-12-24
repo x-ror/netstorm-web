@@ -123,15 +123,13 @@ function crosses(a: Point, b: Point, c: Point, d: Point): boolean {
   return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
 }
 
-function middle(e: Entity): Point {
-  const width = e.kind === 'building' ? e.fx : 1;
-  const height = e.kind === 'building' ? e.fy : 1;
-  return [e.x + e.x + width, e.y + e.y + height]; // doubled, to stay in whole numbers
+function middle({ x, y, fx = 1, fy = 1 }: Mark): Point {
+  return [x + x + fx, y + y + fy]; // doubled, to stay in whole numbers
 }
 
 /** Whether the straight way from a gun to its target leads over a building's footprint: over one of
  * its two diagonals, as the original asks (FUN_0041d080). */
-export function liesBetween(gun: Entity, target: Entity, building: Building): boolean {
+export function liesBetween(gun: Mark, target: Mark, building: Building): boolean {
   const a = middle(gun);
   const b = middle(target);
   const { x, y, fx, fy } = building;
@@ -145,11 +143,7 @@ export function liesBetween(gun: Entity, target: Entity, building: Building): bo
  * else's Sun Barricades, nearest to the shooter, or null. The original looks for it when the gun
  * fires, and the missile flies there (Missile.cpp, FUN_004660b0).
  */
-export function fieldStop(
-  world: World,
-  shooter: Building,
-  target: Entity,
-): [number, number] | null {
+export function fieldStop(world: World, shooter: Building, target: Mark): [number, number] | null {
   const a = middle(shooter);
   const b = middle(target);
   let best: [number, number] | null = null;
