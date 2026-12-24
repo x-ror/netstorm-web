@@ -2,11 +2,11 @@
  * What stands on each side as the computer reads it: its own Temple, Priest and units, the units it
  * knows, and the enemy's Priest and guns.
  */
+import { ALTAR } from '../../unit-types.js';
 import { PRIEST_BUILT, flies, type UnitDef } from '../../defs.js';
 import { Terrain, isBridge, type Priest, type Entity, type Building } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import {
-  ALTAR,
   UNIT_RADIUS,
   distance,
   byId,
@@ -143,8 +143,7 @@ function templesNear(
   mark: { x: number; y: number },
 ): View<Building>[] {
   const temples: View<Building>[] = [];
-  const longest = knownShooters(world, me).reduce((most, def) => Math.max(most, def.range), 0);
-  const reach = Math.max(ATTACK_REACH, longest + UNIT_RADIUS);
+  const reach = Math.max(ATTACK_REACH, longestRange(world, me) + UNIT_RADIUS);
 
   for (const [id, other] of world.players) {
     const temple = other.alive && world.hostile(id, me) ? world.templeOf(id) : undefined;
@@ -269,6 +268,11 @@ export function knownShooters(world: WorldView, me: number): Readonly<UnitDef>[]
         && def.group !== 'fence'
         && def.group !== 'anti-air',
     );
+}
+
+/** Cells the longest-ranged gun it knows reaches. */
+export function longestRange(world: WorldView, me: number): number {
+  return knownShooters(world, me).reduce((most, def) => Math.max(most, def.range), 0);
 }
 
 /** Whether some other side has an air base, a flyer or an Aerial Transport. */

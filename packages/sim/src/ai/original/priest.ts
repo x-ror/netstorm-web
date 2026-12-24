@@ -1,13 +1,13 @@
 /**
  * The Priest of the original's computer: what he builds, where, and what he does between.
  */
+import { ALTAR, GOLEM } from '../../unit-types.js';
 import { atAltar, captiveOf } from '../../rules/ritual.js';
-import { BUILD_SECONDS, TPS, GOLEM, type Building, type Priest } from '../../state.js';
+import { BUILD_SECONDS, TPS, type Building, type Priest } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import { beside, wellFor } from './carriers.js';
 import type { Cell } from './memory.js';
 import {
-  ALTAR,
   TRANSPORTS,
   missingWorkshops,
   islandAbout,

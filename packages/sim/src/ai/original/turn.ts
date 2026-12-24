@@ -2,14 +2,13 @@
  * One turn of the original's computer: what it knows and may spend, and the questions every part of it
  * asks about its island, its units and the map.
  */
+import { ALTAR, OUTPOST, GOLEM } from '../../unit-types.js';
 import type { Command } from '../../commands.js';
 import type { UnitDef } from '../../defs.js';
 import { takesSlot } from '../../rules/workshops.js';
 import { islandAt } from '../../rules/islands.js';
 import {
   MAX_FACING,
-  OUTPOST,
-  GOLEM,
   W,
   Terrain,
   type Facing,
@@ -50,8 +49,6 @@ export const ROOM = 3;
  * place for one is made up no nearer than this share of it to the last Generator. */
 export const GENERATOR_REACH = 22;
 
-export const ALTAR = 'altar';
-export const ICE_TOWER = 'rainblocker';
 export const FACINGS: readonly Facing[] = [0, 1, 2, MAX_FACING as Facing];
 
 /** One move of a side: what it knows and has, worked out once. */

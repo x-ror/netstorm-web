@@ -1,3 +1,13 @@
+import {
+  DISC_THROWER,
+  SUN_CANNON,
+  CROSSBOW,
+  ICE_CANNON,
+  ICE_TOWER,
+  ACID_BARRICADE,
+  THUNDER_CANNON,
+  ARC_SPIRE,
+} from '../unit-types.js';
 import type { UnitDef } from '../defs.js';
 import { TPS, type Building, type Shot, type Entity } from '../state.js';
 import type { World } from '../world.js';
@@ -6,10 +16,9 @@ import { lockedTarget, acquire, centre2, airborne, targetable } from './aiming.j
 import { shakeBridges } from './bridge-decay.js';
 import { regrow, REGROW_TICKS, construct } from './construction.js';
 import { removeBuilding, explode, damage } from './damage.js';
-import { fieldStop, ARC_SPIRE, ACID_BARRICADE, barriersOf, band, overlaps } from './fences.js';
+import { fieldStop, barriersOf, band, overlaps } from './fences.js';
 import {
-  THUNDER_CANNON,
-  ICE_CANNON as ICE_BURST,
+  ICE_CANNON_FIRE,
   SUN_CANNON_FLAT,
   SUN_CANNON_RAISED,
   sunCannonTurn,
@@ -24,6 +33,7 @@ import {
   discSpin,
   ARM_BUILT,
   bearingTo,
+  THUNDER_CANNON_FIRE,
 } from './guns.js';
 import { missileTicks, land } from './shots.js';
 import { tickUpgrade } from './workshops.js';
@@ -42,7 +52,7 @@ const DEFAULT_SHOT_SECONDS = 1;
 const FIRE_SECONDS: Readonly<Record<string, number>> = {
   // Eight frames at 0.5 s and the shot on the last, 3.5 s in ("3.5 charge" in its data); it is
   // back at rest 0.125 s later and starts again.
-  thundercannon: THUNDER_CANNON.cycle,
+  thundercannon: THUNDER_CANNON_FIRE.cycle,
   windarcher: 0.8, // 5 frames at 0.2 s
   // 3 frames at 0.08 s. The original fires like this for 4 s and then rests 6 s; the rest is not
   // modelled, and the average is the same because a hit carries the time since the previous one.
@@ -72,24 +82,10 @@ export function tickBuilding(world: World, b: Building): void {
   }
 
   if (b.hp <= 0) {
-    if (world.blasted.has(b.id)) {
-      return;
+    if (!world.blasted.has(b.id)) {
+      fall(world, b);
     }
 
-    if (b.type === ICE_TOWER) {
-      // It "regenerates by itself if destroyed": the tower stays where it is, out of the fight,
-      // and its islet with it. Bridge around it is shaken as by any destroyed unit.
-      b.regrow = REGROW_TICKS;
-      b.target = null;
-      shakeBridges(world, { ...b, islet: false });
-      world.emit({ what: 'shattered', who: b.owner, data: { id: b.id } });
-      return;
-    }
-
-    removeBuilding(world, b);
-    shakeBridges(world, b);
-    explode(world, b);
-    world.emit({ what: 'destroyed', who: b.owner, data: { id: b.id, type: b.type } });
     return;
   }
 
@@ -103,13 +99,31 @@ export function tickBuilding(world: World, b: Building): void {
 
   if (def.group === 'fence') {
     tickFence(world, b, def);
+  } else if (def.dps) {
+    tickGun(world, b, def);
+  }
+}
+
+/** A building without hit points goes down. */
+function fall(world: World, b: Building): void {
+  if (b.type === ICE_TOWER) {
+    // It "regenerates by itself if destroyed": the tower stays where it is, out of the fight,
+    // and its islet with it. Bridge around it is shaken as by any destroyed unit.
+    b.regrow = REGROW_TICKS;
+    b.target = null;
+    shakeBridges(world, { ...b, islet: false });
+    world.emit({ what: 'shattered', who: b.owner, data: { id: b.id } });
     return;
   }
 
-  if (!def.dps) {
-    return;
-  }
+  removeBuilding(world, b);
+  shakeBridges(world, b);
+  explode(world, b);
+  world.emit({ what: 'destroyed', who: b.owner, data: { id: b.id, type: b.type } });
+}
 
+/** A gun keeps to its target or looks for one, makes ready and fires. */
+function tickGun(world: World, b: Building, def: UnitDef): void {
   if (b.cooldown > 0) {
     b.cooldown--;
   }
@@ -117,7 +131,7 @@ export function tickBuilding(world: World, b: Building): void {
   // Four seconds of an Ice Cannon's burst run out, and it rests six.
   if (b.burst > 0 && --b.burst === 0) {
     b.burst = -1;
-    b.cooldown = Math.max(b.cooldown, ICE_BURST.rest * TPS);
+    b.cooldown = Math.max(b.cooldown, ICE_CANNON_FIRE.rest * TPS);
   }
 
   // "Once locked, they will keep at it until destroyed" — or until it can no longer be hit.
@@ -150,6 +164,13 @@ export function tickBuilding(world: World, b: Building): void {
     b.lastHit = world.tick;
   }
 
+  if (!makesReady(b, target)) {
+    fire(world, b, def, target);
+  }
+}
+
+/** Whether a gun has to turn to its target first, or begin its burst; its cooldown is how long. */
+function makesReady(b: Building, target: Entity): boolean {
   // The Sun Cannon turns before it fires: its barrel goes down, round and up again, 0.2 s a frame.
   if (b.type === SUN_CANNON) {
     const from = b.barrel < 0 ? SUN_CANNON_FLAT : b.barrel;
@@ -157,7 +178,7 @@ export function tickBuilding(world: World, b: Building): void {
     if (from !== SUN_CANNON_RAISED[b.facing]) {
       b.barrel = SUN_CANNON_RAISED[b.facing]!;
       b.cooldown = Math.round((sunCannonTurn(from, b.facing).length - 1) * SUN_CANNON_STEP * TPS);
-      return;
+      return true;
     }
   }
 
@@ -172,18 +193,22 @@ export function tickBuilding(world: World, b: Building): void {
     if (steps > 0) {
       b.barrel = goal;
       b.cooldown = Math.round(steps * CROSSBOW_STEP * TPS);
-      return;
+      return true;
     }
   }
 
   // An Ice Cannon's burst begins: its first shot comes 0.08 s in. The burst lasts a tick past its
   // four seconds, so that the shot that falls on its last tick is fired before the rest.
   if (b.type === ICE_CANNON && b.burst <= 0) {
-    b.burst = ICE_BURST.burst * TPS + 1;
+    b.burst = ICE_CANNON_FIRE.burst * TPS + 1;
     b.cooldown = iceShotTick(0);
-    return;
+    return true;
   }
 
+  return false;
+}
+
+function fire(world: World, b: Building, def: UnitDef, target: Entity): void {
   const { interval, release } = cycleOf(b, def, target);
   b.cooldown = interval;
   // A shot into a hostile force field flies to the field and is spent there.
@@ -227,22 +252,17 @@ function cycleOf(b: Building, def: UnitDef, target: Entity): { interval: number;
 
   // Seventeen shots in four seconds: 2 or 3 ticks apart, 0.24 s on average.
   if (b.type === ICE_CANNON) {
-    const elapsed = ICE_BURST.burst * TPS + 1 - b.burst;
-    const k = Math.round((elapsed - ICE_BURST.first * TPS) / (ICE_BURST.every * TPS));
+    const elapsed = ICE_CANNON_FIRE.burst * TPS + 1 - b.burst;
+    const k = Math.round((elapsed - ICE_CANNON_FIRE.first * TPS) / (ICE_CANNON_FIRE.every * TPS));
     return { interval: iceShotTick(k + 1) - iceShotTick(k), release: 0 };
   }
 
-  const release = b.type === THUNDER_CANNON_TYPE ? Math.round(THUNDER_CANNON.release * TPS) : 0;
+  const release = b.type === THUNDER_CANNON ? Math.round(THUNDER_CANNON_FIRE.release * TPS) : 0;
   return { interval: shotInterval(def), release };
 }
 
 /** The Vander Tower strikes with lightning, which is there at once (ours, `?`). */
 export const LIGHTNING: ReadonlySet<string> = new Set(['thunderarcher']);
-
-export const ICE_CANNON = 'raincannon';
-export const SUN_CANNON = 'suncannon';
-const THUNDER_CANNON_TYPE = 'thundercannon';
-const DISC_THROWER = 'sunarcher';
 
 /* biome-ignore-start lint/style/noMagicNumbers: timings and amounts read from the original */
 /** Seconds between the pulses of an Arc Spire and between the checks of an Acid Barricade. */
@@ -289,9 +309,3 @@ function tickFence(world: World, b: Building, def: UnitDef): void {
     }
   }
 }
-
-// From the unit classes of netstorm.game 10.82.
-export const ICE_TOWER = 'rainblocker';
-
-export const WIND_TOWER = 'windblocker';
-export const CROSSBOW = 'windarcher';

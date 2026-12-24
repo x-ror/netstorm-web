@@ -1,3 +1,4 @@
+import { OUTPOST } from './unit-types.js';
 import type { Theme } from './defs.js';
 
 export const TPS = 10; // simulation ticks per second
@@ -65,10 +66,6 @@ export const INCOME_ROOM = 1800;
 export const CRYSTAL_VALUE = 200; // Storm Power per crystal
 export const GEYSER_STOCK = 3000; // Storm Power a geyser holds before it is depleted
 export const PRIEST_HP = 100;
-/** The unit that takes an island over in multiplayer; see "Outpost" in docs/game-rules.md. */
-export const OUTPOST = 'outpost';
-/** The Golem: the one unit that comes from the Temple. */
-export const GOLEM = 'sunwalker';
 /** The Devastation a Priest prays for (help 1015); multiplayer only in the original. */
 export const DEVASTATION = 'bombspecialone';
 /** What a player knows at the start of a multiplayer battle before what the Furies have granted

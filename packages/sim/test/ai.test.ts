@@ -395,7 +395,7 @@ test('a mission can keep its AI from collecting, capturing and bridging to the e
 
 test('a side with an income is given its Storm Power every second', () => {
   const world = mk();
-  world.addPlayer(3, 'Paid', 'thunder', 100, [], [], 8);
+  world.addPlayer(3, 'Paid', 'thunder', 100, [], { income: 8 });
   const copy = World.fromSnapshot(JSON.parse(JSON.stringify(world.snapshot())));
 
   for (let i = 0; i < 3 * TPS; i++) {
@@ -1537,7 +1537,7 @@ test('a rank that raises no Altar takes the captive to one of an ally, else home
   assert.equal(sent(), undefined);
 
   // An ally with an Altar on ground it can walk to.
-  world.addPlayer(3, 'Friend', 'sun', 0, [], [2]);
+  world.addPlayer(3, 'Friend', 'sun', 0, [], { allies: [2] });
   const altar = world.spawnBuilding('altar', 3, 152, 83);
   const there = sent();
   assert.ok(there?.t === 'moveTransport');

@@ -2,6 +2,7 @@
  * How bridges come down: shaken by what lands or falls on them, burnt, worn by age, and dropped once
  * nothing holds them.
  */
+import { CRYSTAL_CRAB } from '../unit-types.js';
 import { flies } from '../defs.js';
 import {
   Terrain,
@@ -385,7 +386,6 @@ function wearTo(world: World, i: number, left: number): void {
 // has fewer than seven left; they look five cells around.
 const FLEE_AT = 5;
 const FLEE_REACH = 5;
-const CRYSTAL_CRAB = 'rainwalker';
 
 /** Bridge that has begun to wear and is past its first step. */
 function dangerous(world: WorldView, i: number): boolean {

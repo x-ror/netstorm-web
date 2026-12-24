@@ -1,3 +1,4 @@
+import { MAN_O_WAR } from '@netstorm/sim';
 import { Color, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   MAX_UPGRADES,
@@ -150,7 +151,6 @@ const ICE_IMPACTS = 4;
 /** A Whirligig's bomb falls four rows of the board (flyer.cpp: `y + 9t² + 10t` to `y + 4`). */
 const BOMB_ROWS = 4;
 const BOMB_DROP = BOMB_ROWS * TH;
-const MAN_O_WAR = 'rainflyer';
 const SKY_BOLT = 150; // pixels up from which a Thunder Strike falls
 const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave from
 const MARKER_RADIUS = 4;

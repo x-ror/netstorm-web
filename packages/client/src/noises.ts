@@ -3,7 +3,8 @@
  * the frames of a gun, of an Altar's captive and of a Priest at his chant. A shot, a hit and an
  * order sound elsewhere.
  */
-import { armNoises, THUNDER_CANNON, TPS, type ArmNoise, type DeepReadonly } from '@netstorm/sim';
+import { THUNDER_CANNON_FIRE } from '@netstorm/sim';
+import { armNoises, TPS, type ArmNoise, type DeepReadonly } from '@netstorm/sim';
 import type { Building, Entity, WorldView } from '@netstorm/sim';
 import { chantBeams, launchSound, struggleOf, type Gun, type Struggle } from './animations.js';
 
@@ -47,7 +48,7 @@ function buildingNoises(
         : [];
     case 'thundercannon': {
       const since = tick - (gun?.fired ?? tick);
-      const frame = 1 + since / (THUNDER_CANNON.frame * TPS);
+      const frame = 1 + since / (THUNDER_CANNON_FIRE.frame * TPS);
 
       if (frame === GROWL) {
         return ['thundercannongrowl'];

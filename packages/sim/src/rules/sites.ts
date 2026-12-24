@@ -1,9 +1,10 @@
 /**
  * The cells a unit is laid on: what is wrong with each of them, and with the site as a whole.
  */
+import { OUTPOST } from '../unit-types.js';
 import type { CommandError } from '../commands.js';
 import type { UnitDef } from '../defs.js';
-import { DIRS, isBridge, oppositeDir, HEADINGS, Terrain, OUTPOST } from '../state.js';
+import { DIRS, isBridge, oppositeDir, HEADINGS, Terrain } from '../state.js';
 import type { WorldView } from '../view.js';
 import { joins } from './bridges.js';
 import { sameIsland } from './islands.js';

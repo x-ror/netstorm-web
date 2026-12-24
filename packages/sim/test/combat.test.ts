@@ -1448,7 +1448,7 @@ test('an Altar needs the ground of an island; a gun may stand off the end of a b
 
 test('allies do not fight: guns hold their fire and a Priest cannot be carried off', () => {
   const world = mk();
-  world.addPlayer(1, 'Blue', 'wind', 0, [], [2]);
+  world.addPlayer(1, 'Blue', 'wind', 0, [], { allies: [2] });
   world.addPlayer(2, 'Friend', 'rain', 0, []);
   world.addPlayer(3, 'Foe', 'thunder', 0, []);
   world.addIsland(0, 0, 120, 100, 1);
@@ -1538,7 +1538,7 @@ test('an Ice Cannon throws ricochets to the side, missiles of their own that dea
 
 test('where a mission allows it, a transport picks up a friendly Priest and is sent home with him', () => {
   const world = mk();
-  world.addPlayer(1, 'Blue', 'wind', 0, [], [2]);
+  world.addPlayer(1, 'Blue', 'wind', 0, [], { allies: [2] });
   world.addPlayer(2, 'Friend', 'rain', 0, []);
   world.addIsland(0, 0, 120, 100, 1);
   world.spawnBuilding('windvortex', 1, 10, 10);
@@ -1561,7 +1561,7 @@ test('where a mission allows it, a transport picks up a friendly Priest and is s
 
 test('a carrier drops its cargo where it stands, and a friend set down on its island is saved', () => {
   const world = mk();
-  world.addPlayer(1, 'Blue', 'wind', 0, [], [2]);
+  world.addPlayer(1, 'Blue', 'wind', 0, [], { allies: [2] });
   world.addPlayer(2, 'Friend', 'rain', 0, []);
   world.addIsland(0, 0, 60, 60, 1);
   world.addIsland(70, 0, 20, 20, 0);

@@ -1,3 +1,4 @@
+import { WHIRLIGIG } from '@netstorm/sim';
 import {
   fuelOf,
   TPS,
@@ -27,7 +28,6 @@ const FUEL: Readonly<Record<string, number>> = {
   rainflyer: 0x79aaa6,
   windflyer: 0x9c472a,
 };
-const WHIRLIGIG = 'sunflyer';
 /** A Whirligig out of fuel flashes the whole bar: the last three eighths of every second. */
 const EIGHTHS = 8;
 const DARK_EIGHTHS = 5;

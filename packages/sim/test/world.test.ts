@@ -1137,7 +1137,7 @@ test('Generators take a slot: the Sun Workshop makes those of every Fury, each i
 
 test('an island holds one Temple: none is laid beside an ally’s', () => {
   const w = new World(defs, 1);
-  w.addPlayer(1, 'Me', 'wind', 9000, [], [2]);
+  w.addPlayer(1, 'Me', 'wind', 9000, [], { allies: [2] });
   w.addPlayer(2, 'Friend', 'rain', 0, []);
   w.addIsland(20, 20, 40, 30, 2);
   // His ground is open to the player once joined to a Workshop of the player's.

@@ -14,7 +14,6 @@ export type View<T> = DeepReadonly<T>;
 /** How far around the bridge head the AI looks for a spot to lay a piece, and for a unit. */
 export const SEARCH_RADIUS = 5;
 export const UNIT_RADIUS = 9;
-export const ALTAR = 'altar';
 // How far from its Temple the AI looks for room for an Altar, which is seven cells a side.
 export const ALTAR_RADIUS = 24;
 

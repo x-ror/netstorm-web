@@ -12,7 +12,7 @@
 import { createAiMemory, type AiMemory } from './ai/memory.js';
 import { originalMove } from './ai/original.js';
 import type { AiOptions, AiExplain } from './ai/params.js';
-import { aiMoveOn } from './ai/skirmish/turn.js';
+import { skirmishMove } from './ai/skirmish/turn.js';
 import type { Command } from './commands.js';
 import type { UnitGroup } from './defs.js';
 import type { WorldView } from './view.js';
@@ -32,7 +32,7 @@ export function aiMove(
   const kept = withAnswersKept(world);
   return options.original
     ? originalMove(kept, options, memory ?? createAiMemory(), explain)
-    : aiMoveOn(kept, options, memory, explain);
+    : skirmishMove(kept, options, memory, explain);
 }
 
 /**

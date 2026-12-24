@@ -1,10 +1,11 @@
 /**
  * Shots on their way: how long a missile flies, and what it does where it lands.
  */
+import { CLOUD_FLOATER, ICE_CANNON } from '../unit-types.js';
 import { TPS, DIRS, type Shot, type Entity, type Building, type Living } from '../state.js';
 import type { World } from '../world.js';
 import { airborne, targetable, centre2 } from './aiming.js';
-import { LIGHTNING, ICE_CANNON, PER_CENT } from './combat.js';
+import { LIGHTNING, PER_CENT } from './combat.js';
 import { damage } from './damage.js';
 
 /** A missile that has no gun behind it any more deals this share of the Ice Cannon's damage rate,
@@ -192,5 +193,3 @@ function ricochet(world: World, b: Building, target: Entity): Living | null {
 
   return best;
 }
-
-const CLOUD_FLOATER = 'rainballoon';

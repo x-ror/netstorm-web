@@ -1,3 +1,4 @@
+import { ALTAR, ICE_TOWER } from '@netstorm/sim';
 import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import {
   FixedStepClock,
@@ -63,8 +64,6 @@ const PERCENT = 100;
 const MS_PER_SECOND = 1000;
 /** The gift window of a Sacrifice closes by itself after this, keeping the gift chosen. */
 const GIFT_SECONDS = 15;
-const ALTAR = 'altar';
-const ICE_TOWER = 'rainblocker';
 const HALF_CELL = 0.5;
 /** What the Priest calls at each rune (the table at 0x5fc89c). */
 const RUNE_CALLS = ['forwind2', 'forsun2', 'forrain2', 'forthunder2', 'forstorm2'] as const;

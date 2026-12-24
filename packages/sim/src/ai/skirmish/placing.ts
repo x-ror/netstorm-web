@@ -1,6 +1,7 @@
 /**
  * The units of a move put on the map: which gun goes where, and the Energy and barriers it needs.
  */
+import { OUTPOST } from '../../unit-types.js';
 import type { CommandError, Command } from '../../commands.js';
 import { PRIEST_BUILT, type UnitDef } from '../../defs.js';
 import { energyIcons } from '../../rules/energy.js';
@@ -543,7 +544,7 @@ export function clearOfBridges(
 ): boolean {
   // The ground is kept for what the Priest raises, and a transport walks off where it is laid.
   const keeps = !PRIEST_BUILT.has(def.cls) && !TRANSPORTS.has(def.cls);
-  const workshop = (type: Readonly<UnitDef>) => type.cls === 'Production' && type.id !== 'outpost';
+  const workshop = (type: Readonly<UnitDef>) => type.cls === 'Production' && type.id !== OUTPOST;
   // A Workshop beside the first would leave a small island no room for the Altar.
   const second =
     workshop(def) && world.buildingsOf(move.me).some((b) => workshop(world.def(b.type)));

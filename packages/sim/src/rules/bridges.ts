@@ -1,9 +1,8 @@
+import { OUTPOST, GOLEM } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
 import {
   Terrain,
   LINK_ALL,
-  OUTPOST,
-  GOLEM,
   isGround,
   W,
   H,

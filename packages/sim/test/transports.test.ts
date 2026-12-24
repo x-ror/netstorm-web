@@ -218,7 +218,7 @@ test('a carrier whose Altar falls on the way goes to its place and stands there 
 
 test('a captive is chained on an Altar of an ally too, whose Priest sacrifices him', () => {
   const world = mk();
-  world.addPlayer(3, 'Friend', 'sun', 0, [], [1]);
+  world.addPlayer(3, 'Friend', 'sun', 0, [], { allies: [1] });
   world.addIsland(70, 10, 20, 40, 3);
   const altar = world.spawnBuilding('altar', 3, 75, 20);
   const foe = world.spawnBuilding('altar', 2, 75, 35);
@@ -267,7 +267,7 @@ test('in multiplayer the Sacrifice does not begin in the first 120 s, though the
 
 test('a unit goes up on an ally’s island that his ground joins to the player’s own', () => {
   const world = new World(defs, 1);
-  world.addPlayer(1, 'Blue', 'wind', 9000, ['sunblocker'], [2]);
+  world.addPlayer(1, 'Blue', 'wind', 9000, ['sunblocker'], { allies: [2] });
   world.addPlayer(2, 'Green', 'rain', 0, []);
   world.addIsland(10, 10, 30, 20, 1);
   world.spawnBuilding('windvortex', 1, 12, 12);
@@ -282,7 +282,7 @@ test('a unit goes up on an ally’s island that his ground joins to the player�
 
 test('a computer’s Temple gives one Energy, a player’s two; its Knowledge is one of 16 alignments', () => {
   const world = new World(defs, 1);
-  world.addPlayer(1, 'Blue', 'wind', 9000, ['windarcher'], [], 0, 1, true);
+  world.addPlayer(1, 'Blue', 'wind', 9000, ['windarcher'], { ai: true });
   world.addIsland(10, 10, 30, 20, 1);
   world.spawnBuilding('windvortex', 1, 12, 12);
   world.spawnBuilding('windfactory', 1, 30, 22).slots.push('windarcher');

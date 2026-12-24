@@ -1,14 +1,7 @@
+import { ALTAR, GOLEM, CLOUD_FLOATER, CRYSTAL_CRAB } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
 import { flies, type UnitDef } from '../defs.js';
-import {
-  HEADINGS,
-  TPS,
-  GOLEM,
-  Terrain,
-  CRYSTAL_VALUE,
-  type Transport,
-  type Priest,
-} from '../state.js';
+import { HEADINGS, TPS, Terrain, CRYSTAL_VALUE, type Transport, type Priest } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { arriveAtPriest, arriveAtAltar, holdsCaptive, friendlyAltarAt } from './capture.js';
@@ -22,8 +15,6 @@ import {
   type Carrier,
 } from './carrying.js';
 import { cast, arriveAtObelisk, loseSpell } from './spells.js';
-
-const CRYSTAL_CRAB = 'rainwalker';
 
 const MOVE_SCALE = 100; // fixed-point progress needed to enter the next cell
 // A diagonal step is longer by the square root of two, so speed in cells per second stays the same
@@ -163,7 +154,6 @@ function climb(t: Transport, speed: number): boolean {
   return true;
 }
 
-const CLOUD_FLOATER = 'rainballoon';
 /** A Cloud Floater with a crystal gets a sixtieth of its hit points back every second. */
 const MEND_PARTS = 60;
 
@@ -280,7 +270,7 @@ export function tickTransport(world: World, t: Transport): void {
 
   if (t.goal === 'capture') {
     arriveAtPriest(world, t);
-  } else if (t.goal === 'altar') {
+  } else if (t.goal === ALTAR) {
     arriveAtAltar(world, t);
   }
 }

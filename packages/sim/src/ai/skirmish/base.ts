@@ -2,6 +2,7 @@
  * The home of the computer: its Temple and Altar, the ground kept free for them, its Workshops and
  * Outposts, and what is salvaged there.
  */
+import { ALTAR, OUTPOST } from '../../unit-types.js';
 import { upgradeCost, type UnitDef } from '../../defs.js';
 import { refundOf } from '../../rules/salvage.js';
 import { siteError, unitsOnSite } from '../../rules/sites.js';
@@ -12,7 +13,6 @@ import {
   Terrain,
   MAX_UPGRADES,
   WORKSHOP_SLOTS,
-  OUTPOST,
   type Building,
   type Priest,
 } from '../../state.js';
@@ -20,7 +20,7 @@ import type { WorldView } from '../../view.js';
 import { useful } from '../economy.js';
 import { random, type AiMemory } from '../memory.js';
 import { walkableFrom, nearby, footprintFree } from './ground.js';
-import { ALTAR, distance, ALTAR_RADIUS, byId, type Move, type View } from './move.js';
+import { distance, ALTAR_RADIUS, byId, type Move, type View } from './move.js';
 import { place, lay, clearOfBridges, order } from './placing.js';
 import {
   centre,

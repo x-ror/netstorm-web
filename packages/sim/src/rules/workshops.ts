@@ -1,17 +1,10 @@
 /**
  * Who makes a unit: the Workshops with their slots and Upgrades, and what the Priest may build.
  */
+import { OUTPOST, GOLEM } from '../unit-types.js';
 import type { CommandError, Command } from '../commands.js';
 import { PRIEST_BUILT, upgradeCost, type UnitDef } from '../defs.js';
-import {
-  GOLEM,
-  OUTPOST,
-  WORKSHOP_SLOTS,
-  MAX_UPGRADES,
-  UPGRADE_SECONDS,
-  TPS,
-  type Building,
-} from '../state.js';
+import { WORKSHOP_SLOTS, MAX_UPGRADES, UPGRADE_SECONDS, TPS, type Building } from '../state.js';
 import type { WorldView } from '../view.js';
 import type { World } from '../world.js';
 import { BUILDABLE } from './building.js';

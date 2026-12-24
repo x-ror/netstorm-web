@@ -3,6 +3,7 @@
  * far as the way round is worth it. A flyer goes in a straight line to where it is sent, so it is
  * sent from bend to bend of such a way. Invented, as our opponent is.
  */
+import { CROSSBOW } from '../unit-types.js';
 import { boxOf, inArc, inCircle } from '../rules/reach.js';
 import { H, W, type Building } from '../state.js';
 import { airLine } from '../spatial/pathfinding.js';
@@ -10,7 +11,6 @@ import type { DeepReadonly, WorldView } from '../view.js';
 
 type Cell = { x: number; y: number };
 
-const CROSSBOW = 'windarcher';
 /** Cells a side of the widest carrier, the Air Ship; it lies up and to the left of its own cell. */
 const SPAN = 4;
 /** What a step costs, straight and aslant, in halves of a cell. */

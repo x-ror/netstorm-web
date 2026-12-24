@@ -2,17 +2,16 @@
  * What a site is worth to the original's computer: the marks a unit reaches from it, and what a
  * Generator, a shield or an air base would serve there.
  */
+import { ALTAR, OUTPOST, ICE_TOWER } from '../../unit-types.js';
 import { flies } from '../../defs.js';
 import { energyAt, energyNeed } from '../../rules/energy.js';
 import { holdsCaptive } from '../../rules/capture.js';
 import { turns, facesWhenLaid } from '../../rules/aiming.js';
 import { huntRadius } from '../../rules/flyers.js';
 import { hitBox, inLine, inCircle, inArc, nearness } from '../../rules/reach.js';
-import { OUTPOST, type Entity, type Building, type Facing } from '../../state.js';
+import type { Entity, Building, Facing } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import {
-  ALTAR,
-  ICE_TOWER,
   isDear,
   FACINGS,
   GENERATOR_REACH,

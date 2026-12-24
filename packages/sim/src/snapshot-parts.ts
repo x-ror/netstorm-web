@@ -28,6 +28,10 @@ import {
   type Advantage,
   type Injections,
   type GeyserState,
+  type Building,
+  type Flyer,
+  type Priest,
+  type Transport,
 } from './state.js';
 import {
   record,
@@ -130,6 +134,15 @@ function parsePath(raw: unknown): [number, number][] {
   });
 }
 
+const COMMON_KEYS = ['id', 'kind', 'x', 'y'];
+const LIVING_KEYS = [...COMMON_KEYS, 'owner', 'hp', 'hpMax', 'paralyzed', 'invisible'];
+
+/** What everything with hit points has, read already, and the rest of its record. */
+interface Body
+  extends Pick<Building, 'id' | 'x' | 'y' | 'owner' | 'hp' | 'hpMax' | 'paralyzed' | 'invisible'> {
+  value: Record<string, unknown>;
+}
+
 export function parseEntity(raw: unknown): Entity {
   const value = record(raw, 'entity');
   const kind = choice(
@@ -140,10 +153,9 @@ export function parseEntity(raw: unknown): Entity {
   const id = integer(value.id, 'entity.id', 1, MAX_ID);
   const x = integer(value.x, 'entity.x', 0, W - 1);
   const y = integer(value.y, 'entity.y', 0, H - 1);
-  const common = ['id', 'kind', 'x', 'y'];
 
   if (kind === 'crystal') {
-    keys(value, [...common, 'value', 'carriedBy'], 'crystal');
+    keys(value, [...COMMON_KEYS, 'value', 'carriedBy'], 'crystal');
     return {
       id,
       kind,
@@ -155,7 +167,7 @@ export function parseEntity(raw: unknown): Entity {
   }
 
   if (kind === 'geyser') {
-    keys(value, [...common, 'stock'], 'geyser');
+    keys(value, [...COMMON_KEYS, 'stock'], 'geyser');
     return {
       id,
       kind,
@@ -166,7 +178,7 @@ export function parseEntity(raw: unknown): Entity {
   }
 
   if (kind === 'obelisk') {
-    keys(value, [...common, 'spell'], 'obelisk');
+    keys(value, [...COMMON_KEYS, 'spell'], 'obelisk');
     return { id, kind, x, y, spell: text(value.spell, 'obelisk.spell') };
   }
 
@@ -178,164 +190,197 @@ export function parseEntity(raw: unknown): Entity {
     throw new TypeError('Entity HP exceeds maximum');
   }
 
-  const living = [...common, 'owner', 'hp', 'hpMax', 'paralyzed', 'invisible'];
   const paralyzed = integer(value.paralyzed, 'entity.paralyzed', 0);
   const invisible = integer(value.invisible, 'entity.invisible', 0);
+  const body = { value, id, x, y, owner, hp, hpMax, paralyzed, invisible };
 
-  if (kind === 'building') {
-    keys(
-      value,
-      [
-        ...living,
-        'type',
-        'fx',
-        'fy',
-        'facing',
-        'target',
-        'cooldown',
-        'barrel',
-        'lastHit',
-        'burst',
-        'killer',
-        'islet',
-        'regrow',
-        'rising',
-        'builder',
-        'slots',
-        'upgrades',
-        'upgrading',
-        'gift',
-      ],
-      'building',
-    );
-    return {
-      id,
-      kind,
-      type: text(value.type, 'building.type'),
-      owner,
-      x,
-      y,
-      fx: integer(value.fx, 'building.fx', 0, W),
-      fy: integer(value.fy, 'building.fy', 0, H),
-      hp,
-      hpMax,
-      facing: choice(value.facing, FACINGS, 'building.facing'),
-      target: nullableId(value.target, 'building.target'),
-      cooldown: integer(value.cooldown, 'building.cooldown'),
-      barrel: integer(value.barrel, 'building.barrel', -1),
-      lastHit: integer(value.lastHit, 'building.lastHit'),
-      burst: integer(value.burst, 'building.burst', -1),
-      killer: integer(value.killer, 'building.killer', 0, MAX_PLAYERS),
-      islet: boolean(value.islet, 'building.islet'),
-      regrow: integer(value.regrow, 'building.regrow', 0),
-      rising: integer(value.rising, 'building.rising', 0),
-      builder: nullableId(value.builder, 'building.builder'),
-      paralyzed,
-      invisible,
-      slots: list(value.slots, 'building.slots').map((slot) => text(slot, 'building.slot')),
-      upgrades: integer(value.upgrades, 'building.upgrades', 0, MAX_UPGRADES),
-      upgrading: integer(value.upgrading, 'building.upgrading', 0),
-      gift: text(value.gift, 'building.gift'),
-    };
+  switch (kind) {
+    case 'building':
+      return parseBuilding(body);
+    case 'flyer':
+      return parseFlyer(body);
+    case 'transport':
+      return parseTransport(body);
+    case 'priest':
+      return parsePriest(body);
   }
+}
 
-  if (kind === 'flyer') {
-    keys(
-      value,
-      [
-        ...living,
-        'type',
-        'px',
-        'py',
-        'home',
-        'hx',
-        'hy',
-        'target',
-        'life',
-        'cooldown',
-        'returning',
-      ],
-      'flyer',
-    );
-    return {
-      id,
-      kind,
-      type: text(value.type, 'flyer.type'),
-      owner,
-      x,
-      y,
-      px: integer(value.px, 'flyer.px', 0),
-      py: integer(value.py, 'flyer.py', 0),
-      hp,
-      hpMax,
-      home: nullableId(value.home, 'flyer.home'),
-      hx: integer(value.hx, 'flyer.hx', 0),
-      hy: integer(value.hy, 'flyer.hy', 0),
-      target: nullableId(value.target, 'flyer.target'),
-      life: integer(value.life, 'flyer.life'),
-      cooldown: integer(value.cooldown, 'flyer.cooldown', 0),
-      returning: boolean(value.returning, 'flyer.returning'),
-      paralyzed,
-      invisible,
-    };
-  }
-
-  if (kind === 'transport') {
-    keys(
-      value,
-      [
-        ...living,
-        'type',
-        'carrying',
-        'path',
-        'move',
-        'goal',
-        'target',
-        'spell',
-        'casting',
-        'rising',
-        'heading',
-        'aloft',
-        'climbing',
-      ],
-      'transport',
-    );
-    return {
-      id,
-      kind,
-      type: text(value.type, 'transport.type'),
-      owner,
-      x,
-      y,
-      hp,
-      hpMax,
-      carrying: nullableId(value.carrying, 'transport.carrying'),
-      path: parsePath(value.path),
-      move: integer(value.move, 'transport.move'),
-      goal: choice(
-        value.goal,
-        ['idle', 'collect', 'pickup', 'home', 'capture', 'altar', 'obelisk'],
-        'transport.goal',
-      ),
-      target: nullableId(value.target, 'transport.target'),
-      spell: value.spell === null ? null : text(value.spell, 'transport.spell'),
-      casting: integer(value.casting, 'transport.casting', 0),
-      rising: integer(value.rising, 'transport.rising', 0),
-      heading:
-        value.heading === null
-          ? null
-          : integer(value.heading, 'transport.heading', 0, HEADINGS.length - 1),
-      aloft: boolean(value.aloft, 'transport.aloft'),
-      climbing: integer(value.climbing, 'transport.climbing', 0),
-      paralyzed,
-      invisible,
-    };
-  }
-
+function parseBuilding({
+  value,
+  id,
+  x,
+  y,
+  owner,
+  hp,
+  hpMax,
+  paralyzed,
+  invisible,
+}: Body): Building {
   keys(
     value,
     [
-      ...living,
+      ...LIVING_KEYS,
+      'type',
+      'fx',
+      'fy',
+      'facing',
+      'target',
+      'cooldown',
+      'barrel',
+      'lastHit',
+      'burst',
+      'killer',
+      'islet',
+      'regrow',
+      'rising',
+      'builder',
+      'slots',
+      'upgrades',
+      'upgrading',
+      'gift',
+    ],
+    'building',
+  );
+  return {
+    id,
+    kind: 'building',
+    type: text(value.type, 'building.type'),
+    owner,
+    x,
+    y,
+    fx: integer(value.fx, 'building.fx', 0, W),
+    fy: integer(value.fy, 'building.fy', 0, H),
+    hp,
+    hpMax,
+    facing: choice(value.facing, FACINGS, 'building.facing'),
+    target: nullableId(value.target, 'building.target'),
+    cooldown: integer(value.cooldown, 'building.cooldown'),
+    barrel: integer(value.barrel, 'building.barrel', -1),
+    lastHit: integer(value.lastHit, 'building.lastHit'),
+    burst: integer(value.burst, 'building.burst', -1),
+    killer: integer(value.killer, 'building.killer', 0, MAX_PLAYERS),
+    islet: boolean(value.islet, 'building.islet'),
+    regrow: integer(value.regrow, 'building.regrow', 0),
+    rising: integer(value.rising, 'building.rising', 0),
+    builder: nullableId(value.builder, 'building.builder'),
+    paralyzed,
+    invisible,
+    slots: list(value.slots, 'building.slots').map((slot) => text(slot, 'building.slot')),
+    upgrades: integer(value.upgrades, 'building.upgrades', 0, MAX_UPGRADES),
+    upgrading: integer(value.upgrading, 'building.upgrading', 0),
+    gift: text(value.gift, 'building.gift'),
+  };
+}
+
+function parseFlyer({ value, id, x, y, owner, hp, hpMax, paralyzed, invisible }: Body): Flyer {
+  keys(
+    value,
+    [
+      ...LIVING_KEYS,
+      'type',
+      'px',
+      'py',
+      'home',
+      'hx',
+      'hy',
+      'target',
+      'life',
+      'cooldown',
+      'returning',
+    ],
+    'flyer',
+  );
+  return {
+    id,
+    kind: 'flyer',
+    type: text(value.type, 'flyer.type'),
+    owner,
+    x,
+    y,
+    px: integer(value.px, 'flyer.px', 0),
+    py: integer(value.py, 'flyer.py', 0),
+    hp,
+    hpMax,
+    home: nullableId(value.home, 'flyer.home'),
+    hx: integer(value.hx, 'flyer.hx', 0),
+    hy: integer(value.hy, 'flyer.hy', 0),
+    target: nullableId(value.target, 'flyer.target'),
+    life: integer(value.life, 'flyer.life'),
+    cooldown: integer(value.cooldown, 'flyer.cooldown', 0),
+    returning: boolean(value.returning, 'flyer.returning'),
+    paralyzed,
+    invisible,
+  };
+}
+
+function parseTransport({
+  value,
+  id,
+  x,
+  y,
+  owner,
+  hp,
+  hpMax,
+  paralyzed,
+  invisible,
+}: Body): Transport {
+  keys(
+    value,
+    [
+      ...LIVING_KEYS,
+      'type',
+      'carrying',
+      'path',
+      'move',
+      'goal',
+      'target',
+      'spell',
+      'casting',
+      'rising',
+      'heading',
+      'aloft',
+      'climbing',
+    ],
+    'transport',
+  );
+  return {
+    id,
+    kind: 'transport',
+    type: text(value.type, 'transport.type'),
+    owner,
+    x,
+    y,
+    hp,
+    hpMax,
+    carrying: nullableId(value.carrying, 'transport.carrying'),
+    path: parsePath(value.path),
+    move: integer(value.move, 'transport.move'),
+    goal: choice(
+      value.goal,
+      ['idle', 'collect', 'pickup', 'home', 'capture', 'altar', 'obelisk'],
+      'transport.goal',
+    ),
+    target: nullableId(value.target, 'transport.target'),
+    spell: value.spell === null ? null : text(value.spell, 'transport.spell'),
+    casting: integer(value.casting, 'transport.casting', 0),
+    rising: integer(value.rising, 'transport.rising', 0),
+    heading:
+      value.heading === null
+        ? null
+        : integer(value.heading, 'transport.heading', 0, HEADINGS.length - 1),
+    aloft: boolean(value.aloft, 'transport.aloft'),
+    climbing: integer(value.climbing, 'transport.climbing', 0),
+    paralyzed,
+    invisible,
+  };
+}
+
+function parsePriest({ value, id, x, y, owner, hp, hpMax, paralyzed, invisible }: Body): Priest {
+  keys(
+    value,
+    [
+      ...LIVING_KEYS,
       'state',
       'carriedBy',
       'chainedAt',
@@ -355,7 +400,7 @@ export function parseEntity(raw: unknown): Entity {
   );
   return {
     id,
-    kind,
+    kind: 'priest',
     owner,
     x,
     y,

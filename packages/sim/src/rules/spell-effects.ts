@@ -1,6 +1,7 @@
 /**
  * What each Spell does to the units and bridges in its range, and what it can be expected to do.
  */
+import { DUST_DEVIL, MAN_O_WAR } from '../unit-types.js';
 import { flies } from '../defs.js';
 import { isBridge, W, Terrain, TPS, H, type Living } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
@@ -11,8 +12,6 @@ import { damage } from './damage.js';
 import { isHeld, markOf, type Mark } from './reach.js';
 import { breakPrayer, type Caster } from './spells.js';
 
-const DUST_DEVIL = 'windflyer';
-const MAN_O_WAR = 'rainflyer';
 /** Temples and Workshops: a blast takes a third of their hit points. */
 const VAST: ReadonlySet<string> = new Set(['Energy', 'Production']);
 /** With Altars, the buildings that are not "emplacements": several Spells pass them by. */

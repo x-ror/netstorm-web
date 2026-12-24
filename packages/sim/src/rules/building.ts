@@ -1,8 +1,8 @@
+import { OUTPOST, GUILD_WORKSHOP } from '../unit-types.js';
 import type { CommandError, Command } from '../commands.js';
 import { PRIEST_BUILT, type UnitDef } from '../defs.js';
 import {
   MAX_FACING,
-  OUTPOST,
   Terrain,
   BUILD_SECONDS,
   TPS,
@@ -203,9 +203,6 @@ export const BUILDABLE = new Set<string>([
   'Ground Transport',
   'Aerial Transport',
 ]);
-
-/** The Workshop of the guilds, which the original gave up: no menu ever offers it. */
-const GUILD_WORKSHOP = 'guildfactory';
 
 /** Whether a unit is ever laid by a player. The parts that others are drawn of, as the ring of an
  * Altar or a cell of a Force Field, are of the classes that are, and have no hit points. */

@@ -1,8 +1,9 @@
 /**
  * The Energy of Temples and Generators: what a unit needs of it, what reaches a cell and who gives it.
  */
+import { OUTPOST } from '../unit-types.js';
 import type { Theme, UnitDef } from '../defs.js';
-import { OUTPOST, type Building } from '../state.js';
+import type { Building } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
 
 export function energy(world: WorldView, p: number): { own: number; total: number } {

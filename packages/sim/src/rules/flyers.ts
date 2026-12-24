@@ -1,3 +1,4 @@
+import { WHIRLIGIG, DUST_DEVIL, MAN_O_WAR } from '../unit-types.js';
 import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
 import {
@@ -15,9 +16,6 @@ import { targetable } from './aiming.js';
 // From flyer.cpp of netstorm.game 10.82 and the help.
 /** A flyer's place is kept in hundredths of a cell, since it flies in a straight line. */
 export const FLYER_SCALE = 100;
-const WHIRLIGIG = 'sunflyer';
-const DUST_DEVIL = 'windflyer';
-const MAN_O_WAR = 'rainflyer';
 /** The flyer each air base makes. */
 const FLYER_OF: Readonly<Record<string, string>> = {
   sunaviary: WHIRLIGIG,

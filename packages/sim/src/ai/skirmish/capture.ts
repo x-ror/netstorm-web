@@ -2,6 +2,7 @@
  * The capture of an enemy Priest: who fetches him, how that is paid for, and how he is kept until the
  * Sacrifice is over.
  */
+import { ALTAR } from '../../unit-types.js';
 import { flies, upgradeCost, type UnitDef } from '../../defs.js';
 import { energyIcons } from '../../rules/energy.js';
 import { canMake } from '../../rules/workshops.js';
@@ -21,7 +22,7 @@ import type { WorldView } from '../../view.js';
 import { airWays, airLeg, airTrip, type AirWays } from '../airways.js';
 import type { ThreatMap } from '../threat.js';
 import { airGrid, waysTo, type Ways } from './ground.js';
-import { ALTAR, byId, type View, type Move } from './move.js';
+import { byId, type View, type Move } from './move.js';
 import { covers, bestUnit, order, feed } from './placing.js';
 import { enemyPriest, homeOf, centre, groundDps, outOfFight, onFeet } from './sides.js';
 import { transportKinds } from './transports.js';
@@ -123,7 +124,7 @@ function fly(move: Move, t: View<Transport>, ways: AirWays, priest: number): voi
   const { x, y } = airLeg(ways, t);
   const there = ways.next[y * W + x] === y * W + x;
   const end = t.path.at(-1);
-  const bound = t.goal === 'altar' || (t.goal === 'capture' && t.target === priest);
+  const bound = t.goal === ALTAR || (t.goal === 'capture' && t.target === priest);
 
   if (there && !bound) {
     move.commands.push({

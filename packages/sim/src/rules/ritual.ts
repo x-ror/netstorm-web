@@ -1,9 +1,9 @@
 /**
  * The Altar: the runes warded over a captive, the Sacrifice and the gift it brings.
  */
+import { GOLEM } from '../unit-types.js';
 import type { CommandError, Command } from '../commands.js';
 import {
-  GOLEM,
   MAX_ALTAR_UPGRADES,
   GIFT_STORM,
   GIFT_RANK,

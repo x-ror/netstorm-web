@@ -223,13 +223,15 @@ export function ringSteps(from: number, to: number, size: number): number {
  * The Ice Cannon fires in bursts: for 4 s a shot every 0.24 s, the first 0.08 s in, then 6 s of
  * rest, while its frames go on cycling (GunAnim.cpp, FUN_0047ef80). Seventeen shots a burst.
  */
-export const ICE_CANNON = { burst: 4, rest: 6, first: 0.08, every: 0.24 } as const;
+export const ICE_CANNON_FIRE = { burst: 4, rest: 6, first: 0.08, every: 0.24 } as const;
 
 /** The tick of a burst the `k`-th shot of an Ice Cannon falls on. */
 export function iceShotTick(k: number): number {
-  return Math.ceil(Math.round((ICE_CANNON.first + ICE_CANNON.every * k) * TPS * 1e6) / 1e6);
+  return Math.ceil(
+    Math.round((ICE_CANNON_FIRE.first + ICE_CANNON_FIRE.every * k) * TPS * 1e6) / 1e6,
+  );
 }
 
 /** The Thunder Cannon charges for 3.5 s and fires; 0.125 s later it is back at rest. */
-export const THUNDER_CANNON = { release: 3.5, cycle: 3.625, frame: 0.5 } as const;
+export const THUNDER_CANNON_FIRE = { release: 3.5, cycle: 3.625, frame: 0.5 } as const;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */

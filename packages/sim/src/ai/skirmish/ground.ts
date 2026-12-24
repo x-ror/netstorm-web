@@ -2,11 +2,12 @@
  * Where the computer's units can walk: the ground joined to its home, the ways to a place on it and
  * the geysers within reach.
  */
+import { ALTAR } from '../../unit-types.js';
 import { flies, type UnitDef } from '../../defs.js';
 import { DIRS, W, centreOf, H, type Geyser, type Building, type Transport } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import { airThreat, airWays, type AirWays } from '../airways.js';
-import { distance, ALTAR, type Move, type View, type Bounds, type Mark } from './move.js';
+import { distance, type Move, type View, type Bounds, type Mark } from './move.js';
 import { homeOf, centre } from './sides.js';
 
 /** Damage a second on what flies, found once a move. */

@@ -1,10 +1,11 @@
 /**
  * What a gun may shoot at and which of it it takes: sight, reach and the choice of a target.
  */
+import { SUN_CANNON, CROSSBOW, WIND_TOWER, VANDER_TOWER } from '../unit-types.js';
 import { flies, type UnitDef } from '../defs.js';
 import { FACINGS, type Building, type Entity, type Facing } from '../state.js';
 import type { World } from '../world.js';
-import { SUN_CANNON, CROSSBOW, WIND_TOWER } from './combat.js';
+
 import { liesBetween } from './fences.js';
 import { skims } from './movement.js';
 import { hitBox, nearness, inLine, inArc, inCircle, footOf } from './reach.js';
@@ -13,8 +14,6 @@ import { hitBox, nearness, inLine, inArc, inCircle, footOf } from './reach.js';
 function selfAiming(def: UnitDef): boolean {
   return def.group === 'cannon' && def.theme === 'sun';
 }
-
-const VANDER_TOWER = 'thunderarcher';
 
 /**
  * "Certain defensive units, like Towers, can be interposed to force the attacker to choose a new

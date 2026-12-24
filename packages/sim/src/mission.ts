@@ -1,5 +1,6 @@
 /** Missions built from the original's maps: the islands, bridges and units a .fort file holds
  * (read into data/maps.json by scripts/fort-maps.py). See "Карти місій" in docs/game-rules.md. */
+import { OUTPOST } from './unit-types.js';
 import { GEYSER_ISLAND_SIZE, RESIDENCE_FOOT, World } from './world.js';
 import type { DefTable, Theme, UnitDef } from './defs.js';
 import { battleField, strewIslands, type Archipelago, type Rect } from './archipelago.js';
@@ -17,7 +18,6 @@ import {
   isGround,
   type Advantage,
   type Facing,
-  OUTPOST,
 } from './state.js';
 
 /** A map as the original stores it. Positions are the far (south-east) cell of a footprint. */
@@ -139,18 +139,7 @@ export function createMission(
     const settings = side(id);
     const theme = templeTheme(defs, map, id) ?? settings.theme;
     const tech = settings.tech?.filter((type) => defs.has(type)) ?? skirmishTech(defs, theme);
-    w.addPlayer(
-      id,
-      settings.name,
-      theme,
-      settings.storm,
-      tech,
-      settings.allies,
-      settings.income,
-      settings.altarLevel,
-      settings.ai,
-      settings.advantage,
-    );
+    w.addPlayer(id, settings.name, theme, settings.storm, tech, settings);
   }
 
   const specs: IslandSpec[] = map.islands.map(([shape, cx, cy, grain]) => ({

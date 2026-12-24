@@ -2,9 +2,9 @@
  * Damage and destruction: what a hit takes, who is paid for it, and how a building goes down with the
  * blast and the ground it leaves.
  */
+import { OUTPOST, WIND_TOWER, ICE_TOWER, ARC_SPIRE } from '../unit-types.js';
 import type { UnitDef } from '../defs.js';
 import {
-  OUTPOST,
   DIRS,
   Terrain,
   W,
@@ -17,9 +17,9 @@ import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { centre2 } from './aiming.js';
 import { squareAbout } from './bridge-decay.js';
-import { WIND_TOWER, ICE_TOWER, PER_CENT } from './combat.js';
+import { PER_CENT } from './combat.js';
 import { earn } from './economy.js';
-import { ARC_SPIRE, overlaps } from './fences.js';
+import { overlaps } from './fences.js';
 import { unitValue, feed } from './geysers.js';
 import { isHeld, markOf } from './reach.js';
 import { sacrificing } from './ritual.js';

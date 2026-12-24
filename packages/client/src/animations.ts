@@ -3,6 +3,7 @@
  * frame's line in the .type file, as scripts/unshp.py counts them. scripts/anim-frames.py ships the
  * slots listed here. One frame is shown per tick; the original's frame rates are not read (`?`).
  */
+import { THUNDER_CANNON_FIRE } from '@netstorm/sim';
 import {
   ALTAR_UPGRADE_SECONDS,
   ARM_BUILT,
@@ -10,7 +11,6 @@ import {
   SUN_CANNON_FLAT,
   SUN_CANNON_RAISED,
   SUN_CANNON_STEP,
-  THUNDER_CANNON,
   armSlot,
   atAltar,
   barriers,
@@ -549,7 +549,7 @@ export function iceCannonSlot(b: DeepReadonly<Building>, ticks: number): number 
 /** The Thunder Cannon from the start of its cycle: frames 1 to 7, 0.5 s each, then 8, the one it
  * fires on, and back at rest 0.125 s later. */
 function thunderCannonFrame(since: number): number {
-  const release = THUNDER_CANNON.release * TPS;
+  const release = THUNDER_CANNON_FIRE.release * TPS;
 
   if (since < 0 || since > release) {
     return 0;
@@ -557,7 +557,7 @@ function thunderCannonFrame(since: number): number {
 
   return since === release
     ? THUNDER_CANNON_FRAMES - 1
-    : 1 + Math.floor(since / (THUNDER_CANNON.frame * TPS));
+    : 1 + Math.floor(since / (THUNDER_CANNON_FIRE.frame * TPS));
 }
 
 /** Of the Crossbow's five frames to a bearing: +4 as it fires, then +3, +2, +1 and +0, loaded,

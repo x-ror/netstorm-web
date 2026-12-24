@@ -2,15 +2,13 @@
  * What Golems, other transports and the Priest carry: crystals from the geysers and off the ground to a
  * Temple or an Outpost, and the orders for it.
  */
+import { BULF } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
 import { CRYSTAL_VALUE, Terrain, type Transport, type Priest, type Geyser } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { releasePriest, hail } from './capture.js';
 import { earn } from './economy.js';
-
-// From carrier.cpp of netstorm.game 10.82.
-const BULF = 'bulf';
 
 /** "The Bulf ... carries two Storm Crystals at a time": it takes both from the geyser at once. */
 const BULF_CRYSTALS = 2;

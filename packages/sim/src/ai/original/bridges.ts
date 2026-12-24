@@ -2,20 +2,11 @@
  * The bridges of the original's computer: whether the next piece goes to a geyser, to the enemy, to a
  * dry spot or nowhere in particular, and which piece it is.
  */
+import { OUTPOST } from '../../unit-types.js';
 import type { Command } from '../../commands.js';
 import { joins } from '../../rules/bridges.js';
 import { handSize } from '../../rules/economy.js';
-import {
-  TPS,
-  OUTPOST,
-  isGround,
-  DIRS,
-  W,
-  H,
-  pieceEnds,
-  oppositeDir,
-  MAX_FACING,
-} from '../../state.js';
+import { TPS, isGround, DIRS, W, H, pieceEnds, oppositeDir, MAX_FACING } from '../../state.js';
 import { random } from '../memory.js';
 import { WANDER_STEPS, type Aim, type Cell } from './memory.js';
 import {

@@ -2,14 +2,13 @@
  * The transports and the Workshops of the original's computer: bought, sent to geysers and Priests, and
  * kept with units to make.
  */
+import { ALTAR, OUTPOST, GOLEM } from '../../unit-types.js';
 import { flies, upgradeCost } from '../../defs.js';
 import { takesSlot, canMake, canProduce, canUpgrade } from '../../rules/workshops.js';
 import { holdsCaptive } from '../../rules/capture.js';
 import { captiveOf } from '../../rules/ritual.js';
 import {
-  GOLEM,
   centreOf,
-  OUTPOST,
   WORKSHOP_SLOTS,
   MAX_UPGRADES,
   type Transport,
@@ -26,7 +25,6 @@ import {
   homeOf,
   middle,
   square,
-  ALTAR,
   owns,
   type Turn,
   type Known,

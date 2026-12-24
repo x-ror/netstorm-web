@@ -1,3 +1,4 @@
+import { OUTPOST } from '@netstorm/sim';
 import {
   PIECES,
   rotateLinks,
@@ -13,7 +14,6 @@ import {
   knowsAll,
   prayable,
   DEVASTATION,
-  OUTPOST,
   PIECE_HARDEN,
   upgradeCost,
   WORKSHOP_SLOTS,

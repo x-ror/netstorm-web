@@ -8,6 +8,7 @@
  *   middle cell of its footprint (FUN_0047fbf0): eastward and westward that is the top row of the
  *   footprint, and two rows above it for the tall Thunder Cannon.
  */
+import { THUNDER_CANNON } from '../unit-types.js';
 import { flies, type UnitDef } from '../defs.js';
 import { DIRS, type Entity, type Facing } from '../state.js';
 import type { DeepReadonly as View, WorldView } from '../view.js';
@@ -37,7 +38,6 @@ const NOT_A_FLYER = 1000;
 const BARREL = { row: 0, north: -2, east: 2, west: 0 };
 const TALL_BARREL = { row: -2, north: -5, east: 4, west: -1 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
-const THUNDER_CANNON = 'thundercannon';
 
 /** The cells a mark is hit in, `height` rows over its footprint among them. */
 export function boxOf(mark: Mark, height: number): Rect {

@@ -52,7 +52,7 @@ function underFire(move: Move, b: View<Building>, world: WorldView): boolean {
  * alarm of own ground, found by stepping out from own ground over anything.
  */
 /** The pressure, with where to meet it: the own cell to defend and the enemy to face. */
-type Press = Pressure & {
+export type Press = Pressure & {
   point: { x: number; y: number } | null;
   source: { x: number; y: number } | null;
 };
