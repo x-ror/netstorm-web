@@ -144,9 +144,12 @@ export class Forming {
     this.grow(figure, figure.sign, dt, sign.share, ON_PLATE);
   }
 
-  /** What was being made is ready, or is no more. */
+  /** What was being made is ready, or is no more. Its texture is only taken off the graphics card and
+   * left to the garbage collector: Pixi binds every texture of a batch until the batch is laid out
+   * anew, whether anything still wears it or not, and a destroyed one there stops the drawing and
+   * the battle with it. */
   stop(figure: Figure): void {
-    figure.making?.texture.destroy(true);
+    figure.making?.texture.source.unload();
     figure.making = undefined;
     figure.hush?.();
     figure.hush = undefined;
@@ -188,7 +191,7 @@ export class Forming {
     const { width, height, rgba } = picture;
     canvas.width = width;
     canvas.height = height;
-    const texture = Texture.from(canvas);
+    const texture = Texture.from(canvas, true); // not kept in Pixi's cache: nobody would remove it
     texture.source.scaleMode = 'nearest';
     this.stage.standIn(texture, whole);
     return {

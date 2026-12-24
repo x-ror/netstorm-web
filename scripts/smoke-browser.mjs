@@ -346,6 +346,32 @@ try {
   await english.getByRole('button', { name: /Skirmish/ }).click();
   await english.getByRole('button', { name: 'Start' }).click();
   await english.waitForFunction(() => window.ns?.world.tick > 0);
+  // The drawing outlives the Upgrades of a Workshop. The picture of one is made for it and goes when
+  // it is over, while the picture over the Workshop, its falling water, stays.
+  await english.evaluate(() => {
+    const { world } = window.ns;
+    const { x, y } = world.priestOf(1);
+    const workshop = world.spawnBuilding('rainfactory', 1, x - 1, y - 1);
+    workshop.rising = 0;
+    window.workshop = workshop.id;
+  });
+
+  for (let upgrade = 0; upgrade < 12; upgrade++) {
+    await english.evaluate(
+      (ticks) => {
+        const workshop = window.ns.world.entities.get(window.workshop);
+        workshop.upgrades = 0;
+        workshop.upgrading = ticks;
+      },
+      3 + (upgrade % 4),
+    );
+    await english.waitForFunction(
+      () => window.ns.world.entities.get(window.workshop).upgrading === 0,
+    );
+  }
+
+  const upgradedAt = await english.evaluate(() => window.ns.world.tick);
+  await english.waitForFunction((tick) => window.ns.world.tick > tick + 2, upgradedAt);
   await english.close();
   assert.deepEqual(errors, []);
 
