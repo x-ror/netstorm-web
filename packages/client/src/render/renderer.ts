@@ -153,3 +153,5 @@ export function createWorldRenderer(options: StageOptions) {
     },
   };
 }
+
+export type WorldRenderer = ReturnType<typeof createWorldRenderer>;

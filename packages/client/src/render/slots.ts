@@ -1,3 +1,6 @@
+/** A frame of a unit type: the type and its slot, the number of the frame's line in the .type file. */
+export type Slot = readonly [type: string, slot: number];
+
 /* biome-ignore-start lint/style/noMagicNumbers: slot counts of the .type files */
 /** Slots shipped of each type, from the first; the same table as in scripts/anim-frames.py. */
 export const SLOT_COUNTS: Readonly<Record<string, number>> = {

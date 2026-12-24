@@ -44,6 +44,15 @@ export function sideName({ id, name }: { id: number; name: string }): string {
   return name || COLOUR_NAMES[colourOf(id)]();
 }
 
+/** The same of a side of a world; nothing for one that is not in it. */
+export function playerName(
+  { players }: { players: ReadonlyMap<number, { readonly id: number; readonly name: string }> },
+  player: number,
+): string {
+  const side = players.get(player);
+  return side ? sideName(side) : '';
+}
+
 export type Paint = keyof typeof PALETTES;
 
 /** The types whose pictures wear the colour of their side, and the table for each. Every other

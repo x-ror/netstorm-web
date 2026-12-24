@@ -1,6 +1,6 @@
 import { barriers, MAN_O_WAR, TPS, type DeepReadonly, type Flyer, type Shot } from '@netstorm/sim';
 import { Sprite, type Graphics } from 'pixi.js';
-import { shotFrame, type Gun } from './animations.js';
+import { shotFrame, type Gun } from './gun-frames.js';
 import {
   alongBarrel,
   FIELD_PUFF,
@@ -17,7 +17,8 @@ import type { Figures, Stood } from './figures.js';
 import { MUZZLES } from './muzzles.js';
 import type { Nimbians } from './nimbians.js';
 import { project, TH, TW, type Point } from './projection.js';
-import { AIR_Z, FLOOR_Z, framed, show, spriteOf, type Slot, type Stage } from './stage.js';
+import { AIR_Z, FLOOR_Z, framed, show, spriteOf, type Stage } from './stage.js';
+import type { Slot } from './slots.js';
 import { flyTo } from './supply.js';
 
 const ICE_IMPACTS = 4;

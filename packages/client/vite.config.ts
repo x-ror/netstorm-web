@@ -7,16 +7,18 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { TEXTURES, parsePath, selectFrame, type Manifest } from './src/render/texture-selection.js';
 import {
   encyclopediaOf,
+  slimUnits,
+  type Article,
+  type Encyclopedia,
+} from './src/game/unit-data.js';
+import {
   inOrderOf,
-  campaignOf,
   mapsOf,
   slimMaps,
   slimMissions,
-  slimUnits,
   translateMissions,
-  type Article,
-  type Encyclopedia,
 } from './src/game/game-data.js';
+import { campaignOf } from './src/game/campaign-data.js';
 import { buildAtlas } from './atlas.js';
 import { workerOf } from './offline.js';
 import { pageOf, ROBOTS, sitemap, type Lang, type PageTexts } from './seo.js';

@@ -1,5 +1,6 @@
 import type { Crystal, DeepReadonly, Priest } from '@netstorm/sim';
-import { cargoSlot, MEDALLION, shadowOf } from './animations.js';
+import { cargoSlot, shadowOf } from './animations.js';
+import { MEDALLION } from './slots.js';
 import { SPELL_BURSTS } from './effects.js';
 import type { EffectsLayer } from './effects-layer.js';
 import { castBy, CELL_CENTER, ownerOf, unitSpot, type EntityView } from './entity-view.js';
@@ -8,7 +9,8 @@ import { SPELL_BOLT_LIFE } from './lightning.js';
 import type { PlacedMarks } from './placed-marks.js';
 import { hiddenFrom } from './presentation.js';
 import { TH, type Point } from './projection.js';
-import { AIR_Z, type Slot, type Stage } from './stage.js';
+import { AIR_Z, type Stage } from './stage.js';
+import type { Slot } from './slots.js';
 
 /** Pixels from a carrier's hot spot to the crystal's: the mean over a Golem and a Priest, measured
  * by laying our frames on the original's screen. */

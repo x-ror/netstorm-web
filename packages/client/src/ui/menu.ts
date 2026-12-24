@@ -1,7 +1,8 @@
 import { mount, unmount } from 'svelte';
 import type { DefTable } from '@netstorm/sim';
 import type { Atlas } from '../render/assets.js';
-import type { Chapter, Mission } from '../game/game-data.js';
+import type { Chapter } from '../game/campaign-data.js';
+import type { Mission } from '../game/game-data.js';
 import { doneMissions } from '../game/campaign.js';
 import type { NetBattle } from '../match/net.js';
 import { loadOptions, saveOptions, type MatchOptions } from '../game/options.js';

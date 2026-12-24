@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Atlas } from '../render/assets.js';
-  import { iconOf } from './hud-model.js';
+  import { iconOf } from './icons.js';
 
   let { atlas, type, name, size }: { atlas: Atlas; type: string; name: string; size: number } =
     $props();

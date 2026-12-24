@@ -9,7 +9,9 @@ import {
 import { Sprite, Texture } from 'pixi.js';
 import { oneOf, RATCHETS } from '../audio/noises.js';
 import { unitSound } from '../audio/sound.js';
-import { CROSSBOW_SLOTS, floating, signOn } from './animations.js';
+import { CROSSBOW_SLOTS } from './gun-frames.js';
+import { floating } from './animations.js';
+import { signOn } from './altar-frames.js';
 import { pixelsOf } from './burning.js';
 import { isUpgrading, isRising, type BuildingView, type EntityView } from './entity-view.js';
 import type { Figure } from './figures.js';

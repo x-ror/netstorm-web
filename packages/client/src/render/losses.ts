@@ -1,6 +1,6 @@
 import { blastDamage, inBlast, inMeltdown, MELTDOWN_REACH } from '@netstorm/sim';
 import { Sprite } from 'pixi.js';
-import { SACRIFICE } from './animations.js';
+import { SACRIFICE } from './altar-frames.js';
 import { CAUGHT_BURST, DEATH_BURST, MELTDOWN_BURSTS } from './effects.js';
 import type { EffectsLayer } from './effects-layer.js';
 import { ownerOf, type BuildingView } from './entity-view.js';

@@ -26,7 +26,8 @@ import {
   type UnitDef,
   type WorldView,
 } from '@netstorm/sim';
-import { MANA_BOLTS, overlayOf, slotOf, type Gun } from '../render/animations.js';
+import { MANA_BOLTS, overlayOf, slotOf } from '../render/animations.js';
+import type { Gun } from '../render/gun-frames.js';
 import { hotSpots } from '../render/assets.js';
 import { pixelsOf } from '../render/burning.js';
 import { colourOf } from '../render/owner-colours.js';

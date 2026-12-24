@@ -12,14 +12,9 @@ import {
   TPS,
   type World,
 } from '@netstorm/sim';
-import {
-  campaignOf,
-  slimMaps,
-  slimMissions,
-  translateMissions,
-  type Mission,
-} from '../src/game/game-data.js';
-import { priestBuilds } from '../src/ui/hud-model.js';
+import { campaignOf } from '../src/game/campaign-data.js';
+import { slimMaps, slimMissions, translateMissions, type Mission } from '../src/game/game-data.js';
+import { priestBuilds } from '../src/ui/selected-model.js';
 import { orderAt } from '../src/input/orders.js';
 import { DEFAULT_OPTIONS } from '../src/game/options.js';
 import { createMatchWorld, ME } from '../src/game/setup.js';

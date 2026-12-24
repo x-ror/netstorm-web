@@ -6,14 +6,12 @@ import { hotSpots } from './assets.js';
 import { colourOf, paintOf } from './owner-colours.js';
 import type { Point } from './projection.js';
 import { frameBoxes, type Box } from './selection-marks.js';
+import type { Slot } from './slots.js';
 
 /** The depth of what is in the air: above any screen row. */
 export const AIR_Z = 1e6;
 /** The depth of what lies flat on the ground: below them all. */
 export const FLOOR_Z = -1;
-
-/** A frame of a unit type: the type and its slot. */
-export type Slot = readonly [type: string, slot: number];
 
 /** A picture with the hot spot it hangs on. */
 export interface Frame {

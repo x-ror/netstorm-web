@@ -20,16 +20,18 @@ import {
 import {
   encyclopediaOf,
   hotFeet,
-  mapsOf,
-  reflow,
-  slimMaps,
-  slimMissions,
   slimUnits,
-  inOrderOf,
-  translateMissions,
   type Article,
   type Encyclopedia,
+} from '../src/game/unit-data.js';
+import {
+  mapsOf,
+  slimMaps,
+  slimMissions,
+  inOrderOf,
+  translateMissions,
 } from '../src/game/game-data.js';
+import { reflow } from '../src/game/script-text.js';
 import { nextEvent } from '../src/game/mission-events.js';
 import { knowledgeOf } from '../src/game/knowledge.js';
 import { burn, burners, rise, streaksOf, type Spark } from '../src/render/burning.js';
@@ -67,24 +69,17 @@ import {
   shoreFrame,
 } from '../src/render/texture-selection.js';
 import {
-  SHADOW_BASE,
-  MEDALLION,
-  SLOT_COUNTS,
-  SPELL_TYPES,
   cargoSlot,
-  flyerSlot,
   heading,
   launchSound,
-  struggleOf,
-  clockSlots,
   overlayOf,
   shadowOf,
-  shotFrame,
-  signOn,
   slotOf,
-  type Gun,
-  type Struggle,
 } from '../src/render/animations.js';
+import { flyerSlot, clockSlots } from '../src/render/clock-frames.js';
+import { struggleOf, signOn, type Struggle } from '../src/render/altar-frames.js';
+import { shotFrame, type Gun } from '../src/render/gun-frames.js';
+import { SHADOW_BASE, MEDALLION, SLOT_COUNTS, SPELL_TYPES } from '../src/render/slots.js';
 import { noisesOf } from '../src/audio/noises.js';
 import { altitude, bodyUp, hang, overhead, shade, spread } from '../src/render/flight.js';
 import { FAST, Growth } from '../src/render/growth.js';
@@ -125,7 +120,8 @@ import {
 } from '../src/input/ui-state.js';
 import { describeEvent } from '../src/ui/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
-import { hudModel, iconOf } from '../src/ui/hud-model.js';
+import { hudModel } from '../src/ui/hud-model.js';
+import { iconOf } from '../src/ui/icons.js';
 
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));

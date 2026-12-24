@@ -15,7 +15,8 @@ import { altitude, bodyUp, hang, spread, type Offset } from './flight.js';
 import type { Growth } from './growth.js';
 import { wears } from './owner-colours.js';
 import { TH, TW, type Point } from './projection.js';
-import { AIR_Z, show, type Slot, type Stage } from './stage.js';
+import { AIR_Z, show, type Stage } from './stage.js';
+import type { Slot } from './slots.js';
 
 /** The pictures that go with a unit's own, by their depth to it: just over it lies its overlay (the
  * whirl of a Temple, the charge of a Thunder Cannon), then what it carries, then what marks it when

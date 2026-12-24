@@ -4,45 +4,48 @@
  * slots listed here. One frame is shown per tick; the original's frame rates are not read (`?`).
  */
 import {
-  THUNDER_CANNON_FIRE,
-  ALTAR_UPGRADE_SECONDS,
-  ARM_BUILT,
-  SUN_CANNON_FIRE,
-  SUN_CANNON_FLAT,
-  SUN_CANNON_RAISED,
-  SUN_CANNON_STEP,
-  armSlot,
-  atAltar,
-  barriers,
-  bearingTo,
-  captiveOf,
-  CROSSBOW_BEARINGS,
-  CROSSBOW_PER_FACING,
-  REGROW_FRAMES,
-  REGROW_TICKS,
-  discSpin,
-  refuelling,
-  signStarts,
-  sunCannonTurn,
-  RUNE_SIGN,
-  RUNE_STAIRS,
-  RUNES,
-  TPS,
   Terrain,
-  type Building,
-  type DeepReadonly,
-  type Entity,
-  type Priest,
-  type Transport,
+  TPS,
+  refuelling,
+  REGROW_TICKS,
+  REGROW_FRAMES,
+  CROSSBOW_PER_FACING,
+  CROSSBOW_BEARINGS,
+  barriers,
+  captiveOf,
+  armSlot,
   type WorldView,
+  type DeepReadonly,
+  type Priest,
+  type Building,
+  type Transport,
+  type Entity,
 } from '@netstorm/sim';
-
-type Slot = readonly [type: string, slot: number];
-
-import { MEDALLION, SHADOW_BASE } from './slots.js';
-import type { VisualState, VisualStates } from './presentation.js';
-
-export { MEDALLION, SHADOW_BASE, SLOT_COUNTS, SPELL_TYPES } from './slots.js';
+import {
+  daisSlot,
+  ritualOf,
+  CHANT,
+  chantFrame,
+  sacrificeStep,
+  SACRIFICE,
+  hornsSlot,
+  struggleOf,
+  type Struggle,
+} from './altar-frames.js';
+import { TEMPLES, LOOPS, geyserSlots, templeOver } from './clock-frames.js';
+import {
+  iceCannonSlot,
+  sunCannonSlot,
+  gunOf,
+  CROSSBOW,
+  crossbowFrame,
+  thunderCannonFrame,
+  THUNDER_CANNON_FRAMES,
+  THUNDER_CANNON_WHOLE,
+  type Gun,
+} from './gun-frames.js';
+import type { VisualStates, VisualState } from './presentation.js';
+import { SHADOW_BASE, MEDALLION, type Slot } from './slots.js';
 
 /** What the choice of a frame may look at besides the entity itself. */
 export interface Scene {
@@ -61,54 +64,7 @@ export interface Scene {
   struggles: Map<number, Struggle>;
 }
 
-/** What a gun was seen to do, so that its turns and shots play over the ticks after them. */
-export interface Gun {
-  /** The tick it was last looked at, so that it is read once a tick. */
-  tick: number;
-  cooldown: number;
-  barrel: number;
-  /** The tick it last fired, or started a cycle that ends in a shot. */
-  fired: number;
-  /** A Sun Cannon's turn: the slots its barrel passes, from the tick it began. */
-  turn: { path: number[]; start: number } | null;
-  /** A Disc Thrower's spin: where its arm started, the bearing it throws at, and the length. */
-  spin: { from: number; bearing: number; start: number; throw: number; end: number } | null;
-}
-
 /* biome-ignore-start lint/style/noMagicNumbers: slot counts and frame groups of the .type files */
-/** Types whose first slots are one cycle played over and over, with its length. */
-const LOOPS: Readonly<Record<string, number>> = {
-  sunflyer: 8,
-  windflyer: 13,
-  rainflyer: 16,
-  rainballoon: 20,
-  // Buildings: the Thunder Temple's frames are whole. So are the Sun Generator's eight, but nothing
-  // in the original turns it: it stands on the first, as a recording of the game shows.
-  sunbattery: 1,
-  windbattery: 1,
-  rainbattery: 1,
-  thunderbattery: 1,
-  thundervortex: 8,
-  sunblocker: 1,
-  thunderblocker: 1,
-  thunderfence: 1,
-  outpost: 1,
-  // The Air Ship and the Balloon are a single picture too.
-  sunballoon: 1,
-  windballoon: 1,
-};
-/**
- * A geyser is its rock (slot 49, the "baseframe" of geyser.type) and its steam. The first 17 slots
- * are whole pictures, rock and a tall plume; the next two runs of 16 are the plume alone, lower
- * each time, and go over the rock. `over` is the part of its stock it has more than, and `frame`
- * the seconds of a frame: the lower the plume the slower (FUN_004aa8a0 of netstorm.game 10.82).
- */
-const GEYSER_ROCK = 49;
-const PLUMES: readonly { over: number; first: number; frames: number; frame: number }[] = [
-  { over: 0.75, first: 0, frames: 17, frame: 0.03 },
-  { over: 0.5, first: 17, frames: 16, frame: 0.06 },
-  { over: 0, first: 33, frames: 16, frame: 0.09 },
-];
 const NUGGET_CYCLE = 9;
 /** A carried crystal or captive shows over its carrier in flashes and then no more. Measured in the
  * original on a Golem and on a Priest: four flashes of 0.2 s, 0.4 s apart, in ticks. */
@@ -155,33 +111,11 @@ interface Turn {
   step: number;
 }
 
-/** The Crossbow's five frames to each of its twenty bearings (guns.ts `CROSSBOW_BEARINGS`), and
- * the frame of a bearing by ticks since a shot. */
-const CROSSBOW = { shot: 5, reload: [4, 3, 2, 2, 1, 1] } as const;
-export const CROSSBOW_SLOTS = CROSSBOW.shot;
-/** The frames of a Sacrifice in the Altar type, after the horns and the struggling captive, 0.12 s
- * each; the first is over at once (dais.cpp, FUN_00455fd0). */
-export const SACRIFICE = { first: 15, frames: 74, frame: 0.12 } as const;
-
-/** The Ice Cannon has three frames to a facing, the Thunder Cannon nine: at rest, then eight it
- * charges through, 0.5 s each, the last the one it fires on (GunAnim.cpp). */
-const ICE_CANNON_FRAMES = 3;
-const ICE_CANNON_FRAME = 0.08;
-const THUNDER_CANNON_FRAMES = 9;
-/** Of the Thunder Cannon's nine frames, the first to the sixth of its charge are no more than the
- * light that climbs its neck, and go over the gun at rest; from the seventh on each is the whole gun. */
-const THUNDER_CANNON_WHOLE = 7;
 /** The frames of a Sun Barricade's post, and of an Acid Barricade's with the ticks of each. */
 const SUN_POST = 9;
 const ACID_POST = 3;
 const ACID_STEP = 3;
-/** Temples that are a still picture with a moving one laid over it: the slot of the building and
- * the first slot and length of what moves, 0.08 s a frame (FUN_005212e0, FUN_00521500). */
-const TEMPLES: Readonly<Record<string, { base: number; first: number; cycle: number }>> = {
-  windvortex: { base: 13, first: 0, cycle: 13 },
-  rainvortex: { base: 0, first: 1, cycle: 14 },
-};
-const TEMPLE_FRAME = 0.08;
+
 /**
  * The Disc Thrower is a base (slot 32) with an arm laid over it, which a spring spins round about
  * four times before each throw (guns.ts `armSlot`).
@@ -241,50 +175,7 @@ const RAIN_WORKSHOP_FRAME = 0.5;
 const SUN_WORKSHOP_FRAME = 8;
 const HASH = [0x9e3779b1, 0x85ebca77, 0xc2b2ae3d] as const;
 const HASH_SHIFT = 15;
-/**
- * An Altar is two pictures: the ring (type Dais) and the horns over it (type Altar). The ring
- * shows how many of the five runes are warded: a still for each count (slots 3, 14, 25, ... for
- * Level 1; the ring of Level 2 from slot 64, of Level 3 from 120, the table at 0x005fc85c of
- * dais.cpp) and ten frames of the next one's stairs falling. The horns hold the captive, who struggles
- * through 13 frames. A Priest warding a rune chants the 18 frames of that stage, after his 77 other
- * slots. In the Sacrifice the ring has no horns in its picture, for they burn away: of the seven
- * such frames of each Level the original goes through three and stays on the third, since it works
- * out the others and never sets them (dais.cpp, FUN_00454400).
- */
-const DAIS = {
-  rings: [3, 64, 120],
-  stage: 11,
-  frames: 10,
-  alight: [176, 183, 190],
-  flickers: 3,
-} as const;
-/**
- * A rune: its sign (type Rune, a slot for each) grows on its plate for 10 s, as a building does
- * (FUN_004540d0), then its stairs fall, 0.1 s a frame (FUN_00456ae0), while the Priest is off to the
- * next. `at` is where each plate is, in pixels from the hot spot of the ring: _shapes.shp has it
- * before the ring's frame for that rune, and the original takes it from Level 1 whatever the Level
- * (FUN_00453750).
- */
-const SIGN = {
-  stair: 0.1,
-  at: [
-    [-89, -46],
-    [-76, -3],
-    [-11, -1],
-    [-4, -44],
-    [-38, -65],
-  ],
-} as const;
-/** An Altar's Upgrade: 45 frames of 0.12 s from Level 1 to 2 (type DaisExtraFrames, slots 0 to
- * 44), and from 2 to 3 (45 to 89); the horns are hidden meanwhile (dais.cpp, FUN_00454140). */
-const ALTAR_UPGRADE = { frames: 45, frame: 0.12 } as const;
-const HORNS = { empty: 0, struggle: 1, frames: 13, frame: 0.08 } as const;
-/** The captive struggles once 3 s after he is chained and then every 3 to 5 s, two times in five
- * with the frames run backwards (dais.cpp, FUN_004546e0, FUN_00455fd0). */
-const STRUGGLE = { every: 3, spread: 2, backwards: 0.4 } as const;
-/** A chant runs through the frames of its rune and then again from the fifth on, 0.08 s each, with
- * a beam to be heard at the fifteenth (Priest.cpp, FUN_004bd360). */
-const CHANT = { first: 77, frames: 18, again: 4, beam: 14, frame: 0.08 } as const;
+
 /** The golden ring round a floating Priest: a turn of 30 frames in 2.43 s in the recorded game. */
 const FORCE_FIELD = { frames: 30, frame: 0.08 } as const;
 /** The Priest's twelve frames of floating, after his 65 slots of walking. The original turns to them
@@ -315,49 +206,6 @@ function turnTo(aims: Map<number, number>, id: number, want: number, size: numbe
   return next;
 }
 
-/** The picture of a geyser and the plume laid over it, `ticks` into the battle, fractions of a tick
- * included. While it is nearly full the two are one picture; run dry it is a rock. */
-function geyserSlots(stock: number, whole: number, ticks: number): [Slot, Slot | null] {
-  const plume = PLUMES.find(({ over }) => stock / whole > over);
-
-  if (!plume) {
-    return [['geyser', GEYSER_ROCK], null];
-  }
-
-  const at = plume.first + (Math.floor(ticks / TPS / plume.frame) % plume.frames);
-  return plume.first === 0
-    ? [['geyser', at], null]
-    : [
-        ['geyser', GEYSER_ROCK],
-        ['geyser', at],
-      ];
-}
-
-/** What moves over a Temple, `ticks` into the battle; null over one that is a single picture. */
-function templeOver(type: string, ticks: number): Slot | null {
-  const temple = TEMPLES[type];
-  return temple
-    ? [type, temple.first + (Math.floor(ticks / TPS / TEMPLE_FRAME) % temple.cycle)]
-    : null;
-}
-
-/** What of a unit runs by the clock, not by the step: its picture, and what lies over it; null for
- * one that does not. */
-export function clockSlots(
-  entity: DeepReadonly<Entity>,
-  ticks: number,
-  world: WorldView,
-): { body: Slot | null; over: Slot | null } | null {
-  if (entity.kind === 'geyser') {
-    const [body, over] = geyserSlots(entity.stock, world.geyserStock, ticks);
-    return { body, over };
-  }
-
-  const over =
-    entity.kind === 'building' && entity.rising === 0 ? templeOver(entity.type, ticks) : null;
-  return over && { body: null, over };
-}
-
 /** The frame of a finished Workshop within the group of its Level; 0 is the building by itself. */
 function workshopFrame(b: DeepReadonly<Building>, tick: number, frames: number): number {
   switch (b.type) {
@@ -376,35 +224,6 @@ function chance(id: number, turn: number, among: number): number {
   return ((mixed ^ (mixed >>> HASH_SHIFT)) >>> 0) % among;
 }
 
-/* biome-ignore-start lint/style/noMagicNumbers: the frame clocks of BaseFlyerProcess */
-/** A Whirligig's rotor: its eight frames over 0.145356 s (FUN_0046bd70). */
-const WHIRLIGIG_PERIOD = 0.145356;
-const WHIRLIGIG_LAST = 7;
-/** Seconds a frame of a Dust Devil (FUN_0046c280) and of a Man o' War (FUN_0046c160). */
-const FLYER_FRAME: Readonly<Record<string, number>> = { windflyer: 0.08, rainflyer: 0.1 };
-/* biome-ignore-end lint/style/noMagicNumbers: see above */
-
-/** A Man o' War strikes on this frame (FUN_0046c160). */
-const STRIKE_FRAME = 6;
-
-/**
- * The slot a flyer shows `ticks` into the battle, fractions of a tick included: the original
- * turns them by the clock, not by the step. A Whirligig's rotor starts where its id puts it, a
- * Man o' War's frames run on from its last strike, at `struck`.
- */
-export function flyerSlot(type: string, id: number, ticks: number, struck?: number): number {
-  const seconds = (struck === undefined ? ticks : ticks - struck) / TPS;
-
-  if (type === 'sunflyer') {
-    const phase = (id % WHIRLIGIG_PERIOD) / WHIRLIGIG_PERIOD;
-    return Math.round((WHIRLIGIG_LAST * ((seconds + phase) % WHIRLIGIG_PERIOD)) / WHIRLIGIG_PERIOD);
-  }
-
-  const frame = FLYER_FRAME[type];
-  const first = struck === undefined ? 0 : STRIKE_FRAME;
-  return frame ? (first + Math.floor(seconds / frame)) % LOOPS[type]! : 0;
-}
-
 /** The slot of the shadow that lies under a slot, for the types that have shadows. */
 export function shadowOf(slot: Slot | null): Slot | null {
   const base = slot ? SHADOW_BASE[slot[0]] : undefined;
@@ -421,217 +240,6 @@ export function heading(dx: number, dy: number): number | undefined {
   ] as const;
   /* biome-ignore-end lint/style/noMagicNumbers: see above */
   return HEADINGS[Math.sign(dy) + 1]![Math.sign(dx) + 1];
-}
-
-/**
- * What a gun has done since it was last looked at: a Sun Cannon whose barrel moved has begun to
- * turn; any other gun whose cooldown went up has fired, or begun the cycle that ends in a shot,
- * unless it has no target: then it counts the time to its next look for one.
- */
-export function gunOf(
-  guns: Map<number, Gun>,
-  b: DeepReadonly<Building>,
-  tick: number,
-  world: WorldView,
-): Gun {
-  const known = guns.get(b.id);
-
-  if (!known) {
-    const gun = {
-      tick,
-      cooldown: b.cooldown,
-      barrel: b.barrel,
-      fired: -Infinity,
-      turn: null,
-      spin: null,
-    };
-    guns.set(b.id, gun);
-    return gun;
-  }
-
-  if (known.tick === tick) {
-    return known;
-  }
-
-  const turned = b.type === 'suncannon' && b.barrel !== known.barrel;
-
-  if (turned) {
-    const from = known.barrel < 0 ? SUN_CANNON_FLAT : known.barrel;
-    known.turn = { path: sunCannonTurn(from, b.facing), start: tick };
-  } else if (b.target !== null && b.cooldown > known.cooldown) {
-    known.fired = tick;
-    const target = world.entities.get(b.target);
-
-    if (b.type === 'sunarcher' && target) {
-      const from = known.barrel < 0 ? ARM_BUILT : known.barrel;
-      const bearing = bearingTo(b.x + b.fx / 2, b.y + b.fy / 2, target.x + 1 / 2, target.y + 1 / 2);
-      const spin = discSpin(from, bearing);
-      known.spin = { from, bearing, start: tick, throw: spin.throw * TPS, end: spin.end * TPS };
-    }
-  }
-
-  known.tick = tick;
-  known.barrel = b.barrel;
-  known.cooldown = b.cooldown;
-  return known;
-}
-
-/**
- * The frame a gun fires on, whose launch point (muzzles.ts) its missile leaves from: a Sun
- * Cannon's raised barrel plus 24, a Thunder Cannon's eighth frame, the last of an Ice Cannon's
- * three, a Crossbow's fifth to its bearing, and the arm of a Disc Thrower as it throws.
- */
-export function shotFrame(b: DeepReadonly<Building>, guns: Map<number, Gun>): number | null {
-  switch (b.type) {
-    case 'suncannon':
-      return SUN_CANNON_RAISED[b.facing]! + SUN_CANNON_FIRE;
-    case 'thundercannon':
-      return b.facing * THUNDER_CANNON_FRAMES + THUNDER_CANNON_FRAMES - 1;
-    case 'raincannon':
-      return b.facing * ICE_CANNON_FRAMES + ICE_CANNON_FRAMES - 1;
-    case 'windarcher':
-      return (
-        (b.barrel < 0 ? b.facing * CROSSBOW_PER_FACING : b.barrel) * CROSSBOW.shot
-        + CROSSBOW.shot
-        - 1
-      );
-    case 'sunarcher': {
-      const spin = guns.get(b.id)?.spin;
-      return spin ? armSlot(spin.from, spin.bearing, spin.throw / TPS) : null;
-    }
-    default:
-      return null;
-  }
-}
-
-/** The slot of the Disc Thrower's arm its disc sits on: from the start of a spin to the throw. */
-export function discOnArm(
-  b: DeepReadonly<Building>,
-  guns: Map<number, Gun>,
-  tick: number,
-): number | null {
-  const spin = b.type === 'sunarcher' ? guns.get(b.id)?.spin : undefined;
-  return spin && tick - spin.start < spin.throw
-    ? armSlot(spin.from, spin.bearing, (tick - spin.start) / TPS)
-    : null;
-}
-
-/** The slot of a Sun Cannon: flat as built, then each frame of its turn for 0.2 s, raised when it
- * is done, and its fire frame on the tick it fires (0.07 s in the original). */
-function sunCannonSlot(b: DeepReadonly<Building>, gun: Gun, tick: number): number {
-  const raised = SUN_CANNON_RAISED[b.facing]!;
-
-  if (gun.fired === tick) {
-    return raised + SUN_CANNON_FIRE;
-  }
-
-  if (gun.turn) {
-    const { path, start } = gun.turn;
-    // The first frame of a turn comes at once, as every anim of GunAnim.cpp starts.
-    const step = 1 + Math.floor((tick - start) / (SUN_CANNON_STEP * TPS));
-    return path[Math.min(step, path.length - 1)]!;
-  }
-
-  return b.barrel < 0 ? SUN_CANNON_FLAT : b.barrel;
-}
-
-/**
- * The Ice Cannon cycles the three frames of its facing, 0.08 s each, while it has a target, its
- * rest included (GunAnim.cpp). `ticks` may fall between ticks: the renderer turns these frames
- * faster than the simulation steps.
- */
-export function iceCannonSlot(b: DeepReadonly<Building>, ticks: number): number {
-  const frame =
-    b.target === null ? 0 : Math.floor(ticks / (ICE_CANNON_FRAME * TPS)) % ICE_CANNON_FRAMES;
-  return b.facing * ICE_CANNON_FRAMES + frame;
-}
-
-/** The Thunder Cannon from the start of its cycle: frames 1 to 7, 0.5 s each, then 8, the one it
- * fires on, and back at rest 0.125 s later. */
-function thunderCannonFrame(since: number): number {
-  const release = THUNDER_CANNON_FIRE.release * TPS;
-
-  if (since < 0 || since > release) {
-    return 0;
-  }
-
-  return since === release
-    ? THUNDER_CANNON_FRAMES - 1
-    : 1 + Math.floor(since / (THUNDER_CANNON_FIRE.frame * TPS));
-}
-
-/** Of the Crossbow's five frames to a bearing: +4 as it fires, then +3, +2, +1 and +0, loaded,
- * 0.2 s each, firing again at the end of the 0.8 s (GunAnim.cpp, FUN_0047c820). */
-function crossbowFrame(since: number): number {
-  return since >= 0 && since < CROSSBOW.reload.length ? CROSSBOW.reload[since]! : 0;
-}
-
-/** The step of 0.12 s a Sacrifice is at since the last rune, or null when none is under way. An
- * Upgrade has pictures of its own. */
-function sacrificeStep(
-  b: DeepReadonly<Building>,
-  captive: DeepReadonly<Priest> | undefined,
-): number | null {
-  return captive && captive.runes >= RUNES && b.upgrading === 0
-    ? Math.floor(captive.runeTimer / (SACRIFICE.frame * TPS))
-    : null;
-}
-
-/** The ring of an Altar: being built, at rest, with the stairs of the last rune falling, or alight in
- * the Sacrifice. */
-function daisSlot(b: DeepReadonly<Building>, world: WorldView): Slot {
-  // It goes up whole, horns and all: they are in the frame at rest too.
-  if (b.rising > 0) {
-    return ['dais', DAIS.rings[0]];
-  }
-
-  if (b.upgrading > 0) {
-    const elapsed = Math.round(ALTAR_UPGRADE_SECONDS * TPS) - b.upgrading;
-    const frame = Math.min(
-      ALTAR_UPGRADE.frames - 1,
-      Math.floor(elapsed / (ALTAR_UPGRADE.frame * TPS)),
-    );
-    return ['daisextraframes', b.upgrades * ALTAR_UPGRADE.frames + frame];
-  }
-
-  const captive = captiveOf(world, b.id);
-  const step = sacrificeStep(b, captive);
-
-  if (step !== null) {
-    return ['dais', DAIS.alight[b.upgrades]! + Math.min(step, DAIS.flickers - 1)];
-  }
-
-  const warded = captive?.runes ?? 0;
-  const ring = DAIS.rings[Math.min(b.upgrades, DAIS.rings.length - 1)]!;
-
-  // An Altar being Upgraded aside, five warded runes are a Sacrifice, so these are at most four.
-  if (captive && warded > 0 && captive.runeTimer < RUNE_STAIRS) {
-    const fallen = Math.floor(captive.runeTimer / (SIGN.stair * TPS));
-    return ['dais', ring + (warded - 1) * DAIS.stage + 1 + fallen];
-  }
-
-  return ['dais', ring + warded * DAIS.stage];
-}
-
-/** The sign growing on the plate of the rune being warded at an Altar: its slot, where it hangs from
- * the hot spot of the ring, and how much of it is there. Null when none is; once the stairs fall it
- * is in the frames of the ring. */
-export function signOn(
-  b: DeepReadonly<Building>,
-  world: WorldView,
-): { slot: Slot; at: readonly [number, number]; share: number } | null {
-  const captive = b.type === 'altar' && b.upgrading === 0 ? captiveOf(world, b.id) : undefined;
-  const at = captive && SIGN.at[captive.runes];
-
-  if (!at || captive.runeTimer < signStarts(captive.runes)) {
-    return null;
-  }
-
-  return {
-    slot: ['rune', captive.runes],
-    at,
-    share: (captive.runeTimer - signStarts(captive.runes)) / RUNE_SIGN,
-  };
 }
 
 /** The frame of a Devil Maker `ticks` into its cycle: the steps it has turned. */
@@ -912,106 +520,6 @@ export function slotOf(entity: DeepReadonly<Entity>, tick: number, scene: Scene)
 
   const stood = headings.get(entity.id);
   return [type, stood === undefined ? walker.idle : walker.groups[stood]! * walker.frames];
-}
-
-/** The frame of a chant by the clock of its rune. */
-function chantFrame(runeTimer: number): number {
-  const frame = Math.floor((runeTimer - RUNE_STAIRS) / (CHANT.frame * TPS));
-  return frame < CHANT.frames
-    ? frame
-    : CHANT.again + ((frame - CHANT.again) % (CHANT.frames - CHANT.again));
-}
-
-/** Whether a Priest at his chant comes on this tick to the frame its beam is heard at. */
-export function chantBeams(priest: DeepReadonly<Priest>, world: WorldView): boolean {
-  const ritual = priest.path.length ? undefined : ritualOf(world, priest);
-  return (
-    !!ritual
-    && chantFrame(ritual.runeTimer) >= CHANT.beam
-    && chantFrame(ritual.runeTimer - 1) < CHANT.beam
-  );
-}
-
-/** A struggle of an Altar's captive: when it began, which way its frames run, and when the next is
- * due. */
-export interface Struggle {
-  start: number;
-  backwards: boolean;
-  next: number;
-}
-
-/** The last struggle of the captive between the horns of an Altar; undefined with none there, or
- * with the Furies at him. */
-export function struggleOf(
-  struggles: Map<number, Struggle>,
-  altar: DeepReadonly<Building>,
-  tick: number,
-  world: WorldView,
-  random: () => number = Math.random,
-): Struggle | undefined {
-  const held = captiveOf(world, altar.id);
-
-  if (!held || altar.upgrading > 0 || sacrificeStep(altar, held) !== null) {
-    struggles.delete(altar.id);
-    return undefined;
-  }
-
-  let struggle = struggles.get(altar.id);
-
-  if (!struggle) {
-    struggle = { start: -Infinity, backwards: false, next: tick + STRUGGLE.every * TPS };
-    struggles.set(altar.id, struggle);
-  } else if (tick >= struggle.next) {
-    struggle.start = tick;
-    struggle.backwards = random() < STRUGGLE.backwards;
-    struggle.next = tick + Math.round((STRUGGLE.every + STRUGGLE.spread * random()) * TPS);
-  }
-
-  return struggle;
-}
-
-/** The slot of the horns and the captive between them: still on the first frame but as he struggles. */
-function hornsSlot(struggle: Struggle | undefined, tick: number): number {
-  if (!struggle) {
-    return HORNS.empty;
-  }
-
-  const frame = Math.floor((tick - struggle.start) / (HORNS.frame * TPS));
-
-  if (frame >= HORNS.frames) {
-    return HORNS.struggle;
-  }
-
-  return HORNS.struggle + (struggle.backwards ? HORNS.frames - 1 - frame : frame);
-}
-
-/** The captive whose rune a Priest is warding right now, from his place at the Altar. */
-function ritualOf(
-  world: WorldView,
-  priest: DeepReadonly<Priest>,
-): DeepReadonly<Priest> | undefined {
-  for (const e of world.entities.values()) {
-    if (
-      e.kind !== 'priest'
-      || e.chainedAt === null
-      || e.runeTimer <= RUNE_STAIRS
-      || e.runes >= RUNES
-    ) {
-      continue;
-    }
-
-    const altar = world.entities.get(e.chainedAt);
-
-    if (
-      altar?.kind === 'building'
-      && altar.owner === priest.owner
-      && atAltar(priest.x, priest.y, altar)
-    ) {
-      return e;
-    }
-  }
-
-  return undefined;
 }
 
 /** The slot laid over an entity's own picture, about the same hot spot: the whirl of a Temple,

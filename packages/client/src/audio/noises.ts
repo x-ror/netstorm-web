@@ -13,13 +13,9 @@ import {
   type Entity,
   type WorldView,
 } from '@netstorm/sim';
-import {
-  chantBeams,
-  launchSound,
-  struggleOf,
-  type Gun,
-  type Struggle,
-} from '../render/animations.js';
+import { chantBeams, struggleOf, type Struggle } from '../render/altar-frames.js';
+import { launchSound } from '../render/animations.js';
+import type { Gun } from '../render/gun-frames.js';
 
 /** The five rattles of the chains, and the three voices of the captive in them (0x5fc8d8). */
 const CHAINS = { first: 23, sounds: 5 } as const;

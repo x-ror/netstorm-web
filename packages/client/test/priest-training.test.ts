@@ -4,7 +4,7 @@ import test from 'node:test';
 import { loadDefs } from '@netstorm/sim';
 import { slimMaps, slimMissions, translateMissions } from '../src/game/game-data.js';
 import { grantedBy } from '../src/input/hotkeys.js';
-import { knowledgeCard } from '../src/ui/hud-model.js';
+import { knowledgeCard } from '../src/ui/knowledge-model.js';
 import { DEFAULT_OPTIONS } from '../src/game/options.js';
 import { createMatchWorld, ME } from '../src/game/setup.js';
 

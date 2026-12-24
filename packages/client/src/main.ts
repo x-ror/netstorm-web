@@ -2,13 +2,9 @@ import './styles.css';
 import '@fontsource-variable/golos-text';
 import { loadDefs } from '@netstorm/sim';
 import { loadTextures, type Atlas } from './render/assets.js';
-import {
-  hotFeet,
-  type Chapter,
-  type Encyclopedia,
-  type Maps,
-  type Mission,
-} from './game/game-data.js';
+import { hotFeet, type Encyclopedia } from './game/unit-data.js';
+import type { Chapter } from './game/campaign-data.js';
+import type { Maps, Mission } from './game/game-data.js';
 import { loadCode, syncAccount } from './game/account.js';
 import { showMenu } from './ui/menu.js';
 import { createSounds, type SoundIndex } from './audio/sound.js';

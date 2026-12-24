@@ -1,18 +1,10 @@
 import { MAX_UPGRADES, type WorldView } from '@netstorm/sim';
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { noisesOf } from '../audio/noises.js';
-import {
-  clockSlots,
-  discOnArm,
-  flyerSlot,
-  iceCannonSlot,
-  overlayOf,
-  shadowOf,
-  slotOf,
-  type Gun,
-  type Scene,
-  type Struggle,
-} from './animations.js';
+import { clockSlots, flyerSlot } from './clock-frames.js';
+import { discOnArm, iceCannonSlot, type Gun } from './gun-frames.js';
+import { overlayOf, shadowOf, slotOf, type Scene } from './animations.js';
+import type { Struggle } from './altar-frames.js';
 import { anchorsOf, burn, streaksOf } from './burning.js';
 import type { Carriers } from './carriers.js';
 import type { EffectsLayer } from './effects-layer.js';
@@ -38,7 +30,8 @@ import { hiddenFrom, VisualStates } from './presentation.js';
 import { project, TH, TW } from './projection.js';
 import { drawMarks } from './selection-marks.js';
 import { Sparkles } from './sparkles.js';
-import { framed, show, type Slot, type Stage } from './stage.js';
+import { framed, show, type Stage } from './stage.js';
+import type { Slot } from './slots.js';
 import { textureKey } from './texture-selection.js';
 import { barsOf } from './unit-bars.js';
 
