@@ -9,13 +9,12 @@ import {
 } from '@netstorm/sim';
 import { Color, type Sprite } from 'pixi.js';
 import { MANA_BOLTS } from './animations.js';
-import { Comet } from './comet.js';
+import { Comet, Tails } from './comet.js';
 import { isRising } from './entity-view.js';
 import { RAMP } from './growth.js';
 import { project, type Point } from './projection.js';
 import { progress } from './presentation.js';
 import { AIR_Z, spriteOf, type Stage } from './stage.js';
-import { StreamBatch } from './stream-batch.js';
 
 const BOLT_SPEED = 18; // cells a second a bolt of Energy flies: `speed` of manabolt.type
 /** Pixels between the bolts of Energy that wait by a unit (0x5fc818). */
@@ -23,6 +22,8 @@ const BOLT_STEP = 16;
 /** Pixels the stream runs above the middle of a cell: the original draws it 8 px to the left and up
  * of the corner of the cell (FUN_00467620). */
 const STREAM_LIFT = 2.5;
+/** Seconds a spark of the Stream lives (FUN_00467960). */
+const STREAM_SPARK = 0.2;
 
 interface Stream {
   /** Where it turns and ends, on the screen, and the cells it runs to each. */
@@ -62,12 +63,12 @@ export class Supply {
   private readonly bolts: EnergyBolt[] = [];
   /** The stream to each building site. */
   private readonly streams = new Map<number, Stream>();
-  /** The lines of a stream by their colour, the new white ones over the old blue ones. */
-  private readonly batches: StreamBatch[];
+  private readonly tails: Tails;
 
   constructor(private readonly stage: Stage) {
-    this.batches = RAMP.map(
-      (rgb) => new StreamBatch(stage.streams, new Color(Uint8Array.from(rgb)).toNumber(), 1),
+    this.tails = new Tails(
+      stage.streams,
+      RAMP.map((rgb) => new Color(Uint8Array.from(rgb)).toNumber()),
     );
   }
 
@@ -171,17 +172,13 @@ export class Supply {
       }
     }
 
-    for (const batch of this.batches) {
-      batch.begin();
-    }
+    this.tails.begin();
 
     for (const stream of this.streams.values()) {
       this.drawStream(stream, now);
     }
 
-    for (const batch of this.batches) {
-      batch.finish();
-    }
+    this.tails.finish();
   }
 
   /** The Storm Power on its way to a site, until it is there. */
@@ -199,13 +196,7 @@ export class Supply {
       this.stage.sounds.unit('teleporteffect', 'active', points[stream.passed]!);
     }
 
-    const headAt = (at: number) => pointAt(points, cells, at * STREAM_SPEED);
-    const head = headAt(seconds);
-
-    for (const { x, y, left } of comet.tails(seconds, headAt)) {
-      const color = Math.min(RAMP.length - 1, Math.floor(left * RAMP.length));
-      this.batches[color]!.segment(x, y, head.x, head.y, 1);
-    }
+    this.tails.draw(comet, seconds, (at) => pointAt(points, cells, at * STREAM_SPEED));
   }
 }
 
@@ -248,7 +239,7 @@ function streamAlong(way: readonly (readonly [number, number])[], start: number)
     }
   }
 
-  return { points, cells, start, comet: new Comet(), passed: 1 };
+  return { points, cells, start, comet: new Comet(STREAM_SPARK), passed: 1 };
 }
 
 /** The point `d` cells along a way, between the points it passes. */

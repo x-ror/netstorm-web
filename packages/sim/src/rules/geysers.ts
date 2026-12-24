@@ -89,7 +89,7 @@ function round(v: number): number {
 }
 
 /** Storm Power of a unit (FUN_004570f0): its cost, times its Level for an Altar, times one more
- * than its Upgrades for a Workshop (`?` what vtable +0x80 holds for the rest; 0 here). */
+ * than its Upgrades for a Workshop, the only other type that has any (FUN_004dc240). */
 export function unitValue(
   world: Pick<WorldView, 'def'>,
   unit: DeepReadonly<Building | Transport>,

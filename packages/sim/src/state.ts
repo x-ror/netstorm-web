@@ -17,7 +17,7 @@ const PIECE_INTERVAL_SECONDS = 1;
 export const PIECE_INTERVAL = PIECE_INTERVAL_SECONDS * TPS;
 // A piece in the window starts cracked and "becomes more solid" (help 537-540): normal bridge. Hard
 // bridge is never laid by a player; only a mission map or Bridge Harden makes it. The original has
-// a timer of 60 tenths of a second here; that it is this step is our reading (`?`).
+// a timer of 60 tenths of a second here, and in the running game the step takes 6.0 s.
 const PIECE_HARDEN_SECONDS = 6;
 /** Ticks in the window after which a piece is no longer cracked; its age stops there. */
 export const PIECE_HARDEN = PIECE_HARDEN_SECONDS * TPS;

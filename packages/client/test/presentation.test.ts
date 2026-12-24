@@ -11,7 +11,7 @@ import {
 import { slotOf } from '../src/render/animations.js';
 import { physicalPixel, standAt } from '../src/render/camera.js';
 import { StreamBatch } from '../src/render/stream-batch.js';
-import { Comet } from '../src/render/comet.js';
+import { Comet, Tails } from '../src/render/comet.js';
 import { fixture, frames } from './drawn-world.js';
 
 test('physical-pixel snapping is bounded at DPR 1, 1.5 and 2, including negative pans', () => {
@@ -71,7 +71,7 @@ test('stream geometry grows, reuses storage, caps segments and cancels without s
 });
 
 test('a Storm Power Stream is a comet: lines to its head from where it was in the last 0.2 s', () => {
-  const comet = new Comet(() => 0.5);
+  const comet = new Comet(0.2, () => 0.5);
   const headAt = (seconds: number) => ({ x: seconds * 100, y: 0 });
   // Ten sparks as it sets off, then two with each of thirty frames a second.
   assert.equal(comet.tails(0, headAt).length, 10);
@@ -82,6 +82,31 @@ test('a Storm Power Stream is a comet: lines to its head from where it was in th
   assert.ok(tails[0]!.left < tails.at(-1)!.left);
   // A picture that stood still leaves no more behind than one that did not.
   assert.ok(comet.tails(60, headAt).length <= 14);
+  // The sparks of a Sun Cannon's shell live twice as long.
+  const shell = new Comet(0.4, () => 0.5);
+  shell.tails(0, headAt);
+  assert.equal(shell.tails(0.99, headAt).length, 24);
+});
+
+test('the lines of a comet take the colour of the life their spark has left', () => {
+  const parent = new Container();
+  const tails = new Tails(parent, [0x770909, 0xefbc2d, 0xf3eab5]);
+  const headAt = (seconds: number) => ({ x: seconds * 100, y: 0 });
+  const comet = new Comet(0.4, () => 0.5);
+  const shown = () => parent.children.map((mesh) => mesh.visible);
+  tails.begin();
+  tails.draw(comet, 0, headAt);
+  tails.finish();
+  assert.deepEqual(shown(), [false, false, true], 'all are new');
+  tails.begin();
+  tails.draw(comet, 0.5, headAt);
+  tails.finish();
+  assert.deepEqual(shown(), [true, true, true]);
+  // With no comet left nothing is shown.
+  tails.begin();
+  tails.finish();
+  assert.deepEqual(shown(), [false, false, false]);
+  parent.destroy({ children: true });
 });
 
 test('presentation reset freezes partial pose without rewinding or following discarded time', () => {

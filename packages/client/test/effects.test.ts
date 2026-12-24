@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { slimUnits } from '../src/game/unit-data.js';
-import { burn, burners, rise, streaksOf, type Spark } from '../src/render/burning.js';
+import { burn, burners, rise, sparkColour, streaksOf, type Spark } from '../src/render/burning.js';
 import { breakUp, COLLAPSE, scatter, SHRAPNEL, type Piece } from '../src/render/shrapnel.js';
 import { MUZZLES } from '../src/render/muzzles.js';
 import { ME } from '../src/game/setup.js';
@@ -124,6 +124,8 @@ test('a unit burns below half its hit points, with a streak more for each tenth 
   assert.deepEqual(sparks, [{ x: 13, y: 22, life: 3 }]);
   rise(sparks, 3);
   assert.deepEqual(sparks, []);
+  // It goes from pale yellow to orange, in the colours of the palette.
+  assert.deepEqual([9, 5, 1, 0].map(sparkColour), [0xe9e081, 0xdbb77b, 0xee7e28, 0xee7e28]);
 });
 
 test('a destroyed unit breaks into its pixels, which fly out, fall and are gone in 0.55 s', () => {

@@ -142,7 +142,6 @@ export function createWorldRenderer(options: StageOptions) {
       shownTick = stage.now;
       effects.advance(dt);
       nimbians.advance(dt / TPS, (streak, x, y) => burn(effects.sparks, streak, x, y, dt));
-      shots.trail(dt);
       units.advance(dt);
       effects.drawParticles();
       placed.liftCosts();

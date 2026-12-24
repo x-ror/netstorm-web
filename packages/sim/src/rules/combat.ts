@@ -261,7 +261,7 @@ function cycleOf(b: Building, def: UnitDef, target: Entity): { interval: number;
   return { interval: shotInterval(def), release };
 }
 
-/** The Vander Tower strikes with lightning, which is there at once (ours, `?`). */
+/** The Vander Tower strikes with lightning, which does its harm at once (FUN_0047c130). */
 export const LIGHTNING: ReadonlySet<string> = new Set(['thunderarcher']);
 
 /* biome-ignore-start lint/style/noMagicNumbers: timings and amounts read from the original */
