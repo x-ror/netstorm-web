@@ -249,7 +249,7 @@ try {
       }
 
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft' }));
-      distances.push(camera.x);
+      distances.push(Math.round(camera.x)); // it stands an eighth of a pixel off
     }
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
@@ -428,8 +428,11 @@ try {
         const after = cameraTools.cellAt(camera, 640, 400);
         samples.push({
           scale: camera.scale.x * devicePixelRatio,
-          snapped:
-            Math.abs(camera.x * devicePixelRatio - Math.round(camera.x * devicePixelRatio)) < 1e-8,
+          // An eighth of a pixel off a whole one, always the same: see OFF_PIXEL in camera.ts.
+          snapped: [camera.x, camera.y].every((at) => {
+            const past = at * devicePixelRatio - Math.floor(at * devicePixelRatio);
+            return Math.abs(past - 0.125) < 1e-8;
+          }),
           error: Math.hypot(before.x - after.x, before.y - after.y),
         });
       }
