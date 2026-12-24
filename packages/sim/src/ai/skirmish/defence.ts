@@ -16,6 +16,7 @@ import {
 } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import { ALARM_DISTANCE, type Pressure } from '../goals.js';
+import { hoarding } from '../economy.js';
 import { LOSS_MOVES, type AiMemory } from '../memory.js';
 import { scratch, nearRect } from './ground.js';
 import {
@@ -29,7 +30,7 @@ import {
   type Target,
 } from './move.js';
 import { SLOT_HEADS, slotPieceFrom, drop, slotPiece, type SiteOk } from './pieces.js';
-import { place, covers, bestUnit } from './placing.js';
+import { place, covers, bestUnit, seatInReach } from './placing.js';
 import { centre, groundDps, knownShooters } from './sides.js';
 import { headsNear } from './sky.js';
 
@@ -381,7 +382,20 @@ export function clearWay(
   const marks = about.map((b) => ({ x: b.x, y: b.y, fx: b.fx, fy: b.fy }));
   const head = marks.length ? headsNear(world, move.me, bounds, reached, marks)[0] : undefined;
   const on = head && about.sort((a, b) => nearRect(head, a) - nearRect(head, b) || a.id - b.id)[0];
-  return on ? strike(world, move, memory, bounds, reached, on) : 0;
+  const before = move.actions;
+  const fare = on ? strike(world, move, memory, bounds, reached, on) : 0;
+
+  // No room by the bridge heads: a hoard buys a gun from wherever it hits one that nothing hits yet.
+  if (move.actions === before && hoarding(move.budget, knownShooters(world, move.me))) {
+    const own = world.buildingsOf(move.me).filter((b) => groundDps(world.def(b.type)) > 0);
+    const spared = marks.filter((mark) => !own.some((b) => covers(world, b, mark)));
+
+    if (spared.length && seatInReach(world, move, spared)) {
+      return 0;
+    }
+  }
+
+  return fare;
 }
 
 /** Lay guns where they reach an enemy gun, by a spot of the side's own first if one is given. */

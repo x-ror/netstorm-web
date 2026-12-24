@@ -32,8 +32,9 @@ import {
   crystalsIn,
   fundCapture,
   guardAltar,
+  carriersThatLive,
   knowsWings,
-  makeWings,
+  makeCarrier,
   NO_WAY_BACK,
   wardSpot,
 } from './capture.js';
@@ -334,9 +335,14 @@ class Turn implements Position {
     this.catchFare = buyCatcher(world, move, captive, ways, this.soonest);
     this.because('an enemy Priest is down and every transport far from him: one is bought by him');
 
-    if (!this.flying) {
-      const made = makeWings(world, move);
-      this.because('no Workshop makes a transport that flies to fetch him with: one shall');
+    // Where none it has would live to be by him, one that would, on foot or not.
+    const living = this.soonest >= NO_WAY_BACK ? carriersThatLive(world, move, captive, ways) : [];
+    const wanted =
+      living.length || this.flying ? living : transportKinds(world, this.me).filter(flies);
+
+    if (wanted.length) {
+      const made = makeCarrier(world, move, wanted);
+      this.because('no Workshop makes a transport that would fetch him: one shall');
       this.shop = made.shop;
       this.catchFare = Math.max(this.catchFare, made.fare);
     }

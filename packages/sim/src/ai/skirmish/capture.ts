@@ -343,15 +343,42 @@ export function knowsWings(world: WorldView, me: number): boolean {
   return transportKinds(world, me).some(flies);
 }
 
+/** The transports of the side that would live to be by the captive from some own ground. */
+export function carriersThatLive(
+  world: WorldView,
+  move: Move,
+  captive: { x: number; y: number },
+  ways: Ways,
+): Readonly<UnitDef>[] {
+  const ground: { x: number; y: number }[] = [];
+
+  for (let i = 0; i < W * H; i++) {
+    if (
+      world.terrain[i] === Terrain.Island
+      && world.owner[i] === move.me
+      && !world.occupant[i]
+      && move.threat[i] === 0
+    ) {
+      ground.push({ x: i % W, y: (i / W) | 0 });
+    }
+  }
+
+  return transportKinds(world, move.me).filter((def) =>
+    ground.some((at) => catchSeconds(world, { type: def.id, ...at }, captive, ways) < NO_WAY_BACK),
+  );
+}
+
 /**
- * Have a Workshop make a transport that flies, if none does: in a free slot, else in the one an
+ * Have a Workshop make one of these transports, if none does: in a free slot, else in the one an
  * Upgrade gives. Returns the Workshop that gets the order, and the price of the transport to save
  * while it is on its way into the slot.
  */
-export function makeWings(world: WorldView, move: Move): { shop: number | null; fare: number } {
-  const kinds = transportKinds(world, move.me)
-    .filter(flies)
-    .sort((a, b) => a.cost - b.cost || byId(a, b));
+export function makeCarrier(
+  world: WorldView,
+  move: Move,
+  wanted: readonly Readonly<UnitDef>[],
+): { shop: number | null; fare: number } {
+  const kinds = [...wanted].sort((a, b) => a.cost - b.cost || byId(a, b));
   const shops = world
     .buildingsOf(move.me)
     .filter((b) => b.rising === 0 && world.def(b.type).cls === 'Production');

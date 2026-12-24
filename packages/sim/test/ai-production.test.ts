@@ -89,6 +89,40 @@ test('a Workshop makes a transport that flies before anything else for a Priest 
   assert.equal(made[0], 'rainballoon');
 });
 
+test('a Workshop makes the transport that would live to be by a fallen Priest', () => {
+  const made = (guarded: boolean) => {
+    const world = mk();
+    world.players.get(2)!.storm = 5000;
+    world.players.get(2)!.tech.delete('rainballoon'); // nothing it knows flies
+    const shop = world.buildingsOf(2).find((b) => b.type === 'rainfactory')!;
+    shop.slots = ['raincannon'];
+    world.priestOf(1)!.state = 'down';
+    // The way to him is a corridor under fire: a Golem dies there, a Rain Walker does not.
+    world.addIsland(75, 99, 80, 1, 2);
+    world.addIsland(70, 99, 5, 45, 0);
+    world.addIsland(76, 112, 6, 12, 1);
+
+    if (guarded) {
+      world.spawnBuilding('sunarcher', 1, 77, 116);
+    }
+
+    world.invalidateTerrain();
+
+    for (const e of world.entities.values()) {
+      if (e.kind === 'transport') {
+        Object.assign(e, { type: 'sunwalker', hp: 50, hpMax: 50 });
+      }
+    }
+
+    return aiMove(world.view(), { player: 2, difficulty: 'emperor' }).flatMap((c) =>
+      c.t === 'produce' && c.workshop === shop.id ? [c.type] : [],
+    );
+  };
+
+  assert.equal(made(true)[0], 'rainwalker');
+  assert.notEqual(made(false)[0], 'rainwalker');
+});
+
 test('a gun of another Fury gets a Generator of its own, in the Workshop and before the enemy', () => {
   const mine = mk();
   const { tech } = mine.players.get(2)!;
