@@ -217,20 +217,17 @@ export async function runMatch(
       ? new PerformanceMonitor(world, app.renderer)
       : undefined;
   paintSides(data.atlas, data.textures, [...world.players.keys()].map(colourOf));
-  const renderer = createWorldRenderer(
-    view,
-    () => ui.viewer,
-    terrainG,
-    ground,
-    entityLayer,
-    bars,
-    data.textures,
-    data.sounds,
-    data.hotFeet,
-    data.burning,
-    () => ui.selected,
-    ui,
-  );
+  const renderer = createWorldRenderer({
+    world: view,
+    viewer: () => ui.viewer,
+    layers: { terrain: terrainG, ground, entities: entityLayer, bars },
+    textures: data.textures,
+    sounds: data.sounds,
+    hotFeet: data.hotFeet,
+    burning: data.burning,
+    selected: () => ui.selected,
+    look: ui,
+  });
 
   root.hidden = false;
   let leave: ((next?: string) => void) | undefined;

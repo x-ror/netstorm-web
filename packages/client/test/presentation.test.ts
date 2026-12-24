@@ -136,22 +136,18 @@ function fixture(selected: () => number | null = () => null) {
     }
   }
 
-  const renderer = createWorldRenderer(
-    world.view(),
-    () => 1,
-    new Graphics(),
-    new Container(),
-    layer,
-    bars,
+  const renderer = createWorldRenderer({
+    world: world.view(),
+    viewer: () => 1,
+    layers: { terrain: new Graphics(), ground: new Container(), entities: layer, bars },
     textures,
     sounds,
-    new Map([
+    hotFeet: new Map([
       ['sunwalker', [0.5, 0.2]],
       ['priest', [0.5, 0.2]],
     ]),
-    undefined,
     selected,
-  );
+  });
   return { world, renderer, layer, bars, heard, loops, texture, textures };
 }
 
@@ -630,9 +626,9 @@ test('Energy bolts and bounded stream streaks advance between ticks without reca
   // A Crossbow takes two Energies (`ws`), and the Temple gives both.
   assert.equal(renderer.inspect().bolts, 2);
   renderer.sync(0.25);
-  const before = { ...bars.children[1]!.getLocalBounds() };
+  const before = { ...bars.children[0]!.getLocalBounds() };
   renderer.sync(0.75);
-  const after = { ...bars.children[1]!.getLocalBounds() };
+  const after = { ...bars.children[0]!.getLocalBounds() };
   assert.notDeepEqual(after, before);
   site.rising = 0;
   world.tick++;
