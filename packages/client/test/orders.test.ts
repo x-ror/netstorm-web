@@ -1,13 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { loadDefs, World, type Command, type Entity } from '@netstorm/sim';
+import { existsSync } from 'node:fs';
+import { World, type Command, type Entity } from '@netstorm/sim';
 import { cursorOf, orderAt, signAt, type Sign } from '../src/input/orders.js';
 import { entityAt } from '../src/input/ui-state.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const ME = 1;
 const ENEMY = 2;
 

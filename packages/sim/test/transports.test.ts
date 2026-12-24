@@ -1,19 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import {
-  World,
-  aiAlignment,
-  aiMove,
-  loadDefs,
-  TPS,
-  CRYSTAL_VALUE,
-  type Crystal,
-} from '../src/index.js';
-
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
+import { World, aiAlignment, aiMove, TPS, CRYSTAL_VALUE, type Crystal } from '../src/index.js';
+import { defs } from './data.js';
 
 function mk() {
   const world = new World(defs, 1);

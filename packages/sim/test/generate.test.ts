@@ -1,23 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   battleField,
   createMission,
   generateMap,
   homeChunk,
   homeIsland,
-  loadDefs,
   MAP_DENSITIES,
   MAP_MODES,
   MAP_SIZES,
   Terrain,
   W,
 } from '../src/index.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const THEMES = ['wind', 'rain', 'thunder'] as const;
 const sidesOf = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ id: i + 1, theme: THEMES[i % THEMES.length]! }));

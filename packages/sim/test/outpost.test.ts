@@ -1,20 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import {
-  World,
-  loadDefs,
-  TPS,
-  PIECE_HARDEN,
-  Terrain,
-  createSkirmish,
-  siteFaults,
-} from '../src/index.js';
+import { World, TPS, PIECE_HARDEN, Terrain, createSkirmish, siteFaults } from '../src/index.js';
 import { equipWorkshops } from './workshops.js';
-
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
+import { defs } from './data.js';
 
 function run(world: World, ticks: number) {
   for (let i = 0; i < ticks; i++) {

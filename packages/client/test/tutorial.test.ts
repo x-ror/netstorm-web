@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   type Building,
   type Command,
   canProduce,
   isGround,
-  loadDefs,
   PIECES,
   rotatePiece,
   TPS,
@@ -19,10 +17,8 @@ import { orderAt } from '../src/input/orders.js';
 import { DEFAULT_OPTIONS } from '../src/game/options.js';
 import { createMatchWorld, ME } from '../src/game/setup.js';
 import { Tutorial } from '../src/game/tutorial.js';
+import { defs, read } from './data.js';
 
-const read = (name: string): unknown =>
-  JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));
-const defs = loadDefs(read('units'));
 const maps = slimMaps(read('maps'));
 const english = translateMissions(read('missions'), read('missions.en'));
 const missions = slimMissions(english, maps);

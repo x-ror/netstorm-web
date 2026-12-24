@@ -1,13 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { World, loadDefs, TPS, Terrain, createMission, type Transport } from '../src/index.js';
+import { World, TPS, Terrain, createMission, type Transport } from '../src/index.js';
 import { collapse } from '../src/rules/bridge-decay.js';
 import { damage } from '../src/rules/damage.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const CAST = 5 * TPS;
 
 function mk(storm = 10_000) {

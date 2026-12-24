@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   parseCommand,
   World,
@@ -8,15 +7,12 @@ import {
   assertWorldInvariants,
   createMission,
   generateMap,
-  loadDefs,
   TPS,
   Terrain,
   type Geyser,
 } from '../src/index.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const sides = [
   { id: 1, theme: 'wind' },
   { id: 2, theme: 'rain' },
