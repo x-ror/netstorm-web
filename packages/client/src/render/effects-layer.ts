@@ -2,6 +2,7 @@ import { TPS } from '@netstorm/sim';
 import { Graphics, type Sprite } from 'pixi.js';
 import { rise, sparkColour, type Spark } from './burning.js';
 import { burstFrame, type Burst } from './effects.js';
+import { Dots } from './dots.js';
 import { BOLT_LIFE, boltLines, makeBolt, tremble, type Bolt } from './lightning.js';
 import type { Point } from './projection.js';
 import { PIECE, scatter, shatter, type Piece } from './shrapnel.js';
@@ -29,11 +30,11 @@ export class EffectsLayer {
     [];
 
   private readonly strikes: Bolt[] = [];
-  private readonly fireG: Graphics;
+  private readonly dots: Dots;
   private readonly strikeG: Graphics;
 
   constructor(private readonly stage: Stage) {
-    this.fireG = stage.fire.addChild(new Graphics());
+    this.dots = new Dots(stage.fire);
     // Over every unit, as the bolt of a Vander Tower is.
     this.strikeG = stage.strikes.addChild(new Graphics());
   }
@@ -123,6 +124,10 @@ export class EffectsLayer {
 
   /** The bolts of lightning, trembling, and gone when their points are. */
   private drawStrikes(dt: number): void {
+    if (this.strikes.length === 0) {
+      return;
+    }
+
     const { now } = this.stage;
     this.strikeG.clear();
 
@@ -149,25 +154,27 @@ export class EffectsLayer {
 
   /** The pieces, the smoke and the sparks where they are now. */
   drawParticles(): void {
-    this.fireG.clear();
+    const { dots } = this;
+    dots.begin();
 
     for (const { x, y, colour } of this.pieces) {
-      this.fireG.rect(Math.round(x), Math.round(y), PIECE, PIECE).fill(colour);
+      dots.lay(Math.round(x), Math.round(y), PIECE, PIECE, colour);
     }
 
     for (const smoke of this.smokes) {
       for (const { x, y, life } of smoke.puffs) {
-        this.fireG.rect(Math.round(x), Math.round(y), 2, 1).fill(puffColour(life));
+        dots.lay(Math.round(x), Math.round(y), 2, 1, puffColour(life));
       }
     }
 
     for (const { x, y, life } of this.sparks) {
       // Five pixels of one colour: a square of two by two and one over it.
-      this.fireG
-        .rect(Math.round(x), Math.round(y) - 1, 2, 2)
-        .rect(Math.round(x), Math.round(y) - 2, 1, 1)
-        .fill(sparkColour(life));
+      const colour = sparkColour(life);
+      dots.lay(Math.round(x), Math.round(y) - 1, 2, 2, colour);
+      dots.lay(Math.round(x), Math.round(y) - 2, 1, 1, colour);
     }
+
+    dots.finish();
   }
 
   inspect() {

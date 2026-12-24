@@ -17,7 +17,7 @@ import type { Figures, Stood } from './figures.js';
 import { MUZZLES } from './muzzles.js';
 import type { Nimbians } from './nimbians.js';
 import { project, TH, TW, type Point } from './projection.js';
-import { AIR_Z, FLOOR_Z, framed, show, spriteOf, type Stage } from './stage.js';
+import { AIR_Z, FLOOR_Z, framed, show, type Frame, type Stage } from './stage.js';
 import type { Slot } from './slots.js';
 import { flyTo } from './supply.js';
 
@@ -465,9 +465,14 @@ export class Shots {
   private drawBarriers(): void {
     const { world, fields } = this.stage;
 
-    for (const field of fields.removeChildren()) {
-      field.destroy();
-    }
+    let laid = 0;
+    // The pictures of the last tick serve again: a barrier stands for a long time.
+    const lay = (frame: Frame, x: number, y: number) => {
+      const field = (fields.children[laid] ?? fields.addChild(new Sprite())) as Sprite;
+      laid++;
+      show(field, frame);
+      field.position.set(x, y);
+    };
 
     for (const { from, to } of barriers(world)) {
       if (from.type === 'thunderfence') {
@@ -490,8 +495,12 @@ export class Shots {
 
       for (let at = along === 'x' ? x0 : y0; at < end; at++) {
         const { sx, sy } = along === 'x' ? project(at, y0) : project(x0, at);
-        fields.addChild(spriteOf(frame)).position.set(sx + TW - 1, sy + TH - 1);
+        lay(frame, sx + TW - 1, sy + TH - 1);
       }
+    }
+
+    while (fields.children.length > laid) {
+      fields.children.at(-1)!.destroy();
     }
   }
 
