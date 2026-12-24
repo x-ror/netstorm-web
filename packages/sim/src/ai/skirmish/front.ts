@@ -83,7 +83,7 @@ export function pushFront(at: Position): void {
   // The arm toward the enemy carries its Energy as it grows, ahead of the guns that will want it:
   // a Generator for every stretch of bridge, laid while the pieces are still going down.
   if (attack && first?.target.enemy && first.heads[0] && options.attack !== false) {
-    carryEnergy(world, move, first.heads[0], first.target);
+    carryEnergy(world, move, first.heads[0]);
     at.because('the arm toward the enemy carries Energy with it: a Generator along the way');
   }
 

@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aiMove, WORKSHOP_SLOTS } from '../src/index.js';
+import { carryEnergy } from '../src/ai/skirmish/placing.js';
 import { equipWorkshops } from './workshops.js';
 import { defs } from './data.js';
-import { mk } from './ai-battle.js';
+import { mk, plainMove } from './ai-battle.js';
 
 test('a Production Slot never goes to a blocker, and an Aerial Transport only when stranded', () => {
   const world = mk();
@@ -116,6 +117,34 @@ test('a gun of another Fury gets a Generator of its own, in the Workshop and bef
   assert.deepEqual(laid(), ['thunderbattery']);
   mine.spawnBuilding('thunderbattery', 2, temple.x + reach + 8, temple.y - 3);
   assert.deepEqual(laid(), ['thundercannon']);
+});
+
+test('Generators carry Energy to a far head in a chain, never in a heap', () => {
+  const world = equipWorkshops(mk());
+  const temple = world.templeOf(2)!;
+  world.players.get(2)!.storm = 9000;
+  // Own ground runs 60 cells east of the Temple, as a bridge does round what is in its way; the
+  // enemy lies to the west, so the shore of the home is nearer to him than any of it.
+  world.addIsland(temple.x + 4, temple.y, 60, 3, 2);
+  const head = { x: temple.x + 62, y: temple.y + 1 };
+  const laid: { x: number; y: number }[] = [];
+
+  for (let turn = 0; turn < 12; turn++) {
+    const move = plainMove(2, 9000);
+    carryEnergy(world.view(), move, head);
+
+    for (const c of move.commands) {
+      if (c.t === 'build') {
+        world.spawnBuilding(c.type, 2, c.x, c.y);
+        laid.push({ x: c.x, y: c.y });
+      }
+    }
+  }
+
+  // Each a stretch farther than the one before, and none once the head has its Energy.
+  assert.ok(laid.length >= 3 && laid.length <= 5, JSON.stringify(laid));
+  assert.ok(laid.every((g, i) => i === 0 || g.x - laid[i - 1]!.x >= 9));
+  assert.ok(head.x - laid.at(-1)!.x <= 18);
 });
 
 test('a side with no transport buys its first before its guns, without savings, or saves for it', () => {
