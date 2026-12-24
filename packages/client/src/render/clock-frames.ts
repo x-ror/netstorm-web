@@ -29,10 +29,11 @@ export const LOOPS: Readonly<Record<string, number>> = {
 };
 
 /**
- * A geyser is its rock (slot 49, the "baseframe" of geyser.type) and its steam. The first 17 slots
- * are whole pictures, rock and a tall plume; the next two runs of 16 are the plume alone, lower
- * each time, and go over the rock. `over` is the part of its stock it has more than, and `frame`
- * the seconds of a frame: the lower the plume the slower (FUN_004aa8a0 of netstorm.game 10.82).
+ * A geyser is its rock with the pool (slot 49, the "baseframe" of geyser.type) and its steam. The
+ * first 17 slots are whole pictures, rock and a tall plume; the next two runs of 16 are the plume
+ * alone, lower each time, and go over the rock. `over` is the part of its stock it has more than,
+ * and `frame` the seconds of a frame: the lower the plume the slower (FUN_004aa8a0 of netstorm.game
+ * 10.82).
  */
 const GEYSER_ROCK = 49;
 const PLUMES: readonly { over: number; first: number; frames: number; frame: number }[] = [
@@ -51,12 +52,13 @@ const TEMPLE_FRAME = 0.08;
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 
 /** The picture of a geyser and the plume laid over it, `ticks` into the battle, fractions of a tick
- * included. While it is nearly full the two are one picture; run dry it is a rock. */
+ * included. While it is nearly full the two are one picture; run dry it is the rock of
+ * emptygeyser.type, with no water in it. */
 export function geyserSlots(stock: number, whole: number, ticks: number): [Slot, Slot | null] {
   const plume = PLUMES.find(({ over }) => stock / whole > over);
 
   if (!plume) {
-    return [['geyser', GEYSER_ROCK], null];
+    return [['emptygeyser', 0], null];
   }
 
   const at = plume.first + (Math.floor(ticks / TPS / plume.frame) % plume.frames);

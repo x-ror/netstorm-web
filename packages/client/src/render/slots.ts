@@ -8,6 +8,7 @@ export const SLOT_COUNTS: Readonly<Record<string, number>> = {
   dude: 64, // the little people of a unit (nimbians.ts)
   priest: 167,
   geyser: 50,
+  emptygeyser: 1, // the rock run dry
   sunflyer: 8,
   windflyer: 22,
   rainflyer: 16,
@@ -107,6 +108,7 @@ export const SHADOW_BASE: Readonly<Record<string, number>> = {
   dude: 65,
   priest: 168,
   geyser: 51,
+  emptygeyser: 2,
   sunflyer: 9,
   windflyer: 23,
   rainflyer: 17,
