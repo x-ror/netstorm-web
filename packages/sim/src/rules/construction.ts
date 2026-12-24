@@ -1,7 +1,7 @@
 /**
  * Buildings going up: the work on a new one, one given up, and an Ice Tower that grows back.
  */
-import { TPS, Terrain, type Building } from '../state.js';
+import { TPS, type Building } from '../state.js';
 import type { World } from '../world.js';
 import { drawFire } from './aiming.js';
 import { workTicks } from './building.js';
@@ -72,14 +72,7 @@ function abandon(world: World, b: Building): void {
   removeBuilding(world, b);
 
   if (b.islet) {
-    for (let y = b.y; y < b.y + b.fy; y++) {
-      for (let x = b.x; x < b.x + b.fx; x++) {
-        world.terrain[world.at(x, y)] = Terrain.Sky;
-        world.owner[world.at(x, y)] = 0;
-      }
-    }
-
-    world.invalidateTerrain();
+    world.dropIslet(b);
   }
 
   earn(world.players.get(b.owner)!, refund);

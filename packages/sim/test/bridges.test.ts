@@ -196,6 +196,33 @@ test('geysers set side by side are each attached by a bridge of their own', () =
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 77, y: 40, rot: 1 }), null);
   assert.equal(w.owner[39 * 256 + 80], 1);
   assert.equal(w.owner[39 * 256 + 83], 0);
+  // Nor does one walk from the islet that is attached to the one that only touches it.
+  const at = (x: number) => (cell: [number, number]) => cell[0] === x && cell[1] === 40;
+  assert.ok(w.findPath(1, 60, 40, at(81)));
+  assert.equal(w.findPath(1, 60, 40, at(82)), null);
+});
+
+test('a geyser whose islet touches an island is reached by a bridge, not from the shore', () => {
+  const w = mk();
+  // The home island ends at x = 50; the islet of the geyser (51..53 × 39..41) lies flush at it.
+  const geyser = w.addGeyser(52, 40);
+  const golem = w.spawnTransport('sunwalker', 1, 50, 40);
+  const collect = { t: 'collect', player: 1, transport: golem.id, geyser: geyser.id } as const;
+  assert.equal(w.apply(collect), 'no path');
+  assert.equal(w.owner[w.at(51, 40)], 0);
+
+  // A bridge from the shore round to the islet's south side is the way on to it.
+  for (const [x, y, links] of [
+    [51, 43, 0b1010],
+    [52, 43, 0b1001],
+    [52, 42, 0b0101],
+  ] as const) {
+    w.terrain[w.at(x, y)] = Terrain.Bridge;
+    w.links[w.at(x, y)] = links;
+    w.owner[w.at(x, y)] = 1;
+  }
+
+  assert.equal(w.apply(collect), null);
 });
 
 test('pieces join end to end, never side to side', () => {

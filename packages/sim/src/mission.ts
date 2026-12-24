@@ -8,7 +8,7 @@ import { growIslands, islandChunks, type IslandSpec } from './terrain.js';
 import { growFarms } from './farms.js';
 import { skirmishTech, type SkirmishOptions, applyOptions, startBattle } from './scenario.js';
 import { isSpell } from './rules/spell-effects.js';
-import { claimIsland } from './rules/islands.js';
+import { claimIslet } from './rules/islands.js';
 import {
   DIRS,
   LINK_ALL,
@@ -185,7 +185,7 @@ export function createMission(
   }
 
   for (const [x, y] of map.geysers) {
-    islet(w, x - 1, y - 1, GEYSER_ISLAND_SIZE, GEYSER_ISLAND_SIZE, 0);
+    w.addIslet(x - 1, y - 1, GEYSER_ISLAND_SIZE, GEYSER_ISLAND_SIZE, 0);
 
     if (!w.occupant[w.at(x, y)]) {
       w.addGeyser(x, y, undefined, false);
@@ -205,7 +205,7 @@ export function createMission(
 
     for (const [dir, [dx, dy]] of DIRS.entries()) {
       if (w.joined(x, y, dir)) {
-        claimIsland(w, lord, x + dx, y + dy);
+        claimIslet(w, lord, x + dx, y + dy);
       }
     }
   }
@@ -266,23 +266,6 @@ function islandOwners(w: World, map: MissionMap, ground: Int16Array, islands: nu
   return lords;
 }
 
-/** Turn open sky under a footprint into ground; true if any of it was sky. */
-function islet(w: World, x0: number, y0: number, fx: number, fy: number, owner: number): boolean {
-  let made = false;
-
-  for (let y = y0; y < y0 + fy; y++) {
-    for (let x = x0; x < x0 + fx; x++) {
-      if (w.inside(x, y) && w.terrain[w.at(x, y)] === Terrain.Sky) {
-        w.terrain[w.at(x, y)] = Terrain.Island;
-        w.owner[w.at(x, y)] = owner;
-        made = true;
-      }
-    }
-  }
-
-  return made;
-}
-
 function fits(w: World, x0: number, y0: number, def: UnitDef): boolean {
   for (let y = y0; y < y0 + def.footY; y++) {
     for (let x = x0; x < x0 + def.footX; x++) {
@@ -326,7 +309,7 @@ function freeNear(w: World, x: number, y: number): [number, number] | null {
 function place(w: World, [type, owner, x, y, frame]: MissionMap['units'][number]): void {
   // An Obelisk is saved as the Spell it holds, whoever the file says it belongs to.
   if (isSpell(type) && w.inside(x, y) && !w.occupant[w.at(x, y)] && !w.priestAt(x, y)) {
-    islet(w, x, y, 1, 1, 0);
+    w.addIslet(x, y, 1, 1, 0);
     w.addObelisk(x, y, type);
     return;
   }
@@ -377,7 +360,7 @@ function place(w: World, [type, owner, x, y, frame]: MissionMap['units'][number]
 
   const per = FACING_FRAMES[type];
   const facing = (per ? Math.floor(frame / per) % FACINGS : 0) as Facing;
-  const stood = islet(w, x0, y0, def.footX, def.footY, owner);
+  const stood = w.addIslet(x0, y0, def.footX, def.footY, owner);
   const building = w.spawnBuilding(type, owner, x0, y0, facing);
   building.islet = stood;
 

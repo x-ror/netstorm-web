@@ -51,6 +51,7 @@ export type TutorialWorld = Pick<
   | 'entities'
   | 'defs'
   | 'terrain'
+  | 'links'
   | 'isles'
   | 'attachedGround'
   | 'priestOf'

@@ -15,10 +15,10 @@ import {
   type Building,
 } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
-import { linksAt } from '../spatial/footing.js';
+import { carriesOn, linksAt } from '../spatial/footing.js';
 import type { World } from '../world.js';
 import { bridgeLaid } from './geysers.js';
-import { claimIsland } from './islands.js';
+import { claimIslet } from './islands.js';
 
 /** Whether the ground cell joins on the side `dir`, an index into DIRS. */
 export function joins(world: WorldView, i: number, dir: number): boolean {
@@ -86,17 +86,16 @@ export function groundJoined(world: WorldView, player: number, type?: string): U
     const x = i % W;
     const y = (i / W) | 0;
 
-    // Bridge carries the attachment on only through the sides its cells join on.
+    // Bridge carries the attachment on only through the sides its cells join on, and ground that
+    // only touches does not.
     for (const [dir, [dx, dy]] of DIRS.entries()) {
       const nx = x + dx;
       const ny = y + dy;
 
       if (
         world.inside(nx, ny)
-        && isGround(world.terrain[world.at(nx, ny)])
         && !connected[world.at(nx, ny)]
-        && joins(world, i, dir)
-        && joins(world, world.at(nx, ny), oppositeDir(dir))
+        && carriesOn(world, i, world.at(nx, ny), dir)
       ) {
         connected[world.at(nx, ny)] = 1;
         queue.push(world.at(nx, ny));
@@ -183,7 +182,7 @@ export function dropPiece(
   for (const [index, [x, y]] of cells.entries()) {
     for (const [dir, [dx, dy]] of DIRS.entries()) {
       if (links[index]! & (1 << dir)) {
-        claimIsland(world, c.player, x + dx, y + dy);
+        claimIslet(world, c.player, x + dx, y + dy);
       }
     }
   }

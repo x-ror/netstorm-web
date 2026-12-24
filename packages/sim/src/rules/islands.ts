@@ -1,7 +1,8 @@
 /**
  * Islands as wholes: which cells make one, and how one becomes a side's.
  */
-import { W, Terrain, DIRS } from '../state.js';
+import { W, Terrain } from '../state.js';
+import { onePiece } from '../spatial/footing.js';
 import type { WorldView } from '../view.js';
 import type { World } from '../world.js';
 
@@ -19,16 +20,16 @@ export function homeIsland(world: WorldView, player: number): Set<number> {
 }
 
 /** What tells where an island ends. */
-type Ground = Pick<WorldView, 'at' | 'inside' | 'terrain' | 'isles'>;
+type Ground = Pick<WorldView, 'at' | 'inside' | 'terrain' | 'links' | 'isles'>;
 
-/** Whether two cells of ground that touch are of one island. Two islands of the map stay two where
- * they meet; an islet grown between them is part of either. */
-export function sameIsland(world: Pick<Ground, 'isles'>, a: number, b: number): boolean {
-  return !world.isles[a] || !world.isles[b] || world.isles[a] === world.isles[b];
+/** Whether a cell of island is of an islet, the ground a geyser or a unit in open sky stands on, and
+ * not of an island of the map: its cells know the sides they join each other on. */
+export function isIslet(world: Pick<Ground, 'terrain' | 'links'>, i: number): boolean {
+  return world.terrain[i] === Terrain.Island && world.links[i] !== 0;
 }
 
-/** The cells of the island that a cell of it is on, with the islets that have grown on to it; not
- * those of another island of the map that touches it. */
+/** The cells of the island that a cell of it is on; not those of another island or an islet that
+ * touches it. */
 export function islandAt(world: Ground, first: number): Set<number> {
   const island = new Set([first]);
   const queue = [first];
@@ -43,7 +44,7 @@ export function islandAt(world: Ground, first: number): Set<number> {
         world.inside(x + dx, y + dy)
         && !island.has(cell)
         && world.terrain[cell] === Terrain.Island
-        && sameIsland(world, first, cell)
+        && onePiece(world, next, cell)
       ) {
         island.add(cell);
         queue.push(cell);
@@ -56,71 +57,21 @@ export function islandAt(world: Ground, first: number): Set<number> {
 
 /**
  * "Once you've attached to a Geyser you own its island, and can build bridge off of it." The
- * unowned islet at (x, y) is taken. Geysers set side by side have islets that touch and so make one
- * stretch of ground; each of them is still attached by a bridge of its own (as the original plays,
- * by the author of this project): only the islet the bridge reaches is taken.
+ * unowned islet at (x, y) is taken, and no other: islets that touch are each attached by a bridge
+ * of their own.
  *
  * An island proper is not taken by a bridge. In the original the bridge hands over only a piece of
  * the type `island`, the 3x3 islet that comes with a geyser (FUN_00421e00), and an island is owned
  * by whoever has most Temples and Outposts on it (FUN_00462e40).
  */
-export function claimIsland(world: World, player: number, x: number, y: number): void {
-  const region: number[] = [];
-  const seen = new Set<number>();
-  const queue: [number, number][] = [[x, y]];
+export function claimIslet(world: World, player: number, x: number, y: number): void {
+  const first = world.inside(x, y) ? world.at(x, y) : -1;
 
-  for (let head = 0; head < queue.length; head++) {
-    const [cx, cy] = queue[head]!;
-    const i = world.inside(cx, cy) ? world.at(cx, cy) : -1;
-
-    if (i < 0 || seen.has(i) || world.terrain[i] !== Terrain.Island || world.owner[i] !== 0) {
-      continue;
-    }
-
-    seen.add(i);
-    region.push(i);
-
-    for (const [dx, dy] of DIRS) {
-      queue.push([cx + dx, cy + dy]);
-    }
+  if (first < 0 || !isIslet(world, first) || world.owner[first] !== 0) {
+    return;
   }
 
-  const reached = geyserIslets(world, region).filter(
-    (g) => Math.abs(g.x - x) <= ISLET_REACH && Math.abs(g.y - y) <= ISLET_REACH,
-  );
-
-  for (const i of region) {
-    const taken = reached.some(
-      (g) =>
-        Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
-    );
-
-    if (taken) {
-      world.owner[i] = player;
-    }
+  for (const cell of islandAt(world, first)) {
+    world.owner[cell] = player;
   }
-}
-
-/** Cells from a geyser to the edge of its islet, which is GEYSER_ISLAND_SIZE across. */
-const ISLET_REACH = 1;
-
-/** The geysers whose islets make up the whole of the cells; none when some cell lies outside every
- * geyser's islet (the ground is an island of its own, with or without geysers on it). */
-function geyserIslets(world: World, cells: number[]): { x: number; y: number }[] {
-  const geysers: { x: number; y: number }[] = [];
-  const inside = new Set(cells);
-
-  for (const e of world.entities.values()) {
-    if (e.kind === 'geyser' && inside.has(world.at(e.x, e.y))) {
-      geysers.push({ x: e.x, y: e.y });
-    }
-  }
-
-  const covered = cells.every((i) =>
-    geysers.some(
-      (g) =>
-        Math.abs(g.x - (i % W)) <= ISLET_REACH && Math.abs(g.y - Math.floor(i / W)) <= ISLET_REACH,
-    ),
-  );
-  return covered ? geysers : [];
 }

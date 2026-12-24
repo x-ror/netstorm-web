@@ -197,8 +197,9 @@ export class Pathfinder {
       (visited[cell] === epoch && cell !== start)
       || ((occupant[cell] === 0 ? isGround(terrain[cell]) : standable(world, cell, x, y))
         && !(avoidOccupied && world.takenBy(x, y)));
-    const linked = (cell: number) =>
-      terrain[cell] === Terrain.Island ? LINK_ALL : links[cell] || LINK_ALL;
+    // The sides a cell joins on: those it was given, but that an island takes bridge on any.
+    const linked = (cell: number, bridged: boolean) =>
+      bridged && terrain[cell] === Terrain.Island ? LINK_ALL : links[cell] || LINK_ALL;
 
     visit(start, start);
 
@@ -216,21 +217,27 @@ export class Pathfinder {
         continue;
       }
 
-      const sides = linked(i);
+      const island = terrain[i] === Terrain.Island;
       let straight = 0; // sides a straight step can be taken on, as bits by direction
 
       for (let dir = 0; dir < SIDES; dir++) {
         const nx = x + EAST[dir]!;
         const ny = y + SOUTH[dir]!;
 
-        if ((sides & (1 << dir)) === 0 || nx < 0 || ny < 0 || nx >= W || ny >= H) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) {
           continue;
         }
 
         const j = ny * W + nx;
+        const bridged = !island || terrain[j] !== Terrain.Island;
 
-        // A step needs ground to stand on and a join between the two cells.
-        if (!open(j, nx, ny) || (linked(j) & (1 << OPPOSITE[dir]!)) === 0) {
+        // A step needs ground to stand on and a join between the two cells: the islet of a geyser
+        // or a unit is not joined to an island that only touches it (footing.ts).
+        if (
+          (linked(i, bridged) & (1 << dir)) === 0
+          || (linked(j, bridged) & (1 << OPPOSITE[dir]!)) === 0
+          || !open(j, nx, ny)
+        ) {
           continue;
         }
 
@@ -241,9 +248,10 @@ export class Pathfinder {
         }
       }
 
-      // Diagonal steps, as in the original: only across island ground (bridge frames have no
-      // diagonal joins), and only where both straight steps beside the diagonal can be taken.
-      if (terrain[i] !== Terrain.Island) {
+      // Diagonal steps, as in the original: only across the ground of an island (the frames of bridge
+      // and of an islet have no diagonal joins), and only where both straight steps beside the
+      // diagonal can be taken.
+      if (!island || links[i] !== 0) {
         continue;
       }
 
@@ -260,7 +268,9 @@ export class Pathfinder {
         const ny = y + SOUTH[dir]! + SOUTH[next]!;
         const j = ny * W + nx;
 
-        if (terrain[j] === Terrain.Island && visited[j] !== epoch && open(j, nx, ny)) {
+        const ground = terrain[j] === Terrain.Island && links[j] === 0;
+
+        if (ground && visited[j] !== epoch && open(j, nx, ny)) {
           visit(j, i);
         }
       }

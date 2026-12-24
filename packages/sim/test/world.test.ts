@@ -44,6 +44,7 @@ test('transport loops between geyser and temple, moving stock into storm power',
   // bridge straight from the island edge (x=50) to the geyser islet (x=79)
   for (let x = 51; x < 79; x++) {
     w.terrain[40 * 256 + x] = 2;
+    w.links[40 * 256 + x] = 0;
     w.owner[40 * 256 + x] = 1;
   }
 
@@ -100,6 +101,7 @@ test('priest: immobilized at half HP, carried by a transport, sacrificed with fi
   // bridge between the two home islands so the transport can walk over and back
   for (let x = 51; x < 110; x++) {
     w.terrain[40 * 256 + x] = 2;
+    w.links[40 * 256 + x] = 0;
     w.owner[40 * 256 + x] = 1;
   }
 

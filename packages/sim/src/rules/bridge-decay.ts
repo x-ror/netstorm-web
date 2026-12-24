@@ -41,13 +41,7 @@ export function shakeBridges(world: World, b: Building): void {
   const joined = b.islet ? joinedToIslet(world, b) : new Map<number, number>();
 
   if (b.islet) {
-    for (let y = b.y; y < b.y + b.fy; y++) {
-      for (let x = b.x; x < b.x + b.fx; x++) {
-        world.terrain[world.at(x, y)] = Terrain.Sky;
-        world.owner[world.at(x, y)] = 0;
-      }
-    }
-
+    world.dropIslet(b);
     world.emit({ what: 'islet fell', who: b.owner, data: { x: b.x, y: b.y, w: b.fx, h: b.fy } });
   }
 

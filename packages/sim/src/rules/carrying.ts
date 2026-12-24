@@ -2,17 +2,11 @@
  * What Golems, other transports and the Priest carry: crystals from the geysers and off the ground to a
  * Temple or an Outpost, and the orders for it.
  */
+import { isIslet } from './islands.js';
 import { BULF } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
 import { flies } from '../defs.js';
-import {
-  CRYSTAL_VALUE,
-  DIRS,
-  Terrain,
-  type Transport,
-  type Priest,
-  type Geyser,
-} from '../state.js';
+import { CRYSTAL_VALUE, DIRS, type Transport, type Priest, type Geyser } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { releasePriest, hail } from './capture.js';
@@ -79,36 +73,15 @@ export function arriveAtGeyser(world: World, t: Carrier): void {
     goHome(world, t);
   }
 
-  if (g.stock <= 0 && onIsland(world, g)) {
+  if (g.stock <= 0 && !isIslet(world, world.at(g.x, g.y))) {
     vanish(world, g);
   }
 }
 
-/** Whether a geyser stands on an island, not on the islet of its own that a geyser in open sky
- * has: there is ground past the three cells of that islet. */
-function onIsland(world: World, g: Geyser): boolean {
-  const RING = 2;
-
-  for (let dy = -RING; dy <= RING; dy++) {
-    for (let dx = -RING; dx <= RING; dx++) {
-      const rim = Math.max(Math.abs(dx), Math.abs(dy)) === RING;
-
-      if (
-        rim
-        && world.inside(g.x + dx, g.y + dy)
-        && world.terrain[world.at(g.x + dx, g.y + dy)] === Terrain.Island
-      ) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
 /**
  * A geyser on an island is gone once it is spent, and its ground is free. One in open sky stays
- * as an "Empty Storm Geyser" (emptygeyser.type), which keeps its islet. From the mining code of
+ * as an "Empty Storm Geyser" (emptygeyser.type), which keeps its islet, one that touches an
+ * island too. From the mining code of
  * netstorm.game 10.82: the spent geyser is destroyed, and an empty one is set in its place unless
  * the ground under it is that of an island. Carriers on their way to it look
  * for another; the one that took the last crystal does so after handing it in.
