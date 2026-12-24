@@ -273,10 +273,11 @@ test('animated entities show a slot of their type for the tick', () => {
       body: ['geyser', 49],
       over: ['geyser', 33 + (21 % 16)],
     });
+    // Run dry, no water is left in it: another picture than the rock with its pool.
     geyser.stock = 0;
     assert.deepEqual(
       [slotOf(geyser, 18, headings), overlayOf(geyser, 18, view)],
-      [['geyser', 49], null],
+      [['emptygeyser', 0], null],
     );
   }
 
