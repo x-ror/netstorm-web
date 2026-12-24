@@ -9,7 +9,8 @@ import {
   type Entity,
   type Flyer,
 } from '../state.js';
-import { damage, targetable } from './combat.js';
+import { damage } from './damage.js';
+import { targetable } from './aiming.js';
 
 // From flyer.cpp of netstorm.game 10.82 and the help.
 /** A flyer's place is kept in hundredths of a cell, since it flies in a straight line. */

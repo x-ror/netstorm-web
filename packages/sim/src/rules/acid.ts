@@ -10,8 +10,8 @@
 import type { World } from '../world.js';
 import { flies } from '../defs.js';
 import type { Building, Entity, Living, Transport } from '../state.js';
-import { shakeBridges } from './bridges.js';
-import { damage, payFor, removeBuilding } from './combat.js';
+import { shakeBridges } from './bridge-decay.js';
+import { damage, payFor, removeBuilding } from './damage.js';
 import { line, overlaps, type Barrier, type Rect } from './fences.js';
 import { removeTransport } from './movement.js';
 import { isHeld, markOf } from './reach.js';

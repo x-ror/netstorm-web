@@ -1,8 +1,9 @@
 import type { Command, CommandError } from '../commands.js';
 import type { World } from '../world.js';
 import { TPS, Terrain, type Priest } from '../state.js';
-import { advance, arrive, dropCargo } from './movement.js';
-import { captiveOf, tickRitual, tooEarly } from './capture.js';
+import { advance, arrive } from './movement.js';
+import { dropCargo } from './carrying.js';
+import { captiveOf, tickRitual, tooEarly } from './ritual.js';
 import { tickPrayer } from './spells.js';
 
 const PRIEST_SPEED = 1.8; // cells per second

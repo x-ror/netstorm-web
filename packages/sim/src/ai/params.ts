@@ -207,3 +207,46 @@ export const HANDOUTS: Readonly<Record<Difficulty, Readonly<Handout>>> = {
   immortal: handout(0.1, 1, 12, 2.5, 20, 1600),
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
+
+/** What a mission's header tells the side; FUN_00404c70 fills in what it leaves out. */
+export interface OriginalOptions {
+  player: number;
+  /** `!COLLECT_STORM_POWER`: false keeps it from mining geysers. */
+  collect?: boolean;
+  /** `!ATTACH_TO_ENEMY_ISLAND`: false has it lay no bridge to the enemy. */
+  attack?: boolean;
+  /** `!CAPTURE_ENEMY_PRIEST`: false keeps its transports from a fallen enemy Priest. */
+  capture?: boolean;
+  /** `!SACRIFICE_ENEMY_PRIEST`: false has it hold a captive and no more. */
+  sacrifice?: boolean;
+  /** `aiCollectors`: transports it keeps. */
+  transports?: number;
+  /** `aiGeyserAttachments`: geysers it joins to its ground before it turns to the enemy. */
+  geysers?: number;
+  /** `aiNEnemy`: the side it goes for while that side stands. */
+  enemy?: number;
+  /** `!CONCENTRATE_FIRE`: false gives what it laid a unit for last no more worth than the rest. */
+  concentrate?: boolean;
+  /** `!ENCIRCLE_ENEMY_ISLAND`: false keeps its bridge from points about the enemy's island. */
+  encircle?: boolean;
+  /** `!STOP_COLLECTING_FROM_DANGEROUS_GEYSERS`: false sends transports where others were lost. */
+  avoidDanger?: boolean;
+  /** `!USE_PRIEST_TO_COLLECT`: false keeps its Priest from carrying crystals. */
+  priestCollects?: boolean;
+  /** `!REPEAT_SUCCESSFUL_DROPS`: false keeps it from laying again what has just found a target. */
+  repeat?: boolean;
+  /** `aiTimeBetweenMoves`: seconds it rests after a move. */
+  between?: number;
+}
+
+/** How a computer side is set up: in a mission by the keys of its header, in a skirmish by the rank
+ * chosen for it. */
+export interface AiOptions extends OriginalOptions {
+  /** Played as the original's computer plays (ai/original.ts): every side of a mission. */
+  original?: boolean;
+  /** The rank chosen for a skirmish; without one it plays as `CAMPAIGN`. */
+  difficulty?: Difficulty;
+}
+
+/** Takes the AI's reasons, a line at a time, for a person who reads why it did what it did. */
+export type AiExplain = (line: string) => void;

@@ -21,34 +21,26 @@
  *    not consume it permanently (original: "once built units don't consume energy")
  */
 import { hashWorld } from './checksum.js';
-import {
-  groundJoined,
-  BRIDGE_SCAN,
-  ageBridges,
-  dropPiece,
-  joins,
-  pieceSite,
-  type PieceCommand,
-} from './rules/bridges.js';
-import { landShots, tickBuilding } from './rules/combat.js';
+import { groundJoined, dropPiece, joins, pieceSite, type PieceCommand } from './rules/bridges.js';
+import { BRIDGE_SCAN, ageBridges } from './rules/bridge-decay.js';
+import { landShots } from './rules/shots.js';
+import { tickBuilding } from './rules/combat.js';
 import { FLYER_SCALE, flightTicks, tickAirBase, tickFlyer } from './rules/flyers.js';
 import { inject, pieceInterval, sendStorm, tickPlayer } from './rules/economy.js';
 import { campaignGeysers, tickGeysers } from './rules/geysers.js';
-import {
-  energy,
-  canBuild,
-  build,
-  meltdown,
-  produce,
-  salvage,
-  upgradeWorkshop,
-} from './rules/building.js';
-import { tickTransport, collect, moveTransport, pickupCrystal, unload } from './rules/movement.js';
+import { energy } from './rules/energy.js';
+import { canBuild, build } from './rules/building.js';
+import { meltdown, salvage } from './rules/salvage.js';
+import { produce, upgradeWorkshop } from './rules/workshops.js';
+import { tickTransport, moveTransport } from './rules/movement.js';
+import { collect, pickupCrystal, unload } from './rules/carrying.js';
 import { tickPriest, movePriest } from './rules/priest.js';
-import { altarGift, capturePriest } from './rules/capture.js';
+import { altarGift } from './rules/ritual.js';
+import { capturePriest } from './rules/capture.js';
 import { alliance } from './rules/alliance.js';
 import { declareDraw, presence, tickDraw } from './rules/draw.js';
-import { castSpell, liftVeils, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
+import { castSpell, pray, takeSpell, tickObelisks } from './rules/spells.js';
+import { liftVeils, spellbound } from './rules/spell-effects.js';
 import { Pathfinder, airPath } from './spatial/pathfinding.js';
 import { CellIndex } from './cell-index.js';
 import { Rng } from './rng.js';

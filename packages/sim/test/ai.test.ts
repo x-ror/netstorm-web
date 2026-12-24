@@ -28,7 +28,7 @@ import {
 import { skyCosts } from '../src/ai/threat.js';
 import { wantedTransports } from '../src/ai/economy.js';
 import { defendScore, pushing } from '../src/ai/goals.js';
-import { siteError } from '../src/rules/building.js';
+import { siteError } from '../src/rules/sites.js';
 import { equipWorkshops } from './workshops.js';
 
 const read = (name: string): unknown =>

@@ -47,10 +47,10 @@ import {
   WORKSHOP_SLOTS,
 } from '../src/index.js';
 import { HEADINGS } from '../src/state.js';
-import { damage } from '../src/rules/combat.js';
+import { damage } from '../src/rules/damage.js';
 import { SUN_CANNON_RAISED } from '../src/rules/guns.js';
 import { growFarms } from '../src/farms.js';
-import { homeIsland, islandAt } from '../src/rules/capture.js';
+import { homeIsland, islandAt } from '../src/rules/islands.js';
 import { equipWorkshops } from './workshops.js';
 
 const defs = loadDefs(

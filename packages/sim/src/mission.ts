@@ -6,8 +6,8 @@ import { battleField, strewIslands, type Archipelago, type Rect } from './archip
 import { growIslands, islandChunks, type IslandSpec } from './terrain.js';
 import { growFarms } from './farms.js';
 import { skirmishTech, type SkirmishOptions, applyOptions, startBattle } from './scenario.js';
-import { isSpell } from './rules/spells.js';
-import { claimIsland } from './rules/bridges.js';
+import { isSpell } from './rules/spell-effects.js';
+import { claimIsland } from './rules/islands.js';
 import {
   DIRS,
   LINK_ALL,

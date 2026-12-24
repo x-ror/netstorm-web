@@ -1,4 +1,4 @@
-import type { OriginalMemory } from './original.js';
+import type { OriginalMemory } from './original/memory.js';
 
 /**
  * What the computer opponent carries from one move to the next: nothing a single WorldView shows.

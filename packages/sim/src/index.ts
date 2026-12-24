@@ -41,51 +41,38 @@ export {
 export * from './clock.js';
 export * from './view.js';
 export * from './snapshot.js';
+export type { Runs, SnapshotPlayer } from './snapshot-parts.js';
 export * from './invariants.js';
 export * from './replay.js';
 export * from './ai.js';
+export type { AiOptions, AiExplain } from './ai/params.js';
 export * from './ai/params.js';
 export * from './ai/memory.js';
 export { threatMap, type ThreatMap } from './ai/threat.js';
-export { BRIDGE_SCAN } from './rules/bridges.js';
-export {
-  blastDamage,
-  facesWhenLaid,
-  inBlast,
-  REGROW_FRAMES,
-  REGROW_TICKS,
-  shotInterval,
-} from './rules/combat.js';
+export { BRIDGE_SCAN } from './rules/bridge-decay.js';
+export { blastDamage, inBlast } from './rules/damage.js';
+export { facesWhenLaid } from './rules/aiming.js';
+export { REGROW_FRAMES, REGROW_TICKS } from './rules/construction.js';
+export { shotInterval } from './rules/combat.js';
 export * from './rules/guns.js';
-export {
-  atAltar,
-  captiveOf,
-  giftsOf,
-  holdsCaptive,
-  homeIsland,
-  islandAt,
-  knowsAll,
-  sacrificing,
-  sameIsland,
-} from './rules/capture.js';
+export { atAltar, captiveOf, giftsOf, knowsAll, sacrificing } from './rules/ritual.js';
+export { holdsCaptive } from './rules/capture.js';
+export { homeIsland, islandAt, sameIsland } from './rules/islands.js';
 export { barriers, type Barrier } from './rules/fences.js';
 export { FLYER_SCALE, fuelOf, refuelling } from './rules/flyers.js';
 export { footOf } from './rules/reach.js';
-export { hasRoom, stepShare } from './rules/movement.js';
+export { hasRoom } from './rules/carrying.js';
+export { stepShare } from './rules/movement.js';
 export {
   canMake,
   canProduce,
   canUpgrade,
-  energyGivers,
-  energyIcons,
-  energyNeed,
-  inMeltdown,
   makerError,
-  MELTDOWN_REACH,
   priestError,
-  siteFaults,
-  streamWay,
   takesSlot,
-  workTicks,
-} from './rules/building.js';
+} from './rules/workshops.js';
+export { energyGivers, energyIcons, energyNeed } from './rules/energy.js';
+export { inMeltdown, MELTDOWN_REACH } from './rules/salvage.js';
+export { siteFaults } from './rules/sites.js';
+export { streamWay, workTicks } from './rules/building.js';
 export { prayable } from './rules/spells.js';

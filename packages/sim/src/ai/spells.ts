@@ -5,7 +5,7 @@
  */
 import { flies, type UnitDef } from '../defs.js';
 import { isHeld, markOf } from '../rules/reach.js';
-import { emplacedOrMoving, expectedDamage, reaches, spares } from '../rules/spells.js';
+import { emplacedOrMoving, expectedDamage, reaches, spares } from '../rules/spell-effects.js';
 import { DEVASTATION, H, W, type Living } from '../state.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { FORM_TICKS, Terrain, World, loadDefs, streamWay, TPS, type Flyer } from '../src/index.js';
 import { ARM_BUILT, SUN_CANNON_RAISED, discSpin, sunCannonTurn } from '../src/rules/guns.js';
 
-import { REGROW_TICKS, shotInterval } from '../src/rules/combat.js';
+import { REGROW_TICKS } from '../src/rules/construction.js';
+import { shotInterval } from '../src/rules/combat.js';
 import { refuelling } from '../src/rules/flyers.js';
 import { footOf, hitBox } from '../src/rules/reach.js';
 import { equipWorkshops } from './workshops.js';
