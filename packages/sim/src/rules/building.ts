@@ -328,19 +328,9 @@ export function build(world: World, c: Extract<Command, { t: 'build' }>): Comman
   }
 
   // A unit laid off a bridge stands on an island of its own, from which more bridge can be built.
-  const islet = world.terrain[world.at(c.x, c.y)] === Terrain.Sky;
-
-  if (islet) {
-    for (let y = c.y; y < c.y + def.footY; y++) {
-      for (let x = c.x; x < c.x + def.footX; x++) {
-        world.terrain[world.at(x, y)] = Terrain.Island;
-        world.owner[world.at(x, y)] = c.player;
-      }
-    }
-
-    world.invalidateTerrain();
-  }
-
+  const islet =
+    world.terrain[world.at(c.x, c.y)] === Terrain.Sky
+    && world.addIslet(c.x, c.y, def.footX, def.footY, c.player);
   shunt(world, shunts);
   // The way is looked for before the site takes up its cells; the Priest stops when it is cut.
   const way = PRIEST_BUILT.has(def.cls) ? builderPath(world, c.player, def, c.x, c.y) : null;

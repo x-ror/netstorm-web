@@ -1,4 +1,14 @@
-import { DIRS, H, isBridge, oppositeDir, RESIDENCE_FOOT, Terrain, TPS, W } from '@netstorm/sim';
+import {
+  DIRS,
+  H,
+  isBridge,
+  onePiece,
+  oppositeDir,
+  RESIDENCE_FOOT,
+  Terrain,
+  TPS,
+  W,
+} from '@netstorm/sim';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { FARM_SLOTS } from './farm-slots.js';
 import { glassOf } from './glass.js';
@@ -401,7 +411,7 @@ export class TerrainLayer {
    * "islands connect only to bridges, not to each other" (island.type). */
   private isOnePiece(a: number, b: number): boolean {
     const { isles, owner } = this.stage.world;
-    return isles[a] === isles[b] && (isles[a] !== 0 || owner[a] === owner[b]);
+    return onePiece(this.stage.world, a, b) && (isles[a] !== 0 || owner[a] === owner[b]);
   }
 
   /** Where the island ends around a cell: SKY bits of the neighbours, given as [bit, dx, dy]. */

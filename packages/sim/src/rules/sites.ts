@@ -7,7 +7,7 @@ import type { UnitDef } from '../defs.js';
 import { DIRS, isBridge, oppositeDir, HEADINGS, Terrain } from '../state.js';
 import type { WorldView } from '../view.js';
 import { joins } from './bridges.js';
-import { sameIsland } from './islands.js';
+import { onePiece } from '../spatial/footing.js';
 import { TRANSPORTS } from './workshops.js';
 
 /** The player's bridge cells that a unit laid in the sky at (x0, y0) stands off: "Stationary units
@@ -54,7 +54,7 @@ function isRim(world: WorldView, x: number, y: number): boolean {
     const terrain = world.terrain[next];
     return (
       (terrain !== Terrain.Island && terrain !== Terrain.EdgeFarm)
-      || !sameIsland(world, world.at(x, y), next)
+      || !onePiece(world, world.at(x, y), next)
     );
   });
 }

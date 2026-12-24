@@ -36,11 +36,11 @@ const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 test('authoritative hashes stay stable at reference ticks', () => {
   const world = mk();
   const hashes = new Map([
-    [1, 390567755],
-    [60, 4142143015],
-    [101, 821104286],
-    [200, 1253090299],
-    [400, 2895918957],
+    [1, 515756067],
+    [60, 927097915],
+    [101, 252046474],
+    [200, 3373346103],
+    [400, 3557847957],
   ]);
 
   for (let index = 0; index < 400; index++) {
@@ -181,6 +181,7 @@ test('snapshot continuation preserves movement and crystal ownership through del
 
   for (let x = 51; x < 79; x++) {
     world.terrain[40 * 256 + x] = 2;
+    world.links[40 * 256 + x] = 0;
     world.owner[40 * 256 + x] = 1;
   }
 
@@ -219,6 +220,7 @@ function chainedWorld() {
 
   for (let x = 51; x < 110; x++) {
     world.terrain[40 * 256 + x] = 2;
+    world.links[40 * 256 + x] = 0;
     world.owner[40 * 256 + x] = 1;
   }
 
@@ -619,6 +621,7 @@ test('a transport mines only its target geyser and moves on when it is depleted'
 
   for (let x = 51; x < 79; x++) {
     world.terrain[40 * 256 + x] = 2;
+    world.links[40 * 256 + x] = 0;
     world.owner[40 * 256 + x] = 1;
   }
 
@@ -704,6 +707,7 @@ test('a geyser is depleted after its stock is carried away and the transport sto
 
   for (let x = 51; x < 79; x++) {
     world.terrain[40 * 256 + x] = 2;
+    world.links[40 * 256 + x] = 0;
     world.owner[40 * 256 + x] = 1;
   }
 

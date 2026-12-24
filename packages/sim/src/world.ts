@@ -22,7 +22,7 @@
  */
 import { OUTPOST } from './unit-types.js';
 import { hashWorld } from './checksum.js';
-import { groundJoined, dropPiece, joins, pieceSite, type PieceCommand } from './rules/bridges.js';
+import { groundJoined, dropPiece, pieceSite, type PieceCommand } from './rules/bridges.js';
 import { BRIDGE_SCAN, ageBridges } from './rules/bridge-decay.js';
 import { landShots } from './rules/shots.js';
 import { tickBuilding } from './rules/combat.js';
@@ -72,14 +72,13 @@ import {
   type Facing,
   type Shot,
   DIRS,
-  oppositeDir,
   HAND_SIZE,
   DEFAULT_UNIT_RATE,
   DEFAULT_KILL_REWARD,
 } from './state.js';
 import type { Command, CommandError, CommandResult } from './commands.js';
 import type { Event, EventInput } from './events.js';
-import { standable } from './spatial/footing.js';
+import { carriesOn, standable } from './spatial/footing.js';
 import type { DeepReadonly, WayTo, WorldView } from './view.js';
 import {
   packGrid,
@@ -129,7 +128,8 @@ export class World {
   readonly terrain = new Uint8Array(W * H);
   readonly owner = new Uint8Array(W * H); // island/bridge owner
   /** Sides each bridge cell joins on (bits as in DIRS). 0 on bridge means it was laid without a
-   * piece and joins on every side. */
+   * piece and joins on every side. For a cell of an islet, the sides it joins the rest of the islet
+   * on; 0 on the ground of an island. */
   readonly links = new Uint8Array(W * H);
   /** The island each cell of a map's islands is of, from 1; 0 for all other ground. Two islands
    * that touch are still two (the island id of the original's `isle` objects). */
@@ -322,7 +322,7 @@ export class World {
     return p;
   }
 
-  /** Fill a rectangle with island cells owned by `owner` (0 = neutral geyser islet). */
+  /** Fill a rectangle with island cells owned by `owner`, 0 for nobody. */
   addIsland(x0: number, y0: number, w: number, h: number, owner: number): void {
     this.invalidateTerrain();
 
@@ -331,15 +331,60 @@ export class World {
         if (this.inside(x, y)) {
           this.terrain[y * W + x] = Terrain.Island;
           this.owner[y * W + x] = owner;
+          this.links[y * W + x] = 0;
         }
       }
     }
   }
 
+  /**
+   * Turn the open sky under a rectangle into an islet, the ground of its own that a geyser or a unit
+   * stands on; false if none of it was sky. Its cells join each other and nothing past its edge but
+   * bridge, which `links` tells of them: so ground that touches it is no way on to it. The single
+   * cell under an Obelisk has no sides within to tell of, and is open like an island.
+   */
+  addIslet(x0: number, y0: number, w: number, h: number, owner: number): boolean {
+    let made = false;
+
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        if (this.inside(x, y) && this.terrain[y * W + x] === Terrain.Sky) {
+          const north = Number(y > y0);
+          const east = Number(x < x0 + w - 1);
+          const south = Number(y < y0 + h - 1);
+          const west = Number(x > x0);
+          this.terrain[y * W + x] = Terrain.Island;
+          this.owner[y * W + x] = owner;
+          this.links[y * W + x] = north | (east << 1) | (south << 2) | (west << 3);
+          made = true;
+        }
+      }
+    }
+
+    if (made) {
+      this.invalidateTerrain();
+    }
+
+    return made;
+  }
+
+  /** The islet under a building is open sky again. */
+  dropIslet(b: Readonly<Pick<Building, 'x' | 'y' | 'fx' | 'fy'>>): void {
+    for (let y = b.y; y < b.y + b.fy; y++) {
+      for (let x = b.x; x < b.x + b.fx; x++) {
+        this.terrain[this.at(x, y)] = Terrain.Sky;
+        this.owner[this.at(x, y)] = 0;
+        this.links[this.at(x, y)] = 0;
+      }
+    }
+
+    this.invalidateTerrain();
+  }
+
   /** `islet` false leaves the ground as it is: the geyser stands on an island. */
   addGeyser(x: number, y: number, stock = this.geyserStock, islet = true): Geyser {
     if (islet) {
-      this.addIsland(x - 1, y - 1, GEYSER_ISLAND_SIZE, GEYSER_ISLAND_SIZE, 0);
+      this.addIslet(x - 1, y - 1, GEYSER_ISLAND_SIZE, GEYSER_ISLAND_SIZE, 0);
     }
 
     const g: Geyser = {
@@ -494,9 +539,10 @@ export class World {
   }
 
   /** Whether the ground at (x, y) carries on into its neighbour on the side `dir`, an index into
-   * DIRS: both cells are ground and each joins on the side that faces the other. Island joins on
-   * every side, bridge only where its piece does, so two bridges lying side by side are not
-   * joined. The original's pathfinder asks the same of every step. */
+   * DIRS: both cells are ground and each joins on the side that faces the other. Bridge joins only
+   * where its piece does, so two bridges lying side by side are not joined, and an islet joins
+   * nothing but bridge past its edge. The original's pathfinder asks the same of every step
+   * (FUN_0044c8f0). */
   joined(x: number, y: number, dir: number): boolean {
     const [dx, dy] = DIRS[dir]!;
     const nx = x + dx;
@@ -506,14 +552,7 @@ export class World {
       return false;
     }
 
-    const from = this.at(x, y);
-    const to = this.at(nx, ny);
-    return (
-      isGround(this.terrain[from])
-      && isGround(this.terrain[to])
-      && joins(this, from, dir)
-      && joins(this, to, oppositeDir(dir))
-    );
+    return carriesOn(this, this.at(x, y), this.at(nx, ny), dir);
   }
 
   /** Walkable for a transport/priest: any island or bridge cell, whoever owns it, but the inside

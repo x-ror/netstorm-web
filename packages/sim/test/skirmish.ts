@@ -13,6 +13,7 @@ export const mk = (seed = 1) => equipWorkshops(createSkirmish(defs, seed, player
 export const bridge = (w: ReturnType<typeof mk>, from: number, to: number) => {
   for (let x = from; x <= to; x++) {
     w.terrain[40 * 256 + x] = 2;
+    w.links[40 * 256 + x] = 0;
     w.owner[40 * 256 + x] = 1;
   }
 };
