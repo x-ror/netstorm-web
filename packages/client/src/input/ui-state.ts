@@ -7,8 +7,8 @@ import {
   facesWhenLaid,
   footOf,
 } from '@netstorm/sim';
-import { overhead } from './flight.js';
-import { hiddenFrom } from './presentation.js';
+import { overhead } from '../render/flight.js';
+import { hiddenFrom } from '../render/presentation.js';
 
 /** What a left click on the map does. */
 export type Tool =

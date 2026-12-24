@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { loadDefs } from '@netstorm/sim';
-import { slimMaps, slimMissions, translateMissions } from '../src/game-data.js';
-import { grantedBy } from '../src/hotkeys.js';
-import { knowledgeCard } from '../src/hud-model.js';
-import { DEFAULT_OPTIONS } from '../src/options.js';
-import { createMatchWorld, ME } from '../src/setup.js';
+import { slimMaps, slimMissions, translateMissions } from '../src/game/game-data.js';
+import { grantedBy } from '../src/input/hotkeys.js';
+import { knowledgeCard } from '../src/ui/hud-model.js';
+import { DEFAULT_OPTIONS } from '../src/game/options.js';
+import { createMatchWorld, ME } from '../src/game/setup.js';
 
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));

@@ -3,10 +3,23 @@
  * the frames of a gun, of an Altar's captive and of a Priest at his chant. A shot, a hit and an
  * order sound elsewhere.
  */
-import { THUNDER_CANNON_FIRE } from '@netstorm/sim';
-import { armNoises, TPS, type ArmNoise, type DeepReadonly } from '@netstorm/sim';
-import type { Building, Entity, WorldView } from '@netstorm/sim';
-import { chantBeams, launchSound, struggleOf, type Gun, type Struggle } from './animations.js';
+import {
+  THUNDER_CANNON_FIRE,
+  armNoises,
+  TPS,
+  type ArmNoise,
+  type DeepReadonly,
+  type Building,
+  type Entity,
+  type WorldView,
+} from '@netstorm/sim';
+import {
+  chantBeams,
+  launchSound,
+  struggleOf,
+  type Gun,
+  type Struggle,
+} from '../render/animations.js';
 
 /** The five rattles of the chains, and the three voices of the captive in them (0x5fc8d8). */
 const CHAINS = { first: 23, sounds: 5 } as const;

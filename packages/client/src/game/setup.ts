@@ -22,7 +22,7 @@ import {
 } from '@netstorm/sim';
 import type { Seat, Settings } from '@netstorm/net';
 import type { Maps, Mission } from './game-data.js';
-import { grantedBy } from './hotkeys.js';
+import { grantedBy } from '../input/hotkeys.js';
 import {
   normalizeOptions,
   opponentOf,
@@ -30,10 +30,10 @@ import {
   type MatchOptions,
   type PlayableTheme,
 } from './options.js';
-import { COLOUR_NAMES, colourOf } from './owner-colours.js';
+import { COLOUR_NAMES, colourOf } from '../render/owner-colours.js';
 import { loadProfile, type Profile } from './profile.js';
 import { lessonsOf, PLENTY_OF_BRIDGE } from './tutorial.js';
-import { m } from './paraglide/messages.js';
+import { m } from '../paraglide/messages.js';
 
 export const ME = 1;
 export const ENEMY = 2;

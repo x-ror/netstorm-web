@@ -12,7 +12,7 @@ import {
   type DefTable,
   type Player,
 } from '@netstorm/sim';
-import { m } from './paraglide/messages.js';
+import { m } from '../paraglide/messages.js';
 
 export interface Profile {
   /** How often he has given up his Knowledge for a higher Rank. */

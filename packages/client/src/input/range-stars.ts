@@ -8,9 +8,9 @@ import {
   type UnitDef,
   type WorldView,
 } from '@netstorm/sim';
-import { hotSpots } from './assets.js';
-import { MUZZLES } from './muzzles.js';
-import { project, TH, TW } from './projection.js';
+import { hotSpots } from '../render/assets.js';
+import { MUZZLES } from '../render/muzzles.js';
+import { project, TH, TW } from '../render/projection.js';
 
 /**
  * How far a unit reaches, shown by stars as the `range` type of netstorm.game 10.82 shows it

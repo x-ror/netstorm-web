@@ -7,9 +7,9 @@
     type PactStep,
     type Page,
     type SelectedAction,
-  } from '../hud-model.js';
-  import type { Level } from '../counter.js';
-  import type { Article } from '../game-data.js';
+  } from './hud-model.js';
+  import type { Level } from './counter.js';
+  import type { Article } from '../game/game-data.js';
   import type { HudProps } from './contracts.js';
   import Glyph from './Glyph.svelte';
   import Planks from './Planks.svelte';

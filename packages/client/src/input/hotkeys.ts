@@ -5,8 +5,8 @@
  * pick a piece of bridge).
  */
 import type { DeepReadonly, Entity, WorldView } from '@netstorm/sim';
-import type { Mission } from './game-data.js';
-import { m } from './paraglide/messages.js';
+import type { Mission } from '../game/game-data.js';
+import { m } from '../paraglide/messages.js';
 import type { Tool, UiState } from './ui-state.js';
 
 export type Hotkey =

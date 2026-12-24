@@ -39,7 +39,7 @@ import {
 } from '@netstorm/sim';
 import type { Settings } from '@netstorm/net';
 import type { Mission } from './game-data.js';
-import { m } from './paraglide/messages.js';
+import { m } from '../paraglide/messages.js';
 
 /** The options of a skirmish, what the start screen sets and the match reads; no DOM here. */
 

@@ -1,5 +1,4 @@
-import type { DeepReadonly, Entity, WorldView } from '@netstorm/sim';
-import { Terrain } from '@netstorm/sim';
+import { type DeepReadonly, type Entity, type WorldView, Terrain } from '@netstorm/sim';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { heading } from './animations.js';
 import { hotSpots } from './assets.js';

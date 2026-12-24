@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Write packages/client/src/farm-slots.ts: for each Fury's Edge Farm picture, the slot of
+"""Write packages/client/src/render/farm-slots.ts: for each Fury's Edge Farm picture, the slot of
 edgefarm.type that holds each frame number of the isle.type rim frames.
 
 edgefarm.type lists its frames in the order of isle.type, and its farm pictures carry the frame
 numbers of the rim pictures they stand for: efarm.gif #17 is the farm on risle.gif #17.
 
-Usage: farm-slots.py <original/all-assets/sprites> <packages/client/src/farm-slots.ts>
+Usage: farm-slots.py <original/all-assets/sprites> <packages/client/src/render/farm-slots.ts>
 """
 import json
 import pathlib

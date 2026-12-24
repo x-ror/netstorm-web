@@ -1,6 +1,6 @@
 import { RUNES, type Event as SimEvent, type WorldView } from '@netstorm/sim';
-import { sideName } from './owner-colours.js';
-import { m } from './paraglide/messages.js';
+import { sideName } from '../render/owner-colours.js';
+import { m } from '../paraglide/messages.js';
 
 /** The text for a command the simulation refused, by its error. */
 const REJECTIONS: Record<string, () => string> = {

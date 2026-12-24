@@ -1,14 +1,20 @@
 import './styles.css';
 import '@fontsource-variable/golos-text';
 import { loadDefs } from '@netstorm/sim';
-import { loadTextures, type Atlas } from './assets.js';
-import { hotFeet, type Chapter, type Encyclopedia, type Maps, type Mission } from './game-data.js';
-import { loadCode, syncAccount } from './account.js';
-import { showMenu } from './menu.js';
-import { createSounds, type SoundIndex } from './sound.js';
-import { runMatch } from './match.js';
-import { invitedTo, serverOf } from './net.js';
-import { burners } from './burning.js';
+import { loadTextures, type Atlas } from './render/assets.js';
+import {
+  hotFeet,
+  type Chapter,
+  type Encyclopedia,
+  type Maps,
+  type Mission,
+} from './game/game-data.js';
+import { loadCode, syncAccount } from './game/account.js';
+import { showMenu } from './ui/menu.js';
+import { createSounds, type SoundIndex } from './audio/sound.js';
+import { runMatch } from './match/match.js';
+import { invitedTo, serverOf } from './match/net.js';
+import { burners } from './render/burning.js';
 import { m } from './paraglide/messages.js';
 
 async function main() {

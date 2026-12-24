@@ -3,8 +3,8 @@
  * frame's line in the .type file, as scripts/unshp.py counts them. scripts/anim-frames.py ships the
  * slots listed here. One frame is shown per tick; the original's frame rates are not read (`?`).
  */
-import { THUNDER_CANNON_FIRE } from '@netstorm/sim';
 import {
+  THUNDER_CANNON_FIRE,
   ALTAR_UPGRADE_SECONDS,
   ARM_BUILT,
   SUN_CANNON_FIRE,

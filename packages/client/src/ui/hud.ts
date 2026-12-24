@@ -1,12 +1,12 @@
 import { mount, unmount } from 'svelte';
 import type { WorldView } from '@netstorm/sim';
-import type { Atlas } from './assets.js';
+import type { Atlas } from '../render/assets.js';
 import { Counter } from './counter.js';
-import type { Encyclopedia } from './game-data.js';
+import type { Encyclopedia } from '../game/game-data.js';
 import { hudModel, type Card, type HudActions, type LogLine } from './hud-model.js';
-import type { UiState } from './ui-state.js';
-import { contract, typed, type HudExports, type HudProps } from './ui/contracts.js';
-import Hud from './ui/Hud.svelte';
+import type { UiState } from '../input/ui-state.js';
+import { contract, typed, type HudExports, type HudProps } from './contracts.js';
+import Hud from './Hud.svelte';
 
 export type { HudActions } from './hud-model.js';
 

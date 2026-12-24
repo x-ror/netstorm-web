@@ -8,7 +8,7 @@
 
 Інструменти взято й переписано, сценарій полагоджено, baseline знято на `main`, чотири оптимізації перевірено хешем.
 
-**Інструменти.** `client/src/perf.ts` (`?perf=1`, `ns.perf()`), `scripts/perf-stress.ts`, `scripts/perf-render-browser.mjs`; як користуватись — в [architecture.md](architecture.md). Із гілки не взято: реактивний ШІ, бамп версії, метрики `combat`/`movement` (хукали не те, що називали), ручні проби pathfinding, `ai-quality`, `pathfinding-load`, smoke з `?perf=1`.
+**Інструменти.** `client/src/match/perf.ts` (`?perf=1`, `ns.perf()`), `scripts/perf-stress.ts`, `scripts/perf-render-browser.mjs`; як користуватись — в [architecture.md](architecture.md). Із гілки не взято: реактивний ШІ, бамп версії, метрики `combat`/`movement` (хукали не те, що називали), ручні проби pathfinding, `ai-quality`, `pathfinding-load`, smoke з `?perf=1`.
 
 **Stress-сценарій** (`perf:stress`, Node 26, M1 Pro): 12 сторін на важкому рівні, 1000 сутностей, справжні HP, по 8 ворожих ходаків у зоні гармат кожної сторони, 1144 клітинки мостів, 30 тіків розігріву, 150 виміряних.
 
@@ -44,7 +44,7 @@ Baseline, задекларований у документах гілки, з ї
 
 ## Що взяти
 
-- `packages/client/src/perf.ts` і тест до нього: опційні метрики `?perf=1` (перцентилі
+- `packages/client/src/match/perf.ts` і тест до нього: опційні метрики `?perf=1` (перцентилі
   кадру й тіку, час рендеру, draw calls, кількість сутностей, heap), читаються через
   `window.ns.perf()`. Не змінюють симуляцію: хеш світу з метриками і без збігається.
 - `scripts/perf-stress.ts` і скрипти `perf:*` у `package.json`.

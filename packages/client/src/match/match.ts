@@ -1,6 +1,6 @@
-import { ALTAR, ICE_TOWER } from '@netstorm/sim';
-import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import {
+  ALTAR,
+  ICE_TOWER,
   FixedStepClock,
   aiMove,
   DIFFICULTY,
@@ -17,6 +17,7 @@ import {
   type Entity,
   type Event as SimEvent,
 } from '@netstorm/sim';
+import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { HASH_EVERY, Lockstep, MAX_ORDERS, REPORT_EVERY, type Refusal } from '@netstorm/net';
 import {
   DEFAULT_AI_DELAY,
@@ -25,30 +26,30 @@ import {
   type Mission,
   type MissionButton,
   type MissionPage,
-} from './game-data.js';
-import { normalizeOptions, opponentOf, type MatchOptions } from './options.js';
-import { createMatchWorld, createNetWorld, ME, outcome } from './setup.js';
+} from '../game/game-data.js';
+import { normalizeOptions, opponentOf, type MatchOptions } from '../game/options.js';
+import { createMatchWorld, createNetWorld, ME, outcome } from '../game/setup.js';
 import { saveTicket, type Heard, type NetBattle } from './net.js';
-import { loadProfile, saveProfile } from './profile.js';
-import { hiddenFrom } from './presentation.js';
-import { markDone } from './campaign.js';
-import { nextEvent } from './mission-events.js';
-import { createWorldRenderer } from './renderer.js';
-import { createControls } from './controls.js';
-import { createHotkeys, grantedBy, hotkeyOf, keyList, knowledgeTable } from './hotkeys.js';
-import { knowledgeCard, priestBuilds } from './hud-model.js';
-import { createHud } from './hud.js';
-import { paintSides, type Atlas } from './assets.js';
-import { colourOf, sideName } from './owner-colours.js';
-import { loudness, sideOf, type Sounds, unitSound } from './sound.js';
-import { Tutorial } from './tutorial.js';
-import { createMinimap } from './minimap.js';
-import { describeEvent } from './messages.js';
-import { m } from './paraglide/messages.js';
-import { cellAt, centerOn, snapZoom, zoomAt } from './camera.js';
-import { createAlarm } from './alarm.js';
-import { project, ZOOM } from './projection.js';
-import { createUiState, type Tool } from './ui-state.js';
+import { loadProfile, saveProfile } from '../game/profile.js';
+import { hiddenFrom } from '../render/presentation.js';
+import { markDone } from '../game/campaign.js';
+import { nextEvent } from '../game/mission-events.js';
+import { createWorldRenderer } from '../render/renderer.js';
+import { createControls } from '../input/controls.js';
+import { createHotkeys, grantedBy, hotkeyOf, keyList, knowledgeTable } from '../input/hotkeys.js';
+import { knowledgeCard, priestBuilds } from '../ui/hud-model.js';
+import { createHud } from '../ui/hud.js';
+import { paintSides, type Atlas } from '../render/assets.js';
+import { colourOf, sideName } from '../render/owner-colours.js';
+import { loudness, sideOf, type Sounds, unitSound } from '../audio/sound.js';
+import { Tutorial } from '../game/tutorial.js';
+import { createMinimap } from '../render/minimap.js';
+import { describeEvent } from '../ui/messages.js';
+import { m } from '../paraglide/messages.js';
+import { cellAt, centerOn, snapZoom, zoomAt } from '../render/camera.js';
+import { createAlarm } from '../audio/alarm.js';
+import { project, ZOOM } from '../render/projection.js';
+import { createUiState, type Tool } from '../input/ui-state.js';
 import { PerformanceMonitor } from './perf.js';
 import { AiSchedule } from './ai-schedule.js';
 import type { AiReply, AiRequest } from './ai-worker.js';

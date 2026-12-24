@@ -1,5 +1,5 @@
-import { OUTPOST } from '@netstorm/sim';
 import {
+  OUTPOST,
   PIECES,
   rotateLinks,
   MAX_UPGRADES,
@@ -34,14 +34,14 @@ import {
   type UnitDef,
   type WorldView,
 } from '@netstorm/sim';
-import type { Atlas } from './assets.js';
-import { knowledgeTable } from './hotkeys.js';
+import type { Atlas } from '../render/assets.js';
+import { knowledgeTable } from '../input/hotkeys.js';
 import { className, unitName } from './messages.js';
-import { sideName } from './owner-colours.js';
-import { m } from './paraglide/messages.js';
-import { TH, TW } from './projection.js';
-import { bridgeSlot } from './texture-selection.js';
-import { hasFacing, placeable, type Tool, type UiState } from './ui-state.js';
+import { sideName } from '../render/owner-colours.js';
+import { m } from '../paraglide/messages.js';
+import { TH, TW } from '../render/projection.js';
+import { bridgeSlot } from '../render/texture-selection.js';
+import { hasFacing, placeable, type Tool, type UiState } from '../input/ui-state.js';
 
 /**
  * What the panels around the map show, as plain data: built from the world and the UI state on

@@ -1,6 +1,5 @@
-import { MAN_O_WAR } from '@netstorm/sim';
-import { Color, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
+  MAN_O_WAR,
   MAX_UPGRADES,
   type WorldView,
   type DeepReadonly,
@@ -35,6 +34,7 @@ import {
   MELTDOWN_REACH,
   sameIsland,
 } from '@netstorm/sim';
+import { Color, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   GROUND_FRAMES,
   groundFrame,
@@ -84,9 +84,9 @@ import {
   type Burst,
 } from './effects.js';
 import { hotSpots } from './assets.js';
-import type { UiState } from './ui-state.js';
+import type { UiState } from '../input/ui-state.js';
 import { colourOf, paintOf, wears } from './owner-colours.js';
-import { unitSound, type Sounds } from './sound.js';
+import { unitSound, type Sounds } from '../audio/sound.js';
 import {
   bridgeHiddenFrom,
   easeOut,
@@ -101,7 +101,7 @@ import { anchorsOf, burn, pixelsOf, rise, sparkColour, streaksOf, type Spark } f
 import { GroundRows } from './ground-rows.js';
 import { Comet } from './comet.js';
 import { FAST, Growth, ON_PLATE, RAMP, type GrowthStyle } from './growth.js';
-import { costLabel } from './placement.js';
+import { costLabel } from '../input/placement.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
 import { Sparkles } from './sparkles.js';
 import { barsOf } from './unit-bars.js';
@@ -116,7 +116,7 @@ import {
 import { Nimbians } from './nimbians.js';
 import { PIECE, crumble, dissolve, scatter, shatter, type Piece } from './shrapnel.js';
 import { MUZZLES } from './muzzles.js';
-import { noisesOf, oneOf, RATCHETS } from './noises.js';
+import { noisesOf, oneOf, RATCHETS } from '../audio/noises.js';
 import { drawMarks, frameBoxes, type Box } from './selection-marks.js';
 
 const SPRITE_ANCHOR_X = 0.5;

@@ -29,23 +29,30 @@ import {
   translateMissions,
   type Article,
   type Encyclopedia,
-} from '../src/game-data.js';
-import { nextEvent } from '../src/mission-events.js';
-import { knowledgeOf } from '../src/knowledge.js';
-import { burn, burners, rise, streaksOf, type Spark } from '../src/burning.js';
-import { scatter, type Piece } from '../src/shrapnel.js';
-import { createAlarm } from '../src/alarm.js';
-import { MUZZLES } from '../src/muzzles.js';
-import { colourOf, isWorn, paint, paintOf, SIDE_COLOURS, sideName } from '../src/owner-colours.js';
-import { createMatchWorld, createNetWorld, ENEMY, lineUp, ME, outcome } from '../src/setup.js';
-import { codeOf, invitedTo, inviteTo, serverOf } from '../src/net.js';
+} from '../src/game/game-data.js';
+import { nextEvent } from '../src/game/mission-events.js';
+import { knowledgeOf } from '../src/game/knowledge.js';
+import { burn, burners, rise, streaksOf, type Spark } from '../src/render/burning.js';
+import { scatter, type Piece } from '../src/render/shrapnel.js';
+import { createAlarm } from '../src/audio/alarm.js';
+import { MUZZLES } from '../src/render/muzzles.js';
+import {
+  colourOf,
+  isWorn,
+  paint,
+  paintOf,
+  SIDE_COLOURS,
+  sideName,
+} from '../src/render/owner-colours.js';
+import { createMatchWorld, createNetWorld, ENEMY, lineUp, ME, outcome } from '../src/game/setup.js';
+import { codeOf, invitedTo, inviteTo, serverOf } from '../src/match/net.js';
 import {
   DEFAULT_OPTIONS,
   MAX_STORM,
   normalizeOptions,
   opponentOf,
   settingsOf,
-} from '../src/options.js';
+} from '../src/game/options.js';
 import { contract } from '../src/ui/contracts.js';
 import {
   FACING_FRAMES,
@@ -58,7 +65,7 @@ import {
   windowSwitched,
   parsePath,
   shoreFrame,
-} from '../src/texture-selection.js';
+} from '../src/render/texture-selection.js';
 import {
   SHADOW_BASE,
   MEDALLION,
@@ -77,13 +84,13 @@ import {
   slotOf,
   type Gun,
   type Struggle,
-} from '../src/animations.js';
-import { noisesOf } from '../src/noises.js';
-import { altitude, bodyUp, hang, overhead, shade, spread } from '../src/flight.js';
-import { FAST, Growth } from '../src/growth.js';
-import { boltLines, makeBolt } from '../src/lightning.js';
-import { blow, makeSmoke, puffColour } from '../src/smoke.js';
-import { VisualStates } from '../src/presentation.js';
+} from '../src/render/animations.js';
+import { noisesOf } from '../src/audio/noises.js';
+import { altitude, bodyUp, hang, overhead, shade, spread } from '../src/render/flight.js';
+import { FAST, Growth } from '../src/render/growth.js';
+import { boltLines, makeBolt } from '../src/render/lightning.js';
+import { blow, makeSmoke, puffColour } from '../src/render/smoke.js';
+import { VisualStates } from '../src/render/presentation.js';
 import {
   alongBarrel,
   nearSide,
@@ -96,7 +103,7 @@ import {
   impactOf,
   missileSlot,
   missileSpeed,
-} from '../src/effects.js';
+} from '../src/render/effects.js';
 import {
   createSounds,
   evened,
@@ -104,10 +111,10 @@ import {
   sideOf,
   unitSound,
   type SoundIndex,
-} from '../src/sound.js';
-import { Counter } from '../src/counter.js';
-import { glassPixels } from '../src/glass.js';
-import { createHotkeys, hotkeyOf, knowledgeTable } from '../src/hotkeys.js';
+} from '../src/audio/sound.js';
+import { Counter } from '../src/ui/counter.js';
+import { glassPixels } from '../src/render/glass.js';
+import { createHotkeys, hotkeyOf, knowledgeTable } from '../src/input/hotkeys.js';
 import {
   anchorFor,
   createUiState,
@@ -115,10 +122,10 @@ import {
   fingerOn,
   placeable,
   type Tool,
-} from '../src/ui-state.js';
-import { describeEvent } from '../src/messages.js';
+} from '../src/input/ui-state.js';
+import { describeEvent } from '../src/ui/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
-import { hudModel, iconOf } from '../src/hud-model.js';
+import { hudModel, iconOf } from '../src/ui/hud-model.js';
 
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));

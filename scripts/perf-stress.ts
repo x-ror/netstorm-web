@@ -19,7 +19,7 @@ import {
   World,
   type Command,
 } from '../packages/sim/src/index.js';
-import { PerformanceMonitor } from '../packages/client/src/perf.js';
+import { PerformanceMonitor } from '../packages/client/src/match/perf.js';
 
 const SEED = 0x5eed;
 const PLAYERS = 12;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { DIFFICULTIES, SIDE_COUNTS, TEAM_MODES } from '@netstorm/sim';
-  import type { Mission } from '../game-data.js';
+  import type { Mission } from '../game/game-data.js';
   import {
     CAMPAIGN_LEVEL_LABELS,
     CAMPAIGN_LEVELS,
@@ -11,10 +11,10 @@
     rankNote,
     TEAM_LABELS,
     type MatchOptions,
-  } from '../options.js';
-  import { lineUp } from '../setup.js';
-  import { loadCode, syncAccount } from '../account.js';
-  import { doneMissions } from '../campaign.js';
+  } from '../game/options.js';
+  import { lineUp } from '../game/setup.js';
+  import { loadCode, syncAccount } from '../game/account.js';
+  import { doneMissions } from '../game/campaign.js';
   import type { MenuProps } from './contracts.js';
   import Account from './Account.svelte';
   import BattleOptions from './BattleOptions.svelte';
@@ -24,9 +24,9 @@
   import Lobby from './Lobby.svelte';
   import Return from './Return.svelte';
   import UnitIcon from './UnitIcon.svelte';
-  import { knowledgeOf } from '../knowledge.js';
+  import { knowledgeOf } from '../game/knowledge.js';
   import { m } from '../paraglide/messages.js';
-  import { loadProfile, standingText } from '../profile.js';
+  import { loadProfile, standingText } from '../game/profile.js';
   import { setLocale } from '../paraglide/runtime.js';
 
   let {

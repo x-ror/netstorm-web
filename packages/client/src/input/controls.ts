@@ -13,11 +13,11 @@ import {
   type UnitDef,
   type WorldView,
 } from '@netstorm/sim';
-import { project, TW, TH } from './projection.js';
-import { hotSpots } from './assets.js';
-import { unitSound, type Sounds } from './sound.js';
-import { bridgeSlot } from './texture-selection.js';
-import { cellAt, moveCamera, zoomAt } from './camera.js';
+import { project, TW, TH } from '../render/projection.js';
+import { hotSpots } from '../render/assets.js';
+import { unitSound, type Sounds } from '../audio/sound.js';
+import { bridgeSlot } from '../render/texture-selection.js';
+import { cellAt, moveCamera, zoomAt } from '../render/camera.js';
 import { EnergyRings, type EnergySource } from './energy-ring.js';
 import { cursorOf, orderAt, signAt } from './orders.js';
 import { linkedWays, RangeStars, reachOf, spellReach, type Reach } from './range-stars.js';

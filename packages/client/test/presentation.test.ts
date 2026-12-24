@@ -14,21 +14,33 @@ import {
   type Transport,
   type WorldView,
 } from '@netstorm/sim';
-import { createWorldRenderer } from '../src/renderer.js';
-import { hotSpots } from '../src/assets.js';
-import { TH, TW } from '../src/projection.js';
-import { bridgeHiddenFrom, PresentationTime, progress, VisualStates } from '../src/presentation.js';
-import { slotOf } from '../src/animations.js';
-import { physicalPixel } from '../src/camera.js';
-import { StreamBatch } from '../src/stream-batch.js';
-import { Comet } from '../src/comet.js';
-import type { Sounds } from '../src/sound.js';
-import { drawMarks, frameBoxes, healthBar } from '../src/selection-marks.js';
-import { barsOf } from '../src/unit-bars.js';
-import { EnergyRings } from '../src/energy-ring.js';
-import { RangeStars, STAR, around, reachOf, spellReach, starsAlong } from '../src/range-stars.js';
-import { crewOf, Nimbians } from '../src/nimbians.js';
-import { Sparkles } from '../src/sparkles.js';
+import { createWorldRenderer } from '../src/render/renderer.js';
+import { hotSpots } from '../src/render/assets.js';
+import { TH, TW } from '../src/render/projection.js';
+import {
+  bridgeHiddenFrom,
+  PresentationTime,
+  progress,
+  VisualStates,
+} from '../src/render/presentation.js';
+import { slotOf } from '../src/render/animations.js';
+import { physicalPixel } from '../src/render/camera.js';
+import { StreamBatch } from '../src/render/stream-batch.js';
+import { Comet } from '../src/render/comet.js';
+import type { Sounds } from '../src/audio/sound.js';
+import { drawMarks, frameBoxes, healthBar } from '../src/render/selection-marks.js';
+import { barsOf } from '../src/render/unit-bars.js';
+import { EnergyRings } from '../src/input/energy-ring.js';
+import {
+  RangeStars,
+  STAR,
+  around,
+  reachOf,
+  spellReach,
+  starsAlong,
+} from '../src/input/range-stars.js';
+import { crewOf, Nimbians } from '../src/render/nimbians.js';
+import { Sparkles } from '../src/render/sparkles.js';
 
 const defs = loadDefs(
   JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),

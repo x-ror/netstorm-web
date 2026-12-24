@@ -18,12 +18,12 @@ import {
   slimMissions,
   translateMissions,
   type Mission,
-} from '../src/game-data.js';
-import { priestBuilds } from '../src/hud-model.js';
-import { orderAt } from '../src/orders.js';
-import { DEFAULT_OPTIONS } from '../src/options.js';
-import { createMatchWorld, ME } from '../src/setup.js';
-import { Tutorial } from '../src/tutorial.js';
+} from '../src/game/game-data.js';
+import { priestBuilds } from '../src/ui/hud-model.js';
+import { orderAt } from '../src/input/orders.js';
+import { DEFAULT_OPTIONS } from '../src/game/options.js';
+import { createMatchWorld, ME } from '../src/game/setup.js';
+import { Tutorial } from '../src/game/tutorial.js';
 
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));

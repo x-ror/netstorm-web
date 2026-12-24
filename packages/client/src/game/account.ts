@@ -11,7 +11,7 @@ import {
   type Progress,
 } from '@netstorm/net';
 import { doneMissions, keepDone } from './campaign.js';
-import { codeOf } from './net.js';
+import { codeOf } from '../match/net.js';
 import { keepProfile, loadProfile } from './profile.js';
 
 const CODE_KEY = 'netstorm.account';

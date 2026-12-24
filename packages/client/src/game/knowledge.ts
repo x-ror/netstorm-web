@@ -5,7 +5,7 @@
  */
 import { skirmishTech, type DefTable, type Theme, type UnitDef } from '@netstorm/sim';
 import type { Mission } from './game-data.js';
-import { className, unitName } from './messages.js';
+import { className, unitName } from '../ui/messages.js';
 
 export interface KnownUnit {
   def: Readonly<UnitDef>;

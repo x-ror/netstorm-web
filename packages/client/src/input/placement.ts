@@ -26,14 +26,14 @@ import {
   type UnitDef,
   type WorldView,
 } from '@netstorm/sim';
-import { MANA_BOLTS, overlayOf, slotOf, type Gun } from './animations.js';
-import { hotSpots } from './assets.js';
-import { pixelsOf } from './burning.js';
-import { colourOf } from './owner-colours.js';
-import { m } from './paraglide/messages.js';
-import { VisualStates } from './presentation.js';
-import { project, TH, TW } from './projection.js';
-import { textureKey } from './texture-selection.js';
+import { MANA_BOLTS, overlayOf, slotOf, type Gun } from '../render/animations.js';
+import { hotSpots } from '../render/assets.js';
+import { pixelsOf } from '../render/burning.js';
+import { colourOf } from '../render/owner-colours.js';
+import { m } from '../paraglide/messages.js';
+import { VisualStates } from '../render/presentation.js';
+import { project, TH, TW } from '../render/projection.js';
+import { textureKey } from '../render/texture-selection.js';
 
 const COLOR = {
   outline: 0xffffff,

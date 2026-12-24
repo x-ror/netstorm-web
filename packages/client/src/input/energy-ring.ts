@@ -1,7 +1,7 @@
 import { type Container, Sprite, type Texture } from 'pixi.js';
-import { MANA_BOLTS } from './animations.js';
-import { hotSpots } from './assets.js';
-import { TH, TW } from './projection.js';
+import { MANA_BOLTS } from '../render/animations.js';
+import { hotSpots } from '../render/assets.js';
+import { TH, TW } from '../render/projection.js';
 
 /**
  * How far a source of Energy reaches, as Mana.cpp of netstorm.game 10.82 shows it (FUN_004900c0):

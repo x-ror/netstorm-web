@@ -72,7 +72,7 @@
         "scripts/**",
         "packages/sim/src/rng.ts",
         "packages/sim/src/checksum.ts",
-        "packages/client/src/texture-selection.ts"
+        "packages/client/src/render/texture-selection.ts"
       ],
       "linter": { "rules": { "style": { "noMagicNumbers": "off" } } }
     }

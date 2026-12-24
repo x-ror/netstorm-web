@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { FURY_LABELS } from '../options.js';
-  import { cssColour } from '../owner-colours.js';
+  import { FURY_LABELS } from '../game/options.js';
+  import { cssColour } from '../render/owner-colours.js';
   import { m } from '../paraglide/messages.js';
   import type { LineUpProps } from './contracts.js';
 

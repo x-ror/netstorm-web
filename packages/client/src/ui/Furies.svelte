@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { PLAYABLE_THEMES, type PlayableTheme } from '../options.js';
-  import { unitName } from '../messages.js';
+  import { PLAYABLE_THEMES, type PlayableTheme } from '../game/options.js';
+  import { unitName } from './messages.js';
   import { m } from '../paraglide/messages.js';
   import type { FuriesProps } from './contracts.js';
   import UnitIcon from './UnitIcon.svelte';

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
-import { TEXTURES, parsePath, selectFrame, type Manifest } from './src/texture-selection.js';
+import { TEXTURES, parsePath, selectFrame, type Manifest } from './src/render/texture-selection.js';
 import {
   encyclopediaOf,
   inOrderOf,
@@ -16,7 +16,7 @@ import {
   translateMissions,
   type Article,
   type Encyclopedia,
-} from './src/game-data.js';
+} from './src/game/game-data.js';
 import { buildAtlas } from './atlas.js';
 import { workerOf } from './offline.js';
 import { pageOf, ROBOTS, sitemap, type Lang, type PageTexts } from './seo.js';

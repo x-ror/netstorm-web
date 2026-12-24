@@ -1,5 +1,5 @@
-import { WHIRLIGIG } from '@netstorm/sim';
 import {
+  WHIRLIGIG,
   fuelOf,
   TPS,
   type DeepReadonly,

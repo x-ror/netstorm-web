@@ -16,7 +16,15 @@
     type Refusal,
     type ServerMessage,
   } from '@netstorm/net';
-  import { codeOf, inviteTo, Link, loadName, saveName, saveTicket, type Heard } from '../net.js';
+  import {
+    codeOf,
+    inviteTo,
+    Link,
+    loadName,
+    saveName,
+    saveTicket,
+    type Heard,
+  } from '../match/net.js';
   import {
     DIFFICULTY_LABELS,
     FURY_LABELS,
@@ -24,10 +32,10 @@
     rankNote,
     settingsOf,
     TEAM_LABELS,
-  } from '../options.js';
-  import { COLOUR_NAMES, colourOf, cssColour, sideName } from '../owner-colours.js';
-  import { loadProfile, standingOf, standingText } from '../profile.js';
-  import { netLineUp } from '../setup.js';
+  } from '../game/options.js';
+  import { COLOUR_NAMES, colourOf, cssColour, sideName } from '../render/owner-colours.js';
+  import { loadProfile, standingOf, standingText } from '../game/profile.js';
+  import { netLineUp } from '../game/setup.js';
   import { m } from '../paraglide/messages.js';
   import BattleOptions from './BattleOptions.svelte';
   import type { LobbyProps } from './contracts.js';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Planks } from '../hud-model.js';
+  import type { Planks } from './hud-model.js';
 
   /** A piece drawn with the frames of the bridge it will be: cells cut out of the atlas. */
   let { piece }: { piece: Planks } = $props();

@@ -6,7 +6,7 @@
  * red. The missions name other colours (`ai2Color = purple`), but the game does not heed them (seen
  * in To The Rescue!). The tables are the game's own (side-palettes.ts).
  */
-import { m } from './paraglide/messages.js';
+import { m } from '../paraglide/messages.js';
 import { PALETTES } from './side-palettes.js';
 
 /** The names the original gives the colours, in the order of the sides. */
