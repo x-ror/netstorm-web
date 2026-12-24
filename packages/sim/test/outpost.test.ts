@@ -123,6 +123,35 @@ test('an island is nobody’s without its Temple, until a Temple is built on it 
   assert.equal(world.owner[world.at(38, 28)], 1);
 });
 
+test('an islet laid beside an island is none of it, whoever comes to hold the island', () => {
+  const world = new World(defs, 1);
+  world.addPlayer(1, 'Blue', 'wind', 5000, []);
+  world.addPlayer(2, 'Red', 'rain', 0, []);
+  world.addIsland(40, 10, 20, 20, 2);
+  const [mine, beside] = [world.at(60, 15), world.at(59, 15)];
+
+  // The map's own island has a number, an islet has none.
+  for (let y = 10; y < 30; y++) {
+    world.isles.fill(1, world.at(40, y), world.at(60, y));
+  }
+
+  const temple = world.spawnBuilding('rainvortex', 2, 45, 15);
+  // Blue's Generator on an islet of its own, side by side with Red's island.
+  world.addIsland(60, 14, 2, 2, 1);
+  world.spawnBuilding('windbattery', 1, 60, 14).islet = true;
+  // An Outpost of his on the next one takes nothing that it touches.
+  world.addIsland(60, 16, 2, 2, 1);
+  const outpost = world.spawnBuilding('outpost', 1, 60, 16);
+  Object.assign(outpost, { islet: true, rising: 1 });
+  world.step();
+  assert.equal(outpost.rising, 0);
+  assert.deepEqual([world.owner[mine], world.owner[beside]], [1, 2]);
+  // Red's Temple falls: his island is nobody's, the islets stay Blue's.
+  temple.hp = 0;
+  world.step();
+  assert.deepEqual([world.owner[mine], world.owner[beside]], [1, 0]);
+});
+
 /** Blue's Temple island, bridge from it to an unowned island, and Red's island beyond. */
 function unowned(): World {
   const world = new World(defs, 1);

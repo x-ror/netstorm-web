@@ -17,6 +17,7 @@ import {
   isUpgrading,
   kindOf,
   ownerOf,
+  wearerOf,
   unitSpot,
   type EntityView,
 } from './entity-view.js';
@@ -218,7 +219,8 @@ export class Units {
     const { scene, figures } = this;
     const { sprite, parts } = figure;
     const over = bySpot ? overlayOf(entity, world.tick, world, scene.guns, scene.struggles) : null;
-    figures.attach(figure, 'over', over, ownerOf(entity));
+    figure.wearer = wearerOf(entity, world);
+    figures.attach(figure, 'over', over, figure.wearer);
 
     if (
       entity.kind === 'building'
@@ -365,7 +367,7 @@ export class Units {
     }
 
     if (run?.over && over) {
-      this.stage.dress(over, run.over, ownerOf(entity));
+      this.stage.dress(over, run.over, figure.wearer);
     }
 
     if (entity.kind === 'flyer') {

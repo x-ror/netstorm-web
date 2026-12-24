@@ -38,7 +38,7 @@ import {
 import { record, keys, list, integer, choice, boolean } from './validation.js';
 
 export const SNAPSHOT_VERSION = 60;
-export const RULES_VERSION = 127;
+export const RULES_VERSION = 128;
 /** An island's number is a byte. */
 const MAX_ISLES = 0xff;
 

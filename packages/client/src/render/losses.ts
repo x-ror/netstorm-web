@@ -3,7 +3,7 @@ import { Sprite } from 'pixi.js';
 import { SACRIFICE } from './altar-frames.js';
 import { CAUGHT_BURST, DEATH_BURST, MELTDOWN_BURSTS } from './effects.js';
 import type { EffectsLayer } from './effects-layer.js';
-import { ownerOf, type BuildingView } from './entity-view.js';
+import type { BuildingView } from './entity-view.js';
 import type { Figure, Figures } from './figures.js';
 import type { Nimbians } from './nimbians.js';
 import { project, TH, TW, type Point } from './projection.js';
@@ -81,8 +81,7 @@ export class Losses {
     }
 
     this.blast(figure, figure.centre);
-    const owner = ownerOf(this.figures.previous.get(id)?.entity);
-    const horns = this.stage.frameOf(['altar', SACRIFICE.first], owner);
+    const horns = this.stage.frameOf(['altar', SACRIFICE.first], figure.wearer);
 
     if (horns) {
       this.effects.shatter(horns, figure.sprite, false);

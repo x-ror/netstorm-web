@@ -62,6 +62,8 @@ export interface Figure {
   };
   /** Stops the loop it sounds while it is under construction or in a force field. */
   hush?: () => void;
+  /** The side whose colour the picture over it wears. */
+  wearer?: number;
   /** It was under construction when last seen. */
   rising: boolean;
   /** The middle of its picture, kept for its explosion. */

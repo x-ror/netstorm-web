@@ -12,6 +12,7 @@ export function fixture(selected: () => number | null = () => null) {
   world.addPlayer(2, 'Red', 'rain', 1000, [...defs.keys()]);
   world.addIsland(35, 35, 40, 40, 1);
   const layer = new Container();
+  const ground = new Container();
   const bars = new Container();
   const heard: unknown[][] = [];
   const loops = new Set<string>();
@@ -46,7 +47,7 @@ export function fixture(selected: () => number | null = () => null) {
   const renderer = createWorldRenderer({
     world: world.view(),
     viewer: () => 1,
-    layers: { terrain: new Graphics(), ground: new Container(), entities: layer, bars },
+    layers: { terrain: new Graphics(), ground, entities: layer, bars },
     textures,
     sounds,
     hotFeet: new Map([
@@ -55,7 +56,7 @@ export function fixture(selected: () => number | null = () => null) {
     ]),
     selected,
   });
-  return { world, renderer, layer, bars, heard, loops, texture, textures };
+  return { world, renderer, layer, ground, bars, heard, loops, texture, textures };
 }
 
 /** A frame of 16 pixels hung by its corner, for each of these slots. */

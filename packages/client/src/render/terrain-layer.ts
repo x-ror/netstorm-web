@@ -1,14 +1,4 @@
-import {
-  DIRS,
-  H,
-  isBridge,
-  oppositeDir,
-  RESIDENCE_FOOT,
-  sameIsland,
-  Terrain,
-  TPS,
-  W,
-} from '@netstorm/sim';
+import { DIRS, H, isBridge, oppositeDir, RESIDENCE_FOOT, Terrain, TPS, W } from '@netstorm/sim';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { FARM_SLOTS } from './farm-slots.js';
 import { glassOf } from './glass.js';
@@ -385,18 +375,33 @@ export class TerrainLayer {
   /** The owner of the island an Edge Farm grows on: "the alignment of that Temple grows into the
    * Edge Farm itself". The farm's own cell has none. */
   private farmOwner(x: number, y: number): number {
-    for (const [, dx, dy] of SIDES) {
-      const i = (y + dy) * W + x + dx;
+    const { terrain, owner } = this.stage.world;
+    // Farms grow in clumps, so the ground itself may be a few of them away.
+    const clump = new Set([y * W + x]);
 
-      if (
-        this.stage.world.terrain[i] === Terrain.Island
-        && sameIsland(this.stage.world, y * W + x, i)
-      ) {
-        return this.stage.world.owner[i]!;
+    for (const cell of clump) {
+      if (terrain[cell] === Terrain.Island) {
+        return owner[cell]!;
+      }
+
+      for (const [, dx, dy] of SIDES) {
+        const next = cell + dy * W + dx;
+
+        if (isLand(terrain[next]) && this.isOnePiece(cell, next)) {
+          clump.add(next);
+        }
       }
     }
 
     return 0;
+  }
+
+  /** Whether two cells of ground that touch are drawn as one, with no rim between them. An islet
+   * under a unit or a geyser keeps a rim of its own beside an island, and the island keeps its own:
+   * "islands connect only to bridges, not to each other" (island.type). */
+  private isOnePiece(a: number, b: number): boolean {
+    const { isles, owner } = this.stage.world;
+    return isles[a] === isles[b] && (isles[a] !== 0 || owner[a] === owner[b]);
   }
 
   /** Where the island ends around a cell: SKY bits of the neighbours, given as [bit, dx, dy]. */
@@ -410,8 +415,7 @@ export class TerrainLayer {
       const island =
         nx >= 0 && ny >= 0 && nx < W && ny < H && isLand(this.stage.world.terrain[next]);
 
-      // Another island that touches this one leaves it its rim, as in the original.
-      if (!island || !sameIsland(this.stage.world, y * W + x, next)) {
+      if (!island || !this.isOnePiece(y * W + x, next)) {
         found |= bit;
       }
     }

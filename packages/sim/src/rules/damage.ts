@@ -132,7 +132,8 @@ export function removeBuilding(world: World, b: Building): void {
  * Outpost (FUN_00462e40): it makes its owner the lord of an empty island ("the owner of this temple
  * now controls this island", tutorial2), but not of one with as many Outposts of another's. With
  * neither on it the island is nobody's, and changes colour the moment its Temple falls, as the
- * original shows.
+ * original shows. What touches the island is none of it: the original goes by the number of the
+ * island a cell is of (FUN_00489d30), so an islet laid beside it stays with whoever laid it.
  */
 export function dominate(world: World, x0: number, y0: number): void {
   const cells: number[] = [];
@@ -158,9 +159,11 @@ export function dominate(world: World, x0: number, y0: number): void {
       const x = (i % W) + dx;
       const y = Math.floor(i / W) + dy;
 
-      if (world.inside(x, y) && !seen.has(world.at(x, y))) {
-        seen.add(world.at(x, y));
-        queue.push(world.at(x, y));
+      const next = world.at(x, y);
+
+      if (world.inside(x, y) && !seen.has(next) && world.isles[next] === world.isles[i]) {
+        seen.add(next);
+        queue.push(next);
       }
     }
   }
