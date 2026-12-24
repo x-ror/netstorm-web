@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AiSchedule } from '../src/ai-schedule.js';
+import { AiSchedule } from '../src/match/ai-schedule.js';
 
 test('moves are owed a lead later, in the order of the sides, and a tick waits for them', () => {
   const schedule = new AiSchedule(30);

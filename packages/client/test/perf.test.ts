@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { World } from '@netstorm/sim';
-import { PerformanceMonitor } from '../src/perf.js';
+import { PerformanceMonitor } from '../src/match/perf.js';
 
 test('the performance monitor times the world and the renderer without changing either', () => {
   const world = new World(new Map(), 1);

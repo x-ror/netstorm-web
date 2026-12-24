@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { FixedStepClock, World, loadDefs, createSkirmish, stepShare } from '../src/index.js';
 import { equipWorkshops } from './workshops.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const mk = () =>
   equipWorkshops(
     createSkirmish(

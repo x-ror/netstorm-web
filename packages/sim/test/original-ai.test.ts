@@ -1,12 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   aiMove,
   createAiMemory,
   createSkirmish,
   INCOME_ROOM,
-  loadDefs,
   Terrain,
   TPS,
   type AiOptions,
@@ -14,10 +12,8 @@ import {
   type Transport,
   World,
 } from '../src/index.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const ME = 2;
 const EAST_WEST = 10; // the sides a straight cell of bridge joins on
 const TECH = ['sunwalker', 'sunarcher', 'suncannon', 'rainbattery', 'raincannon'];

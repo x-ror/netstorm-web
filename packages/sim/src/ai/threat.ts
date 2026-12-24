@@ -9,14 +9,12 @@
  * costs one plus a share of the threat on it, so a bridge goes around the fire when the detour is
  * worth it.
  */
+import { SUN_CANNON, CROSSBOW, VANDER_TOWER } from '../unit-types.js';
 import type { UnitDef } from '../defs.js';
 import { boxOf, fireLine, inArc, inCircle, inLine } from '../rules/reach.js';
 import { DIRS, FACINGS, H, Terrain, W, type Building, type Facing } from '../state.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 
-const CROSSBOW = 'windarcher';
-const VANDER_TOWER = 'thunderarcher';
-const SUN_CANNON = 'suncannon';
 /** Rows over its cell in which a transport on foot or a Priest is hit: `height` of theirs. */
 const WALKER_HEIGHT = 1;
 /** Damage per second that costs a bridge one more cell of length to cross (invented). */

@@ -20,35 +20,28 @@
  *  - energy: generators give 1 energy of their theme, a temple 2; a unit needs energy per its level but does
  *    not consume it permanently (original: "once built units don't consume energy")
  */
+import { ALTAR, OUTPOST } from './unit-types.js';
 import { hashWorld } from './checksum.js';
-import {
-  groundJoined,
-  BRIDGE_SCAN,
-  ageBridges,
-  dropPiece,
-  joins,
-  pieceSite,
-  type PieceCommand,
-} from './rules/bridges.js';
-import { landShots, tickBuilding } from './rules/combat.js';
+import { groundJoined, dropPiece, joins, pieceSite, type PieceCommand } from './rules/bridges.js';
+import { BRIDGE_SCAN, ageBridges } from './rules/bridge-decay.js';
+import { landShots } from './rules/shots.js';
+import { tickBuilding } from './rules/combat.js';
 import { FLYER_SCALE, flightTicks, tickAirBase, tickFlyer } from './rules/flyers.js';
 import { inject, pieceInterval, sendStorm, tickPlayer } from './rules/economy.js';
 import { campaignGeysers, tickGeysers } from './rules/geysers.js';
-import {
-  energy,
-  canBuild,
-  build,
-  meltdown,
-  produce,
-  salvage,
-  upgradeWorkshop,
-} from './rules/building.js';
-import { tickTransport, collect, moveTransport, pickupCrystal, unload } from './rules/movement.js';
+import { energy } from './rules/energy.js';
+import { canBuild, build } from './rules/building.js';
+import { meltdown, salvage } from './rules/salvage.js';
+import { produce, upgradeWorkshop } from './rules/workshops.js';
+import { tickTransport, moveTransport } from './rules/movement.js';
+import { collect, pickupCrystal, unload } from './rules/carrying.js';
 import { tickPriest, movePriest } from './rules/priest.js';
-import { altarGift, capturePriest } from './rules/capture.js';
+import { altarGift } from './rules/ritual.js';
+import { capturePriest } from './rules/capture.js';
 import { alliance } from './rules/alliance.js';
 import { declareDraw, presence, tickDraw } from './rules/draw.js';
-import { castSpell, liftVeils, pray, spellbound, takeSpell, tickObelisks } from './rules/spells.js';
+import { castSpell, pray, takeSpell, tickObelisks } from './rules/spells.js';
+import { liftVeils, spellbound } from './rules/spell-effects.js';
 import { Pathfinder, airPath } from './spatial/pathfinding.js';
 import { CellIndex } from './cell-index.js';
 import { Rng } from './rng.js';
@@ -62,7 +55,6 @@ import {
   MAX_FACING,
   Terrain,
   isGround,
-  type Advantage,
   type Player,
   type Building,
   type Transport,
@@ -84,7 +76,6 @@ import {
   HAND_SIZE,
   DEFAULT_UNIT_RATE,
   DEFAULT_KILL_REWARD,
-  OUTPOST,
 } from './state.js';
 import type { Command, CommandError, CommandResult } from './commands.js';
 import type { Event, EventInput } from './events.js';
@@ -104,6 +95,31 @@ export const GEYSER_ISLAND_SIZE = 3; // neutral island a geyser sits on
 export const RESIDENCE_FOOT = 4; // foot_x and foot_y of residence.type
 export * from './commands.js';
 export * from './events.js';
+
+/** The options of a battle that are plain values: they go into a snapshot as they are. */
+const PLAIN_OPTIONS = [
+  'bridgeSet',
+  'bridgeSlots',
+  'unitRate',
+  'killReward',
+  'geyserStock',
+  'energyRange',
+  'anyCapture',
+  'multiplayer',
+  'spells',
+  'sending',
+  'alliances',
+  'breakable',
+] as const;
+
+type PlainOptions = Pick<World, (typeof PLAIN_OPTIONS)[number]>;
+
+/** The grids of the map, packed in a snapshot. */
+const GRIDS = ['terrain', 'owner', 'links', 'isles', 'wear', 'occupant'] as const;
+
+function plainOptions(from: PlainOptions): PlainOptions {
+  return Object.fromEntries(PLAIN_OPTIONS.map((key) => [key, from[key]])) as PlainOptions;
+}
 
 export class World {
   tick = 0;
@@ -167,12 +183,12 @@ export class World {
   obelisks = { left: 0, next: 0 };
   /** New geysers during the battle: their options, pool and timer. */
   geysers: GeyserState = campaignGeysers();
-  /** The Resource Injections and Injection Value options; the campaign has none. */
   /** "Allow Sending Money": whether the sides may send Storm Power to each other. */
   sending = false;
   /** "Alliances" and "Alliances Breakable": whether the players may make and break them. */
   alliances = false;
   breakable = false;
+  /** The Resource Injections and Injection Value options; the campaign has none. */
   injections: Injections = { interval: 0, value: INJECTION_VALUES[0] };
 
   constructor(
@@ -188,27 +204,14 @@ export class World {
     world.tick = snapshot.tick;
     world.nextId = snapshot.nextId;
     world.winner = snapshot.winner;
-    world.bridgeSet = snapshot.bridgeSet;
-    world.bridgeSlots = snapshot.bridgeSlots;
-    world.unitRate = snapshot.unitRate;
-    world.killReward = snapshot.killReward;
-    world.geyserStock = snapshot.geyserStock;
-    world.energyRange = snapshot.energyRange;
-    world.anyCapture = snapshot.anyCapture;
-    world.multiplayer = snapshot.multiplayer;
-    world.spells = snapshot.spells;
     world.obelisks = snapshot.obelisks;
     world.geysers = snapshot.geysers;
     world.injections = snapshot.injections;
-    world.sending = snapshot.sending;
-    world.alliances = snapshot.alliances;
-    world.breakable = snapshot.breakable;
-    unpackGrid(snapshot.terrain, world.terrain);
-    unpackGrid(snapshot.owner, world.owner);
-    unpackGrid(snapshot.links, world.links);
-    unpackGrid(snapshot.isles, world.isles);
-    unpackGrid(snapshot.wear, world.wear);
-    unpackGrid(snapshot.occupant, world.occupant);
+    Object.assign(world, plainOptions(snapshot));
+
+    for (const grid of GRIDS) {
+      unpackGrid(snapshot[grid], world[grid]);
+    }
 
     for (const entity of snapshot.entities) {
       world.entities.set(entity.id, entity);
@@ -264,21 +267,10 @@ export class World {
       rngState: this.rng.state(),
       nextId: this.nextId,
       winner: this.winner,
-      bridgeSet: this.bridgeSet,
-      bridgeSlots: this.bridgeSlots,
-      unitRate: this.unitRate,
-      killReward: this.killReward,
-      geyserStock: this.geyserStock,
-      energyRange: this.energyRange,
-      anyCapture: this.anyCapture,
-      multiplayer: this.multiplayer,
-      spells: this.spells,
+      ...plainOptions(this),
       obelisks: { ...this.obelisks },
       geysers: structuredClone(this.geysers),
       injections: { ...this.injections },
-      sending: this.sending,
-      alliances: this.alliances,
-      breakable: this.breakable,
     };
   }
 
@@ -295,11 +287,13 @@ export class World {
     theme: Theme,
     storm: number,
     tech: string[],
-    allies: number[] = [],
-    income = 0,
-    altarLevel = 1,
-    ai = false,
-    advantage: Advantage | null = null,
+    {
+      allies = [],
+      income = 0,
+      altarLevel = 1,
+      ai = false,
+      advantage = null,
+    }: Partial<Pick<Player, 'allies' | 'income' | 'altarLevel' | 'ai' | 'advantage'>> = {},
   ): Player {
     const p: Player = {
       id,
@@ -945,8 +939,6 @@ export class World {
     return hashWorld(this, this.rng.state(), this.nextId);
   }
 }
-
-const ALTAR = 'altar';
 
 /** Whether a building stops walkers on (x, y): inside the rim of its footprint, not on its outermost
  * cells. An Altar is open from the middle of its far side to its centre, where a captive is brought

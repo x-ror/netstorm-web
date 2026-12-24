@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { H, W, type Player } from '@netstorm/sim';
-import { GroundRows, type Ground } from '../src/ground-rows.js';
+import { GroundRows, type Ground } from '../src/render/ground-rows.js';
 
 test('only the rows that look otherwise, and those beside them, are drawn anew', () => {
   const player = { id: 1, theme: 'wind' } as unknown as Player;

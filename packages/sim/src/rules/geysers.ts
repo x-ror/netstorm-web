@@ -19,7 +19,7 @@ import {
   type Transport,
 } from '../state.js';
 import { zoneOf, type Rect } from '../archipelago.js';
-import { homeIsland } from './capture.js';
+import { homeIsland } from './islands.js';
 import { syncRand } from '../rng.js';
 
 /* biome-ignore-start lint/style/noMagicNumbers: the constants of nugget.cpp */

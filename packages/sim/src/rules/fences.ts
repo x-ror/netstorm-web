@@ -1,3 +1,4 @@
+import { SUN_BARRICADE } from '../unit-types.js';
 import type { DeepReadonly, WorldView } from '../view.js';
 import type * as State from '../state.js';
 import type { Mark } from './reach.js';
@@ -6,13 +7,9 @@ type World = WorldView;
 type Building = DeepReadonly<State.Building>;
 type Entity = DeepReadonly<State.Entity>;
 
-// From the fence post classes of netstorm.game 10.82 (FencepostType and its Thunder and Rain
-// descendants). Two posts of one kind on one row or column, no further apart than their `range`,
-// are joined by a barrier.
-export const SUN_BARRICADE = 'sunfence';
-export const ACID_BARRICADE = 'rainfence';
-export const ARC_SPIRE = 'thunderfence';
-
+/** From the fence post classes of netstorm.game 10.82 (FencepostType and its Thunder and Rain
+ * descendants): two posts of one kind on one row or column, no further apart than their `range`,
+ * are joined by a barrier. */
 export interface Barrier {
   from: Building;
   to: Building;

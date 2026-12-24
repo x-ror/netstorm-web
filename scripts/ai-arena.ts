@@ -38,7 +38,7 @@ import {
   type Command,
   type Difficulty,
 } from '../packages/sim/src/index.js';
-import { atAltar } from '../packages/sim/src/rules/capture.js';
+import { atAltar } from '../packages/sim/src/rules/ritual.js';
 
 const THEMES = ['wind', 'rain', 'thunder'] as const;
 const STORM = 2000;

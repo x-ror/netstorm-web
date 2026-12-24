@@ -1,0 +1,135 @@
+/* --- menu and pages over the map */
+#menu,
+#overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+#overlay {
+  background: rgba(22, 24, 38, 0.55);
+}
+.menu-card {
+  box-sizing: border-box;
+  max-width: 760px;
+  width: calc(100% - 32px);
+  margin: 16px;
+  padding: 22px 26px;
+}
+.menu-card h1,
+.menu-card h2 {
+  margin: 0 0 10px;
+  font: 700 22px / 1.2 var(--font);
+  letter-spacing: -0.01em;
+}
+.menu-card pre {
+  max-height: 55vh;
+  overflow: auto;
+}
+/* The dialogs' own buttons, in as many rows as they need. */
+.menu-card > button,
+.gift-more button {
+  margin: 4px 8px 4px 0;
+}
+/* --- the window of a Sacrifice's gift: a column of units for each Fury, then the other gifts */
+.gift .gift-furies {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+.gift h3 {
+  margin: 0 0 6px;
+  font: 700 14px / 1.2 var(--font);
+}
+.gift .gift-furies button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 6px;
+  text-align: left;
+}
+.gift button.chosen {
+  outline: 2px solid var(--cold);
+}
+.gift button:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 600px) {
+  .gift .gift-furies {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+/* The cards the keys bring up: the player's Knowledge, and the keys themselves. */
+.menu-card.keys dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 12px 0 18px;
+}
+.menu-card.keys dt {
+  text-align: right;
+}
+.menu-card.keys dd {
+  margin: 0;
+}
+.known-row {
+  display: grid;
+  grid-template-columns: 72px repeat(7, 1fr);
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.menu-card .known-row button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 2px;
+  border-color: transparent;
+  background: none;
+  color: inherit;
+  text-align: center;
+}
+.menu-card .known-row button:is(:hover, :focus-visible) {
+  border-color: var(--rule);
+  background: var(--paper-hi);
+}
+.known-row small {
+  font-size: 11px;
+  line-height: 1.15;
+}
+.known-row .unknown {
+  opacity: 0.6;
+}
+/* The pages about the game as a whole, under the table of the units. */
+.menu-card.known h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.menu-card .pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.menu-card .pages button {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+.known-row .unknown .icon {
+  filter: brightness(0.15);
+}
+@media (max-width: 600px) {
+  .known-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .known-row > b {
+    grid-column: 1 / -1;
+  }
+}

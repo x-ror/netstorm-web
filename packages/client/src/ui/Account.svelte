@@ -8,9 +8,9 @@
     progressHere,
     syncAccount,
     type Outcome,
-  } from '../account.js';
+  } from '../game/account.js';
   import { m } from '../paraglide/messages.js';
-  import { standingText } from '../profile.js';
+  import { standingText } from '../game/profile.js';
   import type { AccountProps } from './contracts.js';
 
   /** Making an account, signing in to one by its code, and out of it. */

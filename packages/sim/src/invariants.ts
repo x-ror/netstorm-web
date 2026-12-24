@@ -1,3 +1,4 @@
+import { ALTAR } from './unit-types.js';
 import type { DeepReadonly, WorldView } from './view.js';
 import {
   DRAW,
@@ -251,7 +252,7 @@ function validTransportTarget(world: WorldView, t: DeepReadonly<Transport | Prie
     case 'pickup':
     case 'obelisk':
     case 'capture':
-    case 'altar':
+    case ALTAR:
     case 'build':
       return t.target !== null;
   }

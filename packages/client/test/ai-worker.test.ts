@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { loadDefs, TPS } from '@netstorm/sim';
-import type { AiReply, AiRequest } from '../src/ai-worker.js';
-import { slimMaps, slimMissions } from '../src/game-data.js';
-import { DEFAULT_OPTIONS } from '../src/options.js';
-import { createMatchWorld, ENEMY } from '../src/setup.js';
+import type { AiReply, AiRequest } from '../src/match/ai-worker.js';
+import { slimMaps, slimMissions } from '../src/game/game-data.js';
+import { DEFAULT_OPTIONS } from '../src/game/options.js';
+import { createMatchWorld, ENEMY } from '../src/game/setup.js';
+import { read } from './data.js';
 
-const read = (name: string): unknown =>
-  JSON.parse(readFileSync(new URL(`../../../data/${name}.json`, import.meta.url), 'utf8'));
 const maps = slimMaps(read('maps'));
 const missions = slimMissions(read('missions'), maps);
 
@@ -23,7 +21,7 @@ Object.assign(globalThis, {
     postMessage: (reply: AiReply) => replies.push(reply),
   },
 });
-await import('../src/ai-worker.js');
+await import('../src/match/ai-worker.js');
 
 const DUE = 40;
 const request = (world: unknown): { data: AiRequest } => ({

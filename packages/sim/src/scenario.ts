@@ -1,5 +1,6 @@
 /** A skirmish on rectangular islands, for tests and for maps that bring no islands. Missions are
  * built from the original's maps in mission.ts. */
+import { OUTPOST } from './unit-types.js';
 import { World } from './world.js';
 import { campaignGeysers, startGeysers } from './rules/geysers.js';
 import { startObelisks } from './rules/spells.js';
@@ -27,7 +28,6 @@ import {
   UNIT_RATES,
   type BridgeSet,
   DEVASTATION,
-  OUTPOST,
 } from './state.js';
 
 /** The battle options of a skirmish; what is left out, or is not a value of the option, takes the

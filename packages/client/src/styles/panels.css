@@ -1,0 +1,489 @@
+/* --- the panels around the map. The top strip is the chart's title band, a warm front
+ * along its foot. */
+#topbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 8px 0 14px;
+  background: var(--isobars), var(--paper);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+#topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 7px;
+  background: var(--warm-front) 0 0 / 22px 7px repeat-x;
+  pointer-events: none;
+}
+#topbar svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.stat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 0;
+  margin-right: 10px;
+  border-right: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.stat b {
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.stat small {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.stat .label {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+.stat.storm b {
+  font-size: 22px;
+}
+.stat.storm b.low {
+  color: var(--low);
+}
+.stat.storm b.bad {
+  color: var(--bad);
+}
+.stat.storm b.out {
+  opacity: 0;
+}
+.stat.clock {
+  color: var(--ink-soft);
+  font-weight: 600;
+  border-right: 0;
+}
+/* Energy read off a scale, as a barograph is: ticks, a long one each quarter, and a needle at
+ * the share of it that is the player's own Fury. */
+.meter {
+  position: relative;
+  width: 72px;
+  height: 14px;
+  margin-left: 4px;
+  border-bottom: 1.5px solid var(--ink);
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 18px) left bottom / 100% 10px
+    no-repeat,
+    repeating-linear-gradient(90deg, var(--ink-soft) 0 1px, transparent 1px 6px) left bottom / 100%
+    5px no-repeat;
+}
+.meter::before {
+  content: "";
+  position: absolute;
+  left: var(--share);
+  top: -1px;
+  bottom: -1.5px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--warm);
+}
+.sep {
+  flex: 1;
+}
+/* Watching the computer: whose eyes the screen looks through. Up to eight sides, so their names
+ * scroll, and the buttons at the end of the bar, the menu among them, stay on the screen. */
+.sides {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.sides button {
+  flex: none;
+}
+.next-side {
+  display: none;
+  flex: none;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+}
+.next-side b {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .sides,
+  #topbar:has(.sides) :is(.ai-log, .stat .label) {
+    display: none;
+  }
+  .next-side {
+    display: block;
+  }
+}
+.sides .label {
+  margin-right: 4px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+.sides button,
+.ai-log {
+  height: 30px;
+  padding: 0 10px;
+}
+.ai-log {
+  flex: none;
+  margin-left: 8px;
+}
+.icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+}
+#panel {
+  position: fixed;
+  left: 10px;
+  top: 62px;
+  bottom: 10px;
+  z-index: 2;
+  width: 262px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow: auto;
+  padding-top: 8px;
+  margin-top: -8px;
+}
+#panel .card {
+  padding: 9px 11px 11px;
+}
+#panel h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 9px;
+  font: 700 14px / 1.3 var(--font);
+}
+#panel h3 .keys {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 500;
+}
+/* Two columns of three, as the bridge slots stand in the original's Production Window. */
+#hand {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#units .note,
+#hand .note {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.piece {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 58px;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: var(--radius);
+  background: var(--paper-hi);
+}
+.piece kbd {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+}
+.piece.on {
+  background: var(--ink);
+}
+.piece.empty {
+  border: 1px dashed var(--rule);
+  background: transparent;
+}
+button.piece.cracked .planks {
+  opacity: 0.85;
+}
+/* A piece is drawn with the frames of the bridge it will be: cells cut out of the atlas. */
+.planks {
+  display: block;
+  position: relative;
+  image-rendering: pixelated;
+}
+.planks i {
+  display: block;
+  position: absolute;
+}
+/* Production is the chart's legend. The card under the cursor reads out; the rest recede. */
+#units {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+#units:has(button.unit:is(:hover, :focus-visible)) button.unit:not(:hover, :focus-visible) {
+  opacity: 0.55;
+}
+button.unit {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 16px 3px 5px;
+  background: var(--paper-hi);
+  overflow: hidden;
+  transition:
+    opacity 0.15s,
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+button.unit:is(:hover, :focus-visible) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(10, 14, 30, 0.22);
+}
+button.unit .mark {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--fury, var(--ink));
+  border-radius: 50%;
+  background: var(--fury, transparent);
+}
+button.unit .name {
+  display: -webkit-box;
+  max-width: 100%;
+  min-height: 2.4em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+button.unit .cost {
+  position: absolute;
+  right: 5px;
+  top: 3px;
+  color: var(--ink);
+  font: 700 12px / 1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+/* "Energy to Build": a dot of its Fury for each Energy the unit needs; Sun's is any. */
+button.unit .needs {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  display: flex;
+  gap: 2px;
+}
+button.unit .needs i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fury);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+button.unit.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+button.unit.on .cost {
+  color: var(--paper);
+}
+button.unit.poor .icon,
+button.unit.poor .name {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+button.unit.short .cost {
+  color: var(--bad);
+}
+/* A state is stamped on the card under its name, as a chart is stamped: picture and name stay
+ * readable, and the stamp says why. */
+.stamp {
+  position: relative;
+  transform: rotate(-4deg);
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 1px;
+  padding: 0 4px;
+  border: 2px solid var(--warm);
+  border-radius: 2px;
+  color: var(--warm);
+  background: rgba(246, 248, 242, 0.85);
+  font: 800 9px / 1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+/* The Unit Rate running out: a wash that empties, and the seconds left stamped over it. */
+button.unit .cooling {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(rgba(47, 61, 92, 0.32) var(--left), transparent 0);
+}
+button.unit .cooling + .stamp {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.icon {
+  position: relative;
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.icon i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  image-rendering: pixelated;
+}
+.icon b {
+  position: absolute;
+  image-rendering: pixelated;
+}
+.icon.glyph {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  font: 700 16px var(--font);
+}
+#tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 9px;
+}
+#info {
+  display: grid;
+  gap: 6px;
+}
+#info .hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+#info .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 2px;
+}
+#info .who b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+}
+/* A unit is a station: its picture inside the circle, the ring in its side's colour. */
+.station {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 3px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper-hi);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fury, var(--ink)) 35%, transparent);
+}
+.station.own {
+  border-color: var(--own);
+}
+.station.enemy {
+  border-color: var(--enemy);
+}
+.station .icon {
+  border-radius: 50%;
+}
+.owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.owner::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.own {
+  color: var(--own);
+}
+.enemy {
+  color: var(--enemy);
+}
+.fact {
+  font-size: 12.5px;
+}
+.hp {
+  position: relative;
+  height: 15px;
+  border: 1px solid var(--ink);
+  background: var(--paper-hi);
+  overflow: hidden;
+}
+.hp::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--hp);
+  background: var(--bar);
+}
+.hp.high {
+  --bar: #9aa3b5;
+}
+.hp.mid {
+  --bar: repeating-linear-gradient(135deg, #9aa3b5 0 4px, transparent 4px 7px);
+}
+.hp.low {
+  --bar: #eb948c;
+}
+.hp span {
+  position: relative;
+  display: block;
+  text-align: center;
+  color: var(--ink);
+  font: 700 10.5px / 13px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+#info .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+#info .actions small {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

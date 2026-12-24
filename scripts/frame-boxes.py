@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Write packages/client/src/frame-boxes.ts: the box of each frame an entity is drawn by, which the
+"""Write packages/client/src/render/frame-boxes.ts: the box of each frame an entity is drawn by, which the
 original's corner marks and health bars are laid on (FUN_004c2f30 of netstorm.game 10.82).
 
 A frame of _shapes.shp starts with its height and width, each less two, and how far its hot spot
 lies below its top and right of its left; its picture is often smaller than this box.
 
-Usage: frame-boxes.py <original/game/Netstorm> <packages/client/src/frame-boxes.ts>
+Usage: frame-boxes.py <original/game/Netstorm> <packages/client/src/render/frame-boxes.ts>
 """
 import pathlib
 import re

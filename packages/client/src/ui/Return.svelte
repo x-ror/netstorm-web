@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { Link, loadTicket, saveTicket, type Heard, type NetBattle } from '../net.js';
+  import { Link, loadTicket, saveTicket, type Heard, type NetBattle } from '../match/net.js';
   import { m } from '../paraglide/messages.js';
 
   /** The way back into the battle this tab was in, after its page was closed or loaded anew. */

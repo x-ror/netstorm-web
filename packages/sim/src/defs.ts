@@ -196,3 +196,7 @@ function num(v: unknown, fallback = 0): number {
 
   return v;
 }
+
+/** "Use your High Priest to build Temples, Workshops, and Altars": the building is laid as a site
+ * and "the Priest will walk to it and begin construction". */
+export const PRIEST_BUILT: ReadonlySet<string> = new Set(['Energy', 'Production', 'Altar']);

@@ -6,7 +6,7 @@ two int16 at +0x20/+0x22 are the point a missile leaves from, or where the Disc 
 on its arm, in pixels from the frame's hot spot (Missile.cpp FUN_004a4b70, FUN_00482870 of
 netstorm.game 10.82). The game reads them from the mapped file as they are.
 
-Usage: muzzles.py <original/game/Netstorm> <packages/client/src/muzzles.ts>
+Usage: muzzles.py <original/game/Netstorm> <packages/client/src/render/muzzles.ts>
 """
 import os
 import struct

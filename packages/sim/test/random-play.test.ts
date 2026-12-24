@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   assertWorldInvariants,
@@ -7,16 +6,13 @@ import {
   createMission,
   generateMap,
   giftsOf,
-  loadDefs,
   MULTIPLAYER_TECH,
   Rng,
   World,
   type Command,
 } from '../src/index.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const UNITS = [...defs.keys()];
 const SIDES = battleSides(3, 'free').map(({ id }) => id);
 const FURIES = ['wind', 'rain', 'thunder'] as const;

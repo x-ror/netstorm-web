@@ -1,12 +1,15 @@
 import type { Component } from 'svelte';
 import type { DefTable } from '@netstorm/sim';
-import type { Atlas } from '../assets.js';
-import type { Level } from '../counter.js';
-import type { Chapter, Encyclopedia, Mission } from '../game-data.js';
-import type { Card, HudActions, HudModel, LogLine, Page } from '../hud-model.js';
-import type { NetBattle } from '../net.js';
-import type { MatchOptions, PlayableTheme } from '../options.js';
-import type { Entrant } from '../setup.js';
+import type { Atlas } from '../render/assets.js';
+import type { Level } from './counter.js';
+import type { Chapter } from '../game/campaign-data.js';
+import type { Encyclopedia } from '../game/unit-data.js';
+import type { Mission } from '../game/game-data.js';
+import type { Card } from './knowledge-model.js';
+import type { HudActions, HudModel, LogLine, Page } from './hud-model.js';
+import type { NetBattle } from '../match/net.js';
+import type { MatchOptions, PlayableTheme } from '../game/options.js';
+import type { Entrant } from '../game/setup.js';
 
 /**
  * What each component takes and what it lets its caller do. Nothing reads the types of a .svelte

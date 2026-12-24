@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '@netstorm/net';
 import { RULES_VERSION } from '@netstorm/sim';
-import { Link, type Heard } from '../src/net.js';
+import { Link, type Heard } from '../src/match/net.js';
 
 /** A socket whose other end is the test. */
 class Socket extends EventTarget {

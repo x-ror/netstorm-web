@@ -16,10 +16,10 @@ import {
   loadCode,
   progressHere,
   syncAccount,
-} from '../src/account.js';
-import { markDone } from '../src/campaign.js';
-import { codeOf } from '../src/net.js';
-import { keepProfile, loadProfile, saveProfile, standingOf } from '../src/profile.js';
+} from '../src/game/account.js';
+import { markDone } from '../src/game/campaign.js';
+import { codeOf } from '../src/match/net.js';
+import { keepProfile, loadProfile, saveProfile, standingOf } from '../src/game/profile.js';
 
 const units = JSON.parse(
   readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8'),

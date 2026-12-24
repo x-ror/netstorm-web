@@ -30,7 +30,7 @@
     SPELL_LABELS,
     STARTING_GEYSER_LABELS,
     UNIT_RATE_LABELS,
-  } from '../options.js';
+  } from '../game/options.js';
   import { m } from '../paraglide/messages.js';
   import type { BattleOptionsProps } from './contracts.js';
 

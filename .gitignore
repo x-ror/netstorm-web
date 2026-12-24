@@ -1,7 +1,9 @@
 node_modules
 dist
+# What the compiler of the texts keeps between its runs
+packages/client/project.inlang/cache/
 # Original game files: copyrighted, kept locally for reference only
-original/
+/original/
 .env
 # Impeccable working files: mockups carry the original game art
 packages/client/.impeccable/mocks/

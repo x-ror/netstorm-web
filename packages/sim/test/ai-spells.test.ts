@@ -1,13 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { aiMove, loadDefs, TPS, World } from '../src/index.js';
+import { aiMove, TPS, World } from '../src/index.js';
 import { castingSpot, prayerFor, worthCasting } from '../src/ai/spells.js';
 import { prayable } from '../src/rules/spells.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const DECIMATION = defs.get('bombexplodelarge')!;
 
 /** A side that is played, 2, on ground it shares with an idle one, and its Golem with a Spell. */

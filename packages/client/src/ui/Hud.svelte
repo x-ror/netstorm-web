@@ -1,15 +1,9 @@
 <script lang="ts">
-  import {
-    LOG_LINES,
-    type Card,
-    type HudModel,
-    type LogLine,
-    type PactStep,
-    type Page,
-    type SelectedAction,
-  } from '../hud-model.js';
-  import type { Level } from '../counter.js';
-  import type { Article } from '../game-data.js';
+  import { LOG_LINES, type HudModel, type LogLine, type Page } from './hud-model.js';
+  import type { Card } from './knowledge-model.js';
+  import type { PactStep, SelectedAction } from './selected-model.js';
+  import type { Level } from './counter.js';
+  import type { Article } from '../game/unit-data.js';
   import type { HudProps } from './contracts.js';
   import Glyph from './Glyph.svelte';
   import Planks from './Planks.svelte';

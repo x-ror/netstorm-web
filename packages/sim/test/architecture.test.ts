@@ -16,10 +16,8 @@ import {
   type Transport,
 } from '../src/index.js';
 import { equipWorkshops } from './workshops.js';
+import { defs } from './data.js';
 
-const defs = loadDefs(
-  JSON.parse(readFileSync(new URL('../../../data/units.json', import.meta.url), 'utf8')),
-);
 const mk = () =>
   equipWorkshops(
     createSkirmish(
