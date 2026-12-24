@@ -31,6 +31,8 @@ const AROUND: readonly (readonly [number, number])[] = [
   [-1, 1],
   [-1, -1],
 ];
+const AROUND_X = AROUND.map(([dx]) => dx);
+const AROUND_Y = AROUND.map(([, dy]) => dy);
 
 /** The best ways from everywhere to one cell. */
 export interface AirWays {
@@ -99,8 +101,17 @@ export function airWays(grid: Int32Array, to: Cell): AirWays {
   cost[start] = 0;
   next[start] = start;
 
+  // Plain loops, as in `skyCosts`: this visits every cell of the map.
   for (let spent = 0; spent < buckets.length; spent++) {
-    for (const i of buckets[spent] ?? []) {
+    const bucket: number[] | undefined = buckets[spent];
+
+    if (!bucket) {
+      continue;
+    }
+
+    for (let k = 0; k < bucket.length; k++) {
+      const i: number = bucket[k]!;
+
       if (cost[i] !== spent) {
         continue; // reached cheaper since
       }
@@ -108,7 +119,9 @@ export function airWays(grid: Int32Array, to: Cell): AirWays {
       const x = i % W;
       const y = (i / W) | 0;
 
-      for (const [dx, dy] of AROUND) {
+      for (let d = 0; d < AROUND.length; d++) {
+        const dx = AROUND_X[d]!;
+        const dy = AROUND_Y[d]!;
         const nx = x + dx;
         const ny = y + dy;
         const j = ny * W + nx;
@@ -118,7 +131,8 @@ export function airWays(grid: Int32Array, to: Cell): AirWays {
         }
 
         const aslant = dx !== 0 && dy !== 0;
-        const total = spent + (aslant ? ASLANT : STRAIGHT) + Math.ceil(grid[j]! / FIRE_UNIT);
+        const fired = grid[j] === 0 ? 0 : Math.ceil(grid[j]! / FIRE_UNIT);
+        const total: number = spent + (aslant ? ASLANT : STRAIGHT) + fired;
 
         if (cost[j] === -1 || total < cost[j]!) {
           const tenths = aslant ? TENTHS_ASLANT : TENTHS;
