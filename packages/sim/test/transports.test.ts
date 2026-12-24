@@ -320,3 +320,33 @@ test('a Bulf and a Sail Skater lose time at a turn, the others none', () => {
   assert.ok(Math.abs(lost('windwalker') - TPS / 4) <= 1);
   assert.equal(lost('sunwalker'), 0);
 });
+
+test('one flood gives the ways that a search for each place would', () => {
+  const world = mk();
+  const golem = world.spawnTransport('sunwalker', 1, 40, 30);
+  world.addIsland(90, 10, 10, 10, 1); // out of reach
+  const wayTo = world.floodFrom(1, golem.x, golem.y);
+  const places: [number, number][][] = [
+    [[60, 45]],
+    [
+      [11, 40],
+      [45, 12],
+      [90, 10],
+    ],
+    [[golem.x, golem.y]],
+    [[90, 10]],
+    [[-1, 30]],
+    [],
+  ];
+  const ways = places.map(wayTo);
+  const among =
+    (cells: [number, number][]) =>
+    ([x, y]: [number, number]) =>
+      cells.some((cell) => cell[0] === x && cell[1] === y);
+  const searched = places.map((cells) => world.findPath(1, golem.x, golem.y, among(cells)));
+  assert.deepEqual(ways, searched);
+  assert.equal(ways[1]!.length > 0, true);
+  assert.deepEqual(ways.slice(2), [[], null, null, null]);
+  // The searches since have taken its place.
+  assert.throws(() => wayTo([[60, 45]]), /flood is gone/);
+});

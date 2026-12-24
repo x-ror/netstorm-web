@@ -4,7 +4,15 @@
  */
 import { BULF } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
-import { CRYSTAL_VALUE, Terrain, type Transport, type Priest, type Geyser } from '../state.js';
+import { flies } from '../defs.js';
+import {
+  CRYSTAL_VALUE,
+  DIRS,
+  Terrain,
+  type Transport,
+  type Priest,
+  type Geyser,
+} from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { releasePriest, hail } from './capture.js';
@@ -108,6 +116,7 @@ function onIsland(world: World, g: Geyser): boolean {
 function vanish(world: World, g: Geyser): void {
   world.occupant[world.at(g.x, g.y)] = 0;
   world.entities.delete(g.id);
+  const nearest = prospect(world);
 
   for (const e of world.entities.values()) {
     if (
@@ -115,7 +124,7 @@ function vanish(world: World, g: Geyser): void {
       && e.target === g.id
       && e.goal === 'collect'
     ) {
-      seekGeyser(world, e);
+      seekGeyser(world, e, nearest);
     }
   }
 }
@@ -235,20 +244,51 @@ function sendToGeyser(world: World, t: Carrier, g: Geyser): boolean {
   return true;
 }
 
+/** Which geyser with stock is the nearest by the way there from a place, for a carrier like `t`. */
+type Prospect = (t: Carrier, x: number, y: number) => Geyser | undefined;
+
+/** Look for geysers in the world as it stands. Many carriers are sent off at once when one runs dry,
+ * most of them from the same few cells by the Temple: each place is searched from once. */
+function prospect(world: World): Prospect {
+  /** The geyser each cell is next to; the first of two. */
+  const wells = new Map<number, Geyser>();
+  const found = new Map<string, Geyser | undefined>();
+
+  for (const g of world.entities.values()) {
+    if (g.kind !== 'geyser' || g.stock <= 0) {
+      continue;
+    }
+
+    for (const [dx, dy] of DIRS) {
+      const cell = world.at(g.x + dx, g.y + dy);
+
+      if (world.inside(g.x + dx, g.y + dy) && !wells.has(cell)) {
+        wells.set(cell, g);
+      }
+    }
+  }
+
+  return (t, x, y) => {
+    const key = [t.kind === 'transport' && flies(world.def(t.type)), t.kind, x, y].join();
+
+    if (!found.has(key)) {
+      const way = world.wayOf({ ...t, x, y }, (cell) => wells.has(world.at(...cell)));
+      const end = way && (way.at(-1) ?? [x, y]);
+      found.set(key, end ? wells.get(world.at(...end)) : undefined);
+    }
+
+    return found.get(key);
+  };
+}
+
 /**
  * Send a carrier to the non-depleted geyser with the shortest way from where it hands its crystals
  * in, even in enemy territory: "it will then find the next, closest un-depleted Geyser" (help;
  * FUN_0042b630, FUN_0042a220).
  */
-function seekGeyser(world: World, t: Carrier): void {
+function seekGeyser(world: World, t: Carrier, nearest = prospect(world)): void {
   const [x, y] = wayHome(world, t)?.at(-1) ?? [t.x, t.y];
-  const next = [...world.entities.values()].filter(
-    (e): e is Geyser => e.kind === 'geyser' && e.stock > 0,
-  );
-  const nearest = (cell: [number, number]) =>
-    next.find((g) => nextTo(g, { x: cell[0], y: cell[1] }));
-  const way = world.wayOf({ ...t, x, y }, (cell) => nearest(cell) !== undefined);
-  const g = way && nearest(way.at(-1) ?? [x, y]);
+  const g = nearest(t, x, y);
 
   if (!g || !world.depotsOf(t.owner).length || !sendToGeyser(world, t, g)) {
     stop(t);

@@ -2,7 +2,6 @@ import { OUTPOST, GOLEM } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
 import {
   Terrain,
-  LINK_ALL,
   isGround,
   W,
   H,
@@ -16,14 +15,10 @@ import {
   type Building,
 } from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
+import { linksAt } from '../spatial/footing.js';
 import type { World } from '../world.js';
 import { bridgeLaid } from './geysers.js';
 import { claimIsland } from './islands.js';
-
-/** Sides a ground cell joins on: every side for island, and for bridge laid without a piece. */
-function linksAt(world: WorldView, i: number): number {
-  return world.terrain[i] === Terrain.Island ? LINK_ALL : world.links[i] || LINK_ALL;
-}
 
 /** Whether the ground cell joins on the side `dir`, an index into DIRS. */
 export function joins(world: WorldView, i: number, dir: number): boolean {

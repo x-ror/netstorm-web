@@ -196,7 +196,7 @@ export function rise(sparks: Spark[], dt: number): void {
 /** The colour of a spark: pale yellow when new, orange when dying (`?` which way the ramp runs). */
 export function sparkColour(life: number): number {
   const share = Math.max(0, Math.min(1, life / LIFE.most));
-  const [r, g, b] = OLD.map((from, i) => Math.round(from + (NEW[i]! - from) * share));
-  return (r! << 16) | (g! << 8) | b!;
+  const mix = (i: 0 | 1 | 2) => Math.round(OLD[i] + (NEW[i] - OLD[i]) * share);
+  return (mix(0) << 16) | (mix(1) << 8) | mix(2);
 }
 /* biome-ignore-end lint/style/noMagicNumbers: see above */

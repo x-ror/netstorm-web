@@ -42,14 +42,17 @@ export async function openScreen(sounds: Sounds) {
   const flash = new Sprite({ texture: Texture.WHITE, blendMode: 'add', alpha: 0 });
   app.stage.addChild(flash);
 
-  const camera = new Container();
+  // What moves with the camera is moved on the graphics card.
+  const camera = new Container({ isRenderGroup: true });
   camera.scale.set(snapZoom(ZOOM));
   app.stage.addChild(camera);
   /** What is drawn of the map, from the bottom up. */
   const layers = {
     terrain: new Graphics(),
-    ground: new Container(),
-    entities: new Container(),
+    // Tens of thousands of tiles that seldom change, and the units, which change all the time: apart,
+    // so that a unit that moves does not have PixiJS go over every tile again.
+    ground: new Container({ isRenderGroup: true }),
+    entities: new Container({ isRenderGroup: true }),
     bars: new Container(),
     ghost: new Container(),
     overlay: new Graphics(),

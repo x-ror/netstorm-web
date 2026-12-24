@@ -1,5 +1,6 @@
-import type { WorldView } from '../view.js';
-import { W, H, DIRS, Terrain } from '../state.js';
+import type { WayTo, WorldView } from '../view.js';
+import { W, H, DIRS, Terrain, LINK_ALL, isGround, oppositeDir } from '../state.js';
+import { standable } from './footing.js';
 
 const AROUND: readonly (readonly [number, number])[] = [
   [0, -1],
@@ -81,11 +82,22 @@ export function airLine(x0: number, y0: number, x1: number, y1: number): [number
   return out;
 }
 
+/** `goal` of a search that is to go everywhere. */
+const NOWHERE = -1;
+/** DIRS taken apart, for the innermost loop of the game. */
+const SIDES = DIRS.length;
+const EAST = DIRS.map(([dx]) => dx);
+const SOUTH = DIRS.map(([, dy]) => dy);
+const OPPOSITE = DIRS.map((_, dir) => oppositeDir(dir));
+
 export class Pathfinder {
   private readonly pathPrevious = new Int32Array(W * H);
   private readonly pathVisited = new Uint32Array(W * H);
+  /** The cells in the order they were come to, and the place of each in it. */
   private readonly pathQueue = new Int32Array(W * H);
+  private readonly pathRank = new Int32Array(W * H);
   private pathSearch = 0;
+
   find(
     world: WorldView,
     p: number,
@@ -98,6 +110,65 @@ export class Pathfinder {
       return null;
     }
 
+    const end = this.search(world, world.at(sx, sy), goal, avoidOccupied);
+    return end === NOWHERE ? null : this.wayTo(end);
+  }
+
+  /** Search all that can be walked to from a cell: the answer gives the way to the nearest of some
+   * cells, the one `find` would give, and throws once another search has taken the scratch over. */
+  flood(world: WorldView, p: number, sx: number, sy: number): WayTo {
+    if (!world.inside(sx, sy)) {
+      return () => null;
+    }
+
+    this.search(world, world.at(sx, sy), null, false);
+    const epoch = this.pathSearch;
+
+    return (cells) => {
+      if (this.pathSearch !== epoch) {
+        throw new Error('The flood is gone: another way has been searched for since');
+      }
+
+      let end = NOWHERE;
+
+      for (const [x, y] of cells) {
+        const i = world.at(x, y);
+
+        if (
+          world.inside(x, y)
+          && this.pathVisited[i] === epoch
+          && (end === NOWHERE || this.pathRank[i]! < this.pathRank[end]!)
+        ) {
+          end = i;
+        }
+      }
+
+      return end === NOWHERE ? null : this.wayTo(end);
+    };
+  }
+
+  /** The steps from the start of the last search to a cell it has come to. */
+  private wayTo(end: number): [number, number][] {
+    const out: [number, number][] = [];
+
+    for (let cell = end; this.pathPrevious[cell] !== cell; cell = this.pathPrevious[cell]!) {
+      out.push([cell % W, (cell / W) | 0]);
+    }
+
+    return out.reverse();
+  }
+
+  /**
+   * Breadth first from a cell to the nearest one that meets `goal`, or everywhere with none. It
+   * reads the grids itself rather than through `walkable` and `joined`, which say the same of one
+   * cell: a search over a big island asks tens of thousands of times.
+   */
+  private search(
+    world: WorldView,
+    start: number,
+    goal: ((c: [number, number]) => boolean) | null,
+    avoidOccupied: boolean,
+  ): number {
     // Epoch markers avoid clearing 65,536 cells for each search. No scratch allocations.
     this.pathSearch = (this.pathSearch + 1) >>> 0;
 
@@ -110,82 +181,91 @@ export class Pathfinder {
     const prev = this.pathPrevious;
     const visited = this.pathVisited;
     const q = this.pathQueue;
-    const start = world.at(sx, sy);
-    let tail = 1;
-    q[0] = start;
-    prev[start] = start;
-    visited[start] = epoch;
+    const rank = this.pathRank;
+    const { terrain, links, occupant } = world;
+    const grounded = isGround(terrain[start]);
+    let tail = 0;
+
+    const visit = (cell: number, from: number) => {
+      visited[cell] = epoch;
+      prev[cell] = from;
+      rank[cell] = tail;
+      q[tail++] = cell;
+    };
+    // What has been come to is known to be open, but for the start: the walker may stand in his own way.
+    const open = (cell: number, x: number, y: number) =>
+      (visited[cell] === epoch && cell !== start)
+      || ((occupant[cell] === 0 ? isGround(terrain[cell]) : standable(world, cell, x, y))
+        && !(avoidOccupied && world.takenBy(x, y)));
+    const linked = (cell: number) =>
+      terrain[cell] === Terrain.Island ? LINK_ALL : links[cell] || LINK_ALL;
+
+    visit(start, start);
 
     for (let head = 0; head < tail; head++) {
       const i = q[head]!;
       const x = i % W;
       const y = (i / W) | 0;
 
-      if (goal([x, y])) {
-        const out: [number, number][] = [];
-
-        for (let cell = i; cell !== start; cell = prev[cell]!) {
-          out.push([cell % W, (cell / W) | 0]);
-        }
-
-        return out.reverse();
+      if (goal?.([x, y])) {
+        return i;
       }
 
-      let open = 0; // sides a straight step can be taken on, as bits by direction
+      // Nobody steps off what is no ground.
+      if (i === start && !grounded) {
+        continue;
+      }
 
-      for (const [dir, [dx, dy]] of DIRS.entries()) {
-        const nx = x + dx;
-        const ny = y + dy;
+      const sides = linked(i);
+      let straight = 0; // sides a straight step can be taken on, as bits by direction
+
+      for (let dir = 0; dir < SIDES; dir++) {
+        const nx = x + EAST[dir]!;
+        const ny = y + SOUTH[dir]!;
+
+        if ((sides & (1 << dir)) === 0 || nx < 0 || ny < 0 || nx >= W || ny >= H) {
+          continue;
+        }
+
+        const j = ny * W + nx;
 
         // A step needs ground to stand on and a join between the two cells.
-        if (!world.walkable(p, nx, ny) || !world.joined(x, y, dir)) {
+        if (!open(j, nx, ny) || (linked(j) & (1 << OPPOSITE[dir]!)) === 0) {
           continue;
         }
 
-        const j = world.at(nx, ny);
-
-        if (avoidOccupied && world.takenBy(nx, ny)) {
-          continue;
-        }
-
-        open |= 1 << dir;
+        straight |= 1 << dir;
 
         if (visited[j] !== epoch) {
-          visited[j] = epoch;
-          prev[j] = i;
-          q[tail++] = j;
+          visit(j, i);
         }
       }
 
       // Diagonal steps, as in the original: only across island ground (bridge frames have no
       // diagonal joins), and only where both straight steps beside the diagonal can be taken.
-      if (world.terrain[i] !== Terrain.Island) {
+      if (terrain[i] !== Terrain.Island) {
         continue;
       }
 
-      for (const [dir, [dx, dy]] of DIRS.entries()) {
-        const next = (dir + 1) % DIRS.length;
-        const nx = x + dx + DIRS[next]![0];
-        const ny = y + dy + DIRS[next]![1];
+      for (let dir = 0; dir < SIDES; dir++) {
+        const next = (dir + 1) % SIDES;
+        const both = (1 << dir) | (1 << next);
 
-        if ((open & (1 << dir)) === 0 || (open & (1 << next)) === 0 || !world.walkable(p, nx, ny)) {
+        if ((straight & both) !== both) {
           continue;
         }
 
-        const j = world.at(nx, ny);
+        // Both straight steps stay on the map, so the diagonal does.
+        const nx = x + EAST[dir]! + EAST[next]!;
+        const ny = y + SOUTH[dir]! + SOUTH[next]!;
+        const j = ny * W + nx;
 
-        if (
-          world.terrain[j] === Terrain.Island
-          && visited[j] !== epoch
-          && !(avoidOccupied && world.takenBy(nx, ny))
-        ) {
-          visited[j] = epoch;
-          prev[j] = i;
-          q[tail++] = j;
+        if (terrain[j] === Terrain.Island && visited[j] !== epoch && open(j, nx, ny)) {
+          visit(j, i);
         }
       }
     }
 
-    return null;
+    return NOWHERE;
   }
 }
