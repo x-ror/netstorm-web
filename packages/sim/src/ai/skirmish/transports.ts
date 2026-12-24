@@ -3,6 +3,7 @@
  * and when another is bought.
  */
 import { flies, type UnitDef } from '../../defs.js';
+import { inBlast } from '../../rules/damage.js';
 import {
   DIRS,
   type Transport,
@@ -10,6 +11,7 @@ import {
   type Crystal,
   type Priest,
   type Building,
+  Terrain,
 } from '../../state.js';
 import type { WayTo, WorldView } from '../../view.js';
 import { geysersFor } from './ground.js';
@@ -267,6 +269,43 @@ export function priestCollect(
   }
 
   move.commands.push({ t: 'collect', player: move.me, transport: priest.id, geyser: geyser.id });
+  return true;
+}
+
+/**
+ * "Temples also explode": a Priest who stands beside his Temple falls with it, and with no Temple
+ * he never gets up to raise another. So between his tasks he waits on the nearest ground its blast
+ * does not reach, out of enemy fire if there is such (invented). He runs from no gun: once there he
+ * stands whatever fires at him, as the original's does. True when he is told to step aside.
+ */
+export function standApart(world: WorldView, move: Move, priest: View<Priest>): boolean {
+  const temple = world.templeOf(move.me);
+
+  if (
+    !temple
+    || priest.goal !== 'idle'
+    || priest.path.length > 0
+    || priest.praying > 0
+    || priest.casting > 0
+    || !inBlast(world, temple, priest)
+  ) {
+    return false;
+  }
+
+  const apart = ([x, y]: readonly [number, number]) =>
+    world.terrain[world.at(x, y)] === Terrain.Island
+    && !inBlast(world, temple, { ...priest, x, y } as View<Priest>);
+  const calm = (cell: readonly [number, number]) =>
+    apart(cell) && move.threat[world.at(...cell)] === 0;
+  const spot = [calm, apart]
+    .map((suits) => world.findPath(move.me, priest.x, priest.y, suits)?.at(-1))
+    .find((end) => end !== undefined);
+
+  if (!spot) {
+    return false;
+  }
+
+  move.commands.push({ t: 'movePriest', player: move.me, x: spot[0], y: spot[1] });
   return true;
 }
 

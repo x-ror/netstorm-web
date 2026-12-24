@@ -70,7 +70,7 @@ import {
   owned,
   priestBusy,
 } from './sides.js';
-import { collect, newTransport, priestCollect, transportKinds } from './transports.js';
+import { collect, newTransport, priestCollect, standApart, transportKinds } from './transports.js';
 
 /** Geysers with stock on own ground after which the AI bridges toward the enemy (invented). */
 const ENOUGH_GEYSERS = 3;
@@ -586,7 +586,9 @@ class Turn implements Position {
       'the Priest has nothing to build: he carries crystals from a geyser out of fire, or comes home',
     );
 
-    if (this.explain && !sent) {
+    if (!sent && standApart(world, move, priest)) {
+      this.because('the Priest has nothing to do: he waits where the blast of his Temple ends');
+    } else if (this.explain && !sent) {
       let why = 'the mission keeps him from collecting';
 
       if (allowed) {

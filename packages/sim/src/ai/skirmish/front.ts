@@ -23,7 +23,7 @@ import {
   type Target,
 } from './move.js';
 import { bestPiece, drop, dumpPiece, pieceToHisFeet, SLOT_HEADS, slotPiece } from './pieces.js';
-import { anyFit, barrier, bestUnit, carryEnergy, covers } from './placing.js';
+import { anyFit, barrier, bestUnit, carryEnergy, covers, seatInReach } from './placing.js';
 import {
   centre,
   enemyMarks,
@@ -301,6 +301,16 @@ function layGuns(at: Position, { target, heads }: Approach): void {
       : `  no guns at ${place}: ${wants.shooters} shooters, no hoard, the enemy Priest not in reach`,
   );
 
+  // A hoard buys guns wherever there is room; before that, one that hits him from wherever it may.
+  if (
+    wants.hoards
+    && wants.short.length
+    && move.actions < move.params.actionsPerMove
+    && seatInReach(world, move, wants.short)
+  ) {
+    at.because('a hoard: a gun from wherever it reaches the enemy');
+  }
+
   if (wants.reasons.length) {
     // As many as the level lays in a move, each of another type: the refresh after a unit keeps the
     // same type from coming twice, as it keeps a player. The sky about the nearest head may be full;
@@ -350,7 +360,14 @@ function gunsWanted(
   { world, move }: Position,
   target: Target,
   head: Head,
-): { reasons: string[]; shooters: number; hoards: boolean; aims: readonly Mark[] | undefined } {
+): {
+  reasons: string[];
+  shooters: number;
+  hoards: boolean;
+  aims: readonly Mark[] | undefined;
+  /** What too few guns hit yet, whether the bridge has come up to it or not. */
+  short: readonly Mark[];
+} {
   const { me, params } = move;
   const own = world.buildingsOf(me);
   const shooters = own.filter((b) => world.def(b.type).dps > 0).length;
@@ -405,5 +422,12 @@ function gunsWanted(
     aims = siege && templeDps > 0 && templeMark ? [templeMark] : marks;
   }
 
-  return { reasons, shooters, hoards, aims };
+  const unhit = temple !== undefined && temple.hp > templeDps * params.siegeSeconds;
+  let short: readonly Mark[] = unhit && templeMark ? [templeMark] : [];
+
+  if (covering < params.concentrate) {
+    short = marks;
+  }
+
+  return { reasons, shooters, hoards, aims, short };
 }
