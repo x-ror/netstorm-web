@@ -28,20 +28,24 @@ export function onePiece(world: Pick<Ground, 'links' | 'isles'>, a: number, b: n
  * it is no way on to it. The ground of the islands of the map is open wherever it meets.
  */
 function open(world: Pick<Ground, 'links'>, a: number, b: number): boolean {
-  const way = sidesToward((b % W) - (a % W), Math.floor(b / W) - Math.floor(a / W));
-  const back = sidesToward((a % W) - (b % W), Math.floor(a / W) - Math.floor(b / W));
+  const dx = (b % W) - (a % W);
+  const dy = Math.floor(b / W) - Math.floor(a / W);
+  const way = sidesToward(dx, dy);
+  const back = sidesToward(-dx, -dy);
   return (
     ((world.links[a] || LINK_ALL) & way) === way && ((world.links[b] || LINK_ALL) & back) === back
   );
 }
 
-/** The sides, bits as in DIRS, that a step leads over: two for a step cornerwise. */
-export function sidesToward(dx: number, dy: number): number {
-  const [north, east, south, west] = [dy < 0, dx > 0, dy > 0, dx < 0].map(Number) as Sides;
-  return north | (east << 1) | (south << 2) | (west << 3);
-}
+const [NORTH, EAST, SOUTH, WEST] = [1, 1 << 1, 1 << 2, 1 << 3] as const;
 
-type Sides = [north: number, east: number, south: number, west: number];
+/** The sides, bits as in DIRS, that a step leads over: two for a step cornerwise. Asked for every
+ * two cells a search goes over, so it makes no array. */
+export function sidesToward(dx: number, dy: number): number {
+  const across = dx > 0 ? EAST : WEST;
+  const along = dy > 0 ? SOUTH : NORTH;
+  return (dx === 0 ? 0 : across) | (dy === 0 ? 0 : along);
+}
 
 /** Whether ground carries on from the cell `a` into `b`, its neighbour on the side `dir`: across
  * island but for the closed sides of an islet, and between bridge and what it meets by the sides

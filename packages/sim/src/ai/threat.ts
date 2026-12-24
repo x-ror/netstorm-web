@@ -176,7 +176,8 @@ export function skyCosts(
           continue;
         }
 
-        const next: number = cost + 1 + (weight === 0 ? 0 : crossingCost(threat, weight, j));
+        const fire: number = weight === 0 || threat[j] === 0 ? 0 : crossingCost(threat, weight, j);
+        const next: number = cost + 1 + fire;
 
         if (field[j] === -1 || next < field[j]!) {
           field[j] = next;
