@@ -1,4 +1,5 @@
 import {
+  captiveOf,
   FLYER_SCALE,
   flies,
   GEYSER_ISLAND_SIZE,
@@ -45,6 +46,12 @@ export function kindOf(entity: EntityView): string {
 /** The side of an entity; 0 for what is nobody's. */
 export function ownerOf(entity: EntityView | undefined): number {
   return entity && 'owner' in entity ? entity.owner : 0;
+}
+
+/** Whose colour the picture over a unit wears: its owner's, but the horns of an Altar go by the
+ * captive between them, who keeps the colour of his own side (FUN_00455070, FUN_004c2f30). */
+export function wearerOf(entity: EntityView, world: WorldView): number {
+  return isAltar(entity) ? ownerOf(captiveOf(world, entity.id)) : ownerOf(entity);
 }
 
 /** The Spell this unit is casting. */

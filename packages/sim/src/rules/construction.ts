@@ -59,7 +59,10 @@ export function construct(world: World, b: Building): void {
       owner.theme = theme;
     }
 
-    dominate(world, b.x, b.y);
+    // An islet of its own is the unit's owner's already, and rules nothing beside it.
+    if (!b.islet) {
+      dominate(world, b.x, b.y);
+    }
   }
 }
 
