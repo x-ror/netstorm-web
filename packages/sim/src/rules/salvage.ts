@@ -6,7 +6,6 @@ import { REFUND_SHARE, type Building, type Transport, type Entity } from '../sta
 import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { shakeBridges, burnBridges } from './bridge-decay.js';
-import { sacrificing } from './ritual.js';
 import { removeBuilding, damage } from './damage.js';
 import { earn } from './economy.js';
 import { unitValue, feed } from './geysers.js';
@@ -28,17 +27,13 @@ export function refundOf(world: WorldView, unit: DeepReadonly<Building | Transpo
 
 /** "You may Salvage any unit and recoup 25% of the Storm Power you spent to build it. If the unit has
  * been damaged, you will recoup less... If the damage goes beyond half of the unit's hit points you
- * will recoup no Storm Power at all." Salvaging does not cause an explosion. */
+ * will recoup no Storm Power at all." Salvaging does not cause an explosion. An Altar may go at any
+ * time, even as the Furies are taking the captive, who goes free then (FUN_0044e060). */
 export function salvage(world: World, c: Extract<Command, { t: 'salvage' }>): CommandError | null {
   const unit = world.entities.get(c.target);
 
   if (!unit || (unit.kind !== 'building' && unit.kind !== 'transport') || unit.owner !== c.player) {
     return 'bad target';
-  }
-
-  // The Furies are at it (ours, `?`: the original's answer is not read).
-  if (sacrificing(world, unit.id)) {
-    return 'not ready';
   }
 
   const refund = refundOf(world, unit);

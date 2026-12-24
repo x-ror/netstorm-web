@@ -1,5 +1,6 @@
 import { barriers, MAN_O_WAR, TPS, type DeepReadonly, type Flyer, type Shot } from '@netstorm/sim';
 import { Sprite, type Graphics } from 'pixi.js';
+import { Comet, Tails } from './comet.js';
 import { shotFrame, type Gun } from './gun-frames.js';
 import {
   alongBarrel,
@@ -29,10 +30,16 @@ const TRACER_LIFT = 0.6; // share of a shooter's sprite height its shots leave f
 const VANDER_BOLT_LIFT = 76;
 /** Guns that strike at once, with no missile in the air. */
 const LIGHTNING_GUNS: ReadonlySet<string> = new Set(['thunderarcher']);
-/** A Sun Cannon's tail: ten sparks as it leaves, then about two a game frame within three pixels
- * of the shell (FUN_004672d0). */
-const SHELL_SPARKS_AT_START = 10;
-const TAIL_PER_TENTH = 6;
+/** Seconds a spark of a Sun Cannon's shell lives (FUN_004670e0). */
+const SHELL_SPARK = 0.4;
+/** The colours of its tail, from a dying spark to a new one: the palette's along the ColorLines from
+ * (185,0,0) to (255,195,6) in eight steps and on to (255,255,173) in three (FUN_004670e0). */
+/* biome-ignore-start lint/style/noMagicNumbers: colours of the original */
+const SHELL_RAMP = [
+  0x770909, 0x7d2f28, 0x884d20, 0x99632b, 0xb07436, 0xcc813c, 0xee9029, 0xefbc2d, 0xefbc2d,
+  0xf2e498, 0xf3eab5,
+];
+/* biome-ignore-end lint/style/noMagicNumbers: see above */
 /* biome-ignore-start lint/style/noMagicNumbers: slots of fenceshield.type and range.type */
 /** The picture of a cell of a barrier's field, by the way it runs and the tick. An Acid
  * Barricade's wide group F along the board's x and tall group D along its y is read off the
@@ -73,8 +80,8 @@ export class Shots {
   /** Missiles on their way. */
   private readonly missiles: Missile[] = [];
   /**
-   * A Sun Cannon's shells: no picture, but a fiery tail of sparks (FieryTail of netstorm.game)
-   * along their way, and the small explosion where they land.
+   * A Sun Cannon's shells: no picture, but a fiery tail like a comet's (comet.ts), and the small
+   * explosion where they land.
    */
   private readonly shells: {
     from: Point;
@@ -82,7 +89,10 @@ export class Shots {
     start: number;
     land: number;
     blocked: boolean;
+    comet: Comet;
   }[] = [];
+
+  private readonly tails: Tails;
 
   constructor(
     private readonly stage: Stage,
@@ -92,7 +102,9 @@ export class Shots {
     private readonly guns: Map<number, Gun>,
     /** Called with a Man o' War that strikes. */
     private readonly stung: (id: number) => void,
-  ) {}
+  ) {
+    this.tails = new Tails(stage.streams, SHELL_RAMP);
+  }
 
   inspect() {
     return this.missiles.map(({ sprite, from, to, start, ticks }) => ({
@@ -376,8 +388,8 @@ export class Shots {
         start: world.tick,
         land: world.tick + ticksAtLeast(1),
         blocked,
+        comet: new Comet(SHELL_SPARK),
       });
-      this.effects.throwTail(from, SHELL_SPARKS_AT_START);
     }
   }
 
@@ -451,19 +463,19 @@ export class Shots {
     for (const missile of this.missiles) {
       flyTo(missile, this.stage.now);
     }
-  }
 
-  /** The tails of the shells, `dt` tenths of a second long. */
-  trail(dt: number): void {
-    const { now } = this.stage;
+    this.tails.begin();
 
-    for (const { from, to, start, land } of this.shells) {
-      const done = Math.min(1, Math.max(0, (now - start) / (land - start)));
-      this.effects.throwTail(
-        { x: from.x + (to.x - from.x) * done, y: from.y + (to.y - from.y) * done },
-        Math.round(dt * TAIL_PER_TENTH),
-      );
+    for (const { from, to, start, land, comet } of this.shells) {
+      const whole = (land - start) / TPS;
+      const seconds = Math.min(whole, Math.max(0, (this.stage.now - start) / TPS));
+      this.tails.draw(comet, seconds, (at) => ({
+        x: from.x + ((to.x - from.x) * at) / whole,
+        y: from.y + ((to.y - from.y) * at) / whole,
+      }));
     }
+
+    this.tails.finish();
   }
 
   /**

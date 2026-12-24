@@ -119,9 +119,8 @@ export function castSpell(
 /**
  * "Priests are also able to 'Pray' in order to acquire the Devastation Spell" (help 1015). From the
  * Priest's menu in netstorm.game: he stands on his feet and holds nothing; he prays `praytime`
- * seconds (the unit of the original's counter is `?`), then holds the Spell as cargo and casts it
- * like a transport. The original offers it in multiplayer only: here to a side whose Knowledge
- * has the Spell, which a skirmish gives.
+ * seconds, then holds the Spell as cargo and casts it like a transport. The original offers it in
+ * multiplayer only: here to a side whose Knowledge has the Spell, which a skirmish gives.
  */
 export function pray(world: World, c: Extract<Command, { t: 'pray' }>): CommandError | null {
   const p = world.priestOf(c.player);

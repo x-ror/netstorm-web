@@ -92,16 +92,17 @@ export function paintOf(key: string): Paint | null {
 }
 
 /* biome-ignore-start lint/style/noMagicNumbers: colours of the original */
-/** What a side is on the minimap. The last four are not seen there: a light tone of the rim (`?`). */
+/** What a side is on the minimap: the colour of the palette nearest to the one the original names
+ * for it (FUN_004a2ca0, FUN_004d0c60: a pure magenta for the fifth side comes out this violet). */
 export const MAP_COLOURS: Readonly<Record<SideColour, number>> = {
   blue: 0x9bd2ce,
   red: 0xff0000,
   white: 0xffffff,
   green: 0x76ad69,
   purple: 0x998ec5,
-  yellow: 0xe8db5a,
+  yellow: 0xefbc2d,
   lightblue: 0x479087,
-  orange: 0xefa22b,
+  orange: 0xd3641b,
 };
 /* biome-ignore-end lint/style/noMagicNumbers: see above */
 

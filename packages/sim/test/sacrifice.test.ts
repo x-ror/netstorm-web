@@ -193,17 +193,16 @@ test('the Priest walks to a place of its own for each rune, and an order of his 
   assert.deepEqual([red.runes, blue.x, blue.y], [4, ...from]);
 });
 
-test('nothing stops a Sacrifice once the last rune is warded, and the Altar blows up 8.8 s later', () => {
+test('no enemy stops a Sacrifice once the last rune is warded, and the Altar blows up 8.8 s later', () => {
   const w = mk();
   w.multiplayer = true;
   const altar = w.buildingsOf(1).find((b) => b.type === 'altar')!;
   const red = wardLast(w, altar);
-  // The gift is settled, the Altar cannot be sold or hurt, and Blue's Priest may fall.
+  // The gift is settled, the Altar cannot be hurt, and Blue's Priest may fall.
   assert.equal(
     w.apply({ t: 'altarGift', player: 1, altar: altar.id, gift: GIFT_STORM }),
     'bad target',
   );
-  assert.equal(w.apply({ t: 'salvage', player: 1, target: altar.id }), 'not ready');
   const { hp } = altar;
   damage(w, 2, altar, 5000);
   assert.equal(altar.hp, hp);
@@ -218,6 +217,31 @@ test('nothing stops a Sacrifice once the last rune is warded, and the Altar blow
   w.step();
   assert.ok(!w.entities.has(red.id) && !w.entities.has(altar.id));
   assert.equal(w.winner, 1);
+});
+
+test('salvaging the Altar calls the Sacrifice off to the last, and the captive goes free', () => {
+  const w = mk();
+  const altar = w.buildingsOf(1).find((b) => b.type === 'altar')!;
+  const red = wardLast(w, altar);
+  const { storm } = w.players.get(1)!;
+
+  for (let i = 0; i < 80; i++) {
+    w.step();
+  }
+
+  assert.equal(w.apply({ t: 'salvage', player: 2, target: altar.id }), 'bad target');
+  assert.equal(w.apply({ t: 'salvage', player: 1, target: altar.id }), null);
+  w.step();
+  assert.ok(!w.entities.has(altar.id));
+  assert.equal(w.players.get(1)!.storm, storm, 'an Altar gives nothing back');
+  assert.deepEqual([red.state, red.chainedAt, red.runes], ['normal', null, 0]);
+
+  for (let i = 0; i < 100; i++) {
+    w.step();
+  }
+
+  assert.ok(w.entities.has(red.id));
+  assert.equal(w.winner, null);
 });
 
 test('he who knows all is offered a new Rank for a gift, and starts anew with the Sun', () => {

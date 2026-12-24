@@ -12,16 +12,12 @@ import { show, spriteOf, type Frame, type Stage } from './stage.js';
 /** The white core of a bolt and its pale-cyan edge (palette 0xc3 and 0x55 of the original). */
 const BOLT_CORE = 0xffffff;
 const BOLT_EDGE = 0x81c0b9;
-/** A Sun Cannon's tail: how far from the shell its sparks are thrown, and how long they live, which
- * is not read (`?`). */
-const TAIL_SPREAD = 3;
-const TAIL_LIFE = 4;
 
 /** What is there for a moment and belongs to no unit: explosions, bolts of lightning, sparks, smoke
  * and the pieces of what has gone to pieces. */
 export class EffectsLayer {
-  /** Fire on what is below half its hit points (burning.ts), and the tails of shells; a hit itself
-   * shows nothing on the unit, as in the original. */
+  /** Fire on what is below half its hit points (burning.ts); a hit itself shows nothing on the unit,
+   * as in the original. */
   readonly sparks: Spark[] = [];
   readonly pieces: Piece[] = [];
   private readonly smokes: Smoke[] = [];
@@ -58,17 +54,6 @@ export class EffectsLayer {
 
     this.stage.sounds.play(sound, to);
     this.strikes.push(makeBolt(from, to, this.stage.now, life));
-  }
-
-  /** Sparks of a Sun Cannon's tail, thrown about a point. */
-  throwTail(at: Point, count: number): void {
-    for (let n = 0; n < count; n++) {
-      this.sparks.push({
-        x: at.x + (Math.random() * 2 - 1) * TAIL_SPREAD,
-        y: at.y + (Math.random() * 2 - 1) * TAIL_SPREAD,
-        life: TAIL_LIFE,
-      });
-    }
   }
 
   smoke(at: Point): void {

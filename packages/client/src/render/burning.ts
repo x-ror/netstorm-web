@@ -17,9 +17,10 @@ const LIFE = { least: 4, most: 9 } as const;
 const ANCHORS = { least: 6, most: 10, kept: 3 } as const;
 const MOST_STREAKS = 6;
 const TRIES = 300;
-/** Colours from a dying spark to a new one: (255,115,7) to (255,245,117) of its ColorLine. */
-const OLD = [255, 115, 7] as const;
-const NEW = [255, 245, 117] as const;
+/** The colours of a spark from its last moment to its first: the palette's along the ColorLine from
+ * (255,115,7) to (255,245,117), as the original picks them (FUN_00425040, FUN_00443560). It asks for
+ * eight and finds these seven; what it takes for the eighth depends on its sort, here the last. */
+const RAMP = [0xee7e28, 0xee9029, 0xd1954a, 0xe2b952, 0xdbb77b, 0xd0c97d, 0xe9e081, 0xe9e081];
 
 export interface Spark {
   x: number;
@@ -193,10 +194,9 @@ export function rise(sparks: Spark[], dt: number): void {
   sparks.length = kept;
 }
 
-/** The colour of a spark: pale yellow when new, orange when dying (`?` which way the ramp runs). */
+/** The colour of a spark: pale yellow when new, orange when dying (FUN_004abfd0). */
 export function sparkColour(life: number): number {
-  const share = Math.max(0, Math.min(1, life / LIFE.most));
-  const mix = (i: 0 | 1 | 2) => Math.round(OLD[i] + (NEW[i] - OLD[i]) * share);
-  return (mix(0) << 16) | (mix(1) << 8) | mix(2);
+  const share = Math.max(0, life) / LIFE.most;
+  return RAMP[Math.min(RAMP.length - 1, Math.floor(share * RAMP.length))]!;
 }
 /* biome-ignore-end lint/style/noMagicNumbers: see above */

@@ -52,7 +52,7 @@ export function barsOf(world: WorldView, entity: DeepReadonly<Entity>, tick: num
     }
   };
 
-  // A geyser that has run dry has nothing over it (`?`).
+  // A geyser that has run dry is of another type there, which has nothing over it.
   if (entity.kind === 'geyser' && entity.stock > 0) {
     bars.push({ color: COLOR.geyser, share: entity.stock / world.geyserStock });
   }
