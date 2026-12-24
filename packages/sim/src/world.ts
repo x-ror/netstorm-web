@@ -20,7 +20,7 @@
  *  - energy: generators give 1 energy of their theme, a temple 2; a unit needs energy per its level but does
  *    not consume it permanently (original: "once built units don't consume energy")
  */
-import { ALTAR, OUTPOST } from './unit-types.js';
+import { OUTPOST } from './unit-types.js';
 import { hashWorld } from './checksum.js';
 import { groundJoined, dropPiece, joins, pieceSite, type PieceCommand } from './rules/bridges.js';
 import { BRIDGE_SCAN, ageBridges } from './rules/bridge-decay.js';
@@ -79,7 +79,8 @@ import {
 } from './state.js';
 import type { Command, CommandError, CommandResult } from './commands.js';
 import type { Event, EventInput } from './events.js';
-import type { DeepReadonly, WorldView } from './view.js';
+import { standable } from './spatial/footing.js';
+import type { DeepReadonly, WayTo, WorldView } from './view.js';
 import {
   packGrid,
   parseSnapshot,
@@ -519,22 +520,9 @@ export class World {
    * of a building. The help has transports heading for geysers "even in enemy territory" and
    * fetching enemy priests, so ownership does not restrict movement; the player argument is kept
    * for callers. A building blocks only the cells within the rim of its footprint: walkers pass
-   * along its edge even when it stands flush against their way (`solid`). Priests also avoid geysers, Obelisks and other priests (`takenBy`). */
+   * along its edge even when it stands flush against their way (footing.ts). Priests also avoid geysers, Obelisks and other priests (`takenBy`). */
   walkable(_player: number, x: number, y: number): boolean {
-    if (!this.inside(x, y)) {
-      return false;
-    }
-
-    const i = this.at(x, y);
-    const t = this.terrain[i];
-
-    if (t === Terrain.Sky || t === Terrain.EdgeFarm) {
-      return false;
-    }
-
-    const occ = this.entities.get(this.occupant[i] ?? 0);
-
-    return occ?.kind !== 'building' || !solid(occ, x, y);
+    return this.inside(x, y) && standable(this, this.at(x, y), x, y);
   }
 
   /** The Priest standing on (x, y), on his feet or down; not one carried or chained. */
@@ -894,6 +882,10 @@ export class World {
     return this.pathfinder.find(this, p, sx, sy, goal, avoidOccupied);
   }
 
+  floodFrom(p: number, sx: number, sy: number): WayTo {
+    return this.pathfinder.flood(this, p, sx, sy);
+  }
+
   /** The way of a transport or a Priest to the nearest cell that meets `goal`: over ground and
    * joined bridge for those on foot, over anything for an Aerial Transport. */
   wayOf(
@@ -938,12 +930,4 @@ export class World {
   hash(): number {
     return hashWorld(this, this.rng.state(), this.nextId);
   }
-}
-
-/** Whether a building stops walkers on (x, y): inside the rim of its footprint, not on its outermost
- * cells. An Altar is open from the middle of its far side to its centre, where a captive is brought
- * (FUN_004de500). */
-function solid(b: Building, x: number, y: number): boolean {
-  const inside = x > b.x && y > b.y && x < b.x + b.fx - 1 && y < b.y + b.fy - 1;
-  return inside && !(b.type === ALTAR && x === b.x + (b.fx >> 1) && y <= b.y + (b.fy >> 1));
 }

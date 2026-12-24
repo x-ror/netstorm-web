@@ -21,6 +21,9 @@ export type DeepReadonly<T> =
         ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
         : T;
 
+/** The way to the nearest of some cells, as `findPath` finds it, or null where none can be walked to. */
+export type WayTo = (cells: readonly (readonly [number, number])[]) => [number, number][] | null;
+
 /** A compile-time boundary, not a security boundary or a copy of the world. */
 export interface WorldView {
   readonly tick: number;
@@ -73,6 +76,9 @@ export interface WorldView {
     goal: (cell: [number, number]) => boolean,
     avoidOccupied?: boolean,
   ) => [number, number][] | null;
+  /** `findPath` from one place to many: it searches all that can be walked to once, and then gives
+   * the way to the nearest of some cells. Good until the next search for a way. */
+  readonly floodFrom: (player: number, sx: number, sy: number) => WayTo;
   /** The way of a transport or a Priest to the nearest cell that meets `goal`, by air if it flies. */
   readonly wayOf: (
     walker: DeepReadonly<Transport> | DeepReadonly<Priest>,

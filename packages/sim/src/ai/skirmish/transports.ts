@@ -3,8 +3,15 @@
  * and when another is bought.
  */
 import { flies, type UnitDef } from '../../defs.js';
-import type { Transport, Geyser, Crystal, Priest, Building } from '../../state.js';
-import type { WorldView } from '../../view.js';
+import {
+  DIRS,
+  type Transport,
+  type Geyser,
+  type Crystal,
+  type Priest,
+  type Building,
+} from '../../state.js';
+import type { WayTo, WorldView } from '../../view.js';
 import { geysersFor } from './ground.js';
 import { distance, byId, type Move, type View } from './move.js';
 import { place } from './placing.js';
@@ -12,6 +19,10 @@ import { homeOf } from './sides.js';
 
 /** Storm Power the AI keeps back when buying a transport (invented). */
 export const TRANSPORT_SAVINGS = 600;
+
+/** The four cells next to a thing one cell across. */
+const sidesOf = ({ x, y }: { x: number; y: number }): [number, number][] =>
+  DIRS.map(([dx, dy]) => [x + dx, y + dy]);
 
 /** Send each idle transport to the reachable geyser the fewest transports work, nearest first. */
 export function collect(
@@ -64,12 +75,14 @@ export function collect(
       continue;
     }
 
+    const wayTo = world.floodFrom(move.me, t.x, t.y);
+
     for (const g of walked) {
       if (g.id === t.target) {
         continue;
       }
 
-      const way = world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, g.x, g.y) === 1);
+      const way = wayTo(sidesOf(g));
 
       if (way && fire(t, way) < t.hp) {
         crews.set(t.target!, Math.max(0, (crews.get(t.target!) ?? 1) - 1));
@@ -85,7 +98,10 @@ export function collect(
       continue;
     }
 
-    const crystal = nearestCrystal(world, move, t, loose, fire, avoidDanger);
+    // One search for them all: an idle crowd by many crystals and geysers would else search the
+    // island once for each pair.
+    const wayTo = world.floodFrom(move.me, t.x, t.y);
+    const crystal = nearestCrystal(t, loose, wayTo, fire, avoidDanger);
 
     if (crystal) {
       loose.splice(loose.indexOf(crystal), 1);
@@ -103,7 +119,7 @@ export function collect(
     const geysers = flies(world.def(t.type))
       ? flown
       : walked.filter((g) => {
-          const way = world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, g.x, g.y) === 1);
+          const way = wayTo(sidesOf(g));
           return way !== null && (!avoidDanger || fire(t, way) < t.hp);
         });
 
@@ -124,10 +140,9 @@ const THERE_AND_BACK = 2;
 /** The loose crystal with the shortest way to it, of those a transport would live to carry off: the
  * fire on its way there counts twice, for the way back. */
 function nearestCrystal(
-  world: WorldView,
-  move: Move,
   t: View<Transport>,
   loose: readonly View<Crystal>[],
+  wayTo: WayTo,
   fire: (t: View<Transport>, path: readonly (readonly [number, number])[]) => number,
   avoidDanger: boolean,
 ): View<Crystal> | undefined {
@@ -135,7 +150,7 @@ function nearestCrystal(
   let steps = Infinity;
 
   for (const c of loose) {
-    const way = world.findPath(move.me, t.x, t.y, ([x, y]) => distance(x, y, c.x, c.y) <= 1);
+    const way = wayTo([[c.x, c.y], ...sidesOf(c)]);
 
     if (way && way.length < steps && (!avoidDanger || THERE_AND_BACK * fire(t, way) < t.hp)) {
       nearest = c;

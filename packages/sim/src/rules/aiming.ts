@@ -2,7 +2,7 @@
  * What a gun may shoot at and which of it it takes: sight, reach and the choice of a target.
  */
 import { SUN_CANNON, CROSSBOW, WIND_TOWER, VANDER_TOWER } from '../unit-types.js';
-import { flies, type UnitDef } from '../defs.js';
+import { flies, type DefTable, type UnitDef } from '../defs.js';
 import { FACINGS, type Building, type Entity, type Facing } from '../state.js';
 import type { World } from '../world.js';
 
@@ -191,6 +191,34 @@ export function targetable(world: World, b: { owner: number }, target: Entity): 
   }
 }
 
+/** The most cells any unit takes up, its height over its footprint included, by the definitions. */
+const spans = new WeakMap<DefTable, number>();
+
+function spanOf(defs: DefTable): number {
+  let span = spans.get(defs);
+
+  if (span === undefined) {
+    span = Math.max(
+      ...[...defs.values()].map((def) => Math.max(def.footX, def.footY) + def.height),
+    );
+    spans.set(defs, span);
+  }
+
+  return span;
+}
+
+/** What stands near enough to a gun for the measures below to be worth taking: cells from its own to
+ * the farthest it might hit, on the generous side. Most of a full map is out of it. */
+function* about(world: World, b: Building, def: UnitDef): Generator<Entity> {
+  const far = Math.max(def.range, def.airRange) + 2 * spanOf(world.defs);
+
+  for (const e of world.entities.values()) {
+    if (Math.abs(e.x - b.x) <= far && Math.abs(e.y - b.y) <= far) {
+      yield e;
+    }
+  }
+}
+
 function inRadius(world: World, b: Building, def: UnitDef, target: Entity): boolean {
   const range = airborne(world, target) ? def.airRange || def.range : def.range;
   return inCircle(def, b.x, b.y, range, hitBox(defOf(world, target), target));
@@ -256,7 +284,7 @@ function lineTarget(
   let best: Entity | null = null;
   let far = Infinity;
 
-  for (const e of world.entities.values()) {
+  for (const e of about(world, b, def)) {
     if (!targetable(world, b, e) || !inSights(world, b, def, facing, e)) {
       continue;
     }
@@ -277,7 +305,7 @@ function radiusTarget(world: World, b: Building, def: UnitDef): Entity | null {
   let best: Entity | null = null;
   let far = Infinity;
 
-  for (const e of world.entities.values()) {
+  for (const e of about(world, b, def)) {
     if (!targetable(world, b, e) || !inRadius(world, b, def, e) || !aimsAt(world, b, e)) {
       continue;
     }
