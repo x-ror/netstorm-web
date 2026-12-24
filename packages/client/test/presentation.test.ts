@@ -313,6 +313,24 @@ test('missiles sample fractional positions, land once, initialize frame zero and
   }
 });
 
+test('an Ice Cannon smokes once for every burst, as it falls silent', () => {
+  const { world, renderer, texture, textures } = fixture();
+
+  for (let slot = 0; slot < 13; slot++) {
+    textures.set(`slot:raincannon:${slot}`, texture);
+  }
+
+  const gun = world.spawnBuilding('raincannon', 1, 40, 40);
+  const smokes = [41, 20, 1, -1, -1, 41, 1, -1, 0].map((burst) => {
+    gun.burst = burst;
+    world.tick++;
+    renderer.capture();
+    renderer.sync(0);
+    return renderer.inspect().smokes;
+  });
+  assert.deepEqual(smokes, [0, 0, 0, 1, 1, 1, 1, 2, 2]);
+});
+
 test('death/spell bursts initialize immediately and expired catch-up effects do not backlog', () => {
   const { world, renderer } = fixture();
   const unit = world.spawnTransport('sunwalker', 1, 40, 40);

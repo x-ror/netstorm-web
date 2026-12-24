@@ -219,6 +219,7 @@ export function createMatchWorld(
           moreGeysers: mission?.moreGeysers ?? false,
           // The first tutorial has no geyser until the player has practised laying bridge.
           ...(tutorial?.number === 1 ? { geysersAfter: PLENTY_OF_BRIDGE } : {}),
+          tutorial: tutorial !== undefined,
         }
       : battleOf(options);
   const storm = mission ? mission.storm : options.storm;

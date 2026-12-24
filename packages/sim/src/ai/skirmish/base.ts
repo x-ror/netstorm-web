@@ -2,7 +2,7 @@
  * The home of the computer: its Temple and Altar, the ground kept free for them, its Workshops and
  * Outposts, and what is salvaged there.
  */
-import { ALTAR, OUTPOST } from '../../unit-types.js';
+import { ALTAR, ICE_TOWER, OUTPOST } from '../../unit-types.js';
 import { upgradeCost, type UnitDef } from '../../defs.js';
 import { refundOf } from '../../rules/salvage.js';
 import { siteError, unitsOnSite } from '../../rules/sites.js';
@@ -495,15 +495,16 @@ export function buildOutpost(world: WorldView, move: Move, reached: Uint8Array |
 
 /** Hit points, as a share of all, below which a unit is about to fall (FUN_0040eb90). */
 const WRECK_SHARE = 0.2;
-/** Times a second the original's AI looks at each of its units: one a frame (`?`). */
+/** Times a second the AI looks at each of its units. The original's does it once a frame, however
+ * many of them its computer makes (FUN_00410d90); 20 is ours. */
 const WRECK_LOOKS = 20;
 const WRECK_ODDS = 10_000;
 
 /**
  * Salvage a unit about to fall, sooner or later: it gives nothing back, but neither does it blow
  * up nor pay the enemy for the kill (FUN_0040eb90). A Workshop is not one: it is Upgraded, which
- * makes it whole (`equip`). Which units the original leaves out beside the Workshops is not read;
- * ours are those that take no Production Slot.
+ * makes it whole (`equip`). Nor is an Ice Tower, which grows back by itself. The original salvages
+ * its transports the same way; ours may yet bring a captive or a Crystal home.
  */
 export function salvageWrecks(
   world: WorldView,
@@ -520,6 +521,7 @@ export function salvageWrecks(
       b.rising === 0
       && b.hp > 0
       && b.hp < b.hpMax * WRECK_SHARE
+      && b.type !== ICE_TOWER
       && takesSlot(world.def(b.type))
       && random(memory) < share
     ) {

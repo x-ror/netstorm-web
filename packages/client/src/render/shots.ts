@@ -33,8 +33,6 @@ const LIGHTNING_GUNS: ReadonlySet<string> = new Set(['thunderarcher']);
  * of the shell (FUN_004672d0). */
 const SHELL_SPARKS_AT_START = 10;
 const TAIL_PER_TENTH = 6;
-/** Ticks between two bursts of an Ice Cannon, the four shots of one being within a second. */
-const SMOKE_GAP = 10;
 /* biome-ignore-start lint/style/noMagicNumbers: slots of fenceshield.type and range.type */
 /** The picture of a cell of a barrier's field, by the way it runs and the tick. An Acid
  * Barricade's wide group F along the board's x and tall group D along its y is read off the
@@ -68,8 +66,8 @@ interface Missile extends Launch {
 export class Shots {
   /** Cooldowns seen on the previous tick: a shooter whose cooldown went up has fired. */
   private readonly cooldowns = new Map<number, number>();
-  /** The tick each Ice Cannon last blew smoke, so that a burst of four shots blows it once. */
-  private readonly smoked = new Map<number, number>();
+  /** The Ice Cannons that rest between two bursts, and have blown their smoke for it. */
+  private readonly resting = new Set<number>();
   /** Shots fired whose missile has yet to leave the gun. */
   private readonly launches: (Launch & { leave: number })[] = [];
   /** Missiles on their way. */
@@ -131,7 +129,7 @@ export class Shots {
 
     this.fly();
 
-    for (const memory of [this.cooldowns, this.smoked]) {
+    for (const memory of [this.cooldowns, this.resting]) {
       for (const id of memory.keys()) {
         if (!world.entities.has(id)) {
           memory.delete(id);
@@ -171,6 +169,10 @@ export class Shots {
       && entity.cooldown > (this.cooldowns.get(entity.id) ?? Number.POSITIVE_INFINITY);
     this.cooldowns.set(entity.id, entity.cooldown);
 
+    if (entity.type === 'raincannon' && entity.kind === 'building') {
+      this.rest(entity);
+    }
+
     if (!fired) {
       return;
     }
@@ -183,6 +185,23 @@ export class Shots {
       // It throws nothing: it is heard, and seen, to strike.
       this.stung(entity.id);
       this.stage.sounds.unit(entity.type, 'fire', this.figures.bodyOf(entity));
+    }
+  }
+
+  /** An Ice Cannon blows smoke out of its muzzle once, as its four seconds of fire end and its rest
+   * begins (FUN_0047ef80 calls FUN_004d6e30 there). */
+  private rest(gun: BuildingView): void {
+    if (gun.burst >= 0) {
+      this.resting.delete(gun.id);
+      return;
+    }
+
+    const sprite = this.figures.get(gun.id)?.sprite;
+    const from = sprite && !this.resting.has(gun.id) ? this.muzzleOf(gun, sprite) : null;
+
+    if (from) {
+      this.resting.add(gun.id);
+      this.effects.smoke(from);
     }
   }
 
@@ -229,15 +248,6 @@ export class Shots {
         aim ?? figures.previous.get(shot.target)?.entity,
         cannon ? gun.facing : -1,
       );
-    }
-
-    // An Ice Cannon blows smoke out of its muzzle as its burst begins (Smoke, FUN_004d6e30).
-    if (
-      gun.type === 'raincannon'
-      && world.tick - (this.smoked.get(gun.id) ?? Number.NEGATIVE_INFINITY) > SMOKE_GAP
-    ) {
-      this.smoked.set(gun.id, world.tick);
-      this.effects.smoke(from);
     }
 
     // A Thunder Cannon charges, and a Disc Thrower spins, before its missile leaves.
