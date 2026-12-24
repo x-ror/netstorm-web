@@ -13,6 +13,7 @@ import {
   DIRS,
   LINK_ALL,
   MAX_UPGRADES,
+  TUTORIAL_PRIEST_HP,
   Terrain,
   W,
   isGround,
@@ -218,6 +219,15 @@ export function createMission(
 
   for (const unit of map.units.filter(([type]) => moving(type))) {
     place(w, unit);
+  }
+
+  if (options.tutorial) {
+    for (const priest of owners.map((id) => w.priestOf(id))) {
+      if (priest) {
+        priest.hp = TUTORIAL_PRIEST_HP;
+        priest.hpMax = TUTORIAL_PRIEST_HP;
+      }
+    }
   }
 
   w.invalidateTerrain();

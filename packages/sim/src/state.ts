@@ -66,6 +66,8 @@ export const INCOME_ROOM = 1800;
 export const CRYSTAL_VALUE = 200; // Storm Power per crystal
 export const GEYSER_STOCK = 3000; // Storm Power a geyser holds before it is depleted
 export const PRIEST_HP = 100;
+/** A Priest of a tutorial has a quarter of that, on either side (FUN_004cab70 of netstorm.game). */
+export const TUTORIAL_PRIEST_HP = 25;
 /** The Devastation a Priest prays for (help 1015); multiplayer only in the original. */
 export const DEVASTATION = 'bombspecialone';
 /** What a player knows at the start of a multiplayer battle before what the Furies have granted

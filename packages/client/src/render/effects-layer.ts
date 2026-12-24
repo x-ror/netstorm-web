@@ -5,7 +5,7 @@ import { burstFrame, type Burst } from './effects.js';
 import { Dots } from './dots.js';
 import { BOLT_LIFE, boltLines, makeBolt, tremble, type Bolt } from './lightning.js';
 import type { Point } from './projection.js';
-import { PIECE, scatter, shatter, type Piece } from './shrapnel.js';
+import { COLLAPSE, PIECE, scatter, shatter, SHRAPNEL, type Piece } from './shrapnel.js';
 import { blow, makeSmoke, puffColour, type Smoke } from './smoke.js';
 import { show, spriteOf, type Frame, type Stage } from './stage.js';
 
@@ -82,7 +82,7 @@ export class EffectsLayer {
       texture,
       at.x - spot.x * texture.width,
       at.y - spot.y * texture.height,
-      falls,
+      falls ? COLLAPSE : SHRAPNEL,
     );
   }
 
@@ -187,6 +187,7 @@ export class EffectsLayer {
         initialized: effect.sprite !== undefined,
       })),
       beams: this.strikes.length,
+      smokes: this.smokes.length,
     };
   }
 }

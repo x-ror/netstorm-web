@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { slimUnits } from '../src/game/unit-data.js';
 import { burn, burners, rise, streaksOf, type Spark } from '../src/render/burning.js';
-import { scatter, type Piece } from '../src/render/shrapnel.js';
+import { breakUp, COLLAPSE, scatter, SHRAPNEL, type Piece } from '../src/render/shrapnel.js';
 import { MUZZLES } from '../src/render/muzzles.js';
 import { ME } from '../src/game/setup.js';
 import { shotFrame } from '../src/render/gun-frames.js';
@@ -200,6 +200,34 @@ test('a bolt runs crooked from one point exactly to the other, with twigs, and i
   // It grows within the first tenth, and its lines are gone after its life.
   assert.ok(boltLines(bolt, 0.05).length < boltLines(bolt, 1).length);
   assert.equal(boltLines(bolt, 4).length, 0);
+});
+
+test('a picture breaks in clumps: a salvaged one from its foot up, a destroyed one at once', () => {
+  let seed = 1;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const picture = { width: 40, height: 80, rgba: new Uint8ClampedArray(40 * 80 * 4).fill(255) };
+  picture.rgba[3] = 0; // but for the corner of it
+  const salvaged: Piece[] = [];
+  breakUp(salvaged, picture, 100, 200, COLLAPSE, random);
+  const cells = new Set(salvaged.map(({ x, y }) => `${x},${y}`));
+  assert.equal(salvaged.length, 20 * 40 - 1);
+  assert.equal(cells.size, salvaged.length); // each piece once
+  assert.ok(salvaged.every(({ x, y }) => x >= 100 && x < 140 && y >= 200 && y < 280));
+  // It falls from rest and lasts up to two and a half seconds, the top longer than the foot.
+  assert.ok(salvaged.every(({ vx, vy, life }) => vx === 0 && vy === 0 && life > 0 && life <= 26));
+  const longest = (from: number) =>
+    Math.max(...salvaged.filter(({ y }) => y >= from && y < from + 8).map(({ life }) => life));
+  assert.ok(longest(200) > 15 && longest(272) < 10, `${longest(200)}, ${longest(272)}`);
+
+  const destroyed: Piece[] = [];
+  breakUp(destroyed, picture, 0, 0, SHRAPNEL, random);
+  assert.ok(destroyed.every(({ life }) => life >= 0.5 && life <= 6.5));
+  // Pieces of a clump fly together: far fewer speeds than pieces.
+  const speeds = new Set(destroyed.map(({ vx, vy }) => `${vx},${vy}`));
+  assert.ok(speeds.size < destroyed.length / 2, `${speeds.size} of ${destroyed.length}`);
 });
 
 test('an Ice Cannon’s smoke blows ten puffs and fades from pale to deep blue-green', () => {

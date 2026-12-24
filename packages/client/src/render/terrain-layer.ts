@@ -25,7 +25,7 @@ import {
   SKY,
   windowSwitched,
 } from './texture-selection.js';
-import { crumble, type Piece } from './shrapnel.js';
+import { FALL, shatter, type Piece } from './shrapnel.js';
 
 /** The frame groups of residence.type: six frames for each of Sun, Thunder, Wind and Rain. */
 const RESIDENCE_FURIES = ['sun', 'thunder', 'wind', 'rain'] as const;
@@ -459,11 +459,12 @@ export class TerrainLayer {
     if (plank) {
       const { texture, spot } = plank;
       const { sx, sy } = project(cell.x, cell.y);
-      crumble(
+      shatter(
         pieces,
         texture,
         sx + TW - 1 - spot.x * texture.width,
         sy + BRIDGE_DROP - spot.y * texture.height,
+        FALL,
       );
     }
   }
@@ -479,7 +480,7 @@ export class TerrainLayer {
     for (let y = rect.y; y < rect.y + rect.h; y++) {
       for (let x = rect.x; x < rect.x + rect.w; x++) {
         const { sx, sy } = project(x, y);
-        crumble(pieces, rock, sx, sy);
+        shatter(pieces, rock, sx, sy, FALL);
       }
     }
   }

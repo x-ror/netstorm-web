@@ -212,6 +212,20 @@ test('the campaign opens on the lessons, at every difficulty', () => {
   assert.ok(others.every((chapter) => chapter.difficulty !== null));
 });
 
+test('the Priests of a tutorial have a quarter of their hit points, those of a mission all', () => {
+  const health = (id: string) =>
+    [ME, 2].map((side) => {
+      const { hp, hpMax } = new Pupil(id).world.priestOf(side) ?? { hp: 0, hpMax: 0 };
+      return [hp, hpMax];
+    });
+  assert.deepEqual(health('tutorial3'), [
+    [25, 25],
+    [25, 25],
+  ]);
+  const mission = createMatchWorld(defs, maps, missions, DEFAULT_OPTIONS);
+  assert.equal(mission.priestOf(ME)!.hpMax, 100);
+});
+
 test('the first tutorial: bridge, a geyser, Storm Power', () => {
   const pupil = new Pupil('tutorial1');
   const { world, tutorial } = pupil;
@@ -318,8 +332,12 @@ test('the third tutorial: the way to the enemy, Energy, his Priest', () => {
   pupil.until('f.', attack);
   pupil.until('g.', attack);
   const golem = pupil.transport('sunwalker')!;
-  pupil.order({ t: 'dropCargo', player: ME, transport: golem.id });
-  pupil.tick();
+
+  if ('carrying' in golem && golem.carrying) {
+    pupil.order({ t: 'dropCargo', player: ME, transport: golem.id });
+    pupil.tick();
+  }
+
   pupil.send(golem.id, enemy);
   pupil.until('h.');
 });

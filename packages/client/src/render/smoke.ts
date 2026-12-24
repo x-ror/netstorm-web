@@ -11,14 +11,14 @@ const PUFFS = 10;
 /** The next puff comes 0.75 to 1 of the interval later. */
 const INTERVAL = 3;
 const LIFE = 100;
-/** A puff starts within 4.5 pixels of the muzzle and drifts at (−1, −1) ± 0.5 a tenth; the
- * original scales the drift by a factor of its own, not read (`?`: 1 here). */
+/** A puff starts within 4.5 pixels of the muzzle and drifts at (−1, −1) ± 0.5 a tenth, on the
+ * map: the original scales it by its zoom (FUN_004116b0). */
 const SPREAD = 4.5;
 const DRIFT = { bias: -1, scatter: 0.5 } as const;
 /** It splits while it has more than 2 tenths to live, once in 3 tenths on average. */
 const SPLIT = { life: 2, every: 3, shorter: 0.8 } as const;
-/** At most this many puffs of one smoke at a time: the original's cap is not read (`?`). */
-const MOST = 300;
+/** At most this many puffs of one smoke at a time (FUN_004ac2f0). */
+const MOST = 200;
 /** Palette 0x4d to 0x58: a dying puff the first, a new one the last. */
 const RAMP = [
   0x366482, 0x3e7691, 0x4d8099, 0x60879f, 0x6694a3, 0x769ca5, 0x79aaa6, 0x7db0b3, 0x81c0b9,

@@ -49,6 +49,9 @@ export interface SkirmishOptions {
   moreGeysers?: boolean;
   /** The first tutorial: the geysers of the homes come up once this many cells of bridge are laid. */
   geysersAfter?: number;
+  /** A tutorial (`tutorialNumber` of a mission's file): its Priests have a quarter of their hit
+   * points. */
+  tutorial?: boolean;
   /** A battle of multiplayer, with its geyser options, which also make the geysers of the start.
    * Left out, a battle of the campaign: the map's geysers and the campaign's rules. */
   multiplayer?: MultiplayerOptions;
