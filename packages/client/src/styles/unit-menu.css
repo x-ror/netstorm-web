@@ -1,0 +1,201 @@
+/* --- the menu of a unit, opened by a right click or a long press */
+/* What a finger does with the thing in hand, clear of the panel on the left and the map's corner. */
+#holdup {
+  position: fixed;
+  left: 50%;
+  top: 62px;
+  z-index: 3;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--ink);
+  color: var(--paper-hi);
+  font-weight: 600;
+}
+#fingers {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+#fingers button {
+  min-width: 96px;
+  min-height: 48px;
+}
+#context {
+  position: fixed;
+  z-index: 4;
+  width: 264px;
+  padding: 0 0 4px;
+  display: grid;
+  animation: context-open 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top left;
+}
+@keyframes context-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #context {
+    animation: none;
+  }
+}
+#context .head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+#context .head b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.25;
+}
+#context .hp-figure {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#context .hp-figure small {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+#context [role="menuitem"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
+}
+#context [role="menuitem"]:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--paper-hi);
+  outline: none;
+}
+#context [role="menuitem"]:active {
+  transform: none;
+}
+#context .cost {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#context [role="menuitem"]:is(:hover, :focus-visible) kbd {
+  color: var(--paper);
+  background: transparent;
+  border-color: rgba(233, 237, 228, 0.4);
+}
+#context .send {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--paper-hi);
+  border-block: 1px solid var(--rule-soft);
+}
+#context .send [role="menuitem"] {
+  justify-content: center;
+  padding: 0 4px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#context .send [role="menuitem"]:disabled {
+  color: var(--ink-soft);
+  background: transparent;
+  opacity: 0.55;
+}
+#context .about {
+  display: grid;
+  gap: 4px;
+  padding: 6px 14px 10px;
+  background: var(--paper-hi);
+  border-block: 1px solid var(--rule-soft);
+}
+#context .about p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+/* An article of the encyclopedia is read in lines of a comfortable length, and scrolled: it gives
+ * way, so that the commands under it stay in the window (EDGE on each side). */
+#context:has(blockquote) {
+  width: 340px;
+  max-height: calc(100dvh - 16px);
+  display: flex;
+  flex-direction: column;
+}
+#context:has(blockquote) > * {
+  flex: none;
+}
+#context .about:has(blockquote) {
+  flex: 0 1 auto;
+  min-height: 120px;
+  gap: 8px;
+  max-height: min(46vh, 400px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The article of a unit, opened from the Knowledge card. */
+.menu-card.known h2:has(.icon) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.article {
+  max-width: 62ch;
+  max-height: min(56vh, 460px);
+  margin-bottom: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.5;
+}
+.menu-card.known .article h3 {
+  margin: 16px 0 4px;
+}
+.article p {
+  margin: 0 0 10px;
+  white-space: pre-line;
+}
+.article blockquote p {
+  margin: 0;
+}
+blockquote {
+  margin: 4px 0 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+}
+blockquote p {
+  font-style: italic;
+}
+.article blockquote {
+  margin: 0 0 12px;
+}
+blockquote footer {
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+/* What destroys sits apart, behind the dashed line of the warm front. */
+#context .harsh {
+  display: grid;
+  margin-top: 12px;
+  border-top: 1px dashed var(--warm);
+}
+#context .danger {
+  color: var(--warm);
+}
+#context .danger:is(:hover, :focus-visible) {
+  background: var(--warm);
+  color: #fff;
+}

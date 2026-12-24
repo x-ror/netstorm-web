@@ -1,0 +1,173 @@
+/* A synoptic weather chart over the storm: the Furies are weather, so the panels are chart
+ * paper with isobars, fronts mark their edges, and the colour of a Fury is the only code. */
+:root {
+  --paper: #e9ede4;
+  --paper-2: #dde3d6;
+  --paper-hi: #f6f8f2;
+  --ink: #2f3d5c;
+  --ink-soft: #55617b;
+  --rule: rgba(47, 61, 92, 0.22);
+  --rule-soft: rgba(47, 61, 92, 0.12);
+  --warm: #c8322a;
+  --cold: #1f5fbf;
+  --sun: #c98a12;
+  --wind: #23887a;
+  --rain: #1f5fbf;
+  --thunder: #7a3fa0;
+  --own: #2f3d5c; /* the player's side is the chart's own ink, not any Fury's colour */
+  --enemy: #c8322a;
+  --good: #2f7d3a;
+  --bad: #c8322a;
+  --low: #8f5f06; /* the original's yellow, dark enough to read on the paper */
+  --storm-sky: #4a4d63;
+  --radius: 2px;
+  --shadow: 0 6px 18px rgba(10, 14, 30, 0.38), 0 1px 2px rgba(10, 14, 30, 0.3);
+  --isobars: repeating-radial-gradient(
+    circle at 112% -30%,
+    transparent 0 26px,
+    rgba(47, 61, 92, 0.075) 26px 27px
+  );
+  /* Front symbols, as the chart draws them: a warm front's half discs, a cold front's teeth. */
+  --warm-front: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='7'%3E%3Cpath d='M4 0a7 7 0 0 0 14 0z' fill='%23c8322a'/%3E%3C/svg%3E");
+  --cold-front: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='7'%3E%3Cpath d='M3 7 10 0l7 7z' fill='%231f5fbf'/%3E%3C/svg%3E");
+  --font: "Golos Text Variable", "Golos Text", system-ui, sans-serif;
+  font-synthesis: none;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--storm-sky);
+  color: var(--ink);
+  font: 13px / 1.4 var(--font);
+  overflow: hidden;
+  touch-action: none;
+}
+::selection {
+  background: var(--ink);
+  color: var(--paper);
+}
+canvas {
+  display: block;
+}
+/* In a battle the mouse and the finger give orders: dragged over the map or the panels, they mark
+ * no text. */
+canvas,
+#topbar,
+#panel,
+#log,
+#minimap,
+#fingers,
+#holdup,
+#context {
+  -webkit-user-select: none;
+  user-select: none;
+}
+b {
+  font-weight: 650;
+}
+.muted {
+  color: var(--ink-soft);
+  font-weight: normal;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+button {
+  padding: 6px 11px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: 500 13px / 1.25 var(--font);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s,
+    transform 0.08s;
+}
+button:hover {
+  border-color: var(--ink);
+  background: #fff;
+}
+button:active {
+  transform: translateY(1px);
+}
+button:focus-visible,
+[role="menu"]:focus-visible {
+  outline: 2px solid var(--warm);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper-hi);
+  font-weight: 650;
+  padding: 9px 20px;
+}
+button.primary:hover {
+  background: #23304c;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 4px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  font: 600 10px / 1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  text-align: center;
+  background: var(--paper-hi);
+}
+button.on kbd {
+  color: var(--paper);
+  background: transparent;
+  border-color: rgba(233, 237, 228, 0.4);
+}
+pre {
+  white-space: pre-wrap;
+  font: 14px / 1.6 var(--font);
+}
+[hidden] {
+  display: none !important;
+}
+/* A chart sheet: paper, isobars, and the teeth of a cold front along its top. */
+.sheet,
+.plate,
+.menu-card,
+#panel .card,
+#context,
+#log,
+#minimap {
+  position: relative;
+  background: var(--isobars), var(--paper);
+  color: var(--ink);
+  border-top: 2px solid var(--cold);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: var(--shadow);
+}
+.plate::before,
+.menu-card::before,
+#panel .card::before,
+#context::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -9px;
+  height: 7px;
+  background: var(--cold-front) 0 0 / 20px 7px repeat-x;
+  pointer-events: none;
+}
