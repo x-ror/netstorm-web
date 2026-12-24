@@ -1,6 +1,9 @@
 /** The battle the computer opponents of the tests play. */
 import assert from 'node:assert/strict';
 import { aiMove, createAiMemory, createSkirmish, TPS, type World } from '../src/index.js';
+import { DIFFICULTY } from '../src/ai/params.js';
+import type { Move } from '../src/ai/skirmish/move.js';
+import { W, H } from '../src/state.js';
 import { read, defs } from './data.js';
 
 export const forts = read('forts') as Record<string, { geysers: [number, number][] }>;
@@ -48,3 +51,23 @@ export function fetched(world: World, x: number, y: number): boolean {
 
   return home() !== null;
 }
+
+/** A move of a side with nothing chosen yet and no enemy about. */
+export const plainMove = (me: number, budget: number): Move => ({
+  me,
+  budget,
+  planned: new Set(),
+  kept: new Set(),
+  altarGround: new Set(),
+  laid: new Set(),
+  commands: [],
+  threat: new Int32Array(W * H),
+  seen: () => true,
+  weight: 0,
+  ritual: false,
+  params: DIFFICULTY.emperor,
+  guns: [],
+  actions: 0,
+  energized: false,
+  usedHands: new Set(),
+});

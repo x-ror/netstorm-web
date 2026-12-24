@@ -8,10 +8,10 @@ import { energyIcons } from '../../rules/energy.js';
 import { TRANSPORTS } from '../../rules/workshops.js';
 import { facesWhenLaid, turns } from '../../rules/aiming.js';
 import { boxOf, sideOf, inLine, inCircle, inArc } from '../../rules/reach.js';
-import { DIRS, W, Terrain, isBridge, MAX_FACING, type Facing, type Building } from '../../state.js';
+import { DIRS, Terrain, isBridge, MAX_FACING, type Facing, type Building } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import { worth } from '../economy.js';
-import { ownBounds, nearby } from './ground.js';
+import { nearby } from './ground.js';
 import {
   UNIT_RADIUS,
   byId,
@@ -20,7 +20,6 @@ import {
   type Target,
   type Mark,
   type View,
-  type Bounds,
 } from './move.js';
 import { stubFor, drop } from './pieces.js';
 import { enemyFlies, batteryFor, batteries, knownShooters } from './sides.js';
@@ -29,6 +28,9 @@ import { enemyFlies, batteryFor, batteries, knownShooters } from './sides.js';
  * UNIT_RADIUS of the head and must itself stand within ENERGY_RANGE of the last Energy; 20 would
  * do by that count, but 18 is what carries the chain to the end on the test map (invented). */
 const GENERATOR_SPACING = 18;
+/** Nearer than this to a Temple or another Generator, one that carries Energy on brings it no
+ * farther: half the spacing (invented). */
+const GENERATOR_GAP = 9;
 /** Air bases the AI keeps, and fence posts: two barriers' worth (invented). */
 const AIR_BASES = 2;
 const FENCE_POSTS = 4;
@@ -152,7 +154,7 @@ export function bestUnit(
   // and never beside Energy that is already there: then the want was for a gun of another Fury.
   // One Generator a move at most, and no guns after it: its Energy comes once it stands.
   if (short) {
-    carryEnergy(world, move, head, target);
+    carryEnergy(world, move, head);
   }
 
   return false;
@@ -169,8 +171,12 @@ export function feed(
   head: { x: number; y: number },
 ): boolean {
   const dark = energyIcons(world, move.me, gun, head.x, head.y).find(({ lit }) => !lit);
+  // One that is still going up may be the Energy wanted: what it lights shows once it stands.
+  const coming = world
+    .buildingsOf(move.me)
+    .some((b) => b.rising > 0 && gives(world, b, head, GENERATOR_SPACING));
 
-  if (move.energized || !dark) {
+  if (move.energized || !dark || coming) {
     return false;
   }
 
@@ -186,17 +192,12 @@ export function feed(
 
 /**
  * Bring Energy toward `head` for a unit to stand there: a Generator at the head, or, where the
- * head is too far from any Energy for a Generator to be built, at the own ground nearest the
- * target that is still within reach of Energy, so the next one comes nearer; and a stub piece off
- * the bridge where the Energy ends and no site is to be had. One Generator a move, never beside
- * Energy that is already there.
+ * head is too far from any Energy for a Generator to be built, where the Energy ends on the way
+ * back from the head over the own ground, so the next one comes nearer; and a stub piece off the
+ * bridge there when no site is to be had. One Generator a move, never beside Energy that is
+ * already there: a heap of them reaches no farther than one.
  */
-export function carryEnergy(
-  world: WorldView,
-  move: Move,
-  head: { x: number; y: number },
-  target: { x: number; y: number },
-): boolean {
+export function carryEnergy(world: WorldView, move: Move, head: { x: number; y: number }): boolean {
   if (move.energized || powered(world, move.me, head, GENERATOR_SPACING)) {
     return false;
   }
@@ -204,8 +205,7 @@ export function carryEnergy(
   let laid = generator(world, move, head);
 
   if (!laid) {
-    const bounds = ownBounds(world, move.me);
-    const site = bounds && poweredHead(world, move.me, target, bounds);
+    const site = energyEnd(world, move.me, head);
     laid = site ? generator(world, move, site) : false;
     const battery = batteryFor(world, move.me);
 
@@ -397,8 +397,11 @@ export function order(
 
 /** A Generator by the head, of the AI's own Fury first. */
 function generator(world: WorldView, move: Move, head: { x: number; y: number }): boolean {
+  const farther = (x: number, y: number) =>
+    powered(world, move.me, { x, y }, GENERATOR_GAP) ? false : undefined;
+
   for (const def of batteries(world, move.me)) {
-    if (place(world, move, def, head).placed) {
+    if (place(world, move, def, head, undefined, UNIT_RADIUS, farther).placed) {
       return true;
     }
   }
@@ -406,62 +409,49 @@ function generator(world: WorldView, move: Move, head: { x: number; y: number })
   return false;
 }
 
-/** The own walkable ground nearest the target that lies within GENERATOR_SPACING of Energy. */
-function poweredHead(
+/** Where the Energy ends on the way to `head`: the first cell within GENERATOR_SPACING of a Temple or
+ * a Generator, walking back from the head over the own ground. */
+function energyEnd(
   world: WorldView,
   me: number,
-  target: { x: number; y: number },
-  bounds: Bounds,
+  head: { x: number; y: number },
 ): { x: number; y: number } | null {
-  let best: { x: number; y: number } | null = null;
-  let bestDistance = Infinity;
-
-  for (let y = bounds.y0; y <= bounds.y1; y++) {
-    for (let x = bounds.x0; x <= bounds.x1; x++) {
-      const d = distance(x, y, target.x, target.y);
-
-      if (
-        d < bestDistance
-        && world.owner[y * W + x] === me
-        && world.walkable(me, x, y)
-        && powered(world, me, { x, y }, GENERATOR_SPACING)
-      ) {
-        best = { x, y };
-        bestDistance = d;
-      }
-    }
-  }
-
-  return best;
+  const way = world.findPath(
+    me,
+    head.x,
+    head.y,
+    ([x, y]) =>
+      world.owner[world.at(x, y)] === me && powered(world, me, { x, y }, GENERATOR_SPACING),
+  );
+  const end = way?.at(-1);
+  return end ? { x: end[0], y: end[1] } : null;
 }
 
 /** Whether the centre of a cell lies within `range` cells of the centre of an own Temple or
- * Generator. Measured as the energy rule measures it, centre to centre with squared distances,
- * and in half cells so that every value is an integer and the result is the same everywhere. */
+ * Generator, one that is still going up as well. */
 function powered(
   world: WorldView,
   me: number,
   at: { x: number; y: number },
   range: number,
 ): boolean {
-  for (const b of world.buildingsOf(me)) {
-    const def = world.def(b.type);
+  return world.buildingsOf(me).some((b) => gives(world, b, at, range));
+}
 
-    if (def.cls !== 'Energy' && def.group !== 'battery') {
-      continue;
-    }
-
-    const dx = 2 * b.x + b.fx - (2 * at.x + 1);
-    const dy = 2 * b.y + b.fy - (2 * at.y + 1);
-
-    const reach = 2 * range; // in half cells, like dx and dy
-
-    if (dx * dx + dy * dy <= reach * reach) {
-      return true;
-    }
-  }
-
-  return false;
+/** Whether a building is a source of Energy within `range` cells. Measured as the energy rule
+ * measures it, centre to centre with squared distances, and in half cells so that every value is an
+ * integer and the result is the same everywhere. */
+function gives(
+  world: WorldView,
+  b: View<Building>,
+  at: { x: number; y: number },
+  range: number,
+): boolean {
+  const def = world.def(b.type);
+  const dx = 2 * b.x + b.fx - (2 * at.x + 1);
+  const dy = 2 * b.y + b.fy - (2 * at.y + 1);
+  const reach = 2 * range; // in half cells, like dx and dy
+  return (def.cls === 'Energy' || def.group === 'battery') && dx * dx + dy * dy <= reach * reach;
 }
 
 /** Lay a unit at the first good spot around a centre, if this move can still afford it. */
