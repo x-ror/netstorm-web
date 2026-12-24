@@ -4,6 +4,7 @@
  */
 import { flies, type UnitDef } from '../../defs.js';
 import { inBlast } from '../../rules/damage.js';
+import { PRIEST_SPEED } from '../../rules/priest.js';
 import {
   DIRS,
   type Transport,
@@ -14,7 +15,7 @@ import {
   Terrain,
 } from '../../state.js';
 import type { WayTo, WorldView } from '../../view.js';
-import { geysersFor } from './ground.js';
+import { geysersFor, nearRect } from './ground.js';
 import { distance, byId, type Move, type View } from './move.js';
 import { place } from './placing.js';
 import { homeOf } from './sides.js';
@@ -203,6 +204,40 @@ function comeHome(
   }
 
   return false;
+}
+
+/**
+ * Call the Priest back from afar to where the captive will be sacrificed, before he is brought: the
+ * bridge may fall behind him, and then there is nobody to close the runes. Through fire too, where
+ * he lives through it. True while he is on his way (invented).
+ */
+export function recallPriest(
+  world: WorldView,
+  move: Move,
+  priest: View<Priest>,
+  to: View<Building>,
+): boolean {
+  if (distance(priest.x, priest.y, to.x, to.y) <= PRIEST_ROAM) {
+    return false;
+  }
+
+  const beside = ([x, y]: readonly [number, number]) => nearRect({ x, y }, to) <= 1;
+  const bound = priest.path.at(-1);
+
+  if (bound && beside(bound)) {
+    return true;
+  }
+
+  const way = world.findPath(move.me, priest.x, priest.y, beside);
+  const end = way?.at(-1);
+  const fire = way?.reduce((sum, [x, y]) => sum + move.threat[world.at(x, y)]!, 0) ?? 0;
+
+  if (!end || fire / PRIEST_SPEED >= priest.hp) {
+    return false;
+  }
+
+  move.commands.push({ t: 'movePriest', player: move.me, x: end[0], y: end[1] });
+  return true;
 }
 
 /**

@@ -6,7 +6,7 @@ import { dropCargo } from './carrying.js';
 import { captiveOf, tickRitual, tooEarly } from './ritual.js';
 import { tickPrayer } from './spells.js';
 
-const PRIEST_SPEED = 1.8; // cells per second
+export const PRIEST_SPEED = 1.8; // cells per second
 // Healing, from Priest.cpp in netstorm.game 10.82: a sixth of the full hit points at a time, at a
 // pace that would restore all of them in 50 s. For the Priest's 100 that is 16 every 8 s.
 const HEAL_PARTS = 6;

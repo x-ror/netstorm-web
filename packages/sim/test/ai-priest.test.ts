@@ -696,3 +696,35 @@ test('the Priest is not called off to an Outpost from the Workshop he is raising
     ['outpost'],
   );
 });
+
+test('with an enemy Priest down to be fetched the own one comes back from afar, and stays', () => {
+  const world = equipWorkshops(mk());
+  const own = world.priestOf(2)!;
+  const altar = world.buildingsOf(2).find((b) => b.type === 'altar')!;
+  // Unowned ground far to the south, joined to the home island: room for an Outpost.
+  world.addIsland(148, 99, 4, 60, 0);
+  world.addIsland(140, 112, 8, 8, 0);
+  world.invalidateTerrain();
+  Object.assign(own, { x: 150, y: 155 });
+  world.players.get(2)!.storm = 5000;
+  world.players.get(2)!.tech.add('outpost');
+  const orders = () => {
+    const commands = aiMove(world.view(), { player: 2, difficulty: 'emperor' });
+    const walk = commands.find((c) => c.t === 'movePriest');
+    return { walk, outpost: commands.some((c) => c.t === 'build' && c.type === 'outpost') };
+  };
+  assert.ok(orders().outpost);
+
+  // The enemy's Priest falls where the side can fetch him: by the time he is brought ours is there.
+  world.priestOf(1)!.state = 'down';
+  Object.assign(world.priestOf(1)!, { x: 150, y: 100 });
+  const { walk, outpost } = orders();
+  assert.ok(!outpost);
+  assert.ok(walk && Math.max(Math.abs(walk.x - altar.x), Math.abs(walk.y - altar.y)) <= altar.fx);
+
+  // A gun by the way keeps him only where he would not live through its fire.
+  world.spawnBuilding('sunarcher', 1, 153, 125);
+  assert.ok(!orders().walk);
+  own.hp = 1000;
+  assert.ok(orders().walk);
+});

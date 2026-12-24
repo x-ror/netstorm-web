@@ -70,7 +70,14 @@ import {
   owned,
   priestBusy,
 } from './sides.js';
-import { collect, newTransport, priestCollect, standApart, transportKinds } from './transports.js';
+import {
+  collect,
+  newTransport,
+  priestCollect,
+  recallPriest,
+  standApart,
+  transportKinds,
+} from './transports.js';
 
 /** Geysers with stock on own ground after which the AI bridges toward the enemy (invented). */
 const ENOUGH_GEYSERS = 3;
@@ -541,7 +548,17 @@ class Turn implements Position {
     }
   }
 
+  /** Whether the ritual is near: an enemy Priest can be fetched, or is in hand already. */
+  private get ritualNear(): boolean {
+    return this.captures && this.sacrifices && (this.catchable || this.held);
+  }
+
   private takeOutpost(): void {
+    // An Outpost is raised far forward, and the Priest is soon wanted at the Altar.
+    if (this.ritualNear) {
+      return;
+    }
+
     buildOutpost(this.world, this.move, this.reached);
     this.because('unowned ground in reach: the Priest raises an Outpost');
   }
@@ -576,6 +593,13 @@ class Turn implements Position {
     const priest = world.priestOf(this.me);
 
     if (!priest || !onFeet(world, priest) || move.ritual || priestBusy(world, move)) {
+      return;
+    }
+
+    const altar = world.buildingsOf(this.me).find((b) => b.type === ALTAR) ?? home;
+
+    if (this.ritualNear && altar && recallPriest(world, move, priest, altar)) {
+      this.because('a captive to come and the Priest far from home: he goes back for the ritual');
       return;
     }
 
