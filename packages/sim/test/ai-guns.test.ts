@@ -65,6 +65,9 @@ test('a unit about to fall is salvaged, and a Workshop below half is Upgraded to
   const workshop = world.buildingsOf(2).find((b) => world.def(b.type).cls === 'Production')!;
   wreck.hp = Math.floor(wreck.hpMax * 0.19);
   sound.hp = Math.ceil(sound.hpMax * 0.21);
+  // An Ice Tower grows back by itself.
+  const tower = world.spawnBuilding('rainblocker', 2, 150, 88);
+  tower.hp = 1;
   // Still being made: it has few hit points yet, and is no wreck.
   const made = world.spawnBuilding('sunarcher', 2, 150, 84);
   Object.assign(made, { hp: 1, rising: 5 });
