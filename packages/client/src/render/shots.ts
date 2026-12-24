@@ -15,6 +15,7 @@ import {
 import type { EffectsLayer } from './effects-layer.js';
 import { footprintOf, middle, type BuildingView, type EntityView } from './entity-view.js';
 import type { Figures, Stood } from './figures.js';
+import { groundUnder } from './flight.js';
 import { MUZZLES } from './muzzles.js';
 import type { Nimbians } from './nimbians.js';
 import { project, TH, TW, type Point } from './projection.js';
@@ -226,9 +227,9 @@ export class Shots {
       return;
     }
 
-    const [asideX, asideY] = this.figures.apart(bomber);
+    const [east, south] = groundUnder(bomber.type);
     const { x, y } = middle(bomber, world);
-    const under = { x: x + asideX * TW, y: y + asideY * TH };
+    const under = { x: x + east * TW, y: y + south * TH };
     this.launches.push({
       shooter: bomber.type,
       from: { x: under.x, y: under.y - BOMB_DROP },
@@ -297,6 +298,11 @@ export class Shots {
   ): Point {
     // A shot into a hostile force field flies to the cell where it meets the field.
     const hit = shot.blocked ? undefined : target;
+
+    if (hit?.kind === 'flyer') {
+      return this.figures.bodyOf(hit);
+    }
+
     const foot = hit && footprintOf(hit);
     const [x, y] = nearSide(shot.x, shot.y, foot?.w ?? 1, foot?.h ?? 1, facing);
     const { sx, sy } = project(x, y);

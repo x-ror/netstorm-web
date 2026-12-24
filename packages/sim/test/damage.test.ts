@@ -4,7 +4,7 @@ import { World, TPS } from '../src/index.js';
 import { ARM_BUILT, discSpin } from '../src/rules/guns.js';
 import { REGROW_TICKS } from '../src/rules/construction.js';
 import { defs } from './data.js';
-import { aimed, mk, seconds, land } from './shooting.js';
+import { aimed, mk, seconds, land, run } from './shooting.js';
 
 test('a missile lands after its flight, survives a save and outlives its gun', () => {
   const world = mk();
@@ -367,4 +367,27 @@ test('a Crossbow turns to its target, a bearing in 0.1 s, before it fires', () =
   assert.equal(world.shots.length, 0);
   world.step();
   assert.equal(world.shots.length, 1);
+});
+
+test('a missile finds its target behind a Tower it went round while the cannon charged', () => {
+  const world = mk();
+  world.addIsland(0, 0, 160, 100, 2);
+  const tower = world.spawnBuilding('windblocker', 1, 60, 47, 1);
+  const golem = world.spawnTransport('sunwalker', 1, 63, 48);
+  world.spawnBuilding('thundercannon', 2, 100, 50, 3);
+  golem.path = [
+    [63, 47],
+    [62, 46],
+    [61, 46],
+    [60, 46],
+    [59, 47],
+    [58, 48],
+  ];
+  run(world, 6);
+  assert.ok(golem.hp <= 0 && golem.x < tower.x);
+  assert.equal(tower.hp, tower.hpMax);
+  // One that was there before the charge began is safe: the cannon takes the Tower.
+  const safe = world.spawnTransport('sunwalker', 1, 57, 48);
+  run(world, 20);
+  assert.equal(safe.hp, safe.hpMax);
 });

@@ -6,9 +6,9 @@ import { flies, type DefTable, type UnitDef } from '../defs.js';
 import { FACINGS, type Building, type Entity, type Facing } from '../state.js';
 import type { World } from '../world.js';
 
-import { liesBetween } from './fences.js';
+import { liesBetween, type Rect } from './fences.js';
 import { skims } from './movement.js';
-import { hitBox, nearness, inLine, inArc, inCircle, footOf } from './reach.js';
+import { hitBox, nearness, inLine, inArc, inCircle, footOf, markOf, boxOf } from './reach.js';
 
 /** The Sun Cannon "will rotate itself to target an enemy"; other cannons keep their orientation. */
 function selfAiming(def: UnitDef): boolean {
@@ -54,7 +54,7 @@ function passes(
   const [gx, gy] = centre2(gun);
   const [tx, ty] = centre2(tower);
   const far = ((tx - gx) * (tx - gx) + (ty - gy) * (ty - gy)) / CENTRE_SCALE;
-  const box = hitBox(defOf(world, target), target);
+  const box = trueBox(world, target);
 
   if (def.group === 'cannon') {
     return (
@@ -68,7 +68,7 @@ function passes(
     && far < nearness(def, gun.x, gun.y, box, target.kind === 'flyer')
     && inRadius(world, gun, def, tower)
     && aimsAt(world, gun, tower)
-    && liesBetween(gun, target, tower)
+    && liesBetween(gun, markOf(world, target), tower)
   );
 }
 
@@ -90,6 +90,12 @@ export function centre2(e: Entity): [number, number] {
   return [e.x + e.x + width - 1, e.y + e.y + height - 1];
 }
 
+/** The same of what is aimed at, where it truly is: a flyer over its target, not on it. */
+export function aim2(world: World, target: Entity): [number, number] {
+  const { x, y, fx = 1, fy = 1 } = markOf(world, target);
+  return [x + x + fx - 1, y + y + fy - 1];
+}
+
 /** The squares of doubled lengths are four times the squares. */
 const CENTRE_SCALE = 4;
 
@@ -102,7 +108,7 @@ export function airborne(world: World, e: Entity): boolean {
 function aimsAt(world: World, b: Building, target: Entity): boolean {
   // The Vander Tower shoots at flyers only, and nothing can shoot down a Dust Devil. The Crossbow
   // shoots into its arc at both: "Crossbows can once again target air units" (DevLog 10.81 V1).
-  if (b.type === CROSSBOW && !inArc(world.def(b.type), b.x, b.y, b.facing, target)) {
+  if (b.type === CROSSBOW && !inArc(world.def(b.type), b.x, b.y, b.facing, markOf(world, target))) {
     return false;
   }
 
@@ -221,12 +227,17 @@ function* about(world: World, b: Building, def: UnitDef): Generator<Entity> {
 
 function inRadius(world: World, b: Building, def: UnitDef, target: Entity): boolean {
   const range = airborne(world, target) ? def.airRange || def.range : def.range;
-  return inCircle(def, b.x, b.y, range, hitBox(defOf(world, target), target));
+  return inCircle(def, b.x, b.y, range, trueBox(world, target));
 }
 
 /** The definition of whatever a gun may fire at. */
 function defOf(world: World, e: Entity): UnitDef {
   return world.def('type' in e ? e.type : 'priest');
+}
+
+/** The box a target is hit in by what fires all around: in the air, where it flies. */
+function trueBox(world: World, e: Entity): Rect {
+  return boxOf(markOf(world, e), defOf(world, e).height);
 }
 
 /** Whether a cannon that faces this way hits a target where it is. */
@@ -310,7 +321,7 @@ function radiusTarget(world: World, b: Building, def: UnitDef): Entity | null {
       continue;
     }
 
-    const near = nearness(def, b.x, b.y, hitBox(defOf(world, e), e), e.kind === 'flyer');
+    const near = nearness(def, b.x, b.y, trueBox(world, e), e.kind === 'flyer');
 
     if (near < far) {
       best = e;

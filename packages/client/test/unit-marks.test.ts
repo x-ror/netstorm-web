@@ -130,8 +130,7 @@ test('a flyer shows the time it has left, a Whirligig none on its way home', () 
     [0, 0, 1, 1, 0],
   );
   assert.equal(fuel()[0], 0x7d2f28);
-  flyer.px = flyer.hx;
-  flyer.py = flyer.hy;
+  [flyer.px, flyer.py] = [flyer.hx + 200, flyer.hy - 250]; // its place over the base
   flyer.cooldown = 25; // five of its six seconds on the base fill it up
   assert.deepEqual(fuel(), [0xe2b952, 0.5]);
   flyer.cooldown = 55;

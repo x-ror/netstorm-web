@@ -14,6 +14,7 @@ import {
   dropCargo,
   type Carrier,
 } from './carrying.js';
+import { CLIMB_CELLS, climbTicks } from './reach.js';
 import { cast, arriveAtObelisk, loseSpell } from './spells.js';
 
 const MOVE_SCALE = 100; // fixed-point progress needed to enter the next cell
@@ -117,17 +118,10 @@ export function advance(world: World, e: Transport | Priest, speed: number): boo
   return true;
 }
 
-/** Cells an Aerial Transport rises before it flies and sinks before it lands: an altitude of 44 at
- * 11 a cell (BalloonProcess, FUN_004acce0). Every trip ends landed. */
-const CLIMB_CELLS = 4;
 /** A cannon still hits an Aerial Transport that is no more than ten up (FUN_004811e0): one that
  * stands, or is in the first or the last of the eleven steps it rises by. */
 const CANNON_CEILING = 10;
 const CLIMB_STEP = 11;
-
-function climbTicks(speed: number): number {
-  return Math.max(1, Math.round((CLIMB_CELLS / speed) * TPS));
-}
 
 /** Whether an Aerial Transport is so low that a cannon can hit it. */
 export function skims(world: WorldView, t: DeepReadonly<Transport>): boolean {

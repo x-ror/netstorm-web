@@ -132,11 +132,17 @@ export function entityAt(world: WorldView, x: number, y: number, viewer: number)
     }
 
     // What is in the air is picked where it is seen, and it is over all that stands there.
-    const up = 'type' in entity ? Math.round(overhead(entity, world.def(entity.type).speed)) : 0;
+    const seen = 'type' in entity ? overhead(entity, world.def(entity.type).speed) : null;
+    const [east, south] = seen ?? [0, 0];
     const foot = entity.kind === 'transport' ? footOf(world.def(entity.type), entity) : entity;
-    const distance = Math.max(foot.x - x, x - entity.x, foot.y - up - y, y - entity.y + up);
+    const distance = Math.max(
+      foot.x + east - x,
+      x - entity.x - east,
+      foot.y + south - y,
+      y - entity.y - south,
+    );
 
-    if (entity.kind !== 'building' && distance <= (up > 0 ? 1 : 0)) {
+    if (entity.kind !== 'building' && distance <= (seen ? 1 : 0)) {
       return entity;
     }
 

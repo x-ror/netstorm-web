@@ -4,7 +4,7 @@
  * sent from bend to bend of such a way. Invented, as our opponent is.
  */
 import { CROSSBOW } from '../unit-types.js';
-import { boxOf, inArc, inCircle } from '../rules/reach.js';
+import { boxOf, inArc, inCircle, CLIMB_CELLS } from '../rules/reach.js';
 import { H, W, type Building } from '../state.js';
 import { airLine } from '../spatial/pathfinding.js';
 import type { DeepReadonly, WorldView } from '../view.js';
@@ -68,9 +68,12 @@ export function airThreat(
     const cx = b.x + (b.fx >> 1);
     const cy = b.y + (b.fy >> 1);
 
-    for (let y = Math.max(0, cy - range); y <= Math.min(H - 1, cy + range + SPAN); y++) {
+    // In the air a transport is found so many cells north of the one it is over.
+    const south = Math.min(H - 1, cy + range + SPAN + CLIMB_CELLS);
+
+    for (let y = Math.max(0, cy - range); y <= south; y++) {
       for (let x = Math.max(0, cx - range); x <= Math.min(W - 1, cx + range + SPAN); x++) {
-        const mark = { x: x + 1 - SPAN, y: y + 1 - SPAN, fx: SPAN, fy: SPAN };
+        const mark = { x: x + 1 - SPAN, y: y + 1 - SPAN - CLIMB_CELLS, fx: SPAN, fy: SPAN };
 
         if (
           inCircle(def, b.x, b.y, range, boxOf(mark, 0))

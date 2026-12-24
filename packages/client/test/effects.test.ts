@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { altitude } from '@netstorm/sim';
 import { slimUnits } from '../src/game/unit-data.js';
 import { burn, burners, rise, sparkColour, streaksOf, type Spark } from '../src/render/burning.js';
 import { breakUp, COLLAPSE, scatter, SHRAPNEL, type Piece } from '../src/render/shrapnel.js';
@@ -8,7 +9,7 @@ import { MUZZLES } from '../src/render/muzzles.js';
 import { ME } from '../src/game/setup.js';
 import { shotFrame } from '../src/render/gun-frames.js';
 import { SLOT_COUNTS } from '../src/render/slots.js';
-import { altitude, bodyUp, hang, overhead, shade, spread } from '../src/render/flight.js';
+import { bodyUp, flyerBody, groundUnder, overhead, shade } from '../src/render/flight.js';
 import { FAST, Growth } from '../src/render/growth.js';
 import { boltLines, makeBolt } from '../src/render/lightning.js';
 import { blow, makeSmoke, puffColour } from '../src/render/smoke.js';
@@ -246,35 +247,22 @@ test('an Ice Cannon’s smoke blows ten puffs and fades from pale to deep blue-g
   assert.equal(puffColour(0), 0x366482);
 });
 
-test('what flies hangs over its place, and its shadow stays on the ground', () => {
+test('what flies is drawn over the ground, and its shadow stays there', () => {
   const world = skirmish();
   const near = (a: readonly number[], b: readonly number[]) =>
     a.forEach((v, i) => assert.ok(Math.abs(v - b[i]!) < 1e-6, `${a} is not ${b}`));
   const base = world.spawnBuilding('sunaviary', ME, 60, 60);
   const flyer = world.spawnFlyer('sunflyer', ME, base);
-  // A Whirligig leaves its base at the height it rose to, then climbs to its place over it.
-  near(hang(flyer, undefined, 0, 2), [1.95, -1.5]);
-  assert.ok(hang(flyer, [1.95, -1.5], 0, 2)[1] < -1.5);
-  near(hang(flyer, [2, -2.6], 0, 2), [2, -2.5]);
-  // On its way to a target it gains the rest evenly: halfway there it is halfway up.
-  flyer.target = base.id;
-  let at = hang(flyer, [2, -2.5], 10, 2);
-
-  for (let left = 9.8; left > 5; left -= 0.2) {
-    at = hang(flyer, at, left, 2);
-  }
-
-  assert.ok(Math.abs(at[1] + 3.25) < 0.05, `${at[1]}`);
-  near(hang(flyer, at, 0.1, 20), [2, -4]);
-  // Its shadow lies half a cell north of the target's middle.
-  near([2 + shade(flyer, 4)[0], -4 + shade(flyer, 4)[1]], [1.4, -0.5]);
-  // Over a building the first is a cell farther north, the next two west and east of it.
-  near(hang(flyer, at, 0.1, 20, spread(base, 0)), [2, -5]);
-  near(hang(flyer, at, 0.1, 20, spread(base, 1)), [1, -3]);
-  near(hang(flyer, at, 0.1, 20, spread(base, 2)), [3, -3]);
-  near(spread(world.spawnTransport('sunwalker', ME, 50, 40), 0), [0, 0]);
-  // A Dust Devil spins on the ground itself.
-  near(hang(world.spawnFlyer('windflyer', ME, base), undefined, 0, 3), [0, 0]);
+  // A Whirligig strikes from two cells east and four north, and its bombs fall on the target.
+  near(groundUnder('sunflyer'), [-2, 4]);
+  near(groundUnder('windflyer'), [0, 0]);
+  // Its shadow lies half a cell north of the target's middle, its body over it.
+  near([2 + shade(flyer, 0)[0], -4 + shade(flyer, 0)[1]], [1.4, -0.5]);
+  near(flyerBody('sunflyer'), [-2, -1.5]);
+  // It is picked where its body is seen.
+  [flyer.x, flyer.y] = [70, 40];
+  assert.equal(entityAt(world.view(), 68, 38, ME)?.id, flyer.id);
+  assert.notEqual(entityAt(world.view(), 72, 42, ME)?.id, flyer.id);
 
   const balloon = world.spawnTransport('sunballoon', ME, 40, 40);
   assert.equal(altitude(balloon, 2), 0);
@@ -287,7 +275,7 @@ test('what flies hangs over its place, and its shadow stays on the ground', () =
   near(shade(balloon, 4), [2.1, 3.7]);
   assert.equal(bodyUp(0), 0);
   // It is picked where it is seen, not where its shadow lies.
-  const up = Math.round(overhead(balloon, 2));
-  assert.equal(entityAt(world.view(), 40, 40 - up, ME)?.id, balloon.id);
+  const [, up] = overhead(balloon, 2)!;
+  assert.equal(entityAt(world.view(), 40, 40 + up, ME)?.id, balloon.id);
   assert.notEqual(entityAt(world.view(), 40, 40, ME)?.id, balloon.id);
 });

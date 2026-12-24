@@ -112,10 +112,9 @@ export function createWorldRenderer(options: StageOptions) {
 
       const stands = figures.standing(unit);
       const foot = unit.kind === 'transport' ? footOf(world.def(unit.type), unit) : unit;
-      const up = figure.hang?.[1] ?? 0;
       return {
         x: figure.sprite.x - stands.x - ((unit.x - foot.x) * TW) / 2,
-        y: figure.sprite.y - stands.y - ((unit.y - foot.y) * TH) / 2 - up * TH,
+        y: figure.sprite.y - stands.y - ((unit.y - foot.y) * TH) / 2 + figure.up * TH,
       };
     },
     /** The cell of the map a unit was on when it last stood. */

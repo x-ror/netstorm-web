@@ -546,6 +546,7 @@ test('a Whirlibase lights its windows, opens under the Whirligig and closes behi
   const gig = world.spawnFlyer('sunflyer', ME, base);
   gig.returning = true;
   gig.cooldown = 4;
+  [gig.px, gig.py] = [gig.hx + 200, gig.hy - 250];
   assert.deepEqual(show(300, 0), [30, null]);
   gig.px += 100;
   assert.deepEqual(show(301, 0), [0, null]);

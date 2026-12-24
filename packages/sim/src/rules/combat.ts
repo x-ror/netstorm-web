@@ -12,7 +12,7 @@ import type { UnitDef } from '../defs.js';
 import { TPS, type Building, type Shot, type Entity } from '../state.js';
 import type { World } from '../world.js';
 import { dissolveAlong } from './acid.js';
-import { lockedTarget, acquire, centre2, airborne, targetable } from './aiming.js';
+import { lockedTarget, acquire, centre2, aim2, airborne, targetable } from './aiming.js';
 import { shakeBridges } from './bridge-decay.js';
 import { regrow, REGROW_TICKS, construct } from './construction.js';
 import { removeBuilding, explode, damage } from './damage.js';
@@ -35,6 +35,7 @@ import {
   bearingTo,
   THUNDER_CANNON_FIRE,
 } from './guns.js';
+import { markOf } from './reach.js';
 import { missileTicks, land } from './shots.js';
 import { tickUpgrade } from './workshops.js';
 
@@ -164,13 +165,13 @@ function tickGun(world: World, b: Building, def: UnitDef): void {
     b.lastHit = world.tick;
   }
 
-  if (!makesReady(b, target)) {
+  if (!makesReady(world, b, target)) {
     fire(world, b, def, target);
   }
 }
 
 /** Whether a gun has to turn to its target first, or begin its burst; its cooldown is how long. */
-function makesReady(b: Building, target: Entity): boolean {
+function makesReady(world: World, b: Building, target: Entity): boolean {
   // The Sun Cannon turns before it fires: its barrel goes down, round and up again, 0.2 s a frame.
   if (b.type === SUN_CANNON) {
     const from = b.barrel < 0 ? SUN_CANNON_FLAT : b.barrel;
@@ -185,7 +186,7 @@ function makesReady(b: Building, target: Entity): boolean {
   // The Crossbow turns to the bearing nearest its target first, 0.1 s a bearing.
   if (b.type === CROSSBOW) {
     const [gx, gy] = centre2(b);
-    const [tx, ty] = centre2(target);
+    const [tx, ty] = aim2(world, target);
     const goal = crossbowBearing(compassTo(gx, gy, tx, ty));
     const from = b.barrel < 0 ? b.facing * CROSSBOW_PER_FACING : b.barrel;
     const steps = ringSteps(from, goal, CROSSBOW_BEARINGS.length);
@@ -209,11 +210,12 @@ function makesReady(b: Building, target: Entity): boolean {
 }
 
 function fire(world: World, b: Building, def: UnitDef, target: Entity): void {
-  const { interval, release } = cycleOf(b, def, target);
+  const { interval, release } = cycleOf(world, b, def, target);
   b.cooldown = interval;
   // A shot into a hostile force field flies to the field and is spent there.
   // Lightning is no missile and does not ask for one (FUN_0047c130 does, when it throws).
-  const field = LIGHTNING.has(b.type) ? null : fieldStop(world, b, target);
+  const mark = markOf(world, target);
+  const field = LIGHTNING.has(b.type) ? null : fieldStop(world, b, mark);
   const [x, y] = field ?? [target.x, target.y];
   const leave = world.tick + release;
   const shot: Shot = {
@@ -222,7 +224,7 @@ function fire(world: World, b: Building, def: UnitDef, target: Entity): void {
     x,
     y,
     leave,
-    land: leave + missileTicks(b, field ? { kind: 'cell', x, y } : target),
+    land: leave + missileTicks(b, field ? { x, y } : mark),
     blocked: field !== null,
     ricochet: false,
   };
@@ -237,10 +239,15 @@ function fire(world: World, b: Building, def: UnitDef, target: Entity): void {
 
 /** Ticks a gun takes over one shot, and how far into them its missile leaves. The Thunder Cannon
  * charges first; the Disc Thrower's arm spins round about four times before it throws. */
-function cycleOf(b: Building, def: UnitDef, target: Entity): { interval: number; release: number } {
+function cycleOf(
+  world: World,
+  b: Building,
+  def: UnitDef,
+  target: Entity,
+): { interval: number; release: number } {
   if (b.type === DISC_THROWER) {
     const [gx, gy] = centre2(b);
-    const [tx, ty] = centre2(target);
+    const [tx, ty] = aim2(world, target);
     // A spin starts from the slot the last one left the arm on, as the original's does.
     const spin = discSpin(b.barrel < 0 ? ARM_BUILT : b.barrel, bearingTo(gx, gy, tx, ty));
     b.barrel = spin.rest;
