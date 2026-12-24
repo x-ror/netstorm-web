@@ -11,6 +11,7 @@ import type { AiMemory } from '../memory.js';
 import { nearRect, farRect, besideReached, within } from './ground.js';
 import { distance, type View, type Target, type Move } from './move.js';
 import { knownShooters, centre, homeOf, captorOf } from './sides.js';
+import { covers } from './placing.js';
 import { openSky } from './sky.js';
 
 /** Cells of sky a new siege point may save for each cell it lies from the last one: the arm
@@ -269,7 +270,9 @@ export function bridgeTargets(
 
   // With no Temple to go for, whoever holds the own Priest comes first: nobody else raises an Altar
   // or a Temple, and he is free once his captor or the Altar he is on is gone.
-  const holder = enemies.some((t) => t.temple) ? undefined : captorOf(world, me);
+  const holder = enemies.some((t) => t.temple)
+    ? undefined
+    : (captorOf(world, me) ?? (enemies.length ? undefined : pinnedBy(world, move)));
   const nearest: Target[] = holder
     ? [{ x: holder.x, y: holder.y, enemy: true }]
     : enemies.sort(byDistance).slice(0, 1);
@@ -311,6 +314,22 @@ export function bridgeTargets(
       && (world.terrain[world.at(at.x, at.y)] === Terrain.Sky || !within(world, reached, at)),
   );
   return [...lost.map(({ x, y }) => ({ x, y, enemy: false, cutOff: true })), ...list];
+}
+
+/** The enemy gun nearest the own Priest of those that keep him down: with nothing left of the enemy
+ * to go for, his captive still waits on the Altar for a Priest who never gets up under it. */
+function pinnedBy(world: WorldView, move: Move): { x: number; y: number } | undefined {
+  const priest = world.priestOf(move.me);
+
+  if (priest?.state !== 'down') {
+    return undefined;
+  }
+
+  const far = (b: View<Building>) => distance(b.x, b.y, priest.x, priest.y);
+  const [gun] = move.guns
+    .filter((b) => covers(world, b, priest))
+    .sort((a, b) => far(a) - far(b) || a.id - b.id);
+  return gun && centre(gun);
 }
 
 /** Whether a Priest is chained on an own or an ally's Altar: he is taken already, and bridges and

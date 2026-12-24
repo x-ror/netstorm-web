@@ -22,7 +22,7 @@ import {
   type View,
 } from './move.js';
 import { stubFor, drop } from './pieces.js';
-import { enemyFlies, batteryFor, batteries, knownShooters } from './sides.js';
+import { enemyFlies, batteryFor, batteries, groundDps, knownShooters } from './sides.js';
 
 /** Cells between the Generators that carry Energy along a bridge: a Generator is laid within
  * UNIT_RADIUS of the head and must itself stand within ENERGY_RANGE of the last Energy; 20 would
@@ -33,11 +33,107 @@ const GENERATOR_SPACING = 18;
 const GENERATOR_GAP = 9;
 /** Air bases the AI keeps, and fence posts: two barriers' worth (invented). */
 const AIR_BASES = 2;
+/** Air bases a hoard raises where no gun has a place to hit the enemy from (invented). */
+const HOARD_BASES = 16;
 const FENCE_POSTS = 4;
+/** Cells from a place without Energy within which a Generator still reaches it, whichever way it
+ * lies: ENERGY_RANGE over the square root of two. */
+const FEED_RADIUS = 21;
 /** How far apart the AI sets the two posts of a barrier: the widest that fits, down to posts that
  * nearly touch (invented). */
 const POST_GAP_MAX = 12;
 const POST_GAP_MIN = 4;
+
+/**
+ * A gun wherever the rules let it stand and hit one of the marks, however far from the own bridge
+ * head: bridges of both sides fill the sky about a home in the end, and the few cells left are
+ * seldom by the head. Out of the enemy's fire first, then nearest the mark. An air base when no gun
+ * has a place, and Energy toward a place that lacks nothing else.
+ */
+export function seatInReach(world: WorldView, move: Move, marks: readonly Mark[]): boolean {
+  const known = [...world.players.get(move.me)!.tech]
+    .map((id) => world.defs.get(id))
+    .filter((def): def is Readonly<UnitDef> => def !== undefined && def.level > 0)
+    .filter((def) => def.cost <= move.budget && !move.laid.has(def.id));
+  const guns = known
+    .filter((def) => groundDps(def) > 0 && def.range > 0 && def.group !== 'fence')
+    .sort((a, b) => worth(b) - worth(a) || byId(a, b));
+  const flown = world
+    .buildingsOf(move.me)
+    .filter((b) => world.def(b.type).group === 'aviary').length;
+  const bases = known
+    .filter((def) => def.group === 'aviary' && flown < HOARD_BASES)
+    .sort((a, b) => b.range - a.range || byId(a, b));
+  // A place of each type that lacks Energy alone; what lights one lights the rest about it.
+  const dark = new Map<string, { def: Readonly<UnitDef>; x: number; y: number }>();
+
+  for (const def of [...guns, ...bases]) {
+    const seats = marks.flatMap((mark) => seatsFor(world, move, def, mark));
+    seats.sort((a, b) => a.threat - b.threat || a.far - b.far || a.y - b.y || a.x - b.x);
+
+    for (const { x, y, facing } of seats) {
+      const command = {
+        t: 'build',
+        player: move.me,
+        type: def.id,
+        x,
+        y,
+        ...(facing === undefined ? {} : { facing }),
+      } as const;
+      const error = world.canBuild(command);
+
+      if (error === null && clearOfBridges(world, def, x, y, move)) {
+        order(world, move, def, command);
+        move.actions++;
+        return true;
+      }
+
+      if (error === 'no energy') {
+        dark.set(def.id, dark.get(def.id) ?? { def, x, y });
+      } else if (error !== null && !OF_THE_CELL.has(error)) {
+        break;
+      }
+    }
+  }
+
+  return [...dark.values()].some((seat) => feed(world, move, seat.def, seat, FEED_RADIUS));
+}
+
+/** Refusals that speak of the cell and not of the type: another cell may do. */
+const OF_THE_CELL: ReadonlySet<CommandError> = new Set([
+  'blocked',
+  'not connected',
+  'workshop cut off',
+]);
+
+/** The cells a unit of a type hits the mark from, an air base the ones its flyers reach it from. */
+function seatsFor(
+  world: WorldView,
+  move: Move,
+  def: Readonly<UnitDef>,
+  mark: Mark,
+): { x: number; y: number; facing: Facing | undefined; threat: number; far: number }[] {
+  const seats = [];
+  const reach = Math.ceil(def.range) + UNIT_RADIUS;
+
+  for (let y = Math.max(0, mark.y - reach); y <= mark.y + reach; y++) {
+    for (let x = Math.max(0, mark.x - reach); x <= mark.x + reach; x++) {
+      if (!world.inside(x, y)) {
+        continue;
+      }
+
+      const far = Math.max(Math.abs(x - mark.x), Math.abs(y - mark.y));
+      const facing =
+        def.group === 'aviary' ? far <= def.range && undefined : reaches(def, x, y, mark);
+
+      if (facing !== false) {
+        seats.push({ x, y, facing, threat: Number(move.threat[world.at(x, y)]! > 0), far });
+      }
+    }
+  }
+
+  return seats;
+}
 
 /** A shooter by the bridge head, facing the target; or a Generator there when energy is short. */
 export function bestUnit(
@@ -169,6 +265,7 @@ export function feed(
   move: Move,
   gun: Readonly<UnitDef>,
   head: { x: number; y: number },
+  radius = UNIT_RADIUS,
 ): boolean {
   const dark = energyIcons(world, move.me, gun, head.x, head.y).find(({ lit }) => !lit);
   // One that is still going up may be the Energy wanted: what it lights shows once it stands.
@@ -185,7 +282,8 @@ export function feed(
       ? batteryFor(world, move.me)
       : batteries(world, move.me).find((def) => def.theme === dark.fury);
 
-  move.energized = battery !== undefined && place(world, move, battery, head).placed;
+  move.energized =
+    battery !== undefined && place(world, move, battery, head, undefined, radius).placed;
   move.actions += move.energized ? 1 : 0;
   return move.energized;
 }

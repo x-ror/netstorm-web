@@ -10,6 +10,7 @@ import {
   type World,
   type Difficulty,
 } from '../src/index.js';
+import { inBlast } from '../src/rules/damage.js';
 import { siteError } from '../src/rules/sites.js';
 import { equipWorkshops } from './workshops.js';
 import { defs } from './data.js';
@@ -372,13 +373,13 @@ test('the Priest collects by ways out of fire, and near home while there are tra
 /** Side 2 without its Altar and its Sun Workshop, whose ground is a yard of its own, and with a Disc
  * Thrower on every other cell of the rest of its ground, and of the yard as well where it is not
  * left `open`. The yard has room inside its rim for one Altar or one Workshop, not for both. */
-function crowded(open: boolean): World {
+function crowded(open: boolean, fallen = ['sunfactory', 'altar']): World {
   const world = equipWorkshops(mk());
   const shop = world.buildingsOf(2).find((b) => b.type === 'sunfactory')!;
   const [left, top, width, height] = [shop.x - 2, shop.y - 2, shop.fx + 4, shop.fy + 4];
   world.addIsland(left, top, width, height, 2);
 
-  for (const b of [shop, world.buildingsOf(2).find((other) => other.type === 'altar')!]) {
+  for (const b of world.buildingsOf(2).filter((other) => fallen.includes(other.type))) {
     b.hp = 0;
   }
 
@@ -428,6 +429,36 @@ test('with a captive in hand and no room for an Altar, guns by the Temple make w
 
   assert.ok(world.buildingsOf(2).some((b) => b.type === 'altar'));
   assert.ok(world.buildingsOf(2).filter((b) => b.type !== 'sunarcher').length > kept);
+});
+
+test('a rich side with no room for a Workshop it lacks salvages guns for it, and raises it', () => {
+  const world = crowded(false, ['sunfactory']);
+  const player = world.players.get(2)!;
+  const shops = () => world.buildingsOf(2).filter((b) => b.type.endsWith('factory')).length;
+  const memory = createAiMemory();
+  const move = () => aiMove(world.view(), { player: 2, difficulty: 'emperor' }, memory);
+  const before = shops();
+  // Without a hoard its guns are worth more to it than the room.
+  player.storm = 1500;
+  assert.ok(!move().some((c) => c.t === 'salvage'));
+  player.storm = 50_000;
+
+  for (let i = 0; i < 20 && shops() === before; i++) {
+    const orders = move();
+
+    for (const order of orders) {
+      const gone = order.t === 'salvage' ? world.entities.get(order.target) : undefined;
+      assert.ok(gone?.kind !== 'building' || !gone.type.endsWith('factory'));
+    }
+
+    world.step(orders);
+
+    for (let tick = 1; tick < 2 * TPS; tick++) {
+      world.step();
+    }
+  }
+
+  assert.equal(shops(), before + 1);
 });
 
 test('where one site is left by the Temple, another Workshop does not take it from the Altar', () => {
@@ -513,6 +544,39 @@ test('with nothing to build the Priest carries crystals from a safe geyser, unle
   // Sent, he is left to his work.
   world.step([order]);
   assert.equal(sent({}), undefined);
+});
+
+test('with nothing to do the Priest waits outside the blast of his Temple, and under fire stands', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 0;
+  const temple = world.templeOf(2)!;
+  const priest = world.priestOf(2)!;
+  [priest.x, priest.y] = [temple.x + 2, temple.y + temple.fy]; // where he hands in a crystal
+  const sent = () =>
+    aiMove(world.view(), { player: 2, priestCollects: false }).find((c) => c.t === 'movePriest');
+  assert.ok(inBlast(world, temple, priest));
+  const order = sent();
+  assert.ok(order?.t === 'movePriest');
+  world.step([order]);
+
+  for (let i = 0; i < 5 * TPS; i++) {
+    world.step();
+  }
+
+  assert.deepEqual([priest.x, priest.y], [order.x, order.y]);
+  assert.ok(!inBlast(world, temple, priest));
+  assert.equal(sent(), undefined);
+
+  // A gun that reaches him there does not move him.
+  world.spawnBuilding('sunarcher', 1, priest.x + 4, priest.y);
+  assert.ok(threatMap(world.view(), 2)[world.at(priest.x, priest.y)]! > 0);
+  assert.equal(sent(), undefined);
+
+  // The Temple gone, he is still up, and can raise another.
+  temple.hp = 0;
+  world.step();
+  assert.equal(world.templeOf(2), undefined);
+  assert.equal(priest.state, 'normal');
 });
 
 test('the Priest beside the Altar of a chained captive stays there and does not go collecting', () => {

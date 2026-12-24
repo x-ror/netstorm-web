@@ -17,7 +17,7 @@ import {
   type Priest,
 } from '../../state.js';
 import type { WorldView } from '../../view.js';
-import { useful } from '../economy.js';
+import { hoarding, useful } from '../economy.js';
 import { random, type AiMemory } from '../memory.js';
 import { walkableFrom, nearby, footprintFree } from './ground.js';
 import { distance, ALTAR_RADIUS, byId, type Move, type View } from './move.js';
@@ -31,6 +31,7 @@ import {
   homeOf,
   batteries,
   batteryFor,
+  knownShooters,
 } from './sides.js';
 import { TRANSPORT_SAVINGS } from './transports.js';
 
@@ -214,17 +215,25 @@ export function keepGround(world: WorldView, move: Move, sacrifices: boolean): v
 /** A Workshop is salvaged for the Altar's ground only where nothing else will do (invented). */
 const WORKSHOP_WORTH = 100_000;
 
-/**
- * A captive is in hand, and the side's own buildings stand wherever an Altar could: those on the
- * ground by the Temple that costs least to clear are salvaged, a Workshop where there is no other
- * way. Never what would bring a bridge down with it, and never for ground under the enemy's guns,
- * where the Priest raises nothing.
- */
+/** A captive is in hand, and the side's own buildings stand wherever an Altar could: room is made
+ * for it, by a Workshop where there is no other way. */
 export function clearForAltar(world: WorldView, move: Move): void {
   const altar = world.defs.get(ALTAR);
+
+  if (altar && !world.buildingsOf(move.me).some((b) => b.type === ALTAR)) {
+    makeRoom(world, move, altar);
+  }
+}
+
+/**
+ * The side's own buildings on the ground by the Temple that costs least to clear for what the
+ * Priest is to raise are salvaged. Never what would bring a bridge down with it, never a Workshop
+ * for another one, and never for ground under the enemy's guns, where the Priest raises nothing.
+ */
+function makeRoom(world: WorldView, move: Move, wanted: Readonly<UnitDef>): void {
   const home = homeOf(world, move.me);
 
-  if (!altar || !home || world.buildingsOf(move.me).some((b) => b.type === ALTAR)) {
+  if (!home) {
     return;
   }
 
@@ -232,8 +241,8 @@ export function clearForAltar(world: WorldView, move: Move): void {
   const spare = new Map(
     world
       .buildingsOf(move.me)
-      .filter((b) => b.rising === 0 && refundOf(world, b) > 0 && landlocked(world, b))
-      .filter((b) => world.def(b.type).cls !== 'Energy')
+      .filter((b) => b.rising === 0 && b.regrow === 0 && landlocked(world, b))
+      .filter((b) => !['Energy', 'Altar', wanted.cls].includes(world.def(b.type).cls))
       .map((b) => {
         const def = world.def(b.type);
         return [b.id, def.cost + (def.cls === 'Production' ? WORKSHOP_WORTH : 0)];
@@ -245,11 +254,15 @@ export function clearForAltar(world: WorldView, move: Move): void {
   let least = Infinity;
 
   for (const [x, y] of nearby(centre(home), ALTAR_RADIUS)) {
-    if (!world.inside(x, y) || move.threat[world.at(x, y)]! > 0) {
+    if (
+      !world.inside(x, y)
+      || move.threat[world.at(x, y)]! > 0
+      || !clearOfBridges(world, wanted, x, y, move)
+    ) {
       continue;
     }
 
-    const units = unitsOnSite(world, move.me, altar, x, y);
+    const units = unitsOnSite(world, move.me, wanted, x, y);
 
     if (units && price(units) < least) {
       best = units;
@@ -339,6 +352,12 @@ export function equip(world: WorldView, move: Move, wings: boolean, taken: numbe
       ALTAR_RADIUS,
     );
     noRoom = !placed;
+
+    // A rich side has filled its island with guns: without the Workshop it is left with no guns of
+    // that Fury, or with none at all once its last one falls.
+    if (noRoom && hoarding(move.budget, knownShooters(world, move.me))) {
+      makeRoom(world, move, missing);
+    }
   }
 
   const made = new Set(workshops.flatMap((b) => b.slots));

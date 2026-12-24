@@ -10,6 +10,7 @@ import {
   TPS,
 } from '../src/index.js';
 import { defendScore, pushing } from '../src/ai/goals.js';
+import { covers } from '../src/ai/skirmish/placing.js';
 import { equipWorkshops } from './workshops.js';
 import { defs } from './data.js';
 import { geysers, MOVE, mk } from './ai-battle.js';
@@ -274,6 +275,41 @@ test('guns are laid against the one that keeps the own Priest down', () => {
   assert.ok(gun);
 });
 
+test('with nothing else of the enemy left, the bridge goes for the gun that keeps the Priest down', () => {
+  const world = equipWorkshops(mk());
+  // The enemy's Priest waits on the Altar, his Temple is gone, and one gun of his is left, which
+  // lets nobody up to sacrifice him.
+  const altar = world.spawnBuilding('altar', 2, 150, 94);
+  const captive = world.priestOf(1)!;
+  captive.state = 'chained';
+  captive.chainedAt = altar.id;
+  [captive.x, captive.y] = [altar.x + 1, altar.y + 1];
+  world.entities.delete(world.templeOf(1)!.id);
+  world.addIsland(118, 110, 5, 5, 1);
+  const gun = world.spawnBuilding('sunarcher', 1, 119, 111);
+  world.spawnBuilding('suncannon', 2, 141, 83); // enough of its own guns to push
+  world.spawnBuilding('suncannon', 2, 145, 83);
+  const priest = world.priestOf(2)!;
+  world.addIsland(124, 112, 3, 3, 0);
+  world.invalidateTerrain();
+  [priest.x, priest.y] = [125, 113];
+  const first = () => {
+    const told: string[] = [];
+    aiMove(
+      world.view(),
+      { player: 2, difficulty: 'emperor', geysers: 0 },
+      createAiMemory(),
+      (line) => told.push(line),
+    );
+    return told.find((line) => line.includes('bridge targets'))!;
+  };
+  priest.state = 'normal';
+  assert.ok(!first().includes('the enemy at'));
+  priest.state = 'down';
+  priest.hp = 1;
+  assert.match(first(), new RegExp(`the enemy at (${gun.x}|${gun.x + 1}),(${gun.y}|${gun.y + 1})`));
+});
+
 test('guns stand about the Altar while a captive is chained on it, on Hard', () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 1500; // short of hoarding, so only a guard would be laid
@@ -394,4 +430,28 @@ test('an enemy bridge within the alarm is broken: a cheap unit beside it, salvag
       (c) => c.t === 'salvage',
     ),
   );
+});
+
+test('a hoard buys first a gun that hits the enemy, and only then ones that merely stand there', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 50_000;
+  world.spawnBuilding('suncannon', 2, 141, 83); // its defence guns, so none is laid for that
+  world.spawnBuilding('suncannon', 2, 145, 83);
+  world.spawnBuilding('suncannon', 2, 149, 83);
+  // Own ground, with Energy, lies a dozen cells below the enemy: too far for a Disc Thrower, and a
+  // Sun Cannon hits him only from his own columns.
+  world.addIsland(85, 99, 70, 1, 2);
+  world.addIsland(85, 99, 5, 79, 2);
+  world.addIsland(60, 170, 26, 8, 2);
+  world.invalidateTerrain();
+  world.spawnBuilding('rainbattery', 2, 62, 172);
+  world.spawnBuilding('sunbattery', 2, 78, 172);
+  const marks = [world.priestOf(1)!, world.templeOf(1)!];
+  const gun = aiMove(world.view(), { player: 2, difficulty: 'prince', geysers: 0 }).find(
+    (c) => c.t === 'build' && defs.get(c.type)!.dps > 0,
+  );
+  assert.ok(gun?.t === 'build');
+  world.step([gun]);
+  const laid = world.buildingsOf(2).find((b) => b.x === gun.x && b.y === gun.y)!;
+  assert.ok(marks.some((mark) => covers(world.view(), laid, mark)));
 });
