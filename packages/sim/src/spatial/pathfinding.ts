@@ -182,7 +182,7 @@ export class Pathfinder {
     const visited = this.pathVisited;
     const q = this.pathQueue;
     const rank = this.pathRank;
-    const { terrain, links, occupant } = world;
+    const { terrain, links, isles, occupant } = world;
     const grounded = isGround(terrain[start]);
     let tail = 0;
 
@@ -232,9 +232,10 @@ export class Pathfinder {
         const bridged = !island || terrain[j] !== Terrain.Island;
 
         // A step needs ground to stand on and a join between the two cells: the islet of a geyser
-        // or a unit is not joined to an island that only touches it (footing.ts).
+        // or a unit is not joined to an island that only touches it, nor are two islands (footing.ts).
         if (
-          (linked(i, bridged) & (1 << dir)) === 0
+          (!bridged && isles[i] !== isles[j])
+          || (linked(i, bridged) & (1 << dir)) === 0
           || (linked(j, bridged) & (1 << OPPOSITE[dir]!)) === 0
           || !open(j, nx, ny)
         ) {
@@ -268,7 +269,7 @@ export class Pathfinder {
         const ny = y + SOUTH[dir]! + SOUTH[next]!;
         const j = ny * W + nx;
 
-        const ground = terrain[j] === Terrain.Island && links[j] === 0;
+        const ground = terrain[j] === Terrain.Island && links[j] === 0 && isles[j] === isles[i];
 
         if (ground && visited[j] !== epoch && open(j, nx, ny)) {
           visit(j, i);

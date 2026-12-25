@@ -13,21 +13,17 @@ type Ground = Pick<WorldView, 'terrain' | 'links' | 'isles'>;
 
 /**
  * Whether two neighbouring cells of island, side by side or cornerwise, are of one island or of one
- * islet. Two islands of the map stay two where they meet, though one walks from either to the other;
- * an islet beside an island is neither.
+ * islet, and so open to each other. "Islands connect only to bridges, not to each other"
+ * (island.type). Each island of the map is built by itself and keeps its shore where another touches
+ * it, and the letters of a shore cell are closed on the outer side (`isle.type`, FUN_0044c810). So
+ * are the outermost cells of the islet that a geyser or a unit in open sky stands on (`addIslet` in
+ * world.ts, `noisland.type`). Ground that only touches is no way on.
  */
 export function onePiece(world: Pick<Ground, 'links' | 'isles'>, a: number, b: number): boolean {
-  return world.isles[a] === world.isles[b] && open(world, a, b);
-}
+  if (world.isles[a] !== world.isles[b]) {
+    return false;
+  }
 
-/**
- * Whether two neighbouring cells of island are open to each other. "Islands connect only to bridges,
- * not to each other" (island.type): so says the original of the islet that a geyser or a unit in
- * open sky stands on. Its outermost cells are closed on the outer side (`addIslet` in world.ts), as
- * by the letters the original gives them (`noisland.type`, FUN_0044c810), and ground that touches
- * it is no way on to it. The ground of the islands of the map is open wherever it meets.
- */
-function open(world: Pick<Ground, 'links'>, a: number, b: number): boolean {
   const dx = (b % W) - (a % W);
   const dy = Math.floor(b / W) - Math.floor(a / W);
   const way = sidesToward(dx, dy);
@@ -48,11 +44,11 @@ export function sidesToward(dx: number, dy: number): number {
 }
 
 /** Whether ground carries on from the cell `a` into `b`, its neighbour on the side `dir`: across
- * island but for the closed sides of an islet, and between bridge and what it meets by the sides
+ * one island or islet, and between bridge and what it meets by the sides
  * its cells join on. Any side of an island cell takes bridge. */
 export function carriesOn(world: Ground, a: number, b: number, dir: number): boolean {
   if (world.terrain[a] === Terrain.Island && world.terrain[b] === Terrain.Island) {
-    return open(world, a, b);
+    return onePiece(world, a, b);
   }
 
   return (
