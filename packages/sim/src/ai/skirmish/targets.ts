@@ -8,7 +8,7 @@ import { holdsCaptive } from '../../rules/capture.js';
 import { Terrain, DIRS, oppositeDir, W, H, type Building, type Priest } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import type { AiMemory } from '../memory.js';
-import { nearRect, farRect, besideReached, within } from './ground.js';
+import { nearRect, farRect, besideReached } from './ground.js';
 import { distance, type View, type Target, type Move } from './move.js';
 import { knownShooters, centre, homeOf, captorOf } from './sides.js';
 import { covers } from './placing.js';
@@ -307,12 +307,8 @@ export function bridgeTargets(
     }
   }
 
-  // Over the sky he hangs also with a bridge right beside him.
-  const lost = away.filter(
-    (at) =>
-      reached
-      && (world.terrain[world.at(at.x, at.y)] === Terrain.Sky || !within(world, reached, at)),
-  );
+  // The way home may end right beside him and lead no further: two bridges side by side do not join.
+  const lost = away.filter((at) => reached && reached[world.at(at.x, at.y)] !== 1);
   return [...lost.map(({ x, y }) => ({ x, y, enemy: false, cutOff: true })), ...list];
 }
 

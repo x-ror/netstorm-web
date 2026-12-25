@@ -239,6 +239,27 @@ test('a Priest hanging in a hole between bridges is still one cut off', () => {
   assert.ok(told.some((line) => line.includes('best first: the one cut off at 139,90')));
 });
 
+test('a Priest beside a bridge home that his own does not join is one cut off', () => {
+  const world = mk();
+  const EAST_WEST = 0b1010;
+  const lay = (from: number, to: number, y: number) => {
+    for (let x = from; x <= to; x++) {
+      const i = world.at(x, y);
+      [world.terrain[i], world.owner[i], world.links[i]] = [Terrain.Bridge, 2, EAST_WEST];
+    }
+  };
+  // Two bridges side by side: the upper leads home, his to an island and nowhere else.
+  world.addIsland(112, 84, 8, 12, 0);
+  lay(127, 139, 90);
+  lay(120, 128, 91);
+  world.invalidateTerrain();
+  const told: string[] = [];
+  Object.assign(world.priestOf(2)!, { x: 128, y: 91 });
+  aiMove(world.view(), { player: 2 }, createAiMemory(), (line) => told.push(line));
+  assert.ok(told.some((line) => line.includes('best first: the one cut off at 128,91')));
+  assert.ok(fetched(world, 128, 91), 'no way home within a minute');
+});
+
 test('a Priest hanging over the sky is given no orders', () => {
   const world = mk();
   const [priest, captive] = [world.priestOf(2)!, world.priestOf(1)!];

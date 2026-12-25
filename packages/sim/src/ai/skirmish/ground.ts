@@ -147,7 +147,8 @@ export function stuck(
   t: View<Transport>,
   reached: Uint8Array | null,
 ): boolean {
-  if (flies(world.def(t.type)) || (reached && within(world, reached, t))) {
+  // Right beside the way home is not on it: two bridges side by side do not join.
+  if (flies(world.def(t.type)) || reached?.[world.at(t.x, t.y)] === 1) {
     return false;
   }
 
