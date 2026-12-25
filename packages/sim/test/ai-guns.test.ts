@@ -256,6 +256,45 @@ test('with nobody by a fallen Priest, the gun by the only way to him is shot at'
   assert.notDeepEqual(told(), []);
 });
 
+test('a hoard shoots at the gun by the way to a fallen Priest from wherever one reaches it', () => {
+  const world = equipWorkshops(mk());
+  world.players.get(2)!.storm = 50_000;
+  world.priestOf(1)!.state = 'down';
+  world.priestOf(1)!.hp = 1;
+  // The own ground that leads home ends out of reach of his gun; a piece of it beyond does not.
+  world.addIsland(75, 99, 80, 1, 2);
+  world.addIsland(70, 99, 5, 45, 0);
+  world.addIsland(76, 128, 6, 6, 1);
+  world.addIsland(88, 124, 12, 14, 2);
+  world.spawnBuilding('sunbattery', 2, 96, 126);
+  const gun = world.spawnBuilding('sunarcher', 1, 77, 130);
+  world.invalidateTerrain();
+
+  for (const e of world.entities.values()) {
+    if (e.kind === 'transport') {
+      e.hp = 1;
+    }
+  }
+
+  const told: string[] = [];
+  aiMove(world.view(), { player: 2, difficulty: 'emperor' }, createAiMemory(), (l) => told.push(l));
+  const shots = told.flatMap((line) =>
+    line.includes('guns for those that would kill it →')
+      ? [line.match(/type (\w+), x (\d+), y (\d+), facing (\d)/)!]
+      : [],
+  );
+  assert.equal(shots.length, 1);
+  const [, type, x, y, facing] = shots[0]!;
+  const shooter = world.spawnBuilding(
+    type!,
+    2,
+    Number(x),
+    Number(y),
+    Number(facing) as 0 | 1 | 2 | 3,
+  );
+  assert.ok(covers(world.view(), shooter, gun));
+});
+
 test('guns are laid against the one that keeps the own Priest down', () => {
   const world = equipWorkshops(mk());
   world.players.get(2)!.storm = 3000;
