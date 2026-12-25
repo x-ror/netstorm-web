@@ -14,6 +14,9 @@ import {
 } from '../src/index.js';
 import { defs } from './data.js';
 
+/** An index into DIRS. */
+const EAST = 1;
+
 const THEMES = ['wind', 'rain', 'thunder'] as const;
 const sidesOf = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ id: i + 1, theme: THEMES[i % THEMES.length]! }));
@@ -221,7 +224,7 @@ test('a home is an island of its own, whatever it touches and however many there
   assert.ok(touched > 0);
 });
 
-test("ground that touches a home is joined to its Temple without a bridge, and is nobody's", () => {
+test("ground that touches a home is nobody's, and no way leads onto it without a bridge", () => {
   const { world } = worldOf(2, { density: 'medium', sides: sidesOf(8) });
   const joint = world.isles.findIndex(
     (isle, i) =>
@@ -234,6 +237,12 @@ test("ground that touches a home is joined to its Temple without a bridge, and i
   const owner = world.owner[joint]!;
   assert.equal(owner, world.isles[joint]);
   assert.equal(world.owner[joint + 1], 0);
-  assert.equal(world.attachedGround(owner)![joint + 1], 1);
+  const [x, y] = [joint % W, Math.floor(joint / W)];
+  assert.ok(!world.joined(x, y, EAST));
+  assert.equal(world.attachedGround(owner)![joint + 1], 0);
+  assert.equal(
+    world.findPath(owner, x, y, ([cx, cy]) => cx === x + 1 && cy === y, false),
+    null,
+  );
   assert.ok(!homeIsland(world, owner).has(joint + 1));
 });
