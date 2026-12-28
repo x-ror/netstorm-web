@@ -7,6 +7,7 @@ import { drawFire } from './aiming.js';
 import { workTicks } from './building.js';
 import { holdsIsland, dominate, removeBuilding } from './damage.js';
 import { earn } from './economy.js';
+import { clearOut } from './shunt.js';
 
 /** An Ice Tower grows back through thirteen of the fourteen pictures of growingrainblocker.type,
  * each shown for a fifteenth of 40 s: the first is skipped, since the step comes before the picture,
@@ -46,6 +47,7 @@ export function construct(world: World, b: Building): void {
   b.hp = Math.max(1, Math.floor((b.hpMax * (total - b.rising)) / total));
 
   if (b.rising === 0) {
+    clearOut(world, b);
     drawFire(world, b);
   }
 

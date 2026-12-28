@@ -224,8 +224,8 @@ test('Treason takes units, transports and bridge, but no Priest and no Temple', 
   const [, cast] = caster(world, 'bombtreason', 50, 52);
   const gun = world.spawnBuilding('suncannon', 2, 53, 49, 1);
   const temple = world.spawnBuilding('rainvortex', 2, 46, 52);
-  const walker = world.spawnTransport('sunwalker', 2, 51, 53);
-  const priest = world.addPriest(2, 52, 53);
+  const walker = world.spawnTransport('sunwalker', 2, 51, 51);
+  const priest = world.addPriest(2, 52, 51);
   world.terrain[world.at(50, 46)] = Terrain.Bridge;
   world.owner[world.at(50, 46)] = 2;
   cast();

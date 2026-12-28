@@ -385,3 +385,49 @@ test('whoever stands where a building goes up steps aside; the Priest of another
   assert.equal(w.canBuild({ player: 1, type: 'sunfactory', x: 51, y: 42 }), 'blocked');
   assert.equal(w.canBuild({ player: 1, type: 'sunfactory', x: 51, y: 45 }), null);
 });
+
+test('a building laid across a way does not cut it: carriers walk through, and nobody halts inside', () => {
+  const w = new World(defs, 1);
+  w.addPlayer(1, 'Blue', 'wind', 9000, ['windarcher']);
+  w.addIsland(10, 10, 60, 40, 1);
+  w.spawnBuilding('windvortex', 1, 12, 28);
+  const run = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) {
+      w.step();
+    }
+  };
+  const geyser = w.addGeyser(60, 29, 400, false);
+  const golem = w.spawnTransport('sunwalker', 1, 30, 29);
+  w.apply({ t: 'collect', player: 1, transport: golem.id, geyser: geyser.id });
+  // As in the running original: a Crossbow whose middle is on his way is made long before he comes.
+  w.spawnBuilding('windarcher', 1, 38, 28);
+  let through = false;
+
+  for (let i = 0; i < 60 * TPS && golem.carrying === null; i++) {
+    w.step();
+    through ||= golem.x === 39 && golem.y === 29;
+  }
+
+  assert.ok(through && golem.carrying !== null);
+  // The way home is a new one, and goes round the middle.
+  assert.ok(!golem.path.some(([x, y]) => x === 39 && y === 29));
+
+  // One whose way ends inside is put beside the building, south of it first.
+  const last = w.spawnTransport('sunwalker', 1, 30, 40);
+  w.apply({ t: 'moveTransport', player: 1, transport: last.id, x: 40, y: 40 });
+  w.spawnBuilding('windfactory', 1, 36, 36);
+  run(10 * TPS);
+  assert.deepEqual([last.x, last.y, last.path.length], [40, 44, 0]);
+
+  // One who is inside when the work is done is put aside too, and goes on to where he was sent.
+  const late = w.spawnTransport('sunwalker', 1, 30, 20);
+  w.apply({ t: 'moveTransport', player: 1, transport: late.id, x: 40, y: 20 });
+  const site = w.spawnBuilding('windarcher', 1, 31, 19);
+  site.rising = 2;
+  [late.x, late.y] = [32, 20];
+  late.path = late.path.slice(2);
+  run(2);
+  assert.deepEqual([site.rising, late.x, late.y], [0, 32, 22]);
+  run(15 * TPS);
+  assert.deepEqual([late.x, late.y], [40, 20]);
+});

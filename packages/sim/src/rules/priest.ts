@@ -4,6 +4,7 @@ import { TPS, Terrain, type Priest } from '../state.js';
 import { advance, arrive } from './movement.js';
 import { dropCargo } from './carrying.js';
 import { captiveOf, tickRitual, tooEarly } from './ritual.js';
+import { stepOut } from './shunt.js';
 import { tickPrayer } from './spells.js';
 
 const PRIEST_SPEED = 1.8; // cells per second
@@ -73,6 +74,7 @@ export function tickPriest(world: World, p: Priest): void {
     p.prayer = null;
     p.praying = 0;
     p.casting = 0;
+    stepOut(world, p); // no carrier could come for him inside a building
     world.emit({ what: 'priest down', who: p.owner });
     return;
   }
@@ -89,10 +91,16 @@ export function tickPriest(world: World, p: Priest): void {
 
   advance(world, p, PRIEST_SPEED);
 
-  if (!p.path.length && !arrive(world, p) && p.goal === 'build') {
+  if (p.path.length) {
+    return;
+  }
+
+  if (!arrive(world, p) && p.goal === 'build') {
     p.goal = 'idle'; // he stands by the site; the building takes it from here
     p.target = null;
   }
+
+  stepOut(world, p);
 }
 
 /** Whether (x, y) is on an own Altar with a captive: the order to sacrifice him. */
