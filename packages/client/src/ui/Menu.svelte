@@ -234,9 +234,6 @@
           {m.menu_intro()}<small>{m.menu_intro_note()}</small>
         </button>
       </nav>
-      {#if server}
-        <p class="records">{m.menu_records()}</p>
-      {/if}
       {#if movie}
         <Intro lang={options.lang} {muted} onclose={() => showMovie(false)} />
       {/if}
@@ -424,6 +421,10 @@
       </section>
     {/if}
 
+    <!-- Where the network game is entered: a friend's link leads past the title screen. -->
+    {#if server && (screen === 'main' || screen === 'network')}
+      <p class="credit records">{m.menu_records()}</p>
+    {/if}
     <p class="credit">{m.menu_credit()}</p>
   {/key}
 </form>

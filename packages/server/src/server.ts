@@ -206,7 +206,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const asked = parseAccountRequest(JSON.parse(await bodyOf(request)));
       const answer = answerTo(asked, address);
       // An account is tied to no address, and its code is written nowhere.
-      journal.writeUnnamed('account', address, { action: asked.t, answer: answer.t });
+      const why = answer.t === 'refused' ? answer.why : undefined;
+      journal.writeUnnamed('account', address, { action: asked.t, answer: answer.t, why });
       tell(HTTP_OK, answer);
     } catch (error) {
       if (error instanceof TypeError || error instanceof SyntaxError) {
@@ -292,7 +293,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         if (said.t === 'start' && found && found.started === undefined) {
           found.started = performance.now();
           const { seats, settings } = said;
-          journal.write('start', {}, { players: seats.length, settings }, code);
+          // As they are at the start, whatever was chosen on entering; and nobody's name.
+          const themes = seats.map(({ theme }) => theme);
+          const ranks = seats.map(({ rank }) => rank);
+          journal.write('start', {}, { players: seats.length, themes, ranks, settings }, code);
         }
 
         if (said.t === 'split' && found && !found.split) {
@@ -462,7 +466,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
     socket.on('error', () => socket.terminate());
     socket.on('close', (code: number) => {
-      note(socket, 'disconnect', { seconds: secondsSince(connected), code });
+      // With the room he was in: who leaves in the middle of a battle is told from the rest.
+      const seconds = secondsSince(connected);
+      note(socket, 'disconnect', { seconds, code }, player.room?.code ?? null);
       players.delete(player);
       leave(player);
     });

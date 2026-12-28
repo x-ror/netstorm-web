@@ -279,6 +279,12 @@ test('the journal tells who came and what was played, and no key or code', async
     }),
   });
   const { code } = (await asked.json()) as { code: string };
+  await fetch(`http://${address}${PATH}`, {
+    method: 'POST',
+    body: JSON.stringify({ t: 'forget', code: 'AAAA-AAAA-AAAA-AAAA' }),
+  });
+  guest.socket.close();
+  await guest.closed;
   await server.close();
 
   const db = new DatabaseSync(file, { readOnly: true });
@@ -287,8 +293,20 @@ test('the journal tells who came and what was played, and no key or code', async
   const kinds = events.map(({ kind }) => kind);
   assert.deepEqual(
     kinds.filter((kind) => kind !== 'disconnect'),
-    ['connect', 'open', 'connect', 'join', 'start', 'account', 'end'],
+    ['connect', 'open', 'connect', 'join', 'start', 'account', 'account', 'end'],
   );
+  const dataOf = (wanted: string) =>
+    events.filter(({ kind }) => kind === wanted).map(({ data }) => JSON.parse(String(data)));
+  // What the battle began with, and no names.
+  assert.deepEqual(dataOf('start'), [
+    { players: 2, themes: ['wind', 'rain'], ranks: [0, 0], settings },
+  ]);
+  assert.deepEqual(dataOf('account'), [
+    { action: 'new', answer: 'made' },
+    { action: 'forget', answer: 'refused', why: 'unknown' },
+  ]);
+  // Who left the battle is known by its room.
+  assert.ok(events.some((event) => event.kind === 'disconnect' && event.room === room));
   const joined = events.find(({ kind }) => kind === 'join')!;
   assert.equal(joined.name, 'Two');
   assert.equal(joined.ip, '127.0.0.1');

@@ -47,9 +47,19 @@ deploy/setup.sh battles user@server   # збирає сервер із робо�
 | Що | Де | Що в записах |
 | --- | --- | --- |
 | Лог Caddy, лише для `netstorm.x-ror.win` | Docker-том `netstorm_logs` | кожен запит: час, IP, шлях, відповідь, браузер, мова, звідки прийшли |
-| Журнал сервера боїв ([journal.ts](../packages/server/src/journal.ts)) | `~/netstorm-site/battles/data/stats.db` | підключення й відключення, кімнати, старт і кінець бою з налаштуваннями, імʼя, стихія й ранг гравця, відмови, десинхронізації, дії з акаунтами |
+| Журнал сервера боїв ([journal.ts](../packages/server/src/journal.ts)) | `~/netstorm-site/battles/data/stats.db` | підключення й відключення, кімнати, старт бою з налаштуваннями, стихіями й рангами сторін і його кінець, імʼя, стихія й ранг гравця на вході, відмови, десинхронізації, дії з акаунтами |
 
 У журналі через 30 днів стираються IP, номер сесії й імʼя, лишаються країна й сама подія; через рік зникає і вона. Дії з акаунтами з адресою не повʼязуються ніколи, а кодів акаунтів і ключів повернення в бій там немає. Копій `stats.db` не роблять. Caddy 2.10 змінює файли лише за розміром, тому лог ріжеться по 1 МБ, а старі файли видаляються через 30 днів після закриття: адреса живе 30 днів і ще стільки, скільки наповнювався її файл.
+
+Якщо хтось просить стерти свої дані раніше, сервер зупиняти не треба. `secure_delete` діє лише на те зʼєднання, яке його ввімкнуло, а без `wal_checkpoint` стерте лишається у файлі `stats.db-wal`, тож усі три команди йдуть одним зʼєднанням:
+
+```sh
+cd ~/netstorm-site/battles
+sql="PRAGMA secure_delete = ON; UPDATE event SET ip = NULL, session = NULL, name = NULL WHERE ip = '203.0.113.7'; PRAGMA wal_checkpoint(TRUNCATE)"
+docker compose exec -T -e SQL="$sql" battles node -e "new (require('node:sqlite').DatabaseSync)('/data/stats.db').exec(process.env.SQL)"
+```
+
+У лозі Caddy рядків окремої адреси не стерти: або чекати 30 днів, або видалити файли логу в томі `netstorm_logs`.
 
 Країну визначає [DB-IP Lite](https://db-ip.com) (CC BY 4.0, IP Geolocation by DB-IP): `setup.sh battles` завантажує свіжу базу й кладе в `battles/app/country.mmdb`.
 
