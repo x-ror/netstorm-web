@@ -117,6 +117,15 @@ export type ClientMessage =
   | { t: 'chat'; text: string }
   | { t: 'countdown'; start: boolean }
   | { t: 'say'; text: string; targets?: number[] }
+  | { t: 'invite'; to: number }
+  | {
+      t: 'rematch';
+      protocol: number;
+      rules: number;
+      kit: Kit;
+      from: string;
+      settings: Settings;
+    }
   | { t: 'begin' }
   /** Back into a battle after his line was lost, by the key he got at its start. What he has missed
    * after `tick` comes next. */
@@ -176,6 +185,18 @@ export type ServerMessage =
       allies?: true;
     }
   | { t: 'history'; scope: 'hall' | 'room' | 'battle'; lines: ChatLine[] }
+  /** Free online players a host or member may invite into the open room. */
+  | { t: 'free'; people: Person[] }
+  /** A direct invitation from a player in an open room. */
+  | {
+      t: 'invited';
+      room: string;
+      from: string;
+      rules: number;
+      players: number;
+      seats: number;
+      settings: Settings;
+    }
   | {
       t: 'start';
       you: number;
@@ -292,6 +313,8 @@ export function parseClientMessage(raw: unknown): ClientMessage {
       'chat',
       'countdown',
       'say',
+      'invite',
+      'rematch',
       'begin',
       'rejoin',
       'leave',
@@ -388,6 +411,19 @@ export function parseClientMessage(raw: unknown): ClientMessage {
           ),
         }),
       };
+    case 'invite':
+      keys(value, ['t', 'to'], 'message');
+      return { t, to: integer(value.to, 'to', 1) };
+    case 'rematch':
+      keys(value, ['t', 'protocol', 'rules', 'kit', 'from', 'settings'], 'message');
+      return {
+        t,
+        protocol: integer(value.protocol, 'protocol'),
+        rules: integer(value.rules, 'rules'),
+        kit: parseKit(value.kit),
+        from: word(value.from, 'from'),
+        settings: parseSettings(value.settings),
+      };
     case 'begin':
     case 'leave':
       keys(value, ['t'], 'message');
@@ -423,6 +459,8 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
     'room',
     'chat',
     'history',
+    'free',
+    'invited',
     'start',
     'resumed',
     'turn',

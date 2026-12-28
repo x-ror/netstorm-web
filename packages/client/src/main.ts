@@ -10,7 +10,7 @@ import { errorText, report, reportTo } from './game/report.js';
 import { showMenu } from './ui/menu.js';
 import { createSounds, type SoundIndex } from './audio/sound.js';
 import { runMatch } from './match/match.js';
-import { invitedTo, serverOf } from './match/net.js';
+import { invitedTo, serverOf, type Rematch } from './match/net.js';
 import { burners } from './render/burning.js';
 import { m } from './paraglide/messages.js';
 
@@ -79,7 +79,7 @@ async function main() {
     room = '';
   };
   // The menus play ser22.mus over and over, as the original's do (FUN_00480850).
-  const menuOf = () => {
+  const menuOf = (rematch?: Rematch) => {
     const play = () => data.sounds.music('ser22', true);
     play();
     return showMenu(menu, texts, { en: campaign, uk: campaignUk }, data.defs, data.atlas, {
@@ -87,6 +87,7 @@ async function main() {
       onmovie: (playing) => (playing ? data.sounds.music(null) : play()),
       server,
       room,
+      rematch,
       playSound: (name) => data.sounds.play(name),
       onclearroom: leaveRoom,
     });
@@ -103,10 +104,15 @@ async function main() {
     }
 
     const next = await runMatch(game, { ...data, ...told, onprogress }, options, battle);
-    // "Next Mission" leads straight on to a mission, if the game has it; otherwise to the menu.
-    choice = missions.some((mission) => mission.id === next)
-      ? { options: { ...options, mission: next! } }
-      : await menuOf();
+
+    if (next === 'rematch' && battle?.room) {
+      choice = await menuOf({ from: battle.room, settings: battle.settings });
+    } else if (typeof next === 'string' && missions.some((mission) => mission.id === next)) {
+      // "Next Mission" leads straight on to a mission, if the game has it; otherwise to the menu.
+      choice = { options: { ...options, mission: next } };
+    } else {
+      choice = await menuOf();
+    }
   }
 }
 

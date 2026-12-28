@@ -13,6 +13,7 @@
     type MatchOptions,
   } from '../game/options.js';
   import { lineUp } from '../game/setup.js';
+  import { fetchSummary, type ServerSummary } from '../match/net.js';
   import { loadCode, syncAccount } from '../game/account.js';
   import { doneMissions } from '../game/campaign.js';
   import type { MenuProps } from './contracts.js';
@@ -42,6 +43,7 @@
     onstart,
     server,
     room,
+    rematch,
     playSound,
     onclearroom,
     onbattle,
@@ -105,10 +107,46 @@
   /** The briefing, or the Knowledge the mission gives ("Review Knowledge"). */
   let view: 'briefing' | 'knowledge' = $state('briefing');
   /** The title screen with its categories, or one of them opened. Whoever comes by a friend's link
-   * is at the friend's room at once. */
+   * or a rematch is at the network screen at once. */
+  let pendingRematch = $state.raw(untrack(() => rematch));
   let screen: 'main' | 'missions' | 'skirmish' | 'network' | 'account' | 'settings' = $state(
-    untrack(() => (server && room ? 'network' : 'main')),
+    untrack(() => (server && (room || rematch) ? 'network' : 'main')),
   );
+  let summary: ServerSummary | null = $state.raw(null);
+
+  $effect(() => {
+    if (!server || screen !== 'main') {
+      return;
+    }
+
+    let cancelled = false;
+    void fetchSummary(server).then((next) => {
+      if (!cancelled) {
+        summary = next;
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    if (screen !== 'network' && pendingRematch) {
+      pendingRematch = undefined;
+    }
+  });
+
+  const networkNote = $derived.by(() => {
+    if (summary && summary.rooms > 0) {
+      return m.menu_network_live_rooms({ online: summary.online, rooms: summary.rooms });
+    }
+
+    if (summary && summary.online > 0) {
+      return m.menu_network_live({ online: summary.online });
+    }
+
+    return m.menu_network_note();
+  });
 
   /** The introduction of the original plays over the title screen. */
   let movie = $state(false);
@@ -236,7 +274,7 @@
               options.seed = newSeed();
             }}
           >
-            {m.menu_network()}<small>{m.menu_network_note()}</small>
+            {m.menu_network()}<small>{networkNote}</small>
           </button>
           <button type="button" class="category" onclick={() => (screen = 'account')}>
             {m.menu_account()}<small>{m.menu_account_note()}</small>
@@ -411,6 +449,7 @@
           <Lobby
             {server}
             {room}
+            rematch={pendingRematch}
             {defs}
             {atlas}
             bind:options

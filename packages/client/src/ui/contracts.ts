@@ -8,7 +8,7 @@ import type { Mission } from '../game/game-data.js';
 import type { Card } from './knowledge-model.js';
 import type { HudActions, HudModel, LogLine, Page } from './hud-model.js';
 import type { ChatLine } from '@netstorm/net';
-import type { NetBattle } from '../match/net.js';
+import type { NetBattle, Rematch } from '../match/net.js';
 import type { MatchOptions, PlayableTheme } from '../game/options.js';
 import type { Entrant } from '../game/setup.js';
 
@@ -88,6 +88,8 @@ export type LobbyProps = {
   server: string;
   /** The code of the room the player was invited to, or nothing. */
   room: string;
+  /** Finished battle to open or join a rematch room for. */
+  rematch?: Rematch;
   defs: DefTable;
   atlas: Atlas;
   options: MatchOptions;
@@ -123,6 +125,7 @@ export type MenuProps = {
   /** The server of battles between people, if there is one, and the room the player was invited to. */
   server: string | undefined;
   room: string;
+  rematch?: Rematch;
   playSound?: (name: string) => void;
   onclearroom?: () => void;
   onbattle(options: MatchOptions, battle: NetBattle): void;

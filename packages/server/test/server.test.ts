@@ -479,6 +479,75 @@ test('countdown cancels cleanly and in-battle chat filters ally messages without
   assert.ok(!all.includes('battle secret'));
 });
 
+test('summary endpoint, direct invites, and rematch grouping work together', async (t) => {
+  const address = await serve(t);
+  const summary = async () =>
+    (await (await fetch(`http://${address}${PATH}?summary=1`)).json()) as {
+      online: number;
+      open: number[];
+    };
+
+  assert.deepEqual(await summary(), { online: 0, open: [] });
+
+  const host = await connect(address);
+  host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
+  const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
+  // Private room is counted in online, not in open.
+  assert.deepEqual(await summary(), { online: 1, open: [] });
+
+  const guest = await connect(address);
+  guest.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Guest' });
+  await guest.until(({ t }) => t === 'hall');
+
+  // Host receives free list and can invite even into a private room.
+  const free = (await host.until((m) => m.t === 'free' && m.people.length === 1)) as Extract<
+    ServerMessage,
+    { t: 'free' }
+  >;
+  assert.equal(free.people[0]!.name, 'Guest');
+  host.say({ t: 'invite', to: free.people[0]!.id! });
+  const invited = (await guest.until((m) => m.t === 'invited')) as Extract<
+    ServerMessage,
+    { t: 'invited' }
+  >;
+  assert.equal(invited.room, room);
+  assert.equal(invited.from, 'Host');
+  assert.equal(invited.rules, RULES_VERSION);
+  assert.equal(invited.players, 1);
+
+  // Public room appears in summary.
+  host.say({ t: 'show', shown: true });
+  await host.until((m) => m.t === 'room' && m.shown === true);
+  assert.deepEqual(await summary(), { online: 2, open: [RULES_VERSION] });
+
+  // Rematch groups two fresh connections by the finished room's code.
+  const r1 = await connect(address);
+  r1.say({
+    t: 'rematch',
+    ...hello,
+    kit: kitOf('Host', 'wind'),
+    from: room,
+    settings: { seed: 123 },
+  });
+  const newRoom = (await r1.until(({ t }) => t === 'room')) as Extract<
+    ServerMessage,
+    { t: 'room' }
+  >;
+  assert.notEqual(newRoom.room, room);
+
+  const r2 = await connect(address);
+  r2.say({
+    t: 'rematch',
+    ...hello,
+    kit: kitOf('Guest', 'rain'),
+    from: room.toLowerCase(),
+    settings: { seed: 456 },
+  });
+  const joined = (await r2.until(({ t }) => t === 'room')) as Extract<ServerMessage, { t: 'room' }>;
+  assert.equal(joined.room, newRoom.room);
+  assert.equal(joined.seats.length, 2);
+});
+
 test('one address holds no more than its share of the connections', async (t) => {
   const address = await serve(t);
   const some = await Promise.all(Array.from({ length: 16 }, () => connect(address)));

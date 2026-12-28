@@ -12,6 +12,7 @@ import {
   type ChatLine,
   type ClientMessage,
   type Kit,
+  type Person,
   type Refusal,
   type ServerMessage,
 } from '@netstorm/net';
@@ -60,6 +61,13 @@ const MAX_HISTORY = 30;
 const MAX_SHOWN_PER_ADDRESS = 2;
 /** Chat messages allowed at once and per second: prevents flooding without slowing conversation. */
 const CHAT_LIMIT = { burst: 6, rate: 0.5 };
+/** Free online players shown inside an open room for direct invites. */
+const MAX_INVITABLE = 20;
+/** Direct invites allowed at once and per second. */
+const INVITE_LIMIT = { burst: 4, rate: 0.25 };
+/** How long a rematch room link stays associated with the finished room code. */
+const REMATCH_MS = 300_000;
+const SUMMARY_PATH = `${PATH}?summary=1`;
 const CLOSE_REFUSED = 4000;
 /** Of what a browser says of itself, as much as is worth keeping. */
 const MAX_HEADER = 200;
@@ -109,6 +117,8 @@ interface Player {
   standing: string | null;
   /** The list of the open rooms as he was last told it. */
   told: string;
+  /** The list of free online players last sent to him inside an open room. */
+  toldFree: string;
   alive: boolean;
   /** When the last WebSocket ping was sent, and the latest measured RTT (ms). */
   pingedAt: number | null;
@@ -116,6 +126,7 @@ interface Player {
   /** The messages it may still send. */
   meter: Meter;
   chatMeter: Meter;
+  inviteMeter: Meter;
 }
 
 /** Who is asking. On a socket there is only the proxy, which tells whom it speaks for; from anyone
@@ -177,6 +188,7 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const rooms = new Map<string, Open>();
   const players = new Set<Player>();
+  const rematches = new Map<string, { code: string; expires: number }>();
   const hallChat: ChatLine[] = [];
   let nextConnId = 0;
   const accounts = new Accounts(options.accounts);
@@ -289,6 +301,19 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const http = createServer({ requestTimeout: ASKING_MS }, (request, response) => {
     if (request.method === 'POST' && request.url === PATH) {
       void attend(request, response);
+      return;
+    }
+
+    if (request.method === 'GET' && request.url === SUMMARY_PATH) {
+      const open = [...rooms.values()]
+        .filter(({ room }) => room.offer !== null)
+        .map(({ rules }) => rules);
+      response.writeHead(HTTP_OK, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*',
+      });
+      response.end(JSON.stringify({ online: players.size, open }));
       return;
     }
 
@@ -442,6 +467,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     player.room = found.room;
     player.theme = message.kit.theme;
+    player.toldFree = '';
     found.touched = performance.now();
     player.id = found.room.enter(message.kit, (id) => found.seated.set(id, player));
     const { name, theme, rank } = message.kit;
@@ -460,6 +486,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       found.room.setPing(player.id, player.pingMs);
     }
 
+    tellFree();
     pingPlayer(player);
     note(player.socket, message.t, { name, theme, rank, rules: message.rules }, code);
   };
@@ -630,6 +657,86 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
   };
 
+  /** Send the list of free named players to open, non-full rooms for direct invitations. */
+  const tellFree = (recipients: Iterable<Player> = players): void => {
+    const targets = [...recipients].filter(
+      ({ room }) => room !== null && !room.begun && !room.full,
+    );
+
+    if (!targets.length) {
+      return;
+    }
+
+    const people: Person[] = [];
+
+    for (const one of players) {
+      if (one.name && !one.room) {
+        people.push({
+          id: one.connId,
+          name: one.name,
+          doing: 'free',
+          ...(one.theme && { theme: one.theme }),
+          ...(one.standing && { standing: one.standing }),
+        });
+
+        if (people.length >= MAX_INVITABLE) {
+          break;
+        }
+      }
+    }
+
+    const text = JSON.stringify(people);
+
+    for (const recipient of targets) {
+      if (recipient.toldFree !== text) {
+        recipient.toldFree = text;
+        send(recipient.socket, { t: 'free', people });
+      }
+    }
+  };
+
+  /** Join the rematch room created for a finished battle, or open a new one. */
+  const rematch = (player: Player, message: Extract<ClientMessage, { t: 'rematch' }>): void => {
+    if (message.protocol !== PROTOCOL_VERSION) {
+      return refuse(player.socket, 'version');
+    }
+
+    const origin = message.from.toUpperCase();
+    const existing = rematches.get(origin);
+    const target =
+      existing && existing.expires > performance.now() ? rooms.get(existing.code) : undefined;
+
+    if (
+      existing
+      && target
+      && !target.room.begun
+      && !target.room.full
+      && target.rules === message.rules
+      && !target.banned.has(player.address)
+    ) {
+      seat(player, {
+        t: 'join',
+        protocol: message.protocol,
+        rules: message.rules,
+        kit: message.kit,
+        room: existing.code,
+      });
+      return;
+    }
+
+    seat(player, {
+      t: 'open',
+      protocol: message.protocol,
+      rules: message.rules,
+      kit: message.kit,
+      settings: message.settings,
+    });
+
+    if (player.room) {
+      rematches.set(origin, { code: player.room.code, expires: performance.now() + REMATCH_MS });
+    }
+  };
+
   const hear = (player: Player, message: ClientMessage): void => {
     const { room, id } = player;
 
@@ -649,6 +756,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     if (message.t === 'say') {
       return sayBattle(player, message.text, message.targets);
+    }
+
+    if (message.t === 'rematch') {
+      return room ? refuse(player.socket, 'bad message') : rematch(player, message);
     }
 
     if (message.t === 'open' || message.t === 'join') {
@@ -753,6 +864,31 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         }
 
         return;
+      case 'invite': {
+        if (!room || room.begun || room.full || !found || !player.inviteMeter.take()) {
+          return;
+        }
+
+        const target = [...players].find(
+          (other) => other.connId === message.to && !other.room && other.name !== null,
+        );
+
+        if (!target || found.banned.has(target.address)) {
+          return;
+        }
+
+        const from = room.seatOf(id)?.name || player.name || '';
+        send(target.socket, {
+          t: 'invited',
+          room: room.code,
+          from,
+          rules: found.rules,
+          ...room.summary,
+        });
+        touch();
+        return;
+      }
+
       case 'begin':
         return room?.begin(id, performance.now());
       case 'orders':
@@ -775,6 +911,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     player.room = null;
     // What he was told before he went in is not what he sees now.
     player.told = '';
+    player.toldFree = '';
     found?.seated.delete(player.id);
 
     if (wished) {
@@ -816,11 +953,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       theme: null,
       standing: null,
       told: '',
+      toldFree: '',
       alive: true,
       pingedAt: null,
       pingMs: null,
       meter: new Meter(MESSAGES),
       chatMeter: new Meter(CHAT_LIMIT),
+      inviteMeter: new Meter(INVITE_LIMIT),
     };
     const connected = performance.now();
     const header = (name: 'user-agent' | 'accept-language') =>
@@ -885,8 +1024,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         }
       }
     }
+
+    for (const [origin, { expires }] of rematches) {
+      if (expires <= now) {
+        rematches.delete(origin);
+      }
+    }
   }, options.pulseMs ?? PULSE_MS);
-  const hall = setInterval(tellHall, HALL_MS);
+  const hall = setInterval(() => {
+    tellHall();
+    tellFree();
+  }, HALL_MS);
   const ping = setInterval(() => {
     for (const player of players) {
       if (!player.alive) {

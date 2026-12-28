@@ -15,6 +15,9 @@ export interface Course {
   curtain: number;
 }
 
+/** What leaving a match asks for: a mission ID, a rematch room, or back to the menu. */
+export type MatchExit = string | 'rematch' | undefined;
+
 export interface PagesOptions {
   world: WorldView;
   me: number;
@@ -31,10 +34,16 @@ export interface PagesOptions {
   resetClock: () => void;
   /** Bring up the card of what the player knows. */
   showKnowledge: () => void;
-  /** Leave the match, for the mission `next` if any. */
-  leave: (next?: string) => void;
+  /** Leave the match, for the mission `next` or a rematch if any. */
+  leave: (next?: MatchExit) => void;
   onprogress: () => void;
 }
+
+export const rematchButton = (): MissionButton => ({
+  label: m.page_rematch(),
+  action: 'Rematch',
+  arg: '0',
+});
 
 export const playOn = (): MissionButton => ({
   label: m.page_net_play_on(),
@@ -167,6 +176,9 @@ export class Pages {
 
       case 'MissionBegin':
         leave(arg);
+        return;
+      case 'Rematch':
+        leave('rematch');
         return;
       case 'MissionRestart':
         leave(script.mission?.id);

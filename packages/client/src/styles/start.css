@@ -445,6 +445,65 @@
 .friend-join p {
   margin: 0;
 }
+.invite-online {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.invite-online h4 {
+  margin: 4px 0 0;
+  font: 700 13px / 1.2 var(--font);
+  color: var(--ink-soft);
+}
+.invite-list {
+  display: grid;
+  gap: 4px;
+  max-height: 120px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.invite-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--rule);
+  font-size: 13px;
+}
+.invite-list b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invite-list small {
+  color: var(--ink-soft);
+}
+.invite-list button {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+}
+.direct-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+}
+.direct-invite p {
+  margin: 0;
+  font-size: 13px;
+}
+.invite-actions {
+  display: flex;
+  gap: 8px;
+}
+.invite-actions .primary {
+  flex: 1;
+}
 .seed-field {
   display: flex;
   gap: 6px;

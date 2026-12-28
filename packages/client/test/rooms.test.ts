@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { HANDOUTS } from '@netstorm/sim';
 import { sideName } from '../src/render/owner-colours.js';
 import { createNetWorld } from '../src/game/setup.js';
-import { codeOf, invitedTo, inviteTo, serverOf } from '../src/match/net.js';
+import { RULES_VERSION } from '@netstorm/sim';
+import { codeOf, fetchSummary, invitedTo, inviteTo, serverOf } from '../src/match/net.js';
 import { applySettings, normalizeOptions, settingsOf } from '../src/game/options.js';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { defs } from './data.js';
@@ -124,4 +125,22 @@ test('applySettings copies battle options while keeping local fury and language'
   assert.equal(next.seed, 99);
   assert.equal(next.storm, 7000);
   assert.equal(next.gameType, 'teams');
+});
+
+test('fetchSummary counts only rooms matching this RULES_VERSION', async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let requested = '';
+  globalThis.fetch = async (input) => {
+    requested = String(input);
+    return new Response(JSON.stringify({ online: 5, open: [RULES_VERSION, 1, RULES_VERSION] }), {
+      status: 200,
+    });
+  };
+  assert.deepEqual(await fetchSummary('wss://example.com/net'), { online: 5, rooms: 2 });
+  assert.equal(requested, 'https://example.com/net?summary=1');
+  globalThis.fetch = async () => new Response('not found', { status: 404 });
+  assert.equal(await fetchSummary('wss://example.com/net'), null);
 });

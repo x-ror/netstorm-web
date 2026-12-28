@@ -21,11 +21,13 @@
       // The battle listens from here on.
       link.listen(null);
       line = null;
+      const roomCode = ticket?.room;
       onbattle({
         you: heard.you,
         seats: heard.seats,
         settings: heard.settings,
         link,
+        room: roomCode,
         chat: heard.chat,
         me: heard.me,
       });

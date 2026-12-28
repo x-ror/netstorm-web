@@ -136,6 +136,11 @@ export class Room {
       : null;
   }
 
+  /** Current room composition and settings, including for private rooms sending direct invites. */
+  get summary(): { players: number; seats: number; settings: Settings } {
+    return { players: this.members.size, seats: this.size, settings: this.settings };
+  }
+
   /** The internal ID of the current host, or 0 when empty. */
   hostId(): number {
     return this.host;

@@ -4,7 +4,7 @@ import { outcome } from '../game/setup.js';
 import type { UiState } from '../input/ui-state.js';
 import { m } from '../paraglide/messages.js';
 import { playerName } from '../render/owner-colours.js';
-import { playOn, toMenu, type Course, type Pages } from './pages.js';
+import { playOn, rematchButton, toMenu, type Course, type Pages } from './pages.js';
 
 /** Seconds from an Altar's blast to the page of the battle's end: the original clears the Altar's
  * site 3 s later (FUN_00455fd0), and in the recorded mission the page came then. */
@@ -20,6 +20,8 @@ export interface EndingOptions {
   ended: () => void;
   music: (track: string, loop: boolean) => void;
   onprogress: () => void;
+  /** Offer a rematch / back-to-room button after a network battle. */
+  rematch?: boolean;
 }
 
 /** How a skirmish comes to its end, and what the player is told on the way there: that his Priest is
@@ -99,7 +101,7 @@ export class Ending {
     music(track, result === 'draw');
     pages.show(title, {
       text: [text, rank].filter(Boolean).join('\n\n'),
-      buttons: [toMenu()],
+      buttons: this.options.rematch ? [rematchButton(), toMenu()] : [toMenu()],
     });
   }
 

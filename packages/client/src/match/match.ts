@@ -37,7 +37,7 @@ import { PerformanceMonitor } from './perf.js';
 import { BattleLog } from './battle-log.js';
 import { Computers } from './computers.js';
 import { Ending } from './ending.js';
-import { Pages, type Course } from './pages.js';
+import { Pages, type Course, type MatchExit } from './pages.js';
 import { openScreen } from './screen.js';
 import { SharedBattle } from './shared-battle.js';
 
@@ -134,9 +134,9 @@ export async function runMatch(
   });
 
   root.hidden = false;
-  let leave: (next?: string) => void = () => {};
-  /** Resolved when the match is left, with the mission to go straight on to, if any. */
-  const left = new Promise<string | undefined>((resolve) => {
+  let leave: (next?: MatchExit) => void = () => {};
+  /** Resolved when the match is left, with the mission to go straight on to or a rematch. */
+  const left = new Promise<MatchExit>((resolve) => {
     leave = resolve;
   });
   const clock = new FixedStepClock(TPS);
@@ -416,6 +416,7 @@ export async function runMatch(
     },
     music: (track, loop) => data.sounds.music(track, loop),
     onprogress,
+    rematch: Boolean(net?.room && net?.chat),
   });
   /** A mission ends by its script. */
   const conclude = () => {

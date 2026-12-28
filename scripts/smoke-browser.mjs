@@ -692,15 +692,24 @@ try {
     };
   });
   await guest.getByLabel('Your name').fill('Marquis');
+  await guest.getByLabel('Your name').press('Tab');
   // By the list, though the link has filled in the code: the host has no name but his colour.
   const row = guest.locator('.rooms li');
   await row.getByText('1 of 8 players').waitFor();
   await guest.getByText('Online: 2').waitFor();
+  // Summary HTTP endpoint reports online and open room counts.
+  const summary = await (await fetch(`http://127.0.0.1:${NET_PORT}/net?summary=1`)).json();
+  assert.equal(summary.online, 2);
+  assert.equal(summary.open.length, 1);
+  // Direct invite reaches a free named player and can be declined before joining via the list.
+  await host.locator('.invite-online').getByRole('button', { name: 'Запросити' }).click();
+  await guest.locator('.direct-invite').waitFor();
+  await guest.locator('.direct-invite').getByRole('button', { name: 'Decline' }).click();
   await listed.uncheck();
   await guest.getByText('No battles are open right now').waitFor();
   await listed.check();
   await row.getByRole('button').click();
-  await host.getByText('Marquis').waitFor();
+  await host.locator('.players').getByText('Marquis').waitFor();
   // The Rank and Level are beside each name.
   assert.equal(await host.getByText('1.1', { exact: true }).count(), 2);
   // Ready check and room chat work before starting.

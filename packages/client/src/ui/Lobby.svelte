@@ -16,10 +16,10 @@
     PROTOCOL_VERSION,
     type ChatLine,
     type Kit,
-    type OpenRoom,
     type Person,
     type Refusal,
     type ServerMessage,
+    type Settings,
   } from '@netstorm/net';
   import {
     codeOf,
@@ -36,6 +36,7 @@
     FURY_LABELS,
     MAP_MODE_LABELS,
     MAP_SIZE_LABELS,
+    MAX_SEED,
     normalizeOptions,
     rankNote,
     settingsOf,
@@ -54,6 +55,7 @@
   let {
     server,
     room: invited,
+    rematch,
     defs,
     atlas,
     options = $bindable(),
@@ -97,8 +99,13 @@
   let name = $state(loadName());
   let code = $state(untrack(() => invited));
   let inviteBanner = $state(untrack(() => Boolean(invited)));
+  let pendingRematch = $state.raw(untrack(() => rematch));
+  let autoShow = $state(true);
   /** Whether a battle of the player's own is to be in that list. */
   let shown = $state(true);
+  let freeOnline: Person[] = $state([]);
+  let sentInvites: Set<number> = $state(new Set());
+  let incomingInvite: Extract<ServerMessage, { t: 'invited' }> | null = $state.raw(null);
   /** The line to the server, from the moment the page is opened until the battle takes it over. */
   let link: Link | null = $state.raw(null);
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -206,13 +213,13 @@
     }
   }
 
-  /** Extra details shown on an open room card when sent by a newer server. */
-  function roomMeta(entry: OpenRoom): string {
-    if (!entry.settings) {
+  /** Extra details shown on an open room card or direct invite when sent by a newer server. */
+  function settingsMeta(settings?: Settings): string {
+    if (!settings) {
       return '';
     }
 
-    const opts = normalizeOptions(entry.settings, []);
+    const opts = normalizeOptions(settings, []);
     const mode = hasComputers(opts.gameType)
       ? `${TEAM_LABELS[opts.gameType]()} (${DIFFICULTY_LABELS[opts.difficulty]()})`
       : TEAM_LABELS[opts.gameType]();
@@ -271,12 +278,25 @@
     }
   }
 
+  function sendInvite(to: number | undefined): void {
+    if (to === undefined || sentInvites.has(to)) {
+      return;
+    }
+
+    link?.say({ t: 'invite', to });
+    const next = new Set(sentInvites);
+    next.add(to);
+    sentInvites = next;
+  }
+
   function hangUp(): void {
     clearTimeout(retry);
     link?.close();
     link = null;
     room = null;
     roomChat = [];
+    freeOnline = [];
+    sentInvites = new Set();
     knocking = false;
     inRoom = false;
     unread = false;
@@ -292,6 +312,8 @@
     link?.say({ t: 'leave' });
     room = null;
     roomChat = [];
+    freeOnline = [];
+    sentInvites = new Set();
     knocking = false;
     trouble = '';
     copied = false;
@@ -342,10 +364,12 @@
       prevGuests.length > 0 && prevGuests.every((guest) => prevReadySet.has(guest.id));
 
     // The one who has opened it says at once whether it is for everybody; a server of before, which
-    // tells nothing of that, would hang up on him.
-    if (knocking && heard.shown === false && heard.you === heard.host && shown) {
+    // tells nothing of that, would hang up on him. Rematch rooms start private by default.
+    if (knocking && heard.shown === false && heard.you === heard.host && shown && autoShow) {
       link?.say({ t: 'show', shown });
     }
+
+    autoShow = true;
 
     if (prev && prev.you !== prev.host && heard.you === heard.host) {
       // Preserve the room's settings when promoted to host so the settings $effect does not
@@ -382,6 +406,40 @@
     if (heard.t === 'hall') {
       hall = heard;
       linkState = 'online';
+
+      if (pendingRematch && !room && !knocking) {
+        const req = pendingRematch;
+        pendingRematch = undefined;
+        const fresh = { ...req.settings, seed: Math.floor(Math.random() * MAX_SEED) + 1 };
+        Object.assign(options, applySettings(options, fresh));
+        autoShow = false;
+        trouble = '';
+        knocking = true;
+
+        if (heard.me !== undefined) {
+          link?.say({
+            t: 'rematch',
+            protocol: PROTOCOL_VERSION,
+            rules: RULES_VERSION,
+            kit: kit(),
+            from: req.from,
+            settings: settingsOf(normalizeOptions(options, [])),
+          });
+        } else {
+          call({ t: 'open' });
+        }
+      }
+    } else if (heard.t === 'free') {
+      freeOnline = heard.people;
+    } else if (heard.t === 'invited') {
+      if (!room && heard.rules === RULES_VERSION) {
+        incomingInvite = heard;
+        notify('newwarnmessage');
+
+        if (document.hidden) {
+          unread = true;
+        }
+      }
     } else if (heard.t === 'room') {
       handleRoom(heard);
     } else if (heard.t === 'history') {
@@ -419,6 +477,7 @@
         seats: heard.seats,
         settings: heard.settings,
         link: line,
+        room: room.room,
         chat: heard.chat,
         me: heard.me,
       });
@@ -434,6 +493,7 @@
     trouble = '';
     copied = false;
     roomChat = [];
+    incomingInvite = null;
     clearTimeout(retry);
 
     if (inviteBanner) {
@@ -819,6 +879,33 @@
           <input type="text" readonly value={invitation} aria-label={m.net_link()} />
           <button type="button" onclick={copy}>{copied ? m.net_copied() : m.net_copy()}</button>
         </div>
+        {#if freeOnline.length > 0}
+          <div class="invite-online">
+            <h4>{m.net_invite_online()}</h4>
+            <ul class="invite-list">
+              {#each freeOnline as person (person.id ?? person.name)}
+                <li>
+                  {#if person.standing}
+                    <span class="muted">{person.standing}</span>
+                  {/if}
+                  <b>{person.name}</b>
+                  {#if person.theme}
+                    <small>{FURY_LABELS[person.theme]()}</small>
+                  {/if}
+                  <button
+                    type="button"
+                    disabled={person.id === undefined || sentInvites.has(person.id)}
+                    onclick={() => sendInvite(person.id)}
+                  >
+                    {person.id !== undefined && sentInvites.has(person.id)
+                      ? m.net_invite_sent()
+                      : m.net_invite_send()}
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
       {/if}
       {#if host && room.shown !== undefined}
         {@render listing(room.shown, (now) => link?.say({ t: 'show', shown: now }))}
@@ -830,6 +917,30 @@
         <BattleOptions options={theirs} fixed shared />
       {/if}
     {:else}
+      {#if incomingInvite}
+        <section class="direct-invite" role="status">
+          <h3>{m.net_invited_by({ name: incomingInvite.from || m.net_chat_nameless() })}</h3>
+          <p class="muted">
+            {m.net_room_players({ players: incomingInvite.players, seats: incomingInvite.seats })}
+            {#if settingsMeta(incomingInvite.settings)}
+              · {settingsMeta(incomingInvite.settings)}
+            {/if}
+          </p>
+          <div class="invite-actions">
+            <button
+              type="button"
+              class="primary"
+              disabled={knocking}
+              onclick={() => enter(incomingInvite!.room)}
+            >
+              {m.net_invite_accept()}
+            </button>
+            <button type="button" onclick={() => (incomingInvite = null)}>
+              {m.net_invite_decline()}
+            </button>
+          </div>
+        </section>
+      {/if}
       {#if inviteBanner}
         {@render friendJoin(true)}
       {/if}
@@ -838,7 +949,7 @@
         {#if open.length}
           <ul class="rooms">
             {#each open as entry (entry.room)}
-              {const meta = $derived(roomMeta(entry))}
+              {const meta = $derived(settingsMeta(entry.settings))}
               <li>
                 <i style:background={cssColour(entry.host.id)}></i>
                 <b>
