@@ -273,7 +273,8 @@ export async function runMatch(
     },
     data.atlas,
     data.encyclopedia,
-    [...world.players.keys()].some(computer),
+    // The computer's reasons are a tool for working on it: the dev server only.
+    import.meta.env.DEV && [...world.players.keys()].some(computer),
   );
   const log = new BattleLog(
     view,

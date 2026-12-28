@@ -43,7 +43,9 @@ function reply(data: AiRequest): AiReply {
   const memory = memories.get(player) ?? createAiMemory(data.seed + player);
   memories.set(player, memory);
   const lines: string[] = [];
-  const commands = aiMove(world.view(), data.options, memory, (line) => lines.push(line));
+  // The built site keeps no reasons: there is no button there to copy them with.
+  const explain = import.meta.env.DEV ? (line: string) => lines.push(line) : undefined;
+  const commands = aiMove(world.view(), data.options, memory, explain);
   const { wakeAt } = memory;
   const ms = performance.now() - start;
   return { due: data.due, player, commands, wakeAt, lines, ms };
