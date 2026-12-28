@@ -9,7 +9,9 @@ import {
   PROTOCOL_VERSION,
   type AccountAnswer,
   type AccountRequest,
+  type ChatLine,
   type ClientMessage,
+  type Kit,
   type Refusal,
   type ServerMessage,
 } from '@netstorm/net';
@@ -52,6 +54,12 @@ const HALL_MS = 500;
 const PING_MS = 10_000;
 /** A room whose battle has not begun by then is closed: 30 min. */
 const LOBBY_MS = 1_800_000;
+/** Recent chat messages kept for newcomers in the hall and in each room. */
+const MAX_HISTORY = 30;
+/** Public rooms allowed per address at once, so one visitor cannot fill the list. */
+const MAX_SHOWN_PER_ADDRESS = 2;
+/** Chat messages allowed at once and per second: prevents flooding without slowing conversation. */
+const CHAT_LIMIT = { burst: 6, rate: 0.5 };
 const CLOSE_REFUSED = 4000;
 /** Of what a browser says of itself, as much as is worth keeping. */
 const MAX_HEADER = 200;
@@ -91,16 +99,20 @@ export interface RunningServer {
 /** One connection: the room it is in and the number it has there, and how much it has been saying. */
 interface Player {
   socket: WebSocket;
+  connId: number;
   address: string;
   room: Room | null;
   id: number;
   /** What he goes by among those online; null until he asks who they are. */
   name: string | null;
+  theme: Kit['theme'] | null;
+  standing: string | null;
   /** The list of the open rooms as he was last told it. */
   told: string;
   alive: boolean;
   /** The messages it may still send. */
   meter: Meter;
+  chatMeter: Meter;
 }
 
 /** Who is asking. On a socket there is only the proxy, which tells whom it speaks for; from anyone
@@ -122,10 +134,15 @@ const secondsSince = (start: number): number =>
 interface Open {
   room: Room;
   rules: number;
-  opened: number;
+  /** Last activity timestamp before the battle begins; resets the idle expiry timer. */
+  touched: number;
   seated: Map<number, Player>;
   /** What its players go by among those online, for one who comes back on another line. */
   names: Map<number, string | null>;
+  /** Addresses kicked by the current host; cleared whenever host changes. */
+  banned: Set<string>;
+  /** Recent room chat lines for newcomers; never written to the journal. */
+  chat: ChatLine[];
   /** When its battle began. */
   started?: number;
   /** Its players' battles have come apart. */
@@ -155,6 +172,8 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const rooms = new Map<string, Open>();
   const players = new Set<Player>();
+  const hallChat: ChatLine[] = [];
+  let nextConnId = 0;
   const accounts = new Accounts(options.accounts);
   const questions = new Meters(QUESTIONS);
   const openings = new Meters(NEW_ACCOUNTS);
@@ -308,6 +327,33 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     return code;
   };
 
+  const pushChat = (log: ChatLine[], line: ChatLine): void => {
+    log.push(line);
+
+    if (log.length > MAX_HISTORY) {
+      log.shift();
+    }
+  };
+
+  /** How many other rooms hosted from this address are currently shown in the public list. */
+  const shownFrom = (address: string, exclude: string): number => {
+    let count = 0;
+
+    for (const [code, found] of rooms) {
+      if (code === exclude || !found.room.offer) {
+        continue;
+      }
+
+      const host = found.seated.get(found.room.hostId());
+
+      if (host?.address === address) {
+        count++;
+      }
+    }
+
+    return count;
+  };
+
   /** Give a player his seat in a room he has opened or found. */
   const seat = (player: Player, message: Extract<ClientMessage, { t: 'open' | 'join' }>): void => {
     if (message.protocol !== PROTOCOL_VERSION) {
@@ -351,9 +397,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       rooms.set(code, {
         room,
         rules: message.rules,
-        opened: performance.now(),
+        touched: performance.now(),
         seated,
         names: new Map(),
+        banned: new Set(),
+        chat: [],
       });
     }
 
@@ -368,11 +416,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return refuse(player.socket, 'rules');
     }
 
+    if (message.t === 'join' && found.banned.has(player.address)) {
+      return refuse(player.socket, 'kicked');
+    }
+
     if (found.room.begun || found.room.full) {
       return refuse(player.socket, found.room.begun ? 'begun' : 'full');
     }
 
     player.room = found.room;
+    player.theme = message.kit.theme;
+    found.touched = performance.now();
     player.id = found.room.enter(message.kit, (id) => found.seated.set(id, player));
     const { name, theme, rank } = message.kit;
 
@@ -381,6 +435,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     found.names.set(player.id, player.name);
+
+    if (found.chat.length) {
+      send(player.socket, { t: 'history', scope: 'room', lines: found.chat });
+    }
+
     note(player.socket, message.t, { name, theme, rank, rules: message.rules }, code);
   };
 
@@ -426,13 +485,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return;
     }
 
-    const hall = hallOf(rooms.values(), players);
+    const hall = hallOf(
+      rooms.values(),
+      [...players].map((one) => ({
+        id: one.connId,
+        name: one.name,
+        theme: one.theme,
+        standing: one.standing,
+        room: one.room,
+      })),
+    );
     const text = JSON.stringify(hall);
 
     for (const player of lookers) {
       if (player.told !== text) {
         player.told = text;
-        send(player.socket, hall);
+        send(player.socket, { ...hall, me: player.connId });
       }
     }
   };
@@ -449,6 +517,44 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     // The first answer comes at once, the rest in their time: asking often brings no more of them.
     if (first) {
       tellHall([player]);
+
+      if (hallChat.length) {
+        send(player.socket, { t: 'history', scope: 'hall', lines: hallChat });
+      }
+    }
+  };
+
+  const sayChat = (player: Player, text: string): void => {
+    if (!text || !player.chatMeter.take()) {
+      return;
+    }
+
+    const { room, id } = player;
+
+    if (room && !room.begun) {
+      const found = rooms.get(room.code);
+      const seat = room.seatOf(id);
+
+      if (!found || !seat) {
+        return;
+      }
+
+      const line: ChatLine = { from: player.connId, name: seat.name, text, seat: seat.id };
+      pushChat(found.chat, line);
+      found.touched = performance.now();
+
+      for (const other of found.seated.values()) {
+        send(other.socket, { t: 'chat', scope: 'room', ...line });
+      }
+    } else if (!room && player.name !== null) {
+      const line: ChatLine = { from: player.connId, name: player.name, text };
+      pushChat(hallChat, line);
+
+      for (const other of players) {
+        if (other.name !== null && !other.room) {
+          send(other.socket, { t: 'chat', scope: 'hall', ...line });
+        }
+      }
     }
   };
 
@@ -457,6 +563,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     if (message.t === 'watch') {
       return watch(player, message);
+    }
+
+    if (message.t === 'profile') {
+      player.theme = message.theme;
+      player.standing = message.standing;
+      return;
+    }
+
+    if (message.t === 'chat') {
+      return sayChat(player, message.text);
     }
 
     if (message.t === 'open' || message.t === 'join') {
@@ -471,17 +587,84 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return room ? refuse(player.socket, 'bad message') : bringBack(player, message);
     }
 
+    const found = room ? rooms.get(room.code) : undefined;
+    const touch = (): void => {
+      if (found) {
+        found.touched = performance.now();
+      }
+    };
+
     switch (message.t) {
       case 'leave':
         return leave(player, true);
       case 'kit':
-        return room?.change(id, message.kit);
+        if (room && !room.begun) {
+          touch();
+          player.theme = message.kit.theme;
+
+          if (player.name !== null) {
+            player.name = message.kit.name;
+          }
+
+          found?.names.set(id, player.name);
+          room.change(id, message.kit);
+        }
+
+        return;
       case 'sit':
+        touch();
         return room?.sit(id, message.seat);
       case 'settings':
+        touch();
         return room?.choose(id, message.settings);
       case 'show':
-        return room?.show(id, message.shown);
+        if (
+          room
+          && (!message.shown || shownFrom(player.address, room.code) < MAX_SHOWN_PER_ADDRESS)
+        ) {
+          touch();
+          room.show(id, message.shown);
+        }
+
+        return;
+      case 'size':
+        touch();
+        return room?.setSize(id, message.size);
+      case 'ready':
+        touch();
+        return room?.setReady(id, message.ready);
+      case 'kick': {
+        if (!room || !found) {
+          return;
+        }
+
+        const kickedId = room.kick(id, message.seat);
+
+        if (kickedId === null) {
+          return;
+        }
+
+        const target = found.seated.get(kickedId);
+        found.seated.delete(kickedId);
+        touch();
+
+        if (target) {
+          found.banned.add(target.address);
+          target.room = null;
+          target.told = '';
+          refuse(target.socket, 'kicked');
+        }
+
+        return;
+      }
+
+      case 'host':
+        if (room?.transferHost(id, message.seat)) {
+          found?.banned.clear();
+          touch();
+        }
+
+        return;
       case 'begin':
         return room?.begin(id, performance.now());
       case 'orders':
@@ -499,10 +682,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return;
     }
 
+    const found = rooms.get(room.code);
+    const hostBefore = room.hostId();
     player.room = null;
     // What he was told before he went in is not what he sees now.
     player.told = '';
-    rooms.get(room.code)?.seated.delete(player.id);
+    found?.seated.delete(player.id);
 
     if (wished) {
       room.leave(player.id);
@@ -510,8 +695,24 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       room.lose(player.id);
     }
 
+    if (found) {
+      found.touched = performance.now();
+
+      if (room.hostId() !== hostBefore) {
+        found.banned.clear();
+      }
+    }
+
     if (room.empty) {
       closeRoom(room.code);
+    }
+
+    if (wished && player.name !== null) {
+      tellHall([player]);
+
+      if (hallChat.length) {
+        send(player.socket, { t: 'history', scope: 'hall', lines: hallChat });
+      }
     }
   };
 
@@ -519,13 +720,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const address = addressOf(request);
     const player: Player = {
       socket,
+      connId: ++nextConnId,
       address,
       room: null,
       id: 0,
       name: null,
+      theme: null,
+      standing: null,
       told: '',
       alive: true,
       meter: new Meter(MESSAGES),
+      chatMeter: new Meter(CHAT_LIMIT),
     };
     const connected = performance.now();
     const header = (name: 'user-agent' | 'accept-language') =>
@@ -572,12 +777,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const pulse = setInterval(() => {
     const now = performance.now();
 
-    for (const [code, { room, opened, seated }] of rooms) {
+    for (const [code, { room, touched, seated }] of rooms) {
       room.advance(now);
 
       if (room.empty) {
         closeRoom(code);
-      } else if (!room.begun && now - opened > LOBBY_MS) {
+      } else if (!room.begun && now - touched > LOBBY_MS) {
         for (const { socket } of [...seated.values()]) {
           refuse(socket, 'expired');
         }

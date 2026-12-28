@@ -1,0 +1,109 @@
+<script lang="ts">
+  import { MAX_CHAT } from '@netstorm/net';
+  import { COLOUR_NAMES, colourOf, cssColour } from '../render/owner-colours.js';
+  import { m } from '../paraglide/messages.js';
+  import type { ChatProps } from './contracts.js';
+
+  let { lines, me, ignored, ontoggleignore, onsend, placeholder }: ChatProps = $props();
+
+  let draft = $state('');
+  let showIgnored = $state(false);
+  let log: HTMLElement | undefined = $state();
+  const STICK_BOTTOM_PX = 40;
+
+  const visible = $derived(showIgnored ? lines : lines.filter((line) => !ignored.has(line.from)));
+  const hiddenCount = $derived(
+    lines.length - lines.filter((line) => !ignored.has(line.from)).length,
+  );
+
+  $effect(() => {
+    void visible.length;
+
+    if (!log) {
+      return;
+    }
+
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < STICK_BOTTOM_PX;
+
+    if (nearBottom) {
+      log.scrollTop = log.scrollHeight;
+    }
+  });
+
+  function senderOf(line: ChatProps['lines'][number]): string {
+    if (line.name) {
+      return line.name;
+    }
+
+    return line.seat !== undefined ? COLOUR_NAMES[colourOf(line.seat)]() : m.net_chat_nameless();
+  }
+
+  function submit(): void {
+    const text = draft.trim();
+
+    if (!text) {
+      return;
+    }
+
+    onsend(text);
+    draft = '';
+  }
+
+  function onKey(event: KeyboardEvent): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submit();
+    }
+  }
+</script>
+
+<div class="chat">
+  <ul class="chat-log" role="log" aria-live="polite" bind:this={log}>
+    {#if visible.length === 0}
+      <li class="muted chat-empty">{m.net_chat_empty()}</li>
+    {:else}
+      {#each visible as line, i (i)}
+        <li class={{ ignored: ignored.has(line.from) }}>
+          {#if line.seat !== undefined}
+            <i style:background={cssColour(line.seat)}></i>
+          {/if}
+          <b>{senderOf(line)}:</b>
+          <span>{line.text}</span>
+          {#if me !== null && line.from !== me}
+            <button
+              type="button"
+              class="chat-ignore"
+              title={ignored.has(line.from) ? m.net_chat_unignore() : m.net_chat_ignore()}
+              aria-label={ignored.has(line.from)
+                ? m.net_chat_unignore_name({ name: senderOf(line) })
+                : m.net_chat_ignore_name({ name: senderOf(line) })}
+              onclick={() => ontoggleignore(line.from)}
+            >
+              {ignored.has(line.from) ? '↺' : '×'}
+            </button>
+          {/if}
+        </li>
+      {/each}
+    {/if}
+  </ul>
+  {#if hiddenCount > 0}
+    <button type="button" class="chat-toggle" onclick={() => (showIgnored = !showIgnored)}>
+      {showIgnored ? m.net_chat_hide_ignored() : m.net_chat_show_ignored({ count: hiddenCount })}
+    </button>
+  {/if}
+  <div class="chat-input">
+    <input
+      type="text"
+      name="chat"
+      maxlength={MAX_CHAT}
+      autocomplete="off"
+      {placeholder}
+      aria-label={placeholder}
+      bind:value={draft}
+      onkeydown={onKey}
+    />
+    <button type="button" disabled={!draft.trim()} onclick={submit}>
+      {m.net_chat_send()}
+    </button>
+  </div>
+</div>

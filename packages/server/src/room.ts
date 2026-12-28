@@ -38,6 +38,8 @@ export interface RoomOptions {
 
 interface Member {
   seat: Seat;
+  /** Whether the guest has marked himself ready to start. */
+  ready: boolean;
   /** The last tick he has reported. */
   tick: number;
   /** Since when the battle waits for him. */
@@ -60,7 +62,7 @@ interface Member {
 export class Room {
   private readonly members = new Map<number, Member>();
   private readonly turnMs: number;
-  private readonly size: number;
+  private size: number;
   /** The number of the host, and the last one given. */
   private host = 0;
   private entered = 0;
@@ -93,7 +95,7 @@ export class Room {
     options: RoomOptions,
     private readonly say: (player: number, message: ServerMessage) => void,
   ) {
-    this.size = Math.min(MAX_PLAYERS, options.size ?? MAX_PLAYERS);
+    this.size = Math.min(MAX_PLAYERS, Math.max(FEWEST, options.size ?? MAX_PLAYERS));
     this.turnMs = options.turnMs ?? MS_PER_SECOND / TPS;
   }
 
@@ -113,7 +115,25 @@ export class Room {
   get offer(): Omit<OpenRoom, 'rules'> | null {
     const host = this.members.get(this.host)?.seat;
     const open = this.shown && !this.begun && !this.full;
-    return open && host ? { room: this.code, host, players: this.members.size } : null;
+    return open && host
+      ? {
+          room: this.code,
+          host,
+          players: this.members.size,
+          seats: this.size,
+          settings: this.settings,
+        }
+      : null;
+  }
+
+  /** The internal ID of the current host, or 0 when empty. */
+  hostId(): number {
+    return this.host;
+  }
+
+  /** The seat of a member by his internal ID. */
+  seatOf(player: number): Seat | undefined {
+    return this.members.get(player)?.seat;
   }
 
   /** Take the first free seat. Returns the number the room knows him by, told to `known` before
@@ -128,6 +148,7 @@ export class Room {
 
     this.members.set(player, {
       seat: { ...kit, id },
+      ready: false,
       tick: 0,
       late: null,
       key: randomUUID(),
@@ -145,11 +166,12 @@ export class Room {
     return [...this.members.values()].some(({ seat }) => seat.id === id);
   }
 
-  /** Move to another seat, if it is free. */
+  /** Move to another seat, if it is free. Any seat 1..MAX_PLAYERS is allowed regardless of `size`
+   * so players in a smaller room can still sit apart (e.g. `vsai`). */
   sit(player: number, id: number): void {
     const member = this.members.get(player);
 
-    if (member && !this.begun && id <= this.size && !this.taken(id)) {
+    if (member && !this.begun && id >= 1 && id <= MAX_PLAYERS && !this.taken(id)) {
       member.seat = { ...member.seat, id };
       this.tell();
     }
@@ -167,6 +189,7 @@ export class Room {
   choose(player: number, settings: Settings): void {
     if (player === this.host && !this.begun) {
       this.settings = settings;
+      this.resetReady();
       this.tell();
     }
   }
@@ -176,6 +199,76 @@ export class Room {
     if (player === this.host && !this.begun && shown !== this.shown) {
       this.shown = shown;
       this.tell();
+    }
+  }
+
+  /** The host changes the maximum number of players allowed in the room. */
+  setSize(player: number, size: number): void {
+    if (player !== this.host || this.begun) {
+      return;
+    }
+
+    const next = Math.min(MAX_PLAYERS, Math.max(FEWEST, this.members.size, size));
+
+    if (next !== this.size) {
+      this.size = next;
+      this.resetReady();
+      this.tell();
+    }
+  }
+
+  /** A guest marks himself ready or not ready. */
+  setReady(player: number, ready: boolean): void {
+    const member = this.members.get(player);
+
+    if (member && !this.begun && player !== this.host && member.ready !== ready) {
+      member.ready = ready;
+      this.tell();
+    }
+  }
+
+  /** The host removes a player by seat ID. Returns the removed player's internal ID, or null. */
+  kick(player: number, seatId: number): number | null {
+    if (player !== this.host || this.begun) {
+      return null;
+    }
+
+    const found = [...this.members].find(
+      ([id, member]) => id !== this.host && member.seat.id === seatId,
+    );
+
+    if (!found) {
+      return null;
+    }
+
+    this.members.delete(found[0]);
+    this.tell();
+    return found[0];
+  }
+
+  /** The host hands control of the room to another player by seat ID. */
+  transferHost(player: number, seatId: number): boolean {
+    if (player !== this.host || this.begun) {
+      return false;
+    }
+
+    const found = [...this.members].find(
+      ([id, member]) => id !== this.host && member.seat.id === seatId,
+    );
+
+    if (!found) {
+      return false;
+    }
+
+    this.host = found[0];
+    found[1].ready = false;
+    this.tell();
+    return true;
+  }
+
+  private resetReady(): void {
+    for (const member of this.members.values()) {
+      member.ready = false;
     }
   }
 
@@ -320,6 +413,11 @@ export class Room {
     if (player === this.host) {
       // Whoever of the others came first.
       this.host = [...this.members.keys()][0] ?? 0;
+      const successor = this.members.get(this.host);
+
+      if (successor) {
+        successor.ready = false;
+      }
     }
 
     if (!this.begun) {
@@ -449,6 +547,10 @@ export class Room {
 
   private tell(): void {
     const host = this.members.get(this.host)?.seat.id ?? 0;
+    const ready = [...this.members.values()]
+      .filter((member) => member.ready)
+      .map((member) => member.seat.id)
+      .sort((a, b) => a - b);
 
     for (const [player, { seat }] of this.members) {
       this.say(player, {
@@ -459,6 +561,8 @@ export class Room {
         seats: this.seats(),
         settings: this.settings,
         shown: this.shown,
+        size: this.size,
+        ready,
       });
     }
   }

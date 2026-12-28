@@ -1,4 +1,4 @@
-import type { OpenRoom, Person, ServerMessage } from '@netstorm/net';
+import type { Kit, OpenRoom, Person, ServerMessage } from '@netstorm/net';
 import type { Room } from './room.js';
 
 /** What is told at most to one who looks at the list: nobody reads further, and it goes to everybody
@@ -10,8 +10,11 @@ const FIRST: Record<Person['doing'], number> = { free: 0, room: 1, battle: 2 };
 
 /** What one connection is to the hall. */
 export interface Guest {
+  id: number;
   /** What the others know him by; null for one who has never asked who is there. */
   name: string | null;
+  theme: Kit['theme'] | null;
+  standing: string | null;
   room: Room | null;
 }
 
@@ -31,9 +34,15 @@ export function hallOf(
     }
   }
 
-  const people = [...guests].map(({ name, room }): Person => {
+  const people = [...guests].map(({ id, name, theme, standing, room }): Person => {
     const busy = room?.begun ? 'battle' : 'room';
-    return { name: name ?? '', doing: room ? busy : 'free' };
+    return {
+      id,
+      name: name ?? '',
+      doing: room ? busy : 'free',
+      ...(theme && { theme }),
+      ...(standing && { standing }),
+    };
   });
   people.sort((a, b) => Number(!a.name) - Number(!b.name) || FIRST[a.doing] - FIRST[b.doing]);
   return {

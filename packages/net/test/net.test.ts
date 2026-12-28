@@ -18,7 +18,13 @@ test('every message a player may send survives the wire', () => {
   const messages: ClientMessage[] = [
     { t: 'watch', protocol: 1, name: 'Ґреллін' },
     { t: 'watch', protocol: 1, name: '' },
+    { t: 'profile', theme: 'thunder', standing: '2.15' },
     { t: 'show', shown: false },
+    { t: 'size', size: 4 },
+    { t: 'ready', ready: true },
+    { t: 'kick', seat: 2 },
+    { t: 'host', seat: 3 },
+    { t: 'chat', text: 'Привіт!' },
     { t: 'open', protocol: 1, rules: 112, kit, settings: { mapSize: 5, spells: 'none' } },
     { t: 'join', protocol: 1, rules: 112, kit, room: 'ABC234' },
     { t: 'kit', kit },
@@ -47,7 +53,15 @@ test('what is not a message is refused', () => {
     { t: 'rejoin', protocol: 1, rules: 112, room: 'ABC234', key: 'x'.repeat(65), tick: 0 },
     { t: 'watch', protocol: 1, name: 'x'.repeat(MAX_NAME + 1) },
     { t: 'watch', protocol: 1 },
+    { t: 'profile', theme: 'sun', standing: '1.1' },
+    { t: 'profile', theme: 'wind', standing: 'x'.repeat(13) },
     { t: 'show', shown: 1 },
+    { t: 'size', size: 1 },
+    { t: 'size', size: 9 },
+    { t: 'ready', ready: 'yes' },
+    { t: 'kick', seat: 0 },
+    { t: 'host', seat: 9 },
+    { t: 'chat', text: 'x'.repeat(201) },
     { t: 'sit', seat: 0 },
     { t: 'sit', seat: 9 },
     { t: 'at', tick: -1, hash: null },
@@ -79,6 +93,8 @@ test('a name keeps its letters and loses its control characters', () => {
 
 test("a server's message is known by its type", () => {
   assert.ok(isServerMessage({ t: 'hall', rooms: [], people: [], online: 0 }));
+  assert.ok(isServerMessage({ t: 'chat', scope: 'room', from: 1, name: 'A', text: 'hi' }));
+  assert.ok(isServerMessage({ t: 'history', scope: 'hall', lines: [] }));
   assert.ok(isServerMessage({ t: 'turn', tick: 1, commands: [] }));
   assert.ok(!isServerMessage({ t: 'orders', commands: [] }));
   assert.ok(!isServerMessage(null));

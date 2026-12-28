@@ -42,6 +42,8 @@
     onstart,
     server,
     room,
+    playSound,
+    onclearroom,
     onbattle,
   }: MenuProps = $props();
 
@@ -110,6 +112,8 @@
 
   /** The introduction of the original plays over the title screen. */
   let movie = $state(false);
+  /** Whether the player is currently sitting inside a network room. */
+  let inRoom = $state(false);
 
   function showMovie(playing: boolean): void {
     movie = playing;
@@ -118,11 +122,22 @@
 
   const newSeed = (): number => Math.floor(Math.random() * MAX_SEED) + 1;
 
-  /** Escape goes back from a category to the title screen. */
+  /** Escape goes back from a category to the title screen, unless editing a field or sitting in a
+   * network room. */
   function back(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && screen !== 'main') {
-      screen = 'main';
+    if (event.key !== 'Escape' || event.defaultPrevented || screen === 'main') {
+      return;
     }
+
+    if (event.target instanceof HTMLElement && event.target.matches('input, textarea, select')) {
+      return;
+    }
+
+    if (screen === 'network' && inRoom) {
+      return;
+    }
+
+    screen = 'main';
   }
 
   const known = $derived(knowledgeOf(defs, mission, options.theme));
@@ -399,6 +414,9 @@
             {defs}
             {atlas}
             bind:options
+            bind:inRoom
+            {playSound}
+            {onclearroom}
             onbattle={(battle) => onbattle(normalizeOptions(options, missions), battle)}
           />
         {:else if screen === 'account' && server}

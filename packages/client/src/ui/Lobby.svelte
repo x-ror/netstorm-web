@@ -4,6 +4,7 @@
     DIFFICULTIES,
     GAME_TYPES,
     hasComputers,
+    MAP_SIZES,
     RULES_VERSION,
     seatApart,
     teamOf,
@@ -11,8 +12,11 @@
   import {
     MAX_NAME,
     MAX_PLAYERS,
+    MIN_ROOM_SIZE,
     PROTOCOL_VERSION,
+    type ChatLine,
     type Kit,
+    type OpenRoom,
     type Person,
     type Refusal,
     type ServerMessage,
@@ -27,11 +31,15 @@
     type Heard,
   } from '../match/net.js';
   import {
+    applySettings,
     DIFFICULTY_LABELS,
     FURY_LABELS,
+    MAP_MODE_LABELS,
+    MAP_SIZE_LABELS,
     normalizeOptions,
     rankNote,
     settingsOf,
+    SPELL_LABELS,
     TEAM_LABELS,
   } from '../game/options.js';
   import { COLOUR_NAMES, colourOf, cssColour, sideName } from '../render/owner-colours.js';
@@ -39,6 +47,7 @@
   import { netLineUp } from '../game/setup.js';
   import { m } from '../paraglide/messages.js';
   import BattleOptions from './BattleOptions.svelte';
+  import Chat from './Chat.svelte';
   import type { LobbyProps } from './contracts.js';
   import Furies from './Furies.svelte';
 
@@ -48,6 +57,9 @@
     defs,
     atlas,
     options = $bindable(),
+    inRoom = $bindable(false),
+    playSound,
+    onclearroom,
     onbattle,
   }: LobbyProps = $props();
 
@@ -59,6 +71,7 @@
     begun: m.net_refused_begun,
     busy: m.net_refused_busy,
     expired: m.net_refused_expired,
+    kicked: m.net_refused_kicked,
     late: m.net_lost,
     moved: m.net_lost,
     'bad message': m.net_lost,
@@ -70,15 +83,24 @@
     battle: m.net_doing_battle,
   };
 
+  const RETRY_MS = 5000;
+  const MAX_CLIENT_CHAT = 100;
+  const SEATS = Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1);
+  const ROOM_SIZES = Array.from(
+    { length: MAX_PLAYERS - MIN_ROOM_SIZE + 1 },
+    (_, i) => i + MIN_ROOM_SIZE,
+  );
+  const baseTitle = document.title;
+
   let name = $state(loadName());
   let code = $state(untrack(() => invited));
-  /** Milliseconds before the list of the open rooms is asked for again on a new line. */
-  const RETRY_MS = 5000;
+  let inviteBanner = $state(untrack(() => Boolean(invited)));
   /** Whether a battle of the player's own is to be in that list. */
   let shown = $state(true);
   /** The line to the server, from the moment the page is opened until the battle takes it over. */
   let link: Link | null = $state.raw(null);
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let linkState: 'connecting' | 'online' | 'retrying' | 'legacy' = $state('connecting');
   /** On his way into a room: he has knocked, and the server has not answered yet. */
   let knocking = $state(false);
   /** The open rooms and who is online, as the server last told of them; null without a server that
@@ -86,18 +108,30 @@
   let hall: Extract<ServerMessage, { t: 'hall' }> | null = $state.raw(null);
   /** The room, as the server last told of it. */
   let room: Extract<ServerMessage, { t: 'room' }> | null = $state.raw(null);
+  let hallChat: ChatLine[] = $state([]);
+  let roomChat: ChatLine[] = $state([]);
+  let ignored: Set<number> = $state(new Set());
+  let unread = $state(false);
   let trouble = $state('');
   let copied = $state(false);
 
   const host = $derived(room !== null && room.you === room.host);
   /** Rooms of another version of the game cannot be entered from this one. */
   const open = $derived(hall?.rooms.filter(({ rules }) => rules === RULES_VERSION) ?? []);
+  const otherVersion = $derived((hall?.rooms.length ?? 0) - open.length);
   const named = $derived(hall?.people.filter((person) => person.name) ?? []);
   const invitation = $derived(room ? inviteTo(room.room, location.href) : '');
+  const roomCap = $derived(room?.size ?? MAX_PLAYERS);
+  const hasRoomControls = $derived(room?.size !== undefined);
+  const hasHallExtras = $derived(hall?.me !== undefined);
+  const readySet = $derived(new Set(room?.ready ?? []));
+  const guests = $derived(room ? room.seats.filter((seat) => seat.id !== room.host) : []);
+  const readyCount = $derived(guests.filter((guest) => readySet.has(guest.id)).length);
+  const allReady = $derived(guests.length > 0 && readyCount === guests.length);
+  const amReady = $derived(room !== null && readySet.has(room.you));
   /** The host's options, as a guest sees them. */
   const theirs = $derived(room ? normalizeOptions({ ...options, ...room.settings }, []) : options);
   const mine = $derived(settingsOf(normalizeOptions(options, [])));
-  const SEATS = Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1);
   /** The options of the battle, whoever chooses them. */
   const battle = $derived(host ? options : theirs);
   const entrants = $derived(room ? netLineUp(room.seats, battle.gameType) : []);
@@ -148,12 +182,97 @@
     return roles.filter(Boolean).join(', ');
   }
 
+  /** Extra details shown on an open room card when sent by a newer server. */
+  function roomMeta(entry: OpenRoom): string {
+    if (!entry.settings) {
+      return '';
+    }
+
+    const opts = normalizeOptions(entry.settings, []);
+    const mode = hasComputers(opts.gameType)
+      ? `${TEAM_LABELS[opts.gameType]()} (${DIFFICULTY_LABELS[opts.difficulty]()})`
+      : TEAM_LABELS[opts.gameType]();
+    const sizeIndex = MAP_SIZES.indexOf(opts.mapSize);
+    const size = MAP_SIZE_LABELS[sizeIndex]?.() ?? '';
+    const map = size
+      ? `${MAP_MODE_LABELS[opts.mapMode]()}, ${size}`
+      : MAP_MODE_LABELS[opts.mapMode]();
+    const parts = [mode, map];
+
+    if (opts.spells !== 'none') {
+      parts.push(SPELL_LABELS[opts.spells]());
+    }
+
+    return parts.join(' · ');
+  }
+
+  function appendChat(scope: 'hall' | 'room', line: ChatLine): void {
+    const list = scope === 'room' ? roomChat : hallChat;
+    const next = [...list, line];
+
+    if (next.length > MAX_CLIENT_CHAT) {
+      next.shift();
+    }
+
+    if (scope === 'room') {
+      roomChat = next;
+    } else {
+      hallChat = next;
+    }
+  }
+
+  function toggleIgnore(id: number): void {
+    const next = new Set(ignored);
+
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+
+    ignored = next;
+  }
+
+  function sendChat(text: string): void {
+    link?.say({ t: 'chat', text });
+  }
+
+  function notify(sound: string): void {
+    playSound?.(sound);
+  }
+
+  function onVisibility(): void {
+    if (!document.hidden) {
+      unread = false;
+    }
+  }
+
   function hangUp(): void {
     clearTimeout(retry);
     link?.close();
     link = null;
     room = null;
+    roomChat = [];
     knocking = false;
+    inRoom = false;
+    unread = false;
+    document.title = baseTitle;
+  }
+
+  /** Leave the current room and return to the open battles list on the same connection. */
+  function leaveRoom(): void {
+    if (!room) {
+      return;
+    }
+
+    link?.say({ t: 'leave' });
+    room = null;
+    roomChat = [];
+    knocking = false;
+    trouble = '';
+    copied = false;
+    unread = false;
+    document.title = baseTitle;
   }
 
   /** Look at the open rooms and be seen by the others. */
@@ -161,6 +280,7 @@
     clearTimeout(retry);
 
     if (!link) {
+      linkState = hall ? 'online' : 'connecting';
       link = new Link(server);
       link.listen(hear);
     }
@@ -171,7 +291,7 @@
   /** The line has ended, and why if the server has said it. The room or the knock on it is gone, and
    * the list is asked for anew. */
   function ended(why?: Refusal): void {
-    if (room || knocking || why === 'version') {
+    if (room || knocking || why === 'version' || why === 'kicked') {
       trouble = (why && REFUSALS[why]()) ?? m.net_lost();
     }
 
@@ -180,27 +300,85 @@
     if (why === 'version' || why === 'bad message') {
       // The server is of before there was a list, or the page is: rooms are still entered by code.
       hall = null;
+      linkState = 'legacy';
     } else if (!why || why === 'busy') {
       hall = null;
+      linkState = 'retrying';
       retry = setTimeout(watch, RETRY_MS);
     } else {
       watch();
     }
   }
 
+  function handleRoom(heard: Extract<ServerMessage, { t: 'room' }>): void {
+    const prev = room;
+    const prevGuests = prev ? prev.seats.filter((seat) => seat.id !== prev.host) : [];
+    const prevReadySet = new Set(prev?.ready ?? []);
+    const prevAllReady =
+      prevGuests.length > 0 && prevGuests.every((guest) => prevReadySet.has(guest.id));
+
+    // The one who has opened it says at once whether it is for everybody; a server of before, which
+    // tells nothing of that, would hang up on him.
+    if (knocking && heard.shown === false && heard.you === heard.host && shown) {
+      link?.say({ t: 'show', shown });
+    }
+
+    if (prev && prev.you !== prev.host && heard.you === heard.host) {
+      // Preserve the room's settings when promoted to host so the settings $effect does not
+      // overwrite them with this client's old local options.
+      Object.assign(options, applySettings(options, heard.settings));
+    }
+
+    knocking = false;
+    room = heard;
+
+    if (prev && heard.seats.length > prev.seats.length) {
+      notify('newwarnmessage');
+
+      if (document.hidden) {
+        unread = true;
+      }
+    }
+
+    const nextGuests = heard.seats.filter((seat) => seat.id !== heard.host);
+    const nextReadySet = new Set(heard.ready ?? []);
+    const nextAllReady =
+      nextGuests.length > 0 && nextGuests.every((guest) => nextReadySet.has(guest.id));
+
+    if (prev && !prevAllReady && nextAllReady) {
+      notify('getpiece');
+    }
+  }
+
   function hear(heard: Heard): void {
     if (heard.t === 'hall') {
       hall = heard;
+      linkState = 'online';
     } else if (heard.t === 'room') {
-      // The one who has opened it says at once whether it is for everybody; a server of before, which
-      // tells nothing of that, would hang up on him.
-      if (knocking && heard.shown === false && heard.you === heard.host && shown) {
-        link?.say({ t: 'show', shown });
+      handleRoom(heard);
+    } else if (heard.t === 'history') {
+      if (heard.scope === 'room') {
+        roomChat = heard.lines;
+      } else {
+        hallChat = heard.lines;
       }
+    } else if (heard.t === 'chat') {
+      const { t: _, scope, ...line } = heard;
+      appendChat(scope, line);
 
-      knocking = false;
-      room = heard;
+      if (
+        scope === 'room'
+        && line.from !== hall?.me
+        && document.hidden
+        && !ignored.has(line.from)
+      ) {
+        unread = true;
+        notify('newwarnmessage');
+      }
     } else if (heard.t === 'start' && link && room) {
+      notify('getpiece');
+      document.title = baseTitle;
+      inRoom = false;
       const line = link;
       const ticket = { room: room.room, key: heard.key };
       line.hold(ticket);
@@ -220,7 +398,13 @@
     saveName(name.trim());
     trouble = '';
     copied = false;
+    roomChat = [];
     clearTimeout(retry);
+
+    if (inviteBanner) {
+      inviteBanner = false;
+      onclearroom?.();
+    }
 
     if (!link) {
       link = new Link(server);
@@ -242,10 +426,36 @@
   function rename(): void {
     saveName(name.trim());
 
-    if (link && hall) {
+    if (room) {
+      link?.say({ t: 'kit', kit: kit() });
+    } else if (link && hall) {
       watch();
     }
   }
+
+  $effect(() => {
+    inRoom = room !== null;
+  });
+
+  $effect(() => {
+    if (room) {
+      const prefix = unread ? '● ' : '';
+      document.title = `${prefix}(${room.seats.length}/${roomCap}) ${baseTitle}`;
+    } else {
+      document.title = baseTitle;
+    }
+  });
+
+  // Share Fury and standing in the online list once the server signals support via `hall.me`.
+  $effect(() => {
+    if (!room && hall?.me !== undefined && link) {
+      link.say({
+        t: 'profile',
+        theme: options.theme,
+        standing: standingOf(defs, loadProfile()),
+      });
+    }
+  });
 
   // What is changed in the room is told to the others.
   $effect(() => {
@@ -285,8 +495,12 @@
     }
   }
 
+  document.addEventListener('visibilitychange', onVisibility);
   watch();
-  onDestroy(hangUp);
+  onDestroy(() => {
+    document.removeEventListener('visibilitychange', onVisibility);
+    hangUp();
+  });
 </script>
 
 {#snippet listing(checked: boolean, choose: (now: boolean) => void)}
@@ -299,6 +513,34 @@
     />
     {m.net_show()}
   </label>
+{/snippet}
+
+{#snippet friendJoin(highlighted: boolean)}
+  <section class={{ 'friend-join': true, invited: highlighted }}>
+    <h3>{highlighted ? m.net_invited_title() : m.net_friend()}</h3>
+    {#if highlighted}
+      <p class="muted">{m.net_invited_note()}</p>
+    {/if}
+    <div class="menu-form">
+      <label>
+        {m.net_code()}
+        <input
+          name="room"
+          type="text"
+          class="code"
+          maxlength="12"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          bind:value={code}
+          onkeydown={(event) => event.key === 'Enter' && join()}
+        />
+      </label>
+    </div>
+    <button type="button" class="primary" disabled={knocking || !code.trim()} onclick={join}>
+      {m.net_join()}
+    </button>
+  </section>
 {/snippet}
 
 <div class="skirmish lobby">
@@ -314,7 +556,7 @@
           maxlength={MAX_NAME}
           autocomplete="nickname"
           placeholder={m.net_name_none()}
-          disabled={knocking || room !== null}
+          disabled={knocking}
           bind:value={name}
           onchange={rename}
         />
@@ -331,14 +573,40 @@
           <p class="muted">{m.net_online_alone()}</p>
         {:else}
           <ul class="online">
-            {#each named as { name: known, doing }, i (i)}
-              <li><b>{known}</b> <small>{DOING[doing]()}</small></li>
+            {#each named as { name: known, doing, theme, standing: personStanding }, i (i)}
+              <li>
+                {#if personStanding}
+                  <span class="muted">{personStanding}</span>
+                {/if}
+                <b>{known}</b>
+                <small>
+                  {#if theme}
+                    {FURY_LABELS[theme]()},
+                  {/if}
+                  {DOING[doing]()}
+                </small>
+              </li>
             {/each}
             {#if hall.online > named.length}
               <li class="muted">{m.net_online_nameless({ count: hall.online - named.length })}</li>
             {/if}
           </ul>
         {/if}
+        {#if hasHallExtras}
+          <h3>{m.net_chat_hall()}</h3>
+          <Chat
+            lines={hallChat}
+            me={hall.me ?? null}
+            {ignored}
+            ontoggleignore={toggleIgnore}
+            onsend={sendChat}
+            placeholder={m.net_chat_placeholder()}
+          />
+        {/if}
+      {:else if linkState === 'connecting'}
+        <p class="muted" role="status">{m.net_hall_connecting()}</p>
+      {:else if linkState === 'retrying'}
+        <p class="muted" role="status">{m.net_hall_retrying()}</p>
       {/if}
     {/if}
     {#if room}
@@ -359,6 +627,23 @@
             {/each}
           </select>
         </label>
+        {#if hasRoomControls}
+          <label>
+            {m.net_room_size()}
+            <select
+              name="netSize"
+              disabled={!host}
+              value={roomCap}
+              onchange={({ currentTarget }) => {
+                link?.say({ t: 'size', size: Number(currentTarget.value) });
+              }}
+            >
+              {#each ROOM_SIZES as size (size)}
+                <option value={size} disabled={size < room.seats.length}>{size}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         {#if hasComputers(battle.gameType)}
           <label>
             {m.menu_ai_difficulty()}
@@ -393,8 +678,31 @@
                     <span class="muted">{standing(id)}</span>
                   {/if}
                   {sideName(entrant)}
+                  {#if !entrant.computer && readySet.has(id)}
+                    <span class="ready-mark" title={m.net_ready()}>✓</span>
+                  {/if}
                 </b>
                 <small>{rolesOf(entrant)}</small>
+                {#if host && hasRoomControls && !entrant.computer && id !== room.you}
+                  <span class="seat-actions">
+                    <button
+                      type="button"
+                      title={m.net_make_host()}
+                      aria-label={m.net_make_host_name({ name: sideName(entrant) })}
+                      onclick={() => link?.say({ t: 'host', seat: id })}
+                    >
+                      ★
+                    </button>
+                    <button
+                      type="button"
+                      title={m.net_kick()}
+                      aria-label={m.net_kick_name({ name: sideName(entrant) })}
+                      onclick={() => link?.say({ t: 'kick', seat: id })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                {/if}
               {:else}
                 <button
                   type="button"
@@ -408,22 +716,52 @@
           {/each}
         </ul>
       {/each}
+      <div class="room-actions">
+        {#if host}
+          <button
+            type="button"
+            class="primary"
+            disabled={!ready}
+            onclick={() => link?.say({ t: 'begin' })}
+          >
+            {m.menu_start()}
+          </button>
+        {:else if hasRoomControls}
+          <button
+            type="button"
+            class={{ primary: !amReady }}
+            onclick={() => link?.say({ t: 'ready', ready: !amReady })}
+          >
+            {amReady ? m.net_unready() : m.net_ready()}
+          </button>
+        {/if}
+        <button type="button" onclick={leaveRoom}>{m.net_leave_room()}</button>
+      </div>
       {#if host}
-        <button
-          type="button"
-          class="primary"
-          disabled={!ready}
-          onclick={() => link?.say({ t: 'begin' })}
-        >
-          {m.menu_start()}
-        </button>
         {#if !ready}
           <p class="awaiting">
-            {room.seats.length < 2 ? m.net_awaiting_player() : m.net_one_team()}
+            {room.seats.length < MIN_ROOM_SIZE ? m.net_awaiting_player() : m.net_one_team()}
+          </p>
+        {:else if hasRoomControls && guests.length > 0}
+          <p class="awaiting">
+            {allReady
+              ? m.net_all_ready()
+              : m.net_ready_count({ ready: readyCount, total: guests.length })}
           </p>
         {/if}
       {:else}
         <p class="awaiting">{m.net_awaiting_host()}</p>
+      {/if}
+      {#if hasRoomControls}
+        <h3>{m.net_chat_room()}</h3>
+        <Chat
+          lines={roomChat}
+          me={hall?.me ?? null}
+          {ignored}
+          ontoggleignore={toggleIgnore}
+          onsend={sendChat}
+          placeholder={m.net_chat_placeholder()}
+        />
       {/if}
     {/if}
   </div>
@@ -431,7 +769,7 @@
     {#if room}
       <h3>{m.net_room()}</h3>
       <p class="room-code">{room.room}</p>
-      {#if room.seats.length < MAX_PLAYERS}
+      {#if room.seats.length < roomCap}
         <p>{m.net_invite()}</p>
         <div class="invitation">
           <input type="text" readonly value={invitation} aria-label={m.net_link()} />
@@ -448,23 +786,36 @@
         <BattleOptions options={theirs} fixed shared />
       {/if}
     {:else}
+      {#if inviteBanner}
+        {@render friendJoin(true)}
+      {/if}
       {#if hall}
         <h3>{m.net_rooms()}</h3>
         {#if open.length}
           <ul class="rooms">
-            {#each open as { room: where, host: owner, players } (where)}
+            {#each open as entry (entry.room)}
+              {const meta = $derived(roomMeta(entry))}
               <li>
-                <i style:background={cssColour(owner.id)}></i>
-                <b><span class="muted">{standingOf(defs, owner)}</span> {sideName(owner)}</b>
+                <i style:background={cssColour(entry.host.id)}></i>
+                <b>
+                  <span class="muted">{standingOf(defs, entry.host)}</span>
+                  {sideName(entry.host)}
+                </b>
                 <small>
-                  {FURY_LABELS[owner.theme]()},
-                  {m.net_room_players({ players, seats: MAX_PLAYERS })}
+                  {FURY_LABELS[entry.host.theme]()},
+                  {m.net_room_players({
+                    players: entry.players,
+                    seats: entry.seats ?? MAX_PLAYERS,
+                  })}
                 </small>
+                {#if meta}
+                  <small class="room-meta">{meta}</small>
+                {/if}
                 <button
                   type="button"
                   disabled={knocking}
-                  aria-label={m.net_room_join({ name: sideName(owner) })}
-                  onclick={() => enter(where)}
+                  aria-label={m.net_room_join({ name: sideName(entry.host) })}
+                  onclick={() => enter(entry.room)}
                 >
                   {m.net_join()}
                 </button>
@@ -473,6 +824,9 @@
           </ul>
         {:else}
           <p class="muted">{m.net_rooms_none()}</p>
+        {/if}
+        {#if otherVersion > 0}
+          <p class="muted">{m.net_rooms_other_version({ count: otherVersion })}</p>
         {/if}
       {/if}
       <h3>{m.net_new()}</h3>
@@ -483,26 +837,9 @@
       <button type="button" class="primary" disabled={knocking} onclick={() => call({ t: 'open' })}>
         {m.net_open()}
       </button>
-      <h3>{m.net_friend()}</h3>
-      <div class="menu-form">
-        <label>
-          {m.net_code()}
-          <input
-            name="room"
-            type="text"
-            class="code"
-            maxlength="12"
-            autocomplete="off"
-            autocapitalize="characters"
-            spellcheck="false"
-            bind:value={code}
-            onkeydown={(event) => event.key === 'Enter' && join()}
-          />
-        </label>
-      </div>
-      <button type="button" class="primary" disabled={knocking || !code.trim()} onclick={join}>
-        {m.net_join()}
-      </button>
+      {#if !inviteBanner}
+        {@render friendJoin(false)}
+      {/if}
     {/if}
     <p class="trouble" role="status">{knocking ? m.net_connecting() : trouble}</p>
   </div>

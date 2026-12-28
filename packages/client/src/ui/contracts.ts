@@ -7,6 +7,7 @@ import type { Encyclopedia } from '../game/unit-data.js';
 import type { Mission } from '../game/game-data.js';
 import type { Card } from './knowledge-model.js';
 import type { HudActions, HudModel, LogLine, Page } from './hud-model.js';
+import type { ChatLine } from '@netstorm/net';
 import type { NetBattle } from '../match/net.js';
 import type { MatchOptions, PlayableTheme } from '../game/options.js';
 import type { Entrant } from '../game/setup.js';
@@ -67,6 +68,15 @@ export type BattleOptionsProps = {
   shared?: boolean;
 };
 
+export type ChatProps = {
+  lines: readonly ChatLine[];
+  me: number | null;
+  ignored: ReadonlySet<number>;
+  ontoggleignore(id: number): void;
+  onsend(text: string): void;
+  placeholder: string;
+};
+
 export type LobbyProps = {
   /** The address of the server of battles between people. */
   server: string;
@@ -75,6 +85,12 @@ export type LobbyProps = {
   defs: DefTable;
   atlas: Atlas;
   options: MatchOptions;
+  /** Whether the player is currently inside a room (used to guard Escape). */
+  inRoom?: boolean;
+  /** Play a short UI sound by name. */
+  playSound?: (name: string) => void;
+  /** Remove the `?room=` invite code from the page address. */
+  onclearroom?: () => void;
   /** The server has started the battle. */
   onbattle(battle: NetBattle): void;
 };
@@ -101,6 +117,8 @@ export type MenuProps = {
   /** The server of battles between people, if there is one, and the room the player was invited to. */
   server: string | undefined;
   room: string;
+  playSound?: (name: string) => void;
+  onclearroom?: () => void;
   onbattle(options: MatchOptions, battle: NetBattle): void;
   /** Whether the player has turned the sound off. */
   muted: boolean;
