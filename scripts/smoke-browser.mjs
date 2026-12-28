@@ -101,6 +101,20 @@ try {
     JSON.stringify(missions.map(({ file }) => file)),
   );
   await page.goto(url, { waitUntil: 'networkidle' });
+  // The cursors over the map are named in the code alone, and a browser without a mouse asks for
+  // none of them: the build has to have every one.
+  const orders = readFileSync(new URL('../packages/client/src/input/orders.ts', import.meta.url));
+  const cursors = [...String(orders).matchAll(/url\((cursors\/\w+\.png)\)/g)].map(
+    ([, file]) => file,
+  );
+  assert.ok(cursors.length > 0, 'no cursors named in orders.ts');
+
+  for (const file of cursors) {
+    // Asked for what it has not, the preview answers with the page itself.
+    const type = (await fetch(url + file)).headers.get('content-type');
+    assert.equal(type, 'image/png', `${file} is not in the build`);
+  }
+
   // Every page of the menu opens: the campaign's with its missions, the skirmish's with the ranks.
   await page.getByRole('button', { name: /Місії/ }).click();
   await page.locator('input[name=mission]').first().waitFor({ state: 'attached' });
