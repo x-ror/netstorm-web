@@ -234,6 +234,9 @@
           {m.menu_intro()}<small>{m.menu_intro_note()}</small>
         </button>
       </nav>
+      {#if server}
+        <p class="records">{m.menu_records()}</p>
+      {/if}
       {#if movie}
         <Intro lang={options.lang} {muted} onclose={() => showMovie(false)} />
       {/if}

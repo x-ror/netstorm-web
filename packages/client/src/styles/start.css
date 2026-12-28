@@ -122,6 +122,16 @@
   max-width: 400px;
   padding: 10px 0;
 }
+.records {
+  max-width: 600px;
+  margin: 6px 0 0;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 55%);
+  color: #e8e4da;
+  font-size: 12px;
+  text-align: center;
+}
 .category {
   position: relative;
   display: grid;

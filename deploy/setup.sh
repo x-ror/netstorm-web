@@ -54,8 +54,25 @@ setup_key() {
   echo "done: the next push to $branch of $repo uploads to $host"
 }
 
+# The countries by address, DB-IP Lite (CC BY 4.0, https://db-ip.com), new every month. Without it
+# the server runs as well and only knows no countries.
+send_countries() {
+  local month file
+  file=$(mktemp)
+  for month in "$(date -u +%Y-%m)" "$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)"; do
+    if curl -sfL "https://download.db-ip.com/free/dbip-country-lite-$month.mmdb.gz" | gunzip >"$file"; then
+      remote 'mkdir -p netstorm-site/battles/app && cat > netstorm-site/battles/app/country.new && mv netstorm-site/battles/app/country.new netstorm-site/battles/app/country.mmdb' <"$file"
+      rm "$file"
+      return
+    fi
+  done
+  rm "$file"
+  echo 'no database of countries to be had: the server keeps the one it has' >&2
+}
+
 setup_battles() {
   (cd "$here/.." && npm run --silent build:server)
+  send_countries
   remote 'cd netstorm-site && mkdir -p battles/new battles/app battles/run && mkdir -p -m 700 battles/data && cat > battles/new/battles.mjs' \
     <"$here/../packages/server/dist/battles.mjs"
   remote 'cat > netstorm-site/battles/new/compose.yml' <"$here/battles/compose.yml"

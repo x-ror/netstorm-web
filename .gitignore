@@ -11,5 +11,7 @@ packages/client/.impeccable/review/
 packages/client/.impeccable/decision/
 packages/client/.impeccable/tmp/
 packages/client/.impeccable/questions/
+# Reports of deploy/traffic.sh: they have visitors' addresses in them
+/traffic-report/
 # Python bytecode of scripts/
 __pycache__/

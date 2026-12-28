@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `~/netstorm-site/www` | збірка клієнта, `version.txt` — SHA коміту | GitHub Actions, через `rsync` |
 | `~/x-ror-site/www` | особиста сторінка | GitHub Actions репозиторію `x-ror.github.io` |
-| `~/netstorm-site/battles` | сервер боїв через мережу: `compose.yml` ([deploy/battles](../deploy/battles/compose.yml)), `app/battles.mjs` — збірка, `run/` — сокет для Caddy, `data/` — акаунти гравців (`accounts.db`) і їхні копії, `before/` — попередня версія | `deploy/setup.sh battles` |
+| `~/netstorm-site/battles` | сервер боїв через мережу: `compose.yml` ([deploy/battles](../deploy/battles/compose.yml)), `app/battles.mjs` — збірка, `run/` — сокет для Caddy, `data/` — акаунти гравців (`accounts.db`) і їхні копії та журнал (`stats.db`), `before/` — попередня версія | `deploy/setup.sh battles` |
 | `~/netstorm-site/edge/Caddyfile` | [deploy/Caddyfile](../deploy/Caddyfile): бере Caddyfile tavernlab і додає наші адреси | `deploy/setup.sh edge` |
 | `~/tavernlab-site/compose.override.yml` | [deploy/compose.override.yml](../deploy/compose.override.yml): монтує ці теки в контейнер Caddy | `deploy/setup.sh edge` |
 
@@ -40,6 +40,29 @@ deploy/setup.sh battles user@server   # збирає сервер із робо�
 
 Подивитися на нього: `cd ~/netstorm-site/battles && docker compose logs --tail 50`. Прибрати: `docker compose down` там само; пункт «Гра через мережу» зникне, коли зі збірки прибрати `VITE_NET_SERVER`.
 
+## Хто заходить
+
+Записують двоє, і обидва зберігають повні IP-адреси приблизно 30 днів. Про це сказано гравцям у головному меню.
+
+| Що | Де | Що в записах |
+| --- | --- | --- |
+| Лог Caddy, лише для `netstorm.x-ror.win` | Docker-том `netstorm_logs` | кожен запит: час, IP, шлях, відповідь, браузер, мова, звідки прийшли |
+| Журнал сервера боїв ([journal.ts](../packages/server/src/journal.ts)) | `~/netstorm-site/battles/data/stats.db` | підключення й відключення, кімнати, старт і кінець бою з налаштуваннями, імʼя, стихія й ранг гравця, відмови, десинхронізації, дії з акаунтами |
+
+У журналі через 30 днів стираються IP, номер сесії й імʼя, лишаються країна й сама подія; через рік зникає і вона. Дії з акаунтами з адресою не повʼязуються ніколи, а кодів акаунтів і ключів повернення в бій там немає. Копій `stats.db` не роблять. Caddy 2.10 змінює файли лише за розміром, тому лог ріжеться по 1 МБ, а старі файли видаляються через 30 днів після закриття: адреса живе 30 днів і ще стільки, скільки наповнювався її файл.
+
+Країну визначає [DB-IP Lite](https://db-ip.com) (CC BY 4.0, IP Geolocation by DB-IP): `setup.sh battles` завантажує свіжу базу й кладе в `battles/app/country.mmdb`.
+
+Звіт:
+
+```sh
+deploy/traffic.sh user@server        # за 30 днів; інший строк — другим аргументом
+```
+
+Кладе у `traffic-report/` (поза git) `site.html` — відвідини за логом Caddy, звіт [GoAccess](https://goaccess.io) — і `battles.txt` — гру через мережу за журналом. Назовні на сервері нічого не відкрито.
+
+Щоб почати записувати після змін у цьому розділі, потрібні обидва кроки: `setup.sh battles` (він обриває бої, що тривають) і `setup.sh edge`.
+
 ## Викладка
 
 - Файли порівнюються за вмістом, тому незмінені звуки й музика зберігають ETag і не завантажуються у гравців знову.
@@ -65,4 +88,4 @@ deploy/setup.sh edge user@server   # адреси в Caddy; повторити �
 
 DNS: записи `A` для `netstorm.x-ror.win`, `x-ror.win` і `www.x-ror.win` на адресу сервера. Сертифікат Caddy отримує сам; після зміни DNS це може тривати, бо невдалі спроби він повторює дедалі рідше. Щоб не чекати, запустіть `deploy/setup.sh edge` ще раз.
 
-Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d` (зникне й `x-ror.win`), зупинити сервер боїв (`docker compose down` у `~/netstorm-site/battles`), забрати `battles/data`, якщо акаунти ще потрібні, і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.
+Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d` (зникне й `x-ror.win`), видалити том логів (`docker volume rm tavernlab-site_netstorm_logs`), зупинити сервер боїв (`docker compose down` у `~/netstorm-site/battles`), забрати `battles/data`, якщо акаунти ще потрібні, і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.
