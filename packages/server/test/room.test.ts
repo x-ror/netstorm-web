@@ -143,6 +143,7 @@ test('players take the seats in turn and the room tells everyone', () => {
       { ...kitOf('Two', 'rain'), id: 2 },
     ],
     settings: { seed: 7 },
+    shown: false,
   });
   assert.equal((last(2) as { you: number }).you, 2);
 });
@@ -165,6 +166,35 @@ test("the options and the start are the host's, a Fury is each player's own", ()
   room.change(2, kitOf('Two', 'rain'));
   room.choose(1, { seed: 1 });
   assert.equal(last(2), start);
+});
+
+test('a room is offered to everybody only at the word of its host, while there is a seat in it', () => {
+  const { room, last } = quiet(3);
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  assert.equal(room.offer, null);
+  room.show(2, true);
+  assert.equal(room.offer, null);
+  room.show(1, true);
+  const host = { ...kitOf('One', 'wind'), id: 1 };
+  assert.deepEqual(room.offer, { room: 'ABC234', host, players: 2 });
+  assert.equal((last(2) as { shown: boolean }).shown, true);
+  const third = room.enter(kitOf('Three', 'wind'));
+  assert.equal(room.offer, null);
+  room.leave(third);
+  // Whoever is the host after him finds it as it was, and may take it out.
+  room.leave(1);
+  assert.deepEqual(room.offer, {
+    room: 'ABC234',
+    host: { ...kitOf('Two', 'rain'), id: 2 },
+    players: 1,
+  });
+  room.show(2, false);
+  assert.equal(room.offer, null);
+  room.show(2, true);
+  room.enter(kitOf('Four', 'wind'));
+  room.begin(2, 0);
+  assert.equal(room.offer, null);
 });
 
 test('when the host leaves before the battle, the other is the host and his seat is free', () => {

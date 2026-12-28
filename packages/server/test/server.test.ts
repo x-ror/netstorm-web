@@ -222,6 +222,75 @@ test('a room is gone with the last of its players, and the server tells how many
   assert.equal(about, `protocol ${PROTOCOL_VERSION}, build none\n`);
 });
 
+test('who looks at the list sees the open rooms and who is online', async (t) => {
+  const address = await serve(t);
+  type Hall = Extract<ServerMessage, { t: 'hall' }>;
+  const watch = (name: string) => ({ t: 'watch', protocol: PROTOCOL_VERSION, name }) as const;
+  const looker = await connect(address);
+  /** Until the list, as it was last told, is so. */
+  const sees = (is: (hall: Hall) => boolean) =>
+    looker.until((m) => m.t === 'hall' && is(m)) as Promise<Hall>;
+  looker.say(watch('Looker'));
+  assert.deepEqual(await sees(() => true), {
+    t: 'hall',
+    rooms: [],
+    people: [{ name: 'Looker', doing: 'free' }],
+    online: 1,
+  });
+
+  // One of an older page has opened a room: he is counted, and neither he nor his room is named.
+  await opened(address);
+  const { rooms, people } = await sees(({ people: all }) => all[1]?.doing === 'room');
+  assert.deepEqual(rooms, []);
+  assert.equal(people[1]!.name, '');
+
+  // Another opens his to everybody.
+  const host = await connect(address);
+  host.say(watch('Before'));
+  host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
+  const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
+  host.say({ t: 'show', shown: true });
+  const listed = await sees((hall) => hall.rooms.length === 1 && hall.online === 3);
+  assert.deepEqual(listed.rooms, [
+    { room, rules: RULES_VERSION, host: { ...kitOf('Host', 'wind'), id: 1 }, players: 1 },
+  ]);
+  // The nameless come last.
+  assert.deepEqual(listed.people, [
+    { name: 'Looker', doing: 'free' },
+    { name: 'Host', doing: 'room' },
+    { name: '', doing: 'room' },
+  ]);
+
+  // It fills, and is gone from the list with the start of the battle.
+  const guest = await connect(address);
+  guest.say(watch('Guest'));
+  guest.say({ t: 'join', ...hello, kit: kitOf('Guest', 'rain'), room });
+  await sees((hall) => hall.rooms[0]?.players === 2);
+  host.say({ t: 'begin' });
+  const { key } = (await guest.until(({ t }) => t === 'start')) as { key: string };
+  const fighting = ({ rooms: open, people: all }: Hall) =>
+    !open.length && all.filter(({ doing }) => doing === 'battle').length === 2;
+  await sees(fighting);
+  // Those in battle are not told of the list.
+  const told = guest.heard.filter(({ t }) => t === 'hall').length;
+
+  // One who comes back on another line has kept his name.
+  looker.heard.length = 0;
+  guest.socket.terminate();
+  await sees((hall) => hall.online === 3);
+  looker.heard.length = 0;
+  const back = await connect(address);
+  back.say({ t: 'rejoin', ...hello, room, key, tick: 0 });
+  assert.ok((await sees(fighting)).people.some(({ name }) => name === 'Guest'));
+  assert.equal(guest.heard.filter(({ t }) => t === 'hall').length, told);
+  assert.ok(!back.heard.some(({ t }) => t === 'hall'));
+
+  // Out of the battle and still here, he sees the list again.
+  back.say({ t: 'leave' });
+  const hall = (await back.until(({ t }) => t === 'hall')) as Hall;
+  assert.ok(hall.people.some(({ name, doing }) => name === 'Guest' && doing === 'free'));
+});
+
 test('one address holds no more than its share of the connections', async (t) => {
   const address = await serve(t);
   const some = await Promise.all(Array.from({ length: 16 }, () => connect(address)));

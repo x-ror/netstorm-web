@@ -16,6 +16,7 @@ import {
 import { Accounts } from './accounts.js';
 import { Meter, Meters } from './allowance.js';
 import { newCode } from './codes.js';
+import { hallOf } from './hall.js';
 import { Journal, type Who } from './journal.js';
 import { Room } from './room.js';
 
@@ -45,6 +46,8 @@ const REPORTS = { burst: 40, rate: 1 / SECONDS_PER_REPORT };
 const ASKING_MS = 10_000;
 /** How often the battles look at the clock: a small part of a turn. */
 const PULSE_MS = 20;
+/** How often those who look at the list of the open rooms are told what has changed in it. */
+const HALL_MS = 500;
 /** A player who does not answer one ping by the next is gone. */
 const PING_MS = 10_000;
 /** A room whose battle has not begun by then is closed: 30 min. */
@@ -91,6 +94,10 @@ interface Player {
   address: string;
   room: Room | null;
   id: number;
+  /** What he goes by among those online; null until he asks who they are. */
+  name: string | null;
+  /** The list of the open rooms as he was last told it. */
+  told: string;
   alive: boolean;
   /** The messages it may still send. */
   meter: Meter;
@@ -117,6 +124,8 @@ interface Open {
   rules: number;
   opened: number;
   seated: Map<number, Player>;
+  /** What its players go by among those online, for one who comes back on another line. */
+  names: Map<number, string | null>;
   /** When its battle began. */
   started?: number;
   /** Its players' battles have come apart. */
@@ -339,7 +348,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           send(socket, said);
         }
       });
-      rooms.set(code, { room, rules: message.rules, opened: performance.now(), seated });
+      rooms.set(code, {
+        room,
+        rules: message.rules,
+        opened: performance.now(),
+        seated,
+        names: new Map(),
+      });
     }
 
     const found = rooms.get(code);
@@ -360,6 +375,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     player.room = found.room;
     player.id = found.room.enter(message.kit, (id) => found.seated.set(id, player));
     const { name, theme, rank } = message.kit;
+
+    if (player.name !== null) {
+      player.name = name;
+    }
+
+    found.names.set(player.id, player.name);
     note(player.socket, message.t, { name, theme, rank, rules: message.rules }, code);
   };
 
@@ -393,11 +414,50 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     player.room = found.room;
     player.id = id;
+    player.name = found.names.get(id) ?? null;
     note(player.socket, 'rejoin', { tick: message.tick }, message.room);
+  };
+
+  /** Tell those who look at the list of the open rooms, and are in none, what they do not know yet. */
+  const tellHall = (watchers: Iterable<Player> = players): void => {
+    const lookers = [...watchers].filter(({ name, room }) => name !== null && !room);
+
+    if (!lookers.length) {
+      return;
+    }
+
+    const hall = hallOf(rooms.values(), players);
+    const text = JSON.stringify(hall);
+
+    for (const player of lookers) {
+      if (player.told !== text) {
+        player.told = text;
+        send(player.socket, hall);
+      }
+    }
+  };
+
+  /** A player looks at the list, or goes by another name there. */
+  const watch = (player: Player, message: Extract<ClientMessage, { t: 'watch' }>): void => {
+    if (message.protocol !== PROTOCOL_VERSION) {
+      return refuse(player.socket, 'version');
+    }
+
+    const first = player.name === null;
+    player.name = message.name;
+
+    // The first answer comes at once, the rest in their time: asking often brings no more of them.
+    if (first) {
+      tellHall([player]);
+    }
   };
 
   const hear = (player: Player, message: ClientMessage): void => {
     const { room, id } = player;
+
+    if (message.t === 'watch') {
+      return watch(player, message);
+    }
 
     if (message.t === 'open' || message.t === 'join') {
       if (room) {
@@ -420,6 +480,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         return room?.sit(id, message.seat);
       case 'settings':
         return room?.choose(id, message.settings);
+      case 'show':
+        return room?.show(id, message.shown);
       case 'begin':
         return room?.begin(id, performance.now());
       case 'orders':
@@ -438,6 +500,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     player.room = null;
+    // What he was told before he went in is not what he sees now.
+    player.told = '';
     rooms.get(room.code)?.seated.delete(player.id);
 
     if (wished) {
@@ -458,6 +522,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       address,
       room: null,
       id: 0,
+      name: null,
+      told: '',
       alive: true,
       meter: new Meter(MESSAGES),
     };
@@ -518,6 +584,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
     }
   }, options.pulseMs ?? PULSE_MS);
+  const hall = setInterval(tellHall, HALL_MS);
   const ping = setInterval(() => {
     for (const player of players) {
       if (!player.alive) {
@@ -543,6 +610,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     close: async () => {
       clearInterval(pulse);
       clearInterval(ping);
+      clearInterval(hall);
 
       // Whatever is being fought is cut short.
       for (const code of [...rooms.keys()]) {

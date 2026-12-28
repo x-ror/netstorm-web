@@ -1,0 +1,45 @@
+import type { OpenRoom, Person, ServerMessage } from '@netstorm/net';
+import type { Room } from './room.js';
+
+/** What is told at most to one who looks at the list: nobody reads further, and it goes to everybody
+ * who looks at every change. */
+export const MAX_LISTED = 30;
+export const MAX_NAMED = 100;
+
+const FIRST: Record<Person['doing'], number> = { free: 0, room: 1, battle: 2 };
+
+/** What one connection is to the hall. */
+export interface Guest {
+  /** What the others know him by; null for one who has never asked who is there. */
+  name: string | null;
+  room: Room | null;
+}
+
+/** The open rooms, the latest first, and who is online: those free to play first, and the nameless
+ * after the rest. */
+export function hallOf(
+  rooms: Iterable<{ room: Room; rules: number }>,
+  guests: Iterable<Guest>,
+): Extract<ServerMessage, { t: 'hall' }> {
+  const open: OpenRoom[] = [];
+
+  for (const { room, rules } of rooms) {
+    const { offer } = room;
+
+    if (offer) {
+      open.push({ ...offer, rules });
+    }
+  }
+
+  const people = [...guests].map(({ name, room }): Person => {
+    const busy = room?.begun ? 'battle' : 'room';
+    return { name: name ?? '', doing: room ? busy : 'free' };
+  });
+  people.sort((a, b) => Number(!a.name) - Number(!b.name) || FIRST[a.doing] - FIRST[b.doing]);
+  return {
+    t: 'hall',
+    rooms: open.reverse().slice(0, MAX_LISTED),
+    people: people.slice(0, MAX_NAMED),
+    online: people.length,
+  };
+}

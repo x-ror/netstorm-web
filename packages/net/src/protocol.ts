@@ -38,6 +38,21 @@ const MAX_KEY = 64;
 /** The Furies a player may follow: all but the Sun, whom everyone knows. */
 export const KIT_THEMES = ['wind', 'rain', 'thunder'] as const satisfies readonly Theme[];
 
+/** A room anybody may enter, as the list of them tells of it. */
+export interface OpenRoom {
+  room: string;
+  /** The version of the rules its players go by: who has another cannot enter. */
+  rules: number;
+  host: Seat;
+  players: number;
+}
+
+/** Who is online: a name, or nothing for one who has given none. */
+export interface Person {
+  name: string;
+  doing: 'free' | 'room' | 'battle';
+}
+
 /** What a player brings to a battle: as in the original, the Knowledge he has won is his own. */
 export interface Kit {
   name: string;
@@ -59,6 +74,9 @@ export interface Seat extends Kit {
 export type Settings = Record<string, string | number>;
 
 export type ClientMessage =
+  /** Tell me, while I am in no room, which rooms are open and who is online; and tell the others of
+   * me by this name. Said again, it changes the name. */
+  | { t: 'watch'; protocol: number; name: string }
   /** Open a room and be its host. */
   | { t: 'open'; protocol: number; rules: number; kit: Kit; settings: Settings }
   | { t: 'join'; protocol: number; rules: number; kit: Kit; room: string }
@@ -68,6 +86,8 @@ export type ClientMessage =
   | { t: 'sit'; seat: number }
   /** The host's: other options, and the start of the battle. */
   | { t: 'settings'; settings: Settings }
+  /** The host's too: whether the room is in the list of the open ones. It is not until he says so. */
+  | { t: 'show'; shown: boolean }
   | { t: 'begin' }
   /** Back into a battle after his line was lost, by the key he got at its start. What he has missed
    * after `tick` comes next. */
@@ -95,8 +115,19 @@ export type Refusal =
   | 'bad message';
 
 export type ServerMessage =
+  /** The answer to `watch`, told anew at every change. The longest lists are cut; `online` counts all. */
+  | { t: 'hall'; rooms: OpenRoom[]; people: Person[]; online: number }
   /** The room before the battle, told anew at every change in it. */
-  | { t: 'room'; room: string; you: number; host: number; seats: Seat[]; settings: Settings }
+  | {
+      t: 'room';
+      room: string;
+      you: number;
+      host: number;
+      seats: Seat[];
+      settings: Settings;
+      /** It is in the list of the open rooms. A server of before says nothing of it. */
+      shown?: boolean;
+    }
   | { t: 'start'; you: number; seats: Seat[]; settings: Settings; key: string }
   /** The answer to `rejoin`: the battle as it started. */
   | { t: 'resumed'; you: number; seats: Seat[]; settings: Settings }
@@ -135,12 +166,16 @@ export function short(value: unknown, label: string, max: number): unknown[] {
   return items;
 }
 
+/** Line breaks and other control characters have no place in a name. */
+function nameOf(value: unknown, label: string): string {
+  return word(value, label, MAX_NAME).replace(/\p{C}/gu, '').trim();
+}
+
 export function parseKit(raw: unknown): Kit {
   const value = record(raw, 'kit');
   keys(value, ['name', 'theme', 'known', 'altarLevel', 'rank'], 'kit');
   return {
-    // Line breaks and other control characters have no place in a name.
-    name: word(value.name, 'kit.name', MAX_NAME).replace(/\p{C}/gu, '').trim(),
+    name: nameOf(value.name, 'kit.name'),
     theme: choice(value.theme, KIT_THEMES, 'kit.theme'),
     known: short(value.known, 'kit.known', MAX_KNOWN).map((id) => word(id, 'kit.known')),
     altarLevel: integer(value.altarLevel, 'kit.altarLevel', 1, MAX_ALTAR_UPGRADES + 1),
@@ -174,11 +209,31 @@ export function parseClientMessage(raw: unknown): ClientMessage {
   const value = record(raw, 'message');
   const t = choice(
     value.t,
-    ['open', 'join', 'kit', 'sit', 'settings', 'begin', 'rejoin', 'leave', 'orders', 'at'],
+    [
+      'watch',
+      'open',
+      'join',
+      'kit',
+      'sit',
+      'settings',
+      'show',
+      'begin',
+      'rejoin',
+      'leave',
+      'orders',
+      'at',
+    ],
     'message type',
   );
 
   switch (t) {
+    case 'watch':
+      keys(value, ['t', 'protocol', 'name'], 'message');
+      return {
+        t,
+        protocol: integer(value.protocol, 'protocol'),
+        name: nameOf(value.name, 'name'),
+      };
     case 'open':
       keys(value, ['t', 'protocol', 'rules', 'kit', 'settings'], 'message');
       return {
@@ -206,6 +261,14 @@ export function parseClientMessage(raw: unknown): ClientMessage {
     case 'settings':
       keys(value, ['t', 'settings'], 'message');
       return { t, settings: parseSettings(value.settings) };
+    case 'show':
+      keys(value, ['t', 'shown'], 'message');
+
+      if (typeof value.shown !== 'boolean') {
+        throw new TypeError('shown must be true or false');
+      }
+
+      return { t, shown: value.shown };
     case 'begin':
     case 'leave':
       keys(value, ['t'], 'message');
@@ -237,6 +300,7 @@ export function parseClientMessage(raw: unknown): ClientMessage {
  * the commands, which the battle reads as strangers' anyway. */
 export function isServerMessage(raw: unknown): raw is ServerMessage {
   const types: readonly ServerMessage['t'][] = [
+    'hall',
     'room',
     'start',
     'resumed',
