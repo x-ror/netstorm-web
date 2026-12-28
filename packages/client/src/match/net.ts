@@ -135,6 +135,12 @@ export function codeOf(typed: string): string {
     .replace(/[А-Я]/g, (letter) => LOOKALIKES[letter] ?? letter);
 }
 
+/** Whether the player is the host of his room. One who only watches has no seat, and a room its last
+ * player has left has no host: both are 0, and that makes nobody a host. */
+export function isHost({ you, host }: { you: number; host: number }): boolean {
+  return you !== 0 && you === host;
+}
+
 /** The link that brings a friend to a room. */
 export function inviteTo(room: string, href: string): string {
   const url = new URL(href);

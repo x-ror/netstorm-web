@@ -220,6 +220,8 @@ export type ServerMessage =
   | { t: 'history'; scope: 'hall' | 'room' | 'battle'; lines: ChatLine[] }
   /** Free online players a host or member may invite into the open room. */
   | { t: 'free'; people: Person[] }
+  /** The answer to `show`: the list has enough rooms from this address, and the room is not in it. */
+  | { t: 'unlisted' }
   /** A direct invitation from a player in an open room. */
   | {
       t: 'invited';
@@ -534,6 +536,7 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
     'chat',
     'history',
     'free',
+    'unlisted',
     'invited',
     'watching',
     'start',

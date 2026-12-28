@@ -189,6 +189,7 @@
   "net_ping": "{ms} ms",
   "net_starting_in": "Battle starts in {seconds}…",
   "net_cancel_start": "Cancel ({seconds})",
+  "net_unlisted": "The list already has enough battles from your address. This one can be joined by its code or link.",
   "net_show": "Show in the list of open battles",
   "net_online": "Online: {count}",
   "net_online_alone": "Only you so far.",

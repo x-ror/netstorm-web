@@ -116,6 +116,7 @@ test("a server's message is known by its type", () => {
   );
   assert.ok(isServerMessage({ t: 'history', scope: 'hall', lines: [] }));
   assert.ok(isServerMessage({ t: 'free', people: [] }));
+  assert.ok(isServerMessage({ t: 'unlisted' }));
   assert.ok(
     isServerMessage({
       t: 'invited',

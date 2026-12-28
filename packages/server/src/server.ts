@@ -936,7 +936,23 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       case 'role':
         if (room && !room.begun) {
           touch();
+          const watched = room.isSpectator(id);
           room.setRole(id, message.spectator, message.kit);
+          const taken = watched ? room.seatOf(id) : undefined;
+
+          if (taken) {
+            player.theme = taken.theme;
+
+            if (player.name !== null) {
+              player.name = taken.name;
+            }
+
+            found?.names.set(id, player.name);
+
+            if (player.pingMs !== null) {
+              room.setPing(id, player.pingMs);
+            }
+          }
         }
 
         return;
@@ -947,13 +963,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         touch();
         return room?.choose(id, message.settings);
       case 'show':
-        if (
-          room
-          && (!message.shown || shownFrom(player.address, room.code) < MAX_SHOWN_PER_ADDRESS)
-        ) {
-          touch();
-          room.show(id, message.shown);
+        if (!room || room.begun || room.hostId() !== id) {
+          return;
         }
+
+        if (message.shown && shownFrom(player.address, room.code) >= MAX_SHOWN_PER_ADDRESS) {
+          return send(player.socket, { t: 'unlisted' });
+        }
+
+        touch();
+        room.show(id, message.shown);
 
         return;
       case 'size':

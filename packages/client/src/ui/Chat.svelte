@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { MAX_CHAT } from '@netstorm/net';
   import { COLOUR_NAMES, colourOf, cssColour } from '../render/owner-colours.js';
   import { m } from '../paraglide/messages.js';
@@ -32,16 +33,22 @@
     lines.length - lines.filter((line) => !ignored.has(line.from)).length,
   );
 
-  $effect(() => {
-    void visible.length;
+  /** Whether the reader was at the last line before the new ones were drawn. */
+  let atBottom = true;
 
-    if (!log) {
-      return;
+  $effect.pre(() => {
+    void visible;
+    const drawn = untrack(() => log);
+
+    if (drawn) {
+      atBottom = drawn.scrollHeight - drawn.scrollTop - drawn.clientHeight < STICK_BOTTOM_PX;
     }
+  });
 
-    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < STICK_BOTTOM_PX;
+  $effect(() => {
+    void visible;
 
-    if (nearBottom) {
+    if (log && atBottom) {
       log.scrollTop = log.scrollHeight;
     }
   });
