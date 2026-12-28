@@ -247,6 +247,48 @@ test('host controls size, kick and host transfer; guests ready resets on changes
   assert.deepEqual(transferred.ready, []);
 });
 
+test('countdown ticks down, cancels on changes, and pings throttle small jitter', () => {
+  const { room, last } = quiet();
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+
+  // Pings appear on room updates and ignore deltas under 10 ms.
+  room.setPing(1, 42);
+  assert.deepEqual((last(1) as Extract<ServerMessage, { t: 'room' }>).pings, { 1: 42 });
+  room.setPing(1, 45);
+  assert.deepEqual((last(1) as Extract<ServerMessage, { t: 'room' }>).pings, { 1: 42 });
+  room.setPing(1, 60);
+  assert.deepEqual((last(1) as Extract<ServerMessage, { t: 'room' }>).pings, { 1: 60 });
+
+  // Only host may start countdown; ticks 3 -> 2 -> 1 -> start.
+  room.startCountdown(2, 0);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, undefined);
+  room.startCountdown(1, 100);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, 3);
+  room.advance(1099);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, 3);
+  room.advance(1100);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, 2);
+
+  // Guest un-readying auto-cancels countdown.
+  room.setReady(2, true);
+  room.setReady(2, false);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, undefined);
+
+  // Explicit cancel works, and full countdown starts the battle.
+  room.startCountdown(1, 2000);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, 3);
+  room.cancelCountdown(1);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, undefined);
+  room.startCountdown(1, 3000);
+  room.advance(5000);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, 1);
+  assert.equal(room.begun, false);
+  room.advance(6000);
+  assert.equal(room.begun, true);
+  assert.equal(last(1)?.t, 'start');
+});
+
 test('when the host leaves before the battle, the other is the host and his seat is free', () => {
   const { room, last } = quiet();
   room.enter(kitOf('One', 'wind'));

@@ -29,6 +29,10 @@ export interface NetBattle {
   seats: Seat[];
   settings: Settings;
   link: Link;
+  /** Whether the server supports in-battle chat (`say`). */
+  chat?: boolean;
+  /** This player's connection ID for chat ignore/self checks. */
+  me?: number;
 }
 
 const NAME_KEY = 'netstorm.name';

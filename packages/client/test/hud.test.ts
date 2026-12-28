@@ -384,3 +384,32 @@ test('the gift window of a Sacrifice offers the units of the Altar’s Level of 
   ui.gift.until = world.tick;
   assert.equal(hudModel(world.view(), ME, ui, atlas).gift, null);
 });
+
+test('hudModel exposes canChat and hasAllies for battle chat controls', () => {
+  const ui = createUiState(ME);
+  const atlas = { atlases: [], frames: {} };
+  const seats = [1, 2, 6].map((id) => ({
+    id,
+    name: `P${id}`,
+    theme: 'wind' as const,
+    known: [],
+    altarLevel: 1,
+    rank: 0,
+  }));
+  const teamWorld = createNetWorld(
+    defs,
+    seats,
+    settingsOf(normalizeOptions({ gameType: 'teams' }, [])),
+  );
+  const model = hudModel(teamWorld.view(), ME, ui, atlas, false, true);
+  assert.equal(model.canChat, true);
+  assert.equal(model.hasAllies, true);
+  const soloWorld = createNetWorld(
+    defs,
+    seats,
+    settingsOf(normalizeOptions({ gameType: 'free' }, [])),
+  );
+  const soloModel = hudModel(soloWorld.view(), ME, ui, atlas, false, false);
+  assert.equal(soloModel.canChat, false);
+  assert.equal(soloModel.hasAllies, false);
+});

@@ -4,12 +4,28 @@
   import { m } from '../paraglide/messages.js';
   import type { ChatProps } from './contracts.js';
 
-  let { lines, me, ignored, ontoggleignore, onsend, placeholder }: ChatProps = $props();
+  let {
+    lines,
+    me,
+    ignored,
+    ontoggleignore,
+    onsend,
+    placeholder,
+    focusOnMount = false,
+    onclose,
+  }: ChatProps = $props();
 
   let draft = $state('');
   let showIgnored = $state(false);
   let log: HTMLElement | undefined = $state();
+  let input: HTMLInputElement | undefined = $state();
   const STICK_BOTTOM_PX = 40;
+
+  $effect(() => {
+    if (focusOnMount && input) {
+      input.focus({ preventScroll: true });
+    }
+  });
 
   const visible = $derived(showIgnored ? lines : lines.filter((line) => !ignored.has(line.from)));
   const hiddenCount = $derived(
@@ -53,6 +69,10 @@
     if (event.key === 'Enter') {
       event.preventDefault();
       submit();
+    } else if ((event.key === 'Escape' || event.key === 'F3') && onclose) {
+      event.preventDefault();
+      event.stopPropagation();
+      onclose();
     }
   }
 </script>
@@ -68,6 +88,9 @@
             <i style:background={cssColour(line.seat)}></i>
           {/if}
           <b>{senderOf(line)}:</b>
+          {#if line.allies}
+            <em class="chat-allies">{m.net_chat_allies_tag()}</em>
+          {/if}
           <span>{line.text}</span>
           {#if me !== null && line.from !== me}
             <button
@@ -99,6 +122,7 @@
       autocomplete="off"
       {placeholder}
       aria-label={placeholder}
+      bind:this={input}
       bind:value={draft}
       onkeydown={onKey}
     />

@@ -28,6 +28,11 @@ const CATCH_UP = 5;
 
 /** Players it takes to begin. */
 const FEWEST = 2;
+/** Seconds counted down before the battle launches when the host starts it. */
+export const COUNTDOWN_SECONDS = 3;
+const COUNTDOWN_MS = COUNTDOWN_SECONDS * MS_PER_SECOND;
+/** Minimum change in RTT (ms) before re-broadcasting room pings. */
+const PING_STEP_MS = 10;
 
 export interface RoomOptions {
   /** Seats the battle has; eight when left out. */
@@ -40,6 +45,8 @@ interface Member {
   seat: Seat;
   /** Whether the guest has marked himself ready to start. */
   ready: boolean;
+  /** Latest measured round-trip latency in ms, if known. */
+  ping: number | null;
   /** The last tick he has reported. */
   tick: number;
   /** Since when the battle waits for him. */
@@ -68,6 +75,9 @@ export class Room {
   private entered = 0;
   /** Whether it is in the list of the open rooms: only at its host's word. */
   private shown = false;
+  /** When a launch countdown finishes, and the last whole second announced. */
+  private launchAt: number | null = null;
+  private counted: number | null = null;
   /** Commands that have come since the last turn, in the order they came. */
   private orders: { player: number; command: Command }[] = [];
   /** The first hash reported of each tick. */
@@ -149,6 +159,7 @@ export class Room {
     this.members.set(player, {
       seat: { ...kit, id },
       ready: false,
+      ping: null,
       tick: 0,
       late: null,
       key: randomUUID(),
@@ -157,6 +168,7 @@ export class Room {
       behind: false,
     });
     this.host ||= player;
+    this.stopCountdown();
     known?.(player);
     this.tell();
     return player;
@@ -190,6 +202,7 @@ export class Room {
     if (player === this.host && !this.begun) {
       this.settings = settings;
       this.resetReady();
+      this.stopCountdown();
       this.tell();
     }
   }
@@ -213,6 +226,7 @@ export class Room {
     if (next !== this.size) {
       this.size = next;
       this.resetReady();
+      this.stopCountdown();
       this.tell();
     }
   }
@@ -223,6 +237,58 @@ export class Room {
 
     if (member && !this.begun && player !== this.host && member.ready !== ready) {
       member.ready = ready;
+
+      if (!ready) {
+        this.stopCountdown();
+      }
+
+      this.tell();
+    }
+  }
+
+  /** The host starts the launch countdown, once there is somebody to fight. */
+  startCountdown(player: number, now: number): void {
+    if (
+      player !== this.host
+      || this.begun
+      || this.members.size < FEWEST
+      || this.launchAt !== null
+    ) {
+      return;
+    }
+
+    this.launchAt = now + COUNTDOWN_MS;
+    this.counted = COUNTDOWN_SECONDS;
+    this.tell();
+  }
+
+  /** Cancel an active launch countdown. */
+  cancelCountdown(player?: number): void {
+    if (this.launchAt === null || (player !== undefined && player !== this.host)) {
+      return;
+    }
+
+    this.stopCountdown();
+    this.tell();
+  }
+
+  /** Record a player's measured round-trip latency (ms) and inform the room when it shifts. */
+  setPing(player: number, ms: number): void {
+    const member = this.members.get(player);
+
+    if (!member) {
+      return;
+    }
+
+    const rounded = Math.max(0, Math.round(ms));
+
+    if (member.ping !== null && Math.abs(member.ping - rounded) < PING_STEP_MS) {
+      return;
+    }
+
+    member.ping = rounded;
+
+    if (!this.begun) {
       this.tell();
     }
   }
@@ -242,6 +308,7 @@ export class Room {
     }
 
     this.members.delete(found[0]);
+    this.stopCountdown();
     this.tell();
     return found[0];
   }
@@ -262,8 +329,14 @@ export class Room {
 
     this.host = found[0];
     found[1].ready = false;
+    this.stopCountdown();
     this.tell();
     return true;
+  }
+
+  private stopCountdown(): void {
+    this.launchAt = null;
+    this.counted = null;
   }
 
   private resetReady(): void {
@@ -278,6 +351,7 @@ export class Room {
       return;
     }
 
+    this.stopCountdown();
     this.state = 'fighting';
     this.due = now + this.turnMs;
     const seats = this.seats();
@@ -421,6 +495,7 @@ export class Room {
     }
 
     if (!this.begun) {
+      this.stopCountdown();
       this.tell();
     } else if (!member.out) {
       this.mark(member, true);
@@ -436,6 +511,17 @@ export class Room {
   /** Send the turns due by `now`, unless someone is too far behind for the battle to go on. */
   advance(now: number): void {
     if (!this.begun) {
+      if (this.launchAt !== null) {
+        const left = Math.ceil((this.launchAt - now) / MS_PER_SECOND);
+
+        if (left <= 0) {
+          this.begin(this.host, now);
+        } else if (left !== this.counted) {
+          this.counted = left;
+          this.tell();
+        }
+      }
+
       return;
     }
 
@@ -551,6 +637,15 @@ export class Room {
       .filter((member) => member.ready)
       .map((member) => member.seat.id)
       .sort((a, b) => a - b);
+    const pings: Record<number, number> = {};
+
+    for (const { seat, ping } of this.members.values()) {
+      if (ping !== null) {
+        pings[seat.id] = ping;
+      }
+    }
+
+    const hasPings = Object.keys(pings).length > 0;
 
     for (const [player, { seat }] of this.members) {
       this.say(player, {
@@ -563,6 +658,8 @@ export class Room {
         shown: this.shown,
         size: this.size,
         ready,
+        ...(this.counted !== null && { countdown: this.counted }),
+        ...(hasPings && { pings }),
       });
     }
   }

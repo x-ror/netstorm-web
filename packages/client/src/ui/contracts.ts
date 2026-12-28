@@ -38,6 +38,10 @@ export type HudExports = {
   toggleCard(card: Card): void;
   /** Open the menu of the selected unit at a point on the screen. */
   openContext(x: number, y: number): void;
+  toggleChat(): void;
+  /** Append a battle chat line; returns false if the sender is ignored. */
+  addChat(line: ChatLine, me: number | null): boolean;
+  setChatHistory(lines: ChatLine[], me: number | null): void;
 };
 
 export type IntroProps = {
@@ -75,6 +79,8 @@ export type ChatProps = {
   ontoggleignore(id: number): void;
   onsend(text: string): void;
   placeholder: string;
+  focusOnMount?: boolean;
+  onclose?: () => void;
 };
 
 export type LobbyProps = {

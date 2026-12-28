@@ -21,7 +21,14 @@
       // The battle listens from here on.
       link.listen(null);
       line = null;
-      onbattle({ you: heard.you, seats: heard.seats, settings: heard.settings, link });
+      onbattle({
+        you: heard.you,
+        seats: heard.seats,
+        settings: heard.settings,
+        link,
+        chat: heard.chat,
+        me: heard.me,
+      });
     } else if (heard.t === 'refused' && heard.why !== 'busy') {
       hangUp();
       saveTicket(null);

@@ -85,6 +85,8 @@
 
   const RETRY_MS = 5000;
   const MAX_CLIENT_CHAT = 100;
+  const PING_GOOD_MS = 80;
+  const PING_MID_MS = 180;
   const SEATS = Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1);
   const ROOM_SIZES = Array.from(
     { length: MAX_PLAYERS - MIN_ROOM_SIZE + 1 },
@@ -180,6 +182,28 @@
       id === room?.host && m.net_host(),
     ];
     return roles.filter(Boolean).join(', ');
+  }
+
+  function pingBand(ms: number): 'good' | 'mid' | 'bad' {
+    if (ms <= PING_GOOD_MS) {
+      return 'good';
+    }
+
+    return ms <= PING_MID_MS ? 'mid' : 'bad';
+  }
+
+  function startOrCancel(): void {
+    if (!room) {
+      return;
+    }
+
+    if (room.countdown !== undefined) {
+      link?.say({ t: 'countdown', start: false });
+    } else if (hasRoomControls) {
+      link?.say({ t: 'countdown', start: true });
+    } else {
+      link?.say({ t: 'begin' });
+    }
   }
 
   /** Extra details shown on an open room card when sent by a newer server. */
@@ -348,6 +372,10 @@
     if (prev && !prevAllReady && nextAllReady) {
       notify('getpiece');
     }
+
+    if (heard.countdown !== undefined && heard.countdown !== prev?.countdown) {
+      notify('button');
+    }
   }
 
   function hear(heard: Heard): void {
@@ -386,7 +414,14 @@
       // The battle listens from here on; the lobby must not hang up on it.
       line.listen(null);
       link = null;
-      onbattle({ you: heard.you, seats: heard.seats, settings: heard.settings, link: line });
+      onbattle({
+        you: heard.you,
+        seats: heard.seats,
+        settings: heard.settings,
+        link: line,
+        chat: heard.chat,
+        me: heard.me,
+      });
     } else if (heard.t === 'refused') {
       ended(heard.why);
     } else if (heard.t === 'lost') {
@@ -683,6 +718,10 @@
                   {/if}
                 </b>
                 <small>{rolesOf(entrant)}</small>
+                {#if !entrant.computer && room.pings?.[id] !== undefined}
+                  {const ms = $derived(room.pings[id]!)}
+                  <span class={['ping', pingBand(ms)]}>{m.net_ping({ ms })}</span>
+                {/if}
                 {#if host && hasRoomControls && !entrant.computer && id !== room.you}
                   <span class="seat-actions">
                     <button
@@ -720,11 +759,13 @@
         {#if host}
           <button
             type="button"
-            class="primary"
+            class={room.countdown !== undefined ? '' : 'primary'}
             disabled={!ready}
-            onclick={() => link?.say({ t: 'begin' })}
+            onclick={startOrCancel}
           >
-            {m.menu_start()}
+            {room.countdown !== undefined
+              ? m.net_cancel_start({ seconds: room.countdown })
+              : m.menu_start()}
           </button>
         {:else if hasRoomControls}
           <button
@@ -737,6 +778,9 @@
         {/if}
         <button type="button" onclick={leaveRoom}>{m.net_leave_room()}</button>
       </div>
+      {#if room.countdown !== undefined}
+        <p class="countdown" role="status">{m.net_starting_in({ seconds: room.countdown })}</p>
+      {/if}
       {#if host}
         {#if !ready}
           <p class="awaiting">

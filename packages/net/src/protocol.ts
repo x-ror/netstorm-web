@@ -64,12 +64,13 @@ export interface Person {
   standing?: string;
 }
 
-/** One line of hall or room chat. */
+/** One line of hall, room, or battle chat. */
 export interface ChatLine {
   from: number;
   name: string;
   text: string;
   seat?: number;
+  allies?: true;
 }
 
 /** What a player brings to a battle: as in the original, the Knowledge he has won is his own. */
@@ -114,6 +115,8 @@ export type ClientMessage =
   | { t: 'kick'; seat: number }
   | { t: 'host'; seat: number }
   | { t: 'chat'; text: string }
+  | { t: 'countdown'; start: boolean }
+  | { t: 'say'; text: string; targets?: number[] }
   | { t: 'begin' }
   /** Back into a battle after his line was lost, by the key he got at its start. What he has missed
    * after `tick` comes next. */
@@ -158,19 +161,39 @@ export type ServerMessage =
       size?: number;
       /** Sorted seat IDs of guests who have marked themselves ready. */
       ready?: number[];
+      /** Seconds remaining before the battle starts automatically. */
+      countdown?: number;
+      /** Latest measured round-trip time (ms) by seat ID. */
+      pings?: Record<number, number>;
     }
   | {
       t: 'chat';
-      scope: 'hall' | 'room';
+      scope: 'hall' | 'room' | 'battle';
       from: number;
       name: string;
       text: string;
       seat?: number;
+      allies?: true;
     }
-  | { t: 'history'; scope: 'hall' | 'room'; lines: ChatLine[] }
-  | { t: 'start'; you: number; seats: Seat[]; settings: Settings; key: string }
+  | { t: 'history'; scope: 'hall' | 'room' | 'battle'; lines: ChatLine[] }
+  | {
+      t: 'start';
+      you: number;
+      seats: Seat[];
+      settings: Settings;
+      key: string;
+      chat?: true;
+      me?: number;
+    }
   /** The answer to `rejoin`: the battle as it started. */
-  | { t: 'resumed'; you: number; seats: Seat[]; settings: Settings }
+  | {
+      t: 'resumed';
+      you: number;
+      seats: Seat[];
+      settings: Settings;
+      chat?: true;
+      me?: number;
+    }
   /** The turns after `from` up to `to` at once: the ticks that had commands, the rest being empty. */
   | { t: 'turns'; from: number; to: number; commands: [number, Command[]][] }
   /** The commands of the step to `tick`. One comes for every tick, most of them empty. */
@@ -267,6 +290,8 @@ export function parseClientMessage(raw: unknown): ClientMessage {
       'kick',
       'host',
       'chat',
+      'countdown',
+      'say',
       'begin',
       'rejoin',
       'leave',
@@ -344,6 +369,25 @@ export function parseClientMessage(raw: unknown): ClientMessage {
     case 'chat':
       keys(value, ['t', 'text'], 'message');
       return { t, text: cleanText(value.text, 'text', MAX_CHAT) };
+    case 'countdown':
+      keys(value, ['t', 'start'], 'message');
+
+      if (typeof value.start !== 'boolean') {
+        throw new TypeError('start must be true or false');
+      }
+
+      return { t, start: value.start };
+    case 'say':
+      keys(value, ['t', 'text', 'targets'], 'message');
+      return {
+        t,
+        text: cleanText(value.text, 'text', MAX_CHAT),
+        ...(value.targets !== undefined && {
+          targets: short(value.targets, 'targets', MAX_PLAYERS).map((seat) =>
+            integer(seat, 'targets', 1, MAX_PLAYERS),
+          ),
+        }),
+      };
     case 'begin':
     case 'leave':
       keys(value, ['t'], 'message');

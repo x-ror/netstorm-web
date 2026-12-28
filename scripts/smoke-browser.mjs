@@ -724,7 +724,13 @@ try {
   await third.getByRole('button', { name: 'Пересісти: Блакитний' }).click();
   await host.getByRole('button', { name: 'Пересісти: Пурпуровий' }).waitFor();
   await host.getByRole('button', { name: 'Почати бій' }).click();
+  await host.locator('.countdown').waitFor();
   await Promise.all(people.map((p) => p.waitForFunction(() => window.ns?.world.tick > 5)));
+  // In-battle chat opens with F3 and delivers messages to the battle log.
+  await guest.keyboard.press('F3');
+  await guest.locator('#battle-chat input[name=chat]').fill('battle hello');
+  await guest.locator('#battle-chat').getByRole('button', { name: 'Send' }).click();
+  await host.locator('#log').getByText('battle hello').waitFor();
 
   // Each sends his Priest a step away, by the click that does it.
   const priests = (person) =>

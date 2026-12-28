@@ -1,10 +1,12 @@
 <script lang="ts">
+  import type { ChatLine } from '@netstorm/net';
   import { LOG_LINES, type HudModel, type LogLine, type Page } from './hud-model.js';
   import type { Card } from './knowledge-model.js';
   import type { PactStep, SelectedAction } from './selected-model.js';
   import type { Level } from './counter.js';
   import type { Article } from '../game/unit-data.js';
   import type { HudProps } from './contracts.js';
+  import Chat from './Chat.svelte';
   import Glyph from './Glyph.svelte';
   import Planks from './Planks.svelte';
   import UnitIcon from './UnitIcon.svelte';
@@ -17,6 +19,7 @@
   const MENU_ICON = 32; // pixels of the unit's picture at the head of its menu
   const PER_CENT = 100;
   const EDGE = 8; // pixels the menu keeps from the sides of the window
+  const MAX_BATTLE_CHAT = 100;
   /** Actions that destroy what they act on: kept apart at the foot of the menu. */
   const DESTRUCTIVE: ReadonlySet<SelectedAction['kind']> = new Set(['salvage', 'meltdown']);
 
@@ -43,6 +46,18 @@
   /** Whether the sums of Storm Power to send are shown. */
   let sending = $state(false);
   let menuBox: HTMLElement | undefined = $state();
+  let chatOpen = $state(false);
+  let chatLines: ChatLine[] = $state([]);
+  let chatUnread = $state(0);
+  let chatIgnored: Set<number> = $state(new Set());
+  let chatMe: number | null = $state(null);
+  let chatAllies = $state(false);
+
+  $effect(() => {
+    if (!model?.hasAllies && chatAllies) {
+      chatAllies = false;
+    }
+  });
 
   /** Bring the side watched into view where the names of all do not fit. */
   function intoView(button: HTMLElement): void {
@@ -110,6 +125,52 @@
     menu = { x, y };
     about = false;
     sending = false;
+  }
+
+  export function toggleChat(): void {
+    chatOpen = !chatOpen;
+
+    if (chatOpen) {
+      chatUnread = 0;
+    }
+  }
+
+  export function addChat(line: ChatLine, me: number | null): boolean {
+    chatMe = me;
+    const next = [...chatLines, line];
+
+    if (next.length > MAX_BATTLE_CHAT) {
+      next.shift();
+    }
+
+    chatLines = next;
+
+    if (chatIgnored.has(line.from)) {
+      return false;
+    }
+
+    if (!chatOpen && line.from !== me) {
+      chatUnread++;
+    }
+
+    return true;
+  }
+
+  export function setChatHistory(lines: ChatLine[], me: number | null): void {
+    chatMe = me;
+    chatLines = lines.slice(-MAX_BATTLE_CHAT);
+  }
+
+  function toggleChatIgnore(id: number): void {
+    const next = new Set(chatIgnored);
+
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+
+    chatIgnored = next;
   }
 
   function closeMenu(): void {
@@ -267,6 +328,19 @@
       </button>
     {/if}
     <span class="sep"></span>
+    {#if model.online && model.canChat}
+      <button
+        class={['icon-button', 'chat-button', { on: chatOpen, unread: chatUnread > 0 }]}
+        aria-label={m.hud_chat()}
+        title="{m.hud_chat()} (F3)"
+        onclick={actions.toggleChat}
+      >
+        <Glyph name="chat" />
+        {#if chatUnread > 0}
+          <span class="badge">{chatUnread}</span>
+        {/if}
+      </button>
+    {/if}
     {#if !model.online}
       <button
         class={['icon-button', { on: model.paused }]}
@@ -448,6 +522,44 @@
 
 {#if model?.holdup}
   <p id="holdup" role="status">{model.holdup}</p>
+{/if}
+
+{#if chatOpen && model?.online && model?.canChat}
+  <section id="battle-chat" class="card" aria-label={m.net_chat_battle()}>
+    <header>
+      <b>{m.net_chat_battle()}</b>
+      {#if model.hasAllies}
+        <div class="segmented chat-scope">
+          <label>
+            <input type="radio" name="chatScope" value={false} bind:group={chatAllies} />
+            <span>{m.net_chat_all()}</span>
+          </label>
+          <label>
+            <input type="radio" name="chatScope" value={true} bind:group={chatAllies} />
+            <span>{m.net_chat_allies()}</span>
+          </label>
+        </div>
+      {/if}
+      <button
+        type="button"
+        class="chat-close"
+        aria-label={m.hud_close()}
+        onclick={() => (chatOpen = false)}
+      >
+        ×
+      </button>
+    </header>
+    <Chat
+      lines={chatLines}
+      me={chatMe}
+      ignored={chatIgnored}
+      ontoggleignore={toggleChatIgnore}
+      onsend={(text) => actions.sendChat(text, chatAllies && model!.hasAllies)}
+      placeholder={m.net_chat_placeholder()}
+      focusOnMount={!model.inFingers}
+      onclose={() => (chatOpen = false)}
+    />
+  </section>
 {/if}
 
 {#if model?.inFingers}

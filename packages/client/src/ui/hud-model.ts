@@ -51,6 +51,10 @@ export interface HudModel {
   sides: { id: number; name: string; on: boolean }[];
   /** The computer plays a side, and the reasons for its moves can be copied. */
   aiLog: boolean;
+  /** Whether in-battle chat is available over the server connection. */
+  canChat: boolean;
+  /** Whether this player has at least one ally to whisper to. */
+  hasAllies: boolean;
   /** The window of the Sacrifice's gift, while it is open. */
   gift: GiftWindow | null;
 }
@@ -93,6 +97,8 @@ export interface HudActions {
   view(player: number): void;
   /** Copy the reasons the computer gave for its moves, for reading them elsewhere. */
   copyAiLog(): void;
+  toggleChat(): void;
+  sendChat(text: string, allies: boolean): void;
   exit(): void;
 }
 
@@ -161,6 +167,7 @@ export function hudModel(
   ui: UiState,
   atlas: Atlas,
   aiLog = false,
+  canChat = false,
 ): HudModel {
   const player = world.players.get(me)!;
   const seconds = Math.floor(world.tick / TPS);
@@ -204,6 +211,8 @@ export function hudModel(
     watching: ui.watching,
     gift: giftWindow(world, me, ui),
     aiLog,
+    canChat,
+    hasAllies: [...player.allies].some((id) => id !== me),
     sides: ui.watching
       ? [...world.players.values()].map((side) => ({
           id: side.id,
