@@ -6,7 +6,17 @@ import { OUTPOST } from '../../unit-types.js';
 import type { Command } from '../../commands.js';
 import { joins } from '../../rules/bridges.js';
 import { handSize } from '../../rules/economy.js';
-import { TPS, isGround, DIRS, W, H, pieceEnds, oppositeDir, MAX_FACING } from '../../state.js';
+import {
+  TPS,
+  isGround,
+  DIRS,
+  W,
+  H,
+  pieceEnds,
+  piecesIn,
+  oppositeDir,
+  MAX_FACING,
+} from '../../state.js';
 import { random } from '../memory.js';
 import { WANDER_STEPS, type Aim, type Cell } from './memory.js';
 import {
@@ -57,7 +67,7 @@ export function layBridge(turn: Turn, late: boolean): boolean {
   const { world, me } = turn;
   const player = world.players.get(me)!;
 
-  if (!turn.temple || player.hand.length < handSize(world, player)) {
+  if (!turn.temple || piecesIn(player.hand) < handSize(world, player)) {
     return false;
   }
 
@@ -296,7 +306,13 @@ function layFrom(turn: Turn, head: Cell, goal: Cell): boolean {
   for (let i = 0; i < DIRS.length * hand.length; i++) {
     const rot = Math.floor(i / hand.length);
     const index = hand.length - 1 - (i % hand.length);
-    const ends = pieceEnds(hand[index]!.piece, rot);
+    const entry = hand[index];
+
+    if (!entry) {
+      continue;
+    }
+
+    const ends = pieceEnds(entry.piece, rot);
 
     for (const { k, x, y } of from.flatMap((end) => fits(ends, end))) {
       const next = farEnd(ends, k, { x, y }, target);

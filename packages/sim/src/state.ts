@@ -179,6 +179,12 @@ export interface HandPiece {
   piece: number; // index into PIECES
   age: number; // ticks in the window, capped at PIECE_HARDEN
 }
+
+/** How many pieces wait in the window: its free slots are no pieces. */
+export function piecesIn(hand: readonly (Readonly<HandPiece> | null)[]): number {
+  return hand.filter((entry) => entry !== null).length;
+}
+
 export type Facing = 0 | 1 | 2 | 3; // N, E, S, W
 export const DIRS: ReadonlyArray<readonly [number, number]> = [
   [0, -1],
@@ -388,7 +394,9 @@ export interface Player {
   theme: Theme;
   storm: number; // Storm Power
   tech: Set<string>; // unit ids the player knows
-  hand: HandPiece[];
+  /** The Production Window's bridge pieces by their slots. A piece keeps its slot until it is laid,
+   * which leaves null there; the next one takes the first free slot (FUN_004e0280). */
+  hand: (HandPiece | null)[];
   pieceTimer: number;
   /** Pieces the Temple has drawn so far; drives the guaranteed single block and domino. */
   piecesDrawn: number;

@@ -6,6 +6,7 @@ import {
   canProduce,
   isGround,
   PIECES,
+  piecesIn,
   rotatePiece,
   TPS,
   type World,
@@ -138,7 +139,7 @@ class Pupil {
     const player = world.players.get(ME)!;
     const joined = world.attachedGround(ME);
 
-    if (world.tick % 5 !== 0 || !player.hand.length || !joined) {
+    if (world.tick % 5 !== 0 || !piecesIn(player.hand) || !joined) {
       return;
     }
 
@@ -157,10 +158,10 @@ class Pupil {
     const spots = around(nx, ny, 12);
     let best: { command: Extract<Command, { t: 'dropPiece' }>; d: number } | null = null;
 
-    for (const [hand, rot] of player.hand.flatMap((_, h) =>
-      [0, 1, 2, 3].map((r) => [h, r] as const),
+    for (const [hand, piece, rot] of player.hand.flatMap((entry, h) =>
+      entry ? [0, 1, 2, 3].map((r) => [h, entry.piece, r] as const) : [],
     )) {
-      const cells = rotatePiece(PIECES[player.hand[hand]!.piece]!, rot);
+      const cells = rotatePiece(PIECES[piece]!, rot);
 
       for (const [px, py] of spots) {
         const command = { t: 'dropPiece', player: ME, hand, x: px, y: py, rot } as const;

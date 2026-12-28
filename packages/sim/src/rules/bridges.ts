@@ -119,7 +119,7 @@ export function pieceSite(
 ): { cells: [number, number][]; links: number[] } | { error: CommandError } {
   const entry = world.players.get(c.player)?.hand[c.hand];
 
-  if (entry === undefined) {
+  if (!entry) {
     return { error: 'no piece' };
   }
 
@@ -188,7 +188,7 @@ export function dropPiece(
   }
 
   world.invalidateTerrain();
-  pl.hand.splice(c.hand, 1);
+  pl.hand[c.hand] = null;
   world.emit({ what: 'bridge', who: c.player, data: cells });
   bridgeLaid(world, cells.length);
   return null;

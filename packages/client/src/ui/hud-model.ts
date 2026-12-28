@@ -177,7 +177,7 @@ export function hudModel(
     bridgeSlots: world.bridgeSlots,
     slots: Array.from({ length: world.bridgeSlots }, (_, index) => {
       const h = player.hand[index];
-      const cracked = h !== undefined && h.age < PIECE_HARDEN;
+      const cracked = !!h && h.age < PIECE_HARDEN;
       const rot = index === handTool ? ui.rot : 0;
       return {
         index,

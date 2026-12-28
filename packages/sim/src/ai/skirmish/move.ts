@@ -66,8 +66,7 @@ export interface Move {
   actions: number;
   /** A Generator laid this move: one a move, since its Energy comes only once it stands. */
   energized: boolean;
-  /** Pieces of the hand dropped this move, by their index before any left: a later drop names
-   * its piece by where it will be once the earlier ones are gone. */
+  /** The slots of the hand whose pieces this move lays. */
   usedHands: Set<number>;
 }
 

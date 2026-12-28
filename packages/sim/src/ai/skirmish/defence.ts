@@ -4,16 +4,7 @@
  */
 import { flies, type UnitDef } from '../../defs.js';
 import { inCircle, boxOf } from '../../rules/reach.js';
-import {
-  TPS,
-  W,
-  Terrain,
-  DIRS,
-  isBridge,
-  PIECE_HARDEN,
-  type Building,
-  type Transport,
-} from '../../state.js';
+import { TPS, W, Terrain, DIRS, isBridge, type Building, type Transport } from '../../state.js';
 import type { WorldView } from '../../view.js';
 import { ALARM_DISTANCE, type Pressure } from '../goals.js';
 import { LOSS_MOVES, type AiMemory } from '../memory.js';
@@ -28,7 +19,7 @@ import {
   type Mark,
   type Target,
 } from './move.js';
-import { SLOT_HEADS, slotPieceFrom, drop, slotPiece, type SiteOk } from './pieces.js';
+import { SLOT_HEADS, slotPieceFrom, drop, readyPieces, slotPiece, type SiteOk } from './pieces.js';
 import { place, covers, bestUnit } from './placing.js';
 import { centre, groundDps, knownShooters } from './sides.js';
 import { headsNear } from './sky.js';
@@ -280,14 +271,10 @@ export function breach(
   }
 
   const within: SiteOk = (unit, ax, ay) => near(ax, ay, unit) === undefined;
-  const hand = world.players.get(me)!.hand;
+  const ready = readyPieces(world, me, move.usedHands);
 
   for (const head of headsNear(world, me, bounds, reached, [bridge]).slice(0, SLOT_HEADS)) {
-    for (let index = 0; index < hand.length; index++) {
-      if (hand[index]!.age < PIECE_HARDEN || move.usedHands.has(index)) {
-        continue;
-      }
-
+    for (const { index } of ready) {
       const piece = slotPieceFrom(world, move, head, index, [def], within);
 
       if (piece) {

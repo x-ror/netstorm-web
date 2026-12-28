@@ -13,6 +13,7 @@ import { hiddenFrom } from '../render/presentation.js';
 /** What a left click on the map does. */
 export type Tool =
   | { kind: 'select' }
+  /** The bridge piece in a slot of the hand. */
   | { kind: 'piece'; hand: number }
   | { kind: 'build'; type: string }
   | { kind: 'salvage' };

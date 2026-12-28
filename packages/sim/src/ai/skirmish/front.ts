@@ -5,7 +5,7 @@
  */
 import type { Command } from '../../commands.js';
 import { handSize } from '../../rules/economy.js';
-import type { Building, Priest } from '../../state.js';
+import { piecesIn, type Building, type Priest } from '../../state.js';
 import type { DeepReadonly, WorldView } from '../../view.js';
 import { hoarding } from '../economy.js';
 import type { AiMemory } from '../memory.js';
@@ -238,7 +238,7 @@ function cycleHand(at: Position, target: Target): void {
   if (
     !bounds
     || !reached
-    || player.hand.length - move.usedHands.size < handSize(world, player) - 1
+    || piecesIn(player.hand) - move.usedHands.size < handSize(world, player) - 1
   ) {
     return;
   }

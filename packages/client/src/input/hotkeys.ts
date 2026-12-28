@@ -229,7 +229,7 @@ export function createHotkeys(options: {
       case 'again':
         return last ? options.setTool({ kind: 'build', type: last }) : undefined;
       case 'last piece':
-        return pick(world.bridgeSlots - 1);
+        return pick(world.players.get(ui.viewer)!.hand.map(Boolean).lastIndexOf(true));
       case 'temple': {
         const temple = world.templeOf(ui.viewer);
         return temple && goTo(temple.x + temple.fx / 2, temple.y + temple.fy / 2);
