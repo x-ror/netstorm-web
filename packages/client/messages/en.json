@@ -438,6 +438,7 @@
   "page_net_away_text": "Connection lost: {name}. There are no other players in the battle, but they may still come back: the battle goes on, and their places are kept. Until then their sides stand without orders.",
   "page_net_lost": "No connection",
   "page_net_lost_text": "The connection to the server is lost. While the others fight on, you can come back to the battle from the main menu. Or fight on by yourself: the other players' sides will stand without orders.",
+  "page_net_lost_watching_text": "The connection to the server is lost. If the battle is still on, you can watch it again: look in “Network game” under “Live battles”, if its host shows it there.",
   "page_net_gone_text": "The connection broke, and the server no longer has this battle. You can fight on by yourself: the other players' sides will stand without orders.",
   "page_net_moved": "The battle is in another window",
   "page_net_moved_text": "You have gone on with this battle in another window.",

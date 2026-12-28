@@ -314,6 +314,10 @@ export class Link {
       this.turn = message.tick;
     } else if (message.t === 'turns') {
       this.turn = message.to;
+    } else if (message.t === 'alive') {
+      // The server says so all the time, so that its silence tells of a dead line before a battle too.
+      this.attend();
+      return;
     } else if (message.t === 'resumed') {
       this.brokenAt = null;
       this.wait = FIRST_TRY_MS;

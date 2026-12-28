@@ -110,7 +110,8 @@ export async function runMatch(
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
   const opponent = opponentOf(options);
-  ui.watching = Boolean(net?.spectator) || (!net && opponent === 'watch');
+  ui.spectator = Boolean(net?.spectator);
+  ui.watching = ui.spectator || (!net && opponent === 'watch');
   ui.muted = data.sounds.muted; // the choice outlives a match
   const { app, camera, layers, ...screen } = await openScreen(data.sounds);
   const script = new MissionScript(mission, view, me, (x, y) => {

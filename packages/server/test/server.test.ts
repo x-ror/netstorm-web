@@ -17,6 +17,8 @@ import { Hand, kitOf } from './battle.js';
 
 /** Turns come faster than in a real battle, so that the test is short. */
 const TURN_MS = 4;
+/** And so do the words that the line is whole. */
+const ALIVE_MS = 20;
 
 async function serve(t: TestContext) {
   const server = await startServer({
@@ -24,6 +26,7 @@ async function serve(t: TestContext) {
     host: '127.0.0.1',
     turnMs: TURN_MS,
     pulseMs: TURN_MS,
+    aliveMs: ALIVE_MS,
   });
   t.after(() => server.close());
   return `127.0.0.1:${server.port}`;
@@ -99,6 +102,29 @@ test('two players meet by the code of a room and fight one battle', async (t) =>
 
   guest.say({ t: 'leave' });
   assert.deepEqual(await host.until((m) => m.t === 'left'), { t: 'left', player: 2 });
+});
+
+test('whoever is not in a battle hears all the time that his line is whole', async (t) => {
+  const address = await serve(t);
+  const watcher = await connect(address);
+  watcher.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Looker' });
+  const { host, room } = await opened(address);
+  const guest = await connect(address);
+  guest.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  await host.until((m) => m.t === 'room' && m.seats.length === 2);
+  const beats = ({ heard }: typeof host) => heard.filter((m) => m.t === 'alive').length;
+
+  for (const one of [watcher, host, guest]) {
+    const before = beats(one);
+    await one.until(() => beats(one) > before + 2);
+  }
+
+  // In a battle the turns say as much.
+  host.say({ t: 'begin' });
+  await Promise.all([host, guest].map((one) => one.until(({ t }) => t === 'start')));
+  const [atStart, looker] = [beats(host), beats(watcher)];
+  await watcher.until(() => beats(watcher) > looker + 3);
+  assert.equal(beats(host), atStart);
 });
 
 test('a lost line is taken up again where it broke, and a battle from its start', async (t) => {

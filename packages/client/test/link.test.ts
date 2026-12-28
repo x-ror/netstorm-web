@@ -136,6 +136,30 @@ test('one who only watches hears that a silent line is lost, and is not brought 
   assert.equal(Socket.all.length, 1);
 });
 
+test('before a battle a line is lost once the server that kept saying it is whole falls silent', (t) => {
+  const { heard, pass, last } = lined(t);
+  last().open();
+
+  for (let i = 0; i < 10; i++) {
+    last().tell({ t: 'alive' });
+    pass(2000);
+  }
+
+  // Whoever listens has no need to know.
+  assert.deepEqual(heard, []);
+  pass(6000);
+  assert.deepEqual(heard, ['lost']);
+  assert.equal(Socket.all[0]!.readyState, Socket.CLOSED);
+});
+
+test('a server of before may be silent for as long as nothing changes', (t) => {
+  const { heard, pass, last } = lined(t);
+  last().open();
+  last().tell({ t: 'hall', rooms: [], people: [], online: 1 });
+  pass(60_000);
+  assert.deepEqual(heard, ['hall']);
+});
+
 test('the tries end some time, and at once when the battle is no more', (t) => {
   const { link, heard, pass, last } = lined(t);
   last().open();
