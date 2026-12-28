@@ -7,7 +7,15 @@ import {
   type ServerMessage,
 } from '@netstorm/net';
 import { TPS, type Command } from '@netstorm/sim';
-import { AWAY_MS, DESERTED_MS, MAX_LAG, PATIENCE_MS, REMIND_MS, Room } from '../src/room.js';
+import {
+  AWAY_MS,
+  DESERTED_MS,
+  MAX_LAG,
+  MAX_SPECTATORS,
+  PATIENCE_MS,
+  REMIND_MS,
+  Room,
+} from '../src/room.js';
 import { Hand, kitOf } from './battle.js';
 
 const TURN_MS = 1000 / TPS;
@@ -310,7 +318,7 @@ test('spectators watch open rooms, switch roles, and catch up on live battles', 
   const spec = room.watch('Watcher')!;
   assert.equal((last(spec) as Extract<ServerMessage, { t: 'room' }>).you, 0);
   assert.deepEqual((last(1) as Extract<ServerMessage, { t: 'room' }>).spectators, [
-    { name: 'Watcher' },
+    { id: spec, name: 'Watcher' },
   ]);
 
   // Guest can switch to spectator, freeing a seat for the waiting spectator.
@@ -322,7 +330,7 @@ test('spectators watch open rooms, switch roles, and catch up on live battles', 
 
   // Host disabling watchable removes spectators.
   assert.deepEqual(room.setWatchable(1, false), [2]);
-  assert.equal(room.canSpectate, false);
+  assert.equal(room.unwatchable, 'unwatchable');
   room.setWatchable(1, true);
   room.enter(kitOf('Two', 'rain'));
   const watcher = room.watch('LiveSpec')!;
@@ -339,6 +347,43 @@ test('spectators watch open rooms, switch roles, and catch up on live battles', 
   ]);
   room.leave(watcher);
   assert.equal(told(1, 'left').length, 0);
+});
+
+test('the host puts out one who watches, and a crowd of them closes the door', () => {
+  const { room, last } = quiet();
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  room.show(1, true);
+  const crowd = Array.from({ length: MAX_SPECTATORS }, (_, i) => room.watch(`W${i}`)!);
+  assert.equal(room.unwatchable, 'full');
+  assert.equal(room.offer?.watchable, false);
+  assert.equal(room.dismiss(2, crowd[0]!), false);
+  assert.equal(room.dismiss(1, 2), false); // who plays is not to be put out so
+  assert.equal(room.dismiss(1, crowd[0]!), true);
+  const { spectators } = last(1) as Extract<ServerMessage, { t: 'room' }>;
+  assert.ok(!spectators!.some(({ id }) => id === crowd[0]));
+  assert.equal(room.offer?.watchable, true);
+});
+
+test('who watches a battle all its players have lost hears that it waits', () => {
+  const { room, told, last } = quiet();
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  const watcher = room.watch('Watcher')!;
+  room.begin(1, 0);
+  const { key } = last(1) as Extract<ServerMessage, { t: 'start' }>;
+  room.lose(1);
+  room.lose(2);
+
+  for (let now = REMIND_MS; now <= 3 * REMIND_MS; now += TURN_MS) {
+    room.advance(now);
+  }
+
+  assert.deepEqual(told(watcher, 'waiting'), Array(3).fill({ t: 'waiting', players: [1, 2] }));
+  room.resume(key, 0);
+  room.advance(3 * REMIND_MS + 2 * TURN_MS);
+  assert.deepEqual(told(watcher, 'waiting').at(-1), { t: 'waiting', players: [] });
+  assert.ok(told(watcher, 'turn').length > 0);
 });
 
 test('when the host leaves before the battle, the other is the host and his seat is free', () => {

@@ -5,6 +5,7 @@ import {
   type Kit,
   type LiveBattle,
   type OpenRoom,
+  type Refusal,
   type Seat,
   type ServerMessage,
   type Settings,
@@ -127,16 +128,18 @@ export class Room {
     return this.members.size >= this.size;
   }
 
-  get allowWatch(): boolean {
-    return this.watchable;
-  }
+  /** Why nobody more may watch, or null when one may. */
+  get unwatchable(): Refusal | null {
+    if (!this.watchable) {
+      return 'unwatchable';
+    }
 
-  get canSpectate(): boolean {
-    return (
-      this.watchable
-      && this.spectators.size < MAX_SPECTATORS
-      && (!this.begun || (this.state === 'fighting' && this.since === 0))
-    );
+    // Of a battle whose beginning is forgotten there is nothing to catch up on.
+    if (this.begun && (this.state !== 'fighting' || this.since > 0)) {
+      return 'begun';
+    }
+
+    return this.spectators.size >= MAX_SPECTATORS ? 'full' : null;
   }
 
   /** What the list of the open rooms tells of it; nothing when it is not there to be entered. */
@@ -150,20 +153,14 @@ export class Room {
           players: this.members.size,
           seats: this.size,
           settings: this.settings,
-          watchable: this.watchable,
+          watchable: this.unwatchable === null,
         }
       : null;
   }
 
   /** Public summary of a running battle that spectators can still catch up on from tick 0. */
   get live(): Omit<LiveBattle, 'rules'> | null {
-    const watching =
-      this.shown
-      && this.watchable
-      && this.state === 'fighting'
-      && this.since === 0
-      && this.spectators.size < MAX_SPECTATORS;
-    return watching
+    return this.shown && this.begun && !this.unwatchable
       ? {
           room: this.code,
           players: this.entrants.map(({ id, name, theme }) => ({ id, name, theme })),
@@ -204,6 +201,15 @@ export class Room {
    * the room is told of him. The one who opened the room is its host. */
   enter(kit: Kit, known?: (player: number) => void): number {
     const player = ++this.entered;
+    this.place(player, kit);
+    this.host ||= player;
+    this.stopCountdown();
+    known?.(player);
+    this.tell();
+    return player;
+  }
+
+  private place(player: number, kit: Kit): void {
     let id = 1;
 
     while (this.taken(id)) {
@@ -221,11 +227,6 @@ export class Room {
       out: false,
       behind: false,
     });
-    this.host ||= player;
-    this.stopCountdown();
-    known?.(player);
-    this.tell();
-    return player;
   }
 
   private taken(id: number): boolean {
@@ -351,7 +352,7 @@ export class Room {
 
   /** Join an open room or live battle as a spectator. Returns internal ID, or null if disallowed. */
   watch(name: string, known?: (player: number) => void): number | null {
-    if (!this.canSpectate) {
+    if (this.unwatchable) {
       return null;
     }
 
@@ -428,24 +429,8 @@ export class Room {
       return;
     }
 
-    let id = 1;
-
-    while (this.taken(id)) {
-      id++;
-    }
-
     this.spectators.delete(player);
-    this.members.set(player, {
-      seat: { ...kit, id },
-      ready: false,
-      ping: null,
-      tick: 0,
-      late: null,
-      key: randomUUID(),
-      away: false,
-      out: false,
-      behind: false,
-    });
+    this.place(player, kit);
     this.stopCountdown();
     this.tell();
   }
@@ -478,6 +463,16 @@ export class Room {
     this.stopCountdown();
     this.tell();
     return found[0];
+  }
+
+  /** The host removes one who watches. Returns whether he was there to be removed. */
+  dismiss(player: number, spectator: number): boolean {
+    if (player !== this.host || this.begun || !this.spectators.delete(spectator)) {
+      return false;
+    }
+
+    this.tell();
+    return true;
   }
 
   /** The host hands control of the room to another player by seat ID. */
@@ -719,6 +714,12 @@ export class Room {
 
       if (now - this.deserted >= DESERTED_MS) {
         this.members.clear();
+      } else if (now - this.reminded >= REMIND_MS) {
+        // Only those who watch hear it: their lines are not dead, and the battle may go on.
+        this.remind(
+          [...this.members.values()].map(({ seat }) => seat.id),
+          now,
+        );
       }
 
       return;
@@ -798,12 +799,16 @@ export class Room {
     }
 
     if (late.join() !== this.awaited || (late.length && now - this.reminded >= REMIND_MS)) {
-      this.awaited = late.join();
-      this.reminded = now;
-      this.tellAll({ t: 'waiting', players: late });
+      this.remind(late, now);
     }
 
     return late.length > 0;
+  }
+
+  private remind(players: number[], now: number): void {
+    this.awaited = players.join();
+    this.reminded = now;
+    this.tellAll({ t: 'waiting', players });
   }
 
   /** The others fight on without one whose line is lost, though he may still come back. */
@@ -833,7 +838,7 @@ export class Room {
     }
 
     const hasPings = Object.keys(pings).length > 0;
-    const spectators = [...this.spectators.values()].map(({ name }) => ({ name }));
+    const spectators = [...this.spectators].map(([id, { name }]) => ({ id, name }));
     const shared = {
       t: 'room' as const,
       room: this.code,

@@ -52,7 +52,7 @@ export interface OpenRoom {
   seats?: number;
   /** The battle's options as chosen by its host; older servers omit this. */
   settings?: Settings;
-  /** Whether spectators may enter this room. */
+  /** Whether one more spectator may enter this room. */
   watchable?: boolean;
 }
 
@@ -125,6 +125,8 @@ export type ClientMessage =
   | { t: 'size'; size: number }
   | { t: 'ready'; ready: boolean }
   | { t: 'kick'; seat: number }
+  /** The host's: out with one who watches, by the number the room tells of him. */
+  | { t: 'dismiss'; spectator: number }
   | { t: 'host'; seat: number }
   | { t: 'chat'; text: string }
   | { t: 'countdown'; start: boolean }
@@ -168,6 +170,8 @@ export type Refusal =
   | 'busy'
   | 'expired'
   | 'kicked'
+  /** The host lets nobody watch. */
+  | 'unwatchable'
   /** He kept the others waiting too long, and they fight on without him. */
   | 'late'
   /** He has come back to the battle in another window. */
@@ -205,7 +209,7 @@ export type ServerMessage =
       /** Whether spectators may enter or watch this battle. */
       watchable?: boolean;
       /** Spectators currently waiting in the open room. */
-      spectators?: { name: string }[];
+      spectators?: { id?: number; name: string }[];
     }
   | {
       t: 'chat';
@@ -353,6 +357,7 @@ export function parseClientMessage(raw: unknown): ClientMessage {
       'size',
       'ready',
       'kick',
+      'dismiss',
       'host',
       'chat',
       'countdown',
@@ -436,6 +441,9 @@ export function parseClientMessage(raw: unknown): ClientMessage {
     case 'host':
       keys(value, ['t', 'seat'], 'message');
       return { t, seat: integer(value.seat, 'seat', 1, MAX_PLAYERS) };
+    case 'dismiss':
+      keys(value, ['t', 'spectator'], 'message');
+      return { t, spectator: integer(value.spectator, 'spectator', 1) };
     case 'chat':
       keys(value, ['t', 'text'], 'message');
       return { t, text: cleanText(value.text, 'text', MAX_CHAT) };

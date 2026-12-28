@@ -122,6 +122,20 @@ test('a line on which nothing comes for long is a broken one', (t) => {
   assert.ok(Socket.all.length > 1);
 });
 
+test('one who only watches hears that a silent line is lost, and is not brought back', (t) => {
+  const { link, heard, pass, last } = lined(t);
+  last().open();
+  link.attend();
+  pass(5000);
+  last().tell({ t: 'waiting', players: [1] });
+  pass(5000);
+  assert.deepEqual(heard, ['waiting']);
+  pass(3000);
+  assert.deepEqual(heard, ['waiting', 'lost']);
+  pass(20_000);
+  assert.equal(Socket.all.length, 1);
+});
+
 test('the tries end some time, and at once when the battle is no more', (t) => {
   const { link, heard, pass, last } = lined(t);
   last().open();

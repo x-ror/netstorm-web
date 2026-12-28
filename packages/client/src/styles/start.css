@@ -410,6 +410,20 @@
   margin: 0;
   font-size: 13px;
 }
+.spectator-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.spectator-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .seat-free-label {
   font-size: 13px;
 }
