@@ -1,7 +1,15 @@
 import { ALTAR, GOLEM, CLOUD_FLOATER, CRYSTAL_CRAB } from '../unit-types.js';
 import type { Command, CommandError } from '../commands.js';
 import { flies, type UnitDef } from '../defs.js';
-import { HEADINGS, TPS, Terrain, CRYSTAL_VALUE, type Transport, type Priest } from '../state.js';
+import {
+  HEADINGS,
+  TPS,
+  Terrain,
+  CRYSTAL_VALUE,
+  isGround,
+  type Transport,
+  type Priest,
+} from '../state.js';
 import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { arriveAtPriest, arriveAtAltar, holdsCaptive, friendlyAltarAt } from './capture.js';
@@ -15,6 +23,7 @@ import {
   type Carrier,
 } from './carrying.js';
 import { CLIMB_CELLS, climbTicks } from './reach.js';
+import { stepOut } from './shunt.js';
 import { cast, arriveAtObelisk, loseSpell } from './spells.js';
 
 const MOVE_SCALE = 100; // fixed-point progress needed to enter the next cell
@@ -87,11 +96,13 @@ export function advance(world: World, e: Transport | Priest, speed: number): boo
 
     const [x, y] = e.path.shift()!;
 
-    // A priest stops rather than step onto a geyser, an Obelisk or another priest.
+    // A step asks only for ground (FUN_004af430): a building laid across a way does not cut it, and
+    // the walker goes through. A priest stops rather than step onto a geyser, an Obelisk or
+    // another priest.
     const airborne = e.kind === 'transport' && flies(world.def(e.type));
 
     if (
-      (!airborne && !world.walkable(e.owner, x, y))
+      (!airborne && !(world.inside(x, y) && isGround(world.terrain[world.at(x, y)])))
       || (e.kind === 'priest' && world.takenBy(x, y))
     ) {
       e.path = [];
@@ -258,14 +269,16 @@ export function tickTransport(world: World, t: Transport): void {
     return;
   }
 
-  if (arrive(world, t)) {
-    return;
+  if (!arrive(world, t)) {
+    if (t.goal === 'capture') {
+      arriveAtPriest(world, t);
+    } else if (t.goal === ALTAR) {
+      arriveAtAltar(world, t);
+    }
   }
 
-  if (t.goal === 'capture') {
-    arriveAtPriest(world, t);
-  } else if (t.goal === ALTAR) {
-    arriveAtAltar(world, t);
+  if (!flies(world.def(t.type))) {
+    stepOut(world, t);
   }
 }
 

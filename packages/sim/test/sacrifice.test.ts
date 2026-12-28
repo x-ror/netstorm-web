@@ -110,7 +110,7 @@ test('the Priest walks to a place of its own for each rune, and an order of his 
   const blue = w.priestOf(1)!;
   red.state = 'chained';
   red.chainedAt = altar.id;
-  [blue.x, blue.y] = [altar.x - 1, altar.y + 3];
+  [blue.x, blue.y] = [altar.x + 3, altar.y + 7];
   const places: number[][] = [];
   const warded: number[] = [];
 

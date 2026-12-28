@@ -11,6 +11,7 @@ import type { WorldView, DeepReadonly } from '../view.js';
 import type { World } from '../world.js';
 import { releasePriest, hail } from './capture.js';
 import { earn } from './economy.js';
+import { stepOut } from './shunt.js';
 
 /** "The Bulf ... carries two Storm Crystals at a time": it takes both from the geyser at once. */
 const BULF_CRYSTALS = 2;
@@ -282,6 +283,7 @@ export function dropCargo(world: World, t: Carrier): void {
     c.carriedBy = null;
     c.x = t.x;
     c.y = t.y;
+    stepOut(world, c);
   } else if (c?.kind === 'priest') {
     // Losing the carrier counts as being released by it (likely, not stated in the help).
     releasePriest(world, c, t.x, t.y);
@@ -328,6 +330,7 @@ export function unload(world: World, c: Extract<Command, { t: 'dropCargo' }>): C
     cargo.value -= CRYSTAL_VALUE;
     const dropped = world.spawnCrystal(t, CRYSTAL_VALUE);
     dropped.carriedBy = null;
+    stepOut(world, dropped);
     return null;
   }
 

@@ -133,13 +133,13 @@ export function assertWorldInvariants(world: WorldView): void {
         fail(`invalid priest target for ${id}`);
       }
 
-      // He stands where no geyser or Obelisk is, off the inside of any building, and alone.
+      // He stands where no geyser or Obelisk is, and alone. Inside a building he may be: on his way
+      // through one laid across it.
       const under = world.entities.get(world.occupant[world.at(entity.x, entity.y)] ?? 0);
 
       if (
         !held
         && ((under !== undefined && under.kind !== 'building')
-          || (under?.kind === 'building' && !world.walkable(entity.owner, entity.x, entity.y))
           || world.priestAt(entity.x, entity.y)?.id !== id)
       ) {
         fail(`priest ${id} stands where he cannot`);

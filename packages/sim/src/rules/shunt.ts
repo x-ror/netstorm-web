@@ -1,8 +1,8 @@
 import type { World } from '../world.js';
 import { flies, type UnitDef } from '../defs.js';
-import type { Crystal, Priest, Transport } from '../state.js';
+import type { Building, Crystal, Priest, Transport } from '../state.js';
 
-// From construction.cpp of netstorm.game 10.82.
+// From construction.cpp and pathprocess.cpp of netstorm.game 10.82.
 
 type Walker = Transport | Priest | Crystal;
 /** Whoever has to step aside, and the cell he goes to. */
@@ -12,8 +12,15 @@ export type Shunt = readonly [Walker, readonly [number, number]];
  * beside it first, else onto its own rim. */
 const ASIDE = [2, 1];
 
-/** Everyone on foot and every crystal on the ground in the cells from (x0, y0) to (x1, y1). */
-function standing(world: World, x0: number, y0: number, x1: number, y1: number): Walker[] {
+/** The cells a building closes, corner to corner: x0, y0, x1, y1. */
+type Inside = readonly [number, number, number, number];
+
+function insideOf(x: number, y: number, footX: number, footY: number): Inside {
+  return [x + 1, y + 1, x + footX - 2, y + footY - 2];
+}
+
+/** Everyone on foot and every crystal on the ground inside a building. */
+function standing(world: World, [x0, y0, x1, y1]: Inside): Walker[] {
   return [...world.entities.values()].filter((e): e is Walker => {
     const walks =
       e.kind === 'transport'
@@ -25,26 +32,37 @@ function standing(world: World, x0: number, y0: number, x1: number, y1: number):
 }
 
 /**
+ * Where one inside a building steps aside to. He keeps his column and goes south, else his row and
+ * goes east, then west, else north (FUN_0044e180). On the outermost cells of a building one can
+ * stand, so nobody has to leave them.
+ */
+function asideOf(
+  world: World,
+  [x0, y0, x1, y1]: Inside,
+  e: Walker,
+): readonly [number, number] | undefined {
+  const cells = [
+    ...ASIDE.map((far) => [e.x, y1 + far] as const),
+    ...ASIDE.map((far) => [x1 + far, e.y] as const),
+    ...ASIDE.map((far) => [x0 - far, e.y] as const),
+    ...ASIDE.map((far) => [e.x, y0 - far] as const),
+  ];
+  return cells.find(
+    ([cx, cy]) => world.walkable(0, cx, cy) && !(e.kind === 'priest' && world.takenBy(cx, cy)),
+  );
+}
+
+/**
  * "They move to the side when you build something on top of them rather than block the building
  * construction" (DevLog, of crystals and of the Priest): the cells everyone under a new building
- * goes to, or null if one has nowhere to go. He keeps his column and goes south, else his row and
- * goes east, then west, else north (FUN_0044e5b0, FUN_0044e180). On the outermost cells of a
- * building one can stand, so nobody has to leave them.
+ * goes to, or null if one has nowhere to go (FUN_0044e5b0).
  */
 export function shuntsFor(world: World, def: UnitDef, x: number, y: number): Shunt[] | null {
-  const [x0, y0, x1, y1] = [x + 1, y + 1, x + def.footX - 2, y + def.footY - 2];
+  const inside = insideOf(x, y, def.footX, def.footY);
   const shunts: Shunt[] = [];
 
-  for (const e of standing(world, x0, y0, x1, y1)) {
-    const cells = [
-      ...ASIDE.map((far) => [e.x, y1 + far] as const),
-      ...ASIDE.map((far) => [x1 + far, e.y] as const),
-      ...ASIDE.map((far) => [x0 - far, e.y] as const),
-      ...ASIDE.map((far) => [e.x, y0 - far] as const),
-    ];
-    const free = cells.find(
-      ([cx, cy]) => world.walkable(0, cx, cy) && !(e.kind === 'priest' && world.takenBy(cx, cy)),
-    );
+  for (const e of standing(world, inside)) {
+    const free = asideOf(world, inside, e);
 
     if (!free) {
       return null;
@@ -54,6 +72,45 @@ export function shuntsFor(world: World, def: UnitDef, x: number, y: number): Shu
   }
 
   return shunts;
+}
+
+/** A building just finished puts aside whoever has walked in while it was going up, and he goes on
+ * from there (FUN_0044eb50). An enemy's Priest is left to walk out by himself. */
+export function clearOut(world: World, b: Building): void {
+  const inside = insideOf(b.x, b.y, b.fx, b.fy);
+  const shunts: Shunt[] = [];
+
+  for (const e of standing(world, inside)) {
+    const free = e.kind === 'priest' && e.owner !== b.owner ? undefined : asideOf(world, inside, e);
+
+    if (free) {
+      shunts.push([e, free]);
+    }
+  }
+
+  shunt(world, shunts);
+  walkOn(world, shunts);
+}
+
+/**
+ * A way once laid leads through a building set on it later (`advance` in movement.ts), but nobody
+ * stays in there: whoever halts inside, and a crystal dropped there, is put beside the building
+ * (FUN_004b0000, FUN_0044e7b0). One with a new way from there takes it from where he is put.
+ */
+export function stepOut(world: World, e: Walker): void {
+  const b = world.building(world.occupant[world.at(e.x, e.y)] ?? 0);
+
+  if (!b || world.walkable(0, e.x, e.y)) {
+    return;
+  }
+
+  const free = asideOf(world, insideOf(b.x, b.y, b.fx, b.fy), e);
+
+  if (free) {
+    const shunts: Shunt[] = [[e, free]];
+    shunt(world, shunts);
+    walkOn(world, shunts);
+  }
 }
 
 /** Put everyone where he steps aside to. */
