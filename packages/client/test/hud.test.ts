@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { giftsOf } from '@netstorm/sim';
+import { giftsOf, type World } from '@netstorm/sim';
 import { createMatchWorld, createNetWorld, ENEMY, ME } from '../src/game/setup.js';
 import { DEFAULT_OPTIONS, normalizeOptions, settingsOf } from '../src/game/options.js';
 import { contract } from '../src/ui/contracts.js';
@@ -316,6 +316,36 @@ test('the Priest and the Workshops are offered what the original offers them', (
   assert.equal(offer(sun.id, 'produce').at(-1), 'suncannon');
   rain.slots.push('rainbattery');
   assert.ok(!offer(sun.id, 'produce').includes('rainbattery'));
+});
+
+test('the Priest’s menu tells why the Workshop of his Fury cannot be built, and what it takes', () => {
+  const locked = (world: World) => {
+    const ui = createUiState(ME);
+    ui.selected = world.priestOf(ME)!.id;
+    const { actions } = hudModel(world.view(), ME, ui, { atlases: [], frames: {} }).selected!;
+    return actions.flatMap((action) => (action.kind === 'locked' ? action : []));
+  };
+  const skirmish = (theme: 'wind' | 'rain', altarLevel: number, known: string[] = []) =>
+    createMatchWorld(
+      defs,
+      maps,
+      missions,
+      { ...DEFAULT_OPTIONS, mode: 'skirmish', theme },
+      { known, altarLevel },
+    );
+  // An Altar of level 1 grants a Generator alone of the Wind, but the Acid Barricade of the Rain.
+  const [wind] = locked(skirmish('wind', 1, ['windbattery']));
+  assert.equal(wind!.label, 'Збудувати: Майстерня Вітру');
+  assert.match(wind!.why, /«Вітер».*з рівня 2: спершу/);
+  assert.match(locked(skirmish('wind', 2))[0]!.why, /виберіть у дар юніт/);
+  assert.match(locked(skirmish('rain', 1))[0]!.why, /«Дощ».*виберіть у дар юніт/);
+  // With the Knowledge the Workshop itself is offered.
+  assert.deepEqual(locked(skirmish('wind', 1, ['windarcher'])), []);
+
+  // A mission grants nothing.
+  const world = skirmish('wind', 1);
+  world.multiplayer = false;
+  assert.match(locked(world)[0]!.why, /У цій місії/);
 });
 
 test('the gift window of a Sacrifice offers the units of the Altar’s Level of all four Furies', () => {

@@ -155,7 +155,7 @@
   /** Keys inside the menu are its own: arrows walk it, Escape closes it. */
   function menuKey(ev: KeyboardEvent): void {
     ev.stopPropagation();
-    const items = [...(menuBox?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
+    const items = [...(menuBox?.querySelectorAll<HTMLElement>('[role=menuitem]:enabled') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
     const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key] ?? 0;
 
@@ -211,6 +211,7 @@
         return actions.produceSelected(action.type);
       case 'upgrade':
         return actions.upgradeSelected();
+      case 'locked': // only told of
     }
   }
 </script>
@@ -415,8 +416,11 @@
         {#if chosen.actions.length}
           <div class="actions">
             {#each chosen.actions as action, i (i)}
-              <button onclick={() => act(action)}>
+              <button disabled={action.kind === 'locked'} onclick={() => act(action)}>
                 {action.label}
+                {#if 'why' in action}
+                  <span class="why">{action.why}</span>
+                {/if}
                 {#if 'cost' in action}
                   <small>{action.cost}</small>
                 {/if}
@@ -485,8 +489,13 @@
       {/if}
     </div>
     {#each plain as action, i (i)}
-      <button role="menuitem" onclick={() => choose(action)}>
-        <span>{action.label}</span>
+      <button role="menuitem" disabled={action.kind === 'locked'} onclick={() => choose(action)}>
+        <span>
+          {action.label}
+          {#if 'why' in action}
+            <span class="why">{action.why}</span>
+          {/if}
+        </span>
         {#if 'cost' in action}
           <span class="cost">{action.cost}</span>
         {/if}

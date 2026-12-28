@@ -248,6 +248,14 @@ try {
   let point = await screenOf(transport.x, transport.y);
   await page.mouse.click(point.x, point.y);
   assert.equal(await page.evaluate(() => window.ns.ui.selected), transport.id);
+  // His menu tells why the Workshop of a Fury he has no Knowledge of cannot be built.
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const locked = page.locator('#context').getByRole('menuitem', { name: /Майстерня Вітру/ });
+  assert.ok(await locked.isDisabled());
+  await locked.getByText('Потрібне Знання стихії «Вітер»').waitFor();
+
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.ns.ui.selected), transport.id);
   const geyser = await page.evaluate(() => {
     const { world, camera } = window.ns;
     const priest = world.priestOf(1);
@@ -502,9 +510,10 @@ try {
   await tablet.waitForFunction(() =>
     window.ns.world.terrain.some((cell) => cell === 2 || cell === 3),
   );
-  // Laid, it leaves the hand empty; the next one is put away.
+  // Laid, it leaves the hand empty; the next one is put away. That is the one in the second slot: the
+  // panel may still show the piece just laid in the first.
   await tablet.locator('#fingers').waitFor({ state: 'detached' });
-  await tablet.locator('#hand button').first().tap();
+  await tablet.locator('#hand button[title$="(2)"]').tap();
   await tablet.getByRole('button', { name: 'Скасувати' }).tap();
   await tablet.waitForFunction(() => window.ns.ui.tool.kind === 'select');
   await tablet.locator('#fingers').waitFor({ state: 'detached' });
