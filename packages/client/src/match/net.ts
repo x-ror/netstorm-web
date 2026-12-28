@@ -35,6 +35,8 @@ export interface NetBattle {
   chat?: boolean;
   /** This player's connection ID for chat ignore/self checks. */
   me?: number;
+  /** True when watching a battle without controlling a side. */
+  spectator?: boolean;
 }
 
 /** What to return to after a finished network battle. */

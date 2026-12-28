@@ -125,8 +125,10 @@
   let copied = $state(false);
 
   const host = $derived(room !== null && room.you === room.host);
+  const spectating = $derived(room !== null && room.you === 0);
   /** Rooms of another version of the game cannot be entered from this one. */
   const open = $derived(hall?.rooms.filter(({ rules }) => rules === RULES_VERSION) ?? []);
+  const live = $derived(hall?.live?.filter(({ rules }) => rules === RULES_VERSION) ?? []);
   const otherVersion = $derived((hall?.rooms.length ?? 0) - open.length);
   const named = $derived(hall?.people.filter((person) => person.name) ?? []);
   const invitation = $derived(room ? inviteTo(room.room, location.href) : '');
@@ -461,6 +463,23 @@
         unread = true;
         notify('newwarnmessage');
       }
+    } else if (heard.t === 'watching' && link) {
+      notify('getpiece');
+      document.title = baseTitle;
+      inRoom = false;
+      const line = link;
+      line.listen(null);
+      link = null;
+      onbattle({
+        you: heard.seats[0]!.id,
+        seats: heard.seats,
+        settings: heard.settings,
+        link: line,
+        room: heard.room,
+        chat: heard.chat,
+        me: heard.me,
+        spectator: true,
+      });
     } else if (heard.t === 'start' && link && room) {
       notify('getpiece');
       document.title = baseTitle;
@@ -509,6 +528,38 @@
     knocking = true;
     const hello = { protocol: PROTOCOL_VERSION, rules: RULES_VERSION, kit: kit() };
     link.say(where.t === 'open' ? { ...where, ...hello, settings: mine } : { ...where, ...hello });
+  }
+
+  function spectate(where: string): void {
+    if (!where || knocking || room) {
+      return;
+    }
+
+    saveName(name.trim());
+    trouble = '';
+    copied = false;
+    roomChat = [];
+    incomingInvite = null;
+    clearTimeout(retry);
+
+    if (inviteBanner) {
+      inviteBanner = false;
+      onclearroom?.();
+    }
+
+    if (!link) {
+      link = new Link(server);
+      link.listen(hear);
+    }
+
+    knocking = true;
+    link.say({
+      t: 'spectate',
+      protocol: PROTOCOL_VERSION,
+      rules: RULES_VERSION,
+      room: where,
+      name: name.trim(),
+    });
   }
 
   const enter = (where: string): void => {
@@ -569,7 +620,7 @@
 
   // Against the computer nobody sits opposite another player while there is another place for him.
   $effect(() => {
-    if (room && battle.gameType === 'vsai') {
+    if (room && !spectating && battle.gameType === 'vsai') {
       const seat = seatApart(
         room.seats.map(({ id }) => id),
         room.you,
@@ -802,6 +853,8 @@
                     </button>
                   </span>
                 {/if}
+              {:else if spectating}
+                <span class="muted seat-free-label">{m.net_seat_free()}</span>
               {:else}
                 <button
                   type="button"
@@ -815,8 +868,25 @@
           {/each}
         </ul>
       {/each}
+      {#if room.spectators?.length}
+        <p class="muted spectators">
+          {m.net_spectators({
+            count: room.spectators.length,
+            names: room.spectators.map((spec) => spec.name || m.net_chat_nameless()).join(', '),
+          })}
+        </p>
+      {/if}
       <div class="room-actions">
-        {#if host}
+        {#if spectating}
+          <button
+            type="button"
+            class="primary"
+            disabled={room.seats.length >= roomCap}
+            onclick={() => link?.say({ t: 'role', spectator: false, kit: kit() })}
+          >
+            {m.net_take_seat()}
+          </button>
+        {:else if host}
           <button
             type="button"
             class={room.countdown !== undefined ? '' : 'primary'}
@@ -835,13 +905,20 @@
           >
             {amReady ? m.net_unready() : m.net_ready()}
           </button>
+          {#if room.watchable}
+            <button type="button" onclick={() => link?.say({ t: 'role', spectator: true })}>
+              {m.net_spectate()}
+            </button>
+          {/if}
         {/if}
         <button type="button" onclick={leaveRoom}>{m.net_leave_room()}</button>
       </div>
       {#if room.countdown !== undefined}
         <p class="countdown" role="status">{m.net_starting_in({ seconds: room.countdown })}</p>
       {/if}
-      {#if host}
+      {#if spectating}
+        <p class="awaiting">{m.net_you_spectator()}</p>
+      {:else if host}
         {#if !ready}
           <p class="awaiting">
             {room.seats.length < MIN_ROOM_SIZE ? m.net_awaiting_player() : m.net_one_team()}
@@ -910,6 +987,18 @@
       {#if host && room.shown !== undefined}
         {@render listing(room.shown, (now) => link?.say({ t: 'show', shown: now }))}
       {/if}
+      {#if host && room.watchable !== undefined}
+        <label class="listing">
+          <input
+            type="checkbox"
+            name="watchable"
+            checked={room.watchable}
+            onchange={({ currentTarget }) =>
+              link?.say({ t: 'watchable', watchable: currentTarget.checked })}
+          />
+          {m.net_watchable()}
+        </label>
+      {/if}
       <h3>{m.menu_battle_options()}</h3>
       {#if host}
         <BattleOptions bind:options shared />
@@ -966,19 +1055,55 @@
                 {#if meta}
                   <small class="room-meta">{meta}</small>
                 {/if}
-                <button
-                  type="button"
-                  disabled={knocking}
-                  aria-label={m.net_room_join({ name: sideName(entry.host) })}
-                  onclick={() => enter(entry.room)}
-                >
-                  {m.net_join()}
-                </button>
+                <span class="room-buttons">
+                  <button
+                    type="button"
+                    disabled={knocking}
+                    aria-label={m.net_room_join({ name: sideName(entry.host) })}
+                    onclick={() => enter(entry.room)}
+                  >
+                    {m.net_join()}
+                  </button>
+                  {#if entry.watchable && hasHallExtras}
+                    <button type="button" disabled={knocking} onclick={() => spectate(entry.room)}>
+                      {m.net_watch()}
+                    </button>
+                  {/if}
+                </span>
               </li>
             {/each}
           </ul>
         {:else}
           <p class="muted">{m.net_rooms_none()}</p>
+        {/if}
+        {#if live.length}
+          <h3>{m.net_live_battles()}</h3>
+          <ul class="rooms live">
+            {#each live as active (active.room)}
+              {const meta = $derived(settingsMeta(active.settings))}
+              <li>
+                <span class="live-players">
+                  {#each active.players as fighter (fighter.id)}
+                    <span class="live-fighter">
+                      <i style:background={cssColour(fighter.id)}></i>
+                      <b>{sideName(fighter)}</b>
+                    </span>
+                  {/each}
+                </span>
+                <small>
+                  {m.net_live_spectators({ count: active.spectators })}
+                  {#if meta}
+                    · {meta}
+                  {/if}
+                </small>
+                <span class="room-buttons">
+                  <button type="button" disabled={knocking} onclick={() => spectate(active.room)}>
+                    {m.net_watch()}
+                  </button>
+                </span>
+              </li>
+            {/each}
+          </ul>
         {/if}
         {#if otherVersion > 0}
           <p class="muted">{m.net_rooms_other_version({ count: otherVersion })}</p>

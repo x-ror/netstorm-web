@@ -88,9 +88,19 @@ export class Ending {
   }
 
   private end(result: 'won' | 'lost' | 'draw', rank: string): void {
-    const { world, pages, course, ended, music } = this.options;
+    const { world, ui, pages, course, ended, music } = this.options;
     course.ended = true;
     ended();
+
+    if (ui.watching && result !== 'draw' && world.winner !== null) {
+      music('fanfare', false);
+      pages.show(m.page_battle_over(), {
+        text: m.page_winner({ name: playerName(world, world.winner) }),
+        buttons: [toMenu()],
+      });
+      return;
+    }
+
     const beaten = world.players.size > 2 ? m.page_enemies_sacrificed() : m.page_enemy_sacrificed();
     // A Draw has no music of its own: it is over with the menu's (0x4e93fa).
     const { title, text, track } = {

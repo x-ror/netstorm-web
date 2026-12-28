@@ -158,7 +158,7 @@ interface Open {
   /** Recent room chat lines for newcomers; never written to the journal. */
   chat: ChatLine[];
   /** Recent in-battle chat lines with optional target seat allowlist; never written to the journal. */
-  battleChat: { line: ChatLine; targets: number[] | null }[];
+  battleChat: { line: ChatLine; targets: number[] | null; observer?: true }[];
   /** When its battle began. */
   started?: number;
   /** Its players' battles have come apart. */
@@ -205,15 +205,27 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const closeRoom = (code: string, cut = false): void => {
     const found = rooms.get(code);
 
-    if (found?.started !== undefined) {
-      const { started, room, split } = found;
-      const data = {
-        seconds: secondsSince(started),
-        ticks: room.tick,
-        split,
-        cut: cut || undefined,
-      };
-      journal.write('end', {}, data, code);
+    if (found) {
+      for (const specId of found.room.spectatorIds()) {
+        const spec = found.seated.get(specId);
+
+        if (spec) {
+          spec.room = null;
+          spec.told = '';
+          refuse(spec.socket, 'expired');
+        }
+      }
+
+      if (found.started !== undefined) {
+        const { started, room, split } = found;
+        const data = {
+          seconds: secondsSince(started),
+          ticks: room.tick,
+          split,
+          cut: cut || undefined,
+        };
+        journal.write('end', {}, data, code);
+      }
     }
 
     rooms.delete(code);
@@ -308,12 +320,15 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const open = [...rooms.values()]
         .filter(({ room }) => room.offer !== null)
         .map(({ rules }) => rules);
+      const live = [...rooms.values()]
+        .filter(({ room }) => room.live !== null)
+        .map(({ rules }) => rules);
       response.writeHead(HTTP_OK, {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
         'Access-Control-Allow-Origin': '*',
       });
-      response.end(JSON.stringify({ online: players.size, open }));
+      response.end(JSON.stringify({ online: players.size, open, live }));
       return;
     }
 
@@ -428,7 +443,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
         if (socket && said.t === 'refused') {
           refuse(socket, said.why);
-        } else if (socket && member && (said.t === 'start' || said.t === 'resumed')) {
+        } else if (
+          socket
+          && member
+          && (said.t === 'start' || said.t === 'resumed' || said.t === 'watching')
+        ) {
           send(socket, { ...said, chat: true, me: member.connId });
         } else if (socket) {
           send(socket, said);
@@ -527,7 +546,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const mySeat = found.room.seatOf(id)?.id;
       const lines = found.battleChat
         .filter(
-          (entry) => !entry.targets || (mySeat !== undefined && entry.targets.includes(mySeat)),
+          (entry) =>
+            !entry.observer
+            && (!entry.targets || (mySeat !== undefined && entry.targets.includes(mySeat))),
         )
         .map((entry) => entry.line);
 
@@ -595,13 +616,21 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     if (room && !room.begun) {
       const found = rooms.get(room.code);
-      const seat = room.seatOf(id);
 
-      if (!found || !seat) {
+      if (!found) {
         return;
       }
 
-      const line: ChatLine = { from: player.connId, name: seat.name, text, seat: seat.id };
+      const seat = room.seatOf(id);
+      const specName = seat ? undefined : room.spectatorName(id);
+
+      if (!seat && specName === undefined) {
+        return;
+      }
+
+      const line: ChatLine = seat
+        ? { from: player.connId, name: seat.name, text, seat: seat.id }
+        : { from: player.connId, name: specName ?? '', text, observer: true };
       pushChat(found.chat, line);
       found.touched = performance.now();
 
@@ -628,9 +657,37 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     const found = rooms.get(room.code);
+
+    if (!found) {
+      return;
+    }
+
+    if (room.isSpectator(id)) {
+      const line: ChatLine = {
+        from: player.connId,
+        name: room.spectatorName(id) ?? '',
+        text,
+        observer: true,
+      };
+      found.battleChat.push({ line, targets: null, observer: true });
+
+      if (found.battleChat.length > MAX_HISTORY) {
+        found.battleChat.shift();
+      }
+
+      // Observer battle chat reaches only other observers so fighters cannot be ghosted.
+      for (const other of found.seated.values()) {
+        if (room.isSpectator(other.id)) {
+          send(other.socket, { t: 'chat', scope: 'battle', ...line });
+        }
+      }
+
+      return;
+    }
+
     const seat = room.seatOf(id);
 
-    if (!found || !seat) {
+    if (!seat) {
       return;
     }
 
@@ -737,6 +794,57 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
   };
 
+  /** Enter an open room or ongoing battle as a spectator. */
+  const spectate = (player: Player, message: Extract<ClientMessage, { t: 'spectate' }>): void => {
+    if (message.protocol !== PROTOCOL_VERSION) {
+      return refuse(player.socket, 'version');
+    }
+
+    const code = message.room.toUpperCase();
+    const found = rooms.get(code);
+
+    if (!found) {
+      return refuse(player.socket, 'no room');
+    }
+
+    if (found.rules !== message.rules) {
+      return refuse(player.socket, 'rules');
+    }
+
+    if (found.banned.has(player.address)) {
+      return refuse(player.socket, 'kicked');
+    }
+
+    const id = found.room.watch(message.name, (assigned) => found.seated.set(assigned, player));
+
+    if (id === null) {
+      return refuse(player.socket, found.room.allowWatch ? 'full' : 'no room');
+    }
+
+    player.room = found.room;
+    player.id = id;
+    player.toldFree = '';
+
+    if (player.name !== null) {
+      player.name = message.name;
+    }
+
+    if (!found.room.begun && found.chat.length) {
+      send(player.socket, { t: 'history', scope: 'room', lines: found.chat });
+    } else if (found.room.begun && found.battleChat.length) {
+      const lines = found.battleChat
+        .filter((entry) => !entry.targets || entry.observer === true)
+        .map((entry) => entry.line);
+
+      if (lines.length) {
+        send(player.socket, { t: 'history', scope: 'battle', lines });
+      }
+    }
+
+    tellFree();
+    note(player.socket, 'spectate', { name: message.name, rules: message.rules }, code);
+  };
+
   const hear = (player: Player, message: ClientMessage): void => {
     const { room, id } = player;
 
@@ -756,6 +864,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     if (message.t === 'say') {
       return sayBattle(player, message.text, message.targets);
+    }
+
+    if (message.t === 'spectate') {
+      return room ? refuse(player.socket, 'bad message') : spectate(player, message);
     }
 
     if (message.t === 'rematch') {
@@ -793,8 +905,38 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
             player.name = message.kit.name;
           }
 
-          found?.names.set(id, player.name);
-          room.change(id, message.kit);
+          if (room.isSpectator(id)) {
+            room.renameSpectator(id, message.kit.name);
+          } else {
+            found?.names.set(id, player.name);
+            room.change(id, message.kit);
+          }
+        }
+
+        return;
+      case 'watchable':
+        if (room && !room.begun && found) {
+          const removed = room.setWatchable(id, message.watchable);
+
+          for (const specId of removed) {
+            const spec = found.seated.get(specId);
+            found.seated.delete(specId);
+
+            if (spec) {
+              spec.room = null;
+              spec.told = '';
+              refuse(spec.socket, 'no room');
+            }
+          }
+
+          touch();
+        }
+
+        return;
+      case 'role':
+        if (room && !room.begun) {
+          touch();
+          room.setRole(id, message.spectator, message.kit);
         }
 
         return;

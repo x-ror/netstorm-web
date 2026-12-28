@@ -708,7 +708,7 @@ try {
   await listed.uncheck();
   await guest.getByText('No battles are open right now').waitFor();
   await listed.check();
-  await row.getByRole('button').click();
+  await row.getByRole('button', { name: 'Join' }).click();
   await host.locator('.players').getByText('Marquis').waitFor();
   // The Rank and Level are beside each name.
   assert.equal(await host.getByText('1.1', { exact: true }).count(), 2);
@@ -740,6 +740,17 @@ try {
   await guest.locator('#battle-chat input[name=chat]').fill('battle hello');
   await guest.locator('#battle-chat').getByRole('button', { name: 'Send' }).click();
   await host.locator('#log').getByText('battle hello').waitFor();
+  await guest.locator('#battle-chat .chat-close').click();
+  await guest.locator('#battle-chat').waitFor({ state: 'hidden' });
+  // A fourth visitor can spectate the ongoing battle from the hall.
+  const spectator = await arrive(online);
+  people.pop();
+  await spectator.getByRole('button', { name: /Гра через мережу/ }).click();
+  await spectator.locator('.rooms.live').getByRole('button', { name: 'Дивитися' }).click();
+  await spectator.waitForFunction(
+    () => window.ns?.ui.watching === true && window.ns?.world.tick > 5,
+  );
+  await spectator.context().close();
 
   // Each sends his Priest a step away, by the click that does it.
   const priests = (person) =>

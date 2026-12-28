@@ -45,6 +45,10 @@ const MS_PER_SECOND = 1000;
 
 /** What a battle is, for the journal of the server. */
 function modeOf(shared: boolean, scripted: boolean, watching: boolean) {
+  if (watching) {
+    return 'watch';
+  }
+
   if (shared) {
     return 'network';
   }
@@ -53,7 +57,7 @@ function modeOf(shared: boolean, scripted: boolean, watching: boolean) {
     return 'mission';
   }
 
-  return watching ? 'watch' : 'skirmish';
+  return 'skirmish';
 }
 
 const HUD_REFRESH_TICKS = 5;
@@ -106,7 +110,7 @@ export async function runMatch(
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
   const opponent = opponentOf(options);
-  ui.watching = !net && opponent === 'watch';
+  ui.watching = Boolean(net?.spectator) || (!net && opponent === 'watch');
   ui.muted = data.sounds.muted; // the choice outlives a match
   const { app, camera, layers, ...screen } = await openScreen(data.sounds);
   const script = new MissionScript(mission, view, me, (x, y) => {
@@ -284,7 +288,7 @@ export async function runMatch(
         }
       },
       sendChat: (text, allies) => {
-        const targets = allies ? [...world.players.get(me)!.allies] : undefined;
+        const targets = !net?.spectator && allies ? [...world.players.get(me)!.allies] : undefined;
         shared.say(text, targets);
       },
       page: (button) => pages.press(button),
@@ -416,7 +420,7 @@ export async function runMatch(
     },
     music: (track, loop) => data.sounds.music(track, loop),
     onprogress,
-    rematch: Boolean(net?.room && net?.chat),
+    rematch: Boolean(net?.room && net?.chat && !net?.spectator),
   });
   /** A mission ends by its script. */
   const conclude = () => {
@@ -452,9 +456,14 @@ export async function runMatch(
           || (line.seat !== undefined
             ? COLOUR_NAMES[colourOf(line.seat)]()
             : m.net_chat_nameless());
-        const text = line.allies
-          ? m.net_chat_log_allies({ name: sender, text: line.text })
-          : m.net_chat_log({ name: sender, text: line.text });
+        let text = m.net_chat_log({ name: sender, text: line.text });
+
+        if (line.observer) {
+          text = m.net_chat_log_observer({ name: sender, text: line.text });
+        } else if (line.allies) {
+          text = m.net_chat_log_allies({ name: sender, text: line.text });
+        }
+
         log.tell(text, 'chat');
       }
     },

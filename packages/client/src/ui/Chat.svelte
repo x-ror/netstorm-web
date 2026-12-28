@@ -88,7 +88,9 @@
             <i style:background={cssColour(line.seat)}></i>
           {/if}
           <b>{senderOf(line)}:</b>
-          {#if line.allies}
+          {#if line.observer}
+            <em class="chat-allies">{m.net_chat_observer_tag()}</em>
+          {:else if line.allies}
             <em class="chat-allies">{m.net_chat_allies_tag()}</em>
           {/if}
           <span>{line.text}</span>

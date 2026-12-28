@@ -375,8 +375,43 @@
   grid-area: 3 / 2;
   font-size: 12px;
 }
-.rooms button {
+.rooms .room-buttons {
   grid-area: 1 / 3 / span 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rooms.live li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rooms.live small {
+  grid-area: 2 / 1;
+}
+.rooms.live .room-buttons {
+  grid-area: 1 / 2 / span 2;
+  justify-content: center;
+}
+.live-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.live-fighter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.live-fighter i {
+  grid-row: auto;
+  width: 10px;
+  height: 10px;
+}
+.spectators {
+  margin: 0;
+  font-size: 13px;
+}
+.seat-free-label {
+  font-size: 13px;
 }
 .rooms small,
 .online small {

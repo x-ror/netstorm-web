@@ -64,7 +64,9 @@ export class SharedBattle {
     const { world, net, me } = options;
     this.link = net?.link;
     this.lockstep = new Lockstep(world.tick);
-    this.others = new Set(net?.seats.map(({ id }) => id).filter((id) => id !== me));
+    this.others = new Set(
+      net?.seats.map(({ id }) => id).filter((id) => net.spectator || id !== me),
+    );
   }
 
   listen(): void {
@@ -94,6 +96,11 @@ export class SharedBattle {
 
   /** Send the player's commands over the line, for a turn to bring them back. */
   send(own: Command[]): void {
+    if (this.options.net?.spectator) {
+      own.length = 0;
+      return;
+    }
+
     if (this.link && own.length) {
       this.link.say({ t: 'orders', commands: own.splice(0, MAX_ORDERS) });
     }
@@ -108,7 +115,11 @@ export class SharedBattle {
 
   /** How far this battle is, with its hash now and then, for the server to compare. */
   report(): void {
-    const { world } = this.options;
+    const { world, net } = this.options;
+
+    if (net?.spectator) {
+      return;
+    }
 
     // The server takes only so many messages a second.
     if (this.link && world.tick % (this.rushing ? HASH_EVERY : REPORT_EVERY) === 0) {
@@ -284,6 +295,9 @@ export class SharedBattle {
 
     if (this.others.size > 0) {
       tell(lost ? m.net_dropped({ name }) : m.net_left_battle({ name }));
+    } else if (this.options.net?.spectator) {
+      this.unlink();
+      this.endElsewhere(m.page_net_left(), m.net_battle_gone());
     } else if (this.away.size > 0) {
       const names = [...this.away].map((id) => playerName(world, id)).join(', ');
       this.offer(m.page_net_left(), m.page_net_away_text({ name: names }));
@@ -295,6 +309,15 @@ export class SharedBattle {
 
   /** Why there is no line any more, and whether the battle may be come back to. */
   private cutOff(why: Refusal | 'lost'): void {
+    if (this.options.net?.spectator) {
+      this.unlink(false);
+      this.endElsewhere(
+        m.page_net_lost(),
+        why === 'expired' ? m.net_battle_gone() : m.page_net_gone_text(),
+      );
+      return;
+    }
+
     const returning = why === 'lost' || why === 'late' || why === 'moved';
     this.unlink(returning);
 

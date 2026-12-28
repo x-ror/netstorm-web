@@ -1,4 +1,4 @@
-import type { Kit, OpenRoom, Person, ServerMessage } from '@netstorm/net';
+import type { Kit, LiveBattle, OpenRoom, Person, ServerMessage } from '@netstorm/net';
 import type { Room } from './room.js';
 
 /** What is told at most to one who looks at the list: nobody reads further, and it goes to everybody
@@ -18,19 +18,24 @@ export interface Guest {
   room: Room | null;
 }
 
-/** The open rooms, the latest first, and who is online: those free to play first, and the nameless
- * after the rest. */
+/** The open rooms, live watchable battles, the latest first, and who is online: those free to play
+ * first, and the nameless after the rest. */
 export function hallOf(
   rooms: Iterable<{ room: Room; rules: number }>,
   guests: Iterable<Guest>,
 ): Extract<ServerMessage, { t: 'hall' }> {
   const open: OpenRoom[] = [];
+  const live: LiveBattle[] = [];
 
   for (const { room, rules } of rooms) {
-    const { offer } = room;
+    const { offer, live: active } = room;
 
     if (offer) {
       open.push({ ...offer, rules });
+    }
+
+    if (active) {
+      live.push({ ...active, rules });
     }
   }
 
@@ -48,6 +53,7 @@ export function hallOf(
   return {
     t: 'hall',
     rooms: open.reverse().slice(0, MAX_LISTED),
+    live: live.reverse().slice(0, MAX_LISTED),
     people: people.slice(0, MAX_NAMED),
     online: people.length,
   };

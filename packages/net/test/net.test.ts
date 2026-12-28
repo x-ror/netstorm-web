@@ -29,6 +29,10 @@ test('every message a player may send survives the wire', () => {
     { t: 'say', text: 'Гайда!' },
     { t: 'say', text: 'Союзникам', targets: [1, 3] },
     { t: 'invite', to: 42 },
+    { t: 'spectate', protocol: 1, rules: 112, room: 'ABC234', name: 'Глядач' },
+    { t: 'watchable', watchable: false },
+    { t: 'role', spectator: true },
+    { t: 'role', spectator: false, kit },
     { t: 'rematch', protocol: 1, rules: 112, kit, from: 'ABC234', settings: { seed: 9 } },
     { t: 'open', protocol: 1, rules: 112, kit, settings: { mapSize: 5, spells: 'none' } },
     { t: 'join', protocol: 1, rules: 112, kit, room: 'ABC234' },
@@ -72,6 +76,9 @@ test('what is not a message is refused', () => {
     { t: 'say', text: 'ok', targets: [0] },
     { t: 'say', text: 'ok', targets: [9] },
     { t: 'invite', to: 0 },
+    { t: 'watchable', watchable: 'yes' },
+    { t: 'role', spectator: 'yes' },
+    { t: 'spectate', protocol: 1, rules: 112, room: 'ABC234', name: 'x'.repeat(MAX_NAME + 1) },
     { t: 'rematch', protocol: 1, rules: 112, kit, from: 'x'.repeat(33), settings: {} },
     { t: 'sit', seat: 0 },
     { t: 'sit', seat: 9 },
@@ -120,6 +127,7 @@ test("a server's message is known by its type", () => {
       settings: {},
     }),
   );
+  assert.ok(isServerMessage({ t: 'watching', room: 'ABC234', seats: [], settings: {} }));
   assert.ok(isServerMessage({ t: 'turn', tick: 1, commands: [] }));
   assert.ok(!isServerMessage({ t: 'orders', commands: [] }));
   assert.ok(!isServerMessage(null));

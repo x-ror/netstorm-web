@@ -528,7 +528,9 @@
   <section id="battle-chat" class="card" aria-label={m.net_chat_battle()}>
     <header>
       <b>{m.net_chat_battle()}</b>
-      {#if model.hasAllies}
+      {#if model.watching}
+        <small class="muted">{m.net_chat_observers_only()}</small>
+      {:else if model.hasAllies}
         <div class="segmented chat-scope">
           <label>
             <input type="radio" name="chatScope" value={false} bind:group={chatAllies} />

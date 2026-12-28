@@ -263,6 +263,7 @@ test('who looks at the list sees the open rooms and who is online', async (t) =>
       players: 1,
       seats: 8,
       settings,
+      watchable: true,
     },
   ]);
   // The nameless come last.
@@ -485,15 +486,16 @@ test('summary endpoint, direct invites, and rematch grouping work together', asy
     (await (await fetch(`http://${address}${PATH}?summary=1`)).json()) as {
       online: number;
       open: number[];
+      live: number[];
     };
 
-  assert.deepEqual(await summary(), { online: 0, open: [] });
+  assert.deepEqual(await summary(), { online: 0, open: [], live: [] });
 
   const host = await connect(address);
   host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
   const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
   // Private room is counted in online, not in open.
-  assert.deepEqual(await summary(), { online: 1, open: [] });
+  assert.deepEqual(await summary(), { online: 1, open: [], live: [] });
 
   const guest = await connect(address);
   guest.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Guest' });
@@ -518,7 +520,7 @@ test('summary endpoint, direct invites, and rematch grouping work together', asy
   // Public room appears in summary.
   host.say({ t: 'show', shown: true });
   await host.until((m) => m.t === 'room' && m.shown === true);
-  assert.deepEqual(await summary(), { online: 2, open: [RULES_VERSION] });
+  assert.deepEqual(await summary(), { online: 2, open: [RULES_VERSION], live: [] });
 
   // Rematch groups two fresh connections by the finished room's code.
   const r1 = await connect(address);
@@ -546,6 +548,58 @@ test('summary endpoint, direct invites, and rematch grouping work together', asy
   const joined = (await r2.until(({ t }) => t === 'room')) as Extract<ServerMessage, { t: 'room' }>;
   assert.equal(joined.room, newRoom.room);
   assert.equal(joined.seats.length, 2);
+});
+
+test('spectators see live battles and observer chat stays isolated from fighters', async (t) => {
+  const address = await serve(t);
+  const one = await connect(address);
+  one.say({ t: 'open', ...hello, kit: kitOf('One', 'wind'), settings });
+  const { room } = (await one.until(({ t }) => t === 'room')) as { room: string };
+  one.say({ t: 'show', shown: true });
+  const two = await connect(address);
+  two.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  await one.until((m) => m.t === 'room' && m.seats.length === 2);
+  one.say({ t: 'begin' });
+  await two.until(({ t }) => t === 'start');
+
+  // Fighter sends a public line and an ally-only line before spectators arrive.
+  one.say({ t: 'say', text: 'public line' });
+  one.say({ t: 'say', text: 'ally line', targets: [1] });
+  await one.until((m) => m.t === 'chat' && m.text === 'ally line');
+
+  // Hall watcher sees the live battle listed.
+  const spec1 = await connect(address);
+  spec1.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Spec1' });
+  const hall = (await spec1.until((m) => m.t === 'hall' && (m.live?.length ?? 0) === 1)) as Extract<
+    ServerMessage,
+    { t: 'hall' }
+  >;
+  assert.equal(hall.live![0]!.room, room);
+
+  // Spectator joins live battle and gets only public history (no ally line).
+  spec1.say({ t: 'spectate', ...hello, room, name: 'Spec1' });
+  await spec1.until(({ t }) => t === 'watching');
+  const history = (await spec1.until((m) => m.t === 'history' && m.scope === 'battle')) as Extract<
+    ServerMessage,
+    { t: 'history' }
+  >;
+  assert.deepEqual(
+    history.lines.map((line) => line.text),
+    ['public line'],
+  );
+
+  // Second spectator joins and receives observer-only chat from Spec1; fighters do not.
+  const spec2 = await connect(address);
+  spec2.say({ t: 'spectate', ...hello, room, name: 'Spec2' });
+  await spec2.until(({ t }) => t === 'watching');
+  spec1.say({ t: 'say', text: 'observer whisper' });
+  const obs = (await spec2.until(
+    (m) => m.t === 'chat' && m.text === 'observer whisper',
+  )) as Extract<ServerMessage, { t: 'chat' }>;
+  assert.equal(obs.observer, true);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.ok(!one.heard.some((m) => m.t === 'chat' && m.text === 'observer whisper'));
+  assert.ok(!two.heard.some((m) => m.t === 'chat' && m.text === 'observer whisper'));
 });
 
 test('one address holds no more than its share of the connections', async (t) => {
