@@ -201,19 +201,27 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const note = (socket: WebSocket, kind: string, details = {}, room: string | null = null): void =>
     journal.write(kind, visitors.get(socket) ?? {}, details, room);
 
+  /** Take one whom his room no longer knows off it, and tell him why. */
+  const putOut = (found: Open, id: number, why: Refusal): Player | undefined => {
+    const player = found.seated.get(id);
+    found.seated.delete(id);
+
+    if (player) {
+      player.room = null;
+      player.told = '';
+      refuse(player.socket, why);
+    }
+
+    return player;
+  };
+
   /** A room is closed; what came of its battle, if there was one. */
   const closeRoom = (code: string, cut = false): void => {
     const found = rooms.get(code);
 
     if (found) {
       for (const specId of found.room.spectatorIds()) {
-        const spec = found.seated.get(specId);
-
-        if (spec) {
-          spec.room = null;
-          spec.told = '';
-          refuse(spec.socket, 'expired');
-        }
+        putOut(found, specId, 'expired');
       }
 
       if (found.started !== undefined) {
@@ -320,15 +328,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const open = [...rooms.values()]
         .filter(({ room }) => room.offer !== null)
         .map(({ rules }) => rules);
-      const live = [...rooms.values()]
-        .filter(({ room }) => room.live !== null)
-        .map(({ rules }) => rules);
       response.writeHead(HTTP_OK, {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
         'Access-Control-Allow-Origin': '*',
       });
-      response.end(JSON.stringify({ online: players.size, open, live }));
+      response.end(JSON.stringify({ online: players.size, open }));
       return;
     }
 
@@ -815,10 +820,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return refuse(player.socket, 'kicked');
     }
 
+    const why = found.room.unwatchable;
     const id = found.room.watch(message.name, (assigned) => found.seated.set(assigned, player));
 
     if (id === null) {
-      return refuse(player.socket, found.room.allowWatch ? 'full' : 'no room');
+      return refuse(player.socket, why ?? 'no room');
     }
 
     player.room = found.room;
@@ -919,14 +925,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           const removed = room.setWatchable(id, message.watchable);
 
           for (const specId of removed) {
-            const spec = found.seated.get(specId);
-            found.seated.delete(specId);
-
-            if (spec) {
-              spec.room = null;
-              spec.told = '';
-              refuse(spec.socket, 'no room');
-            }
+            putOut(found, specId, 'unwatchable');
           }
 
           touch();
@@ -981,26 +980,25 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       case 'ready':
         touch();
         return room?.setReady(id, message.ready);
-      case 'kick': {
+      case 'kick':
+      case 'dismiss': {
         if (!room || !found) {
           return;
         }
 
-        const kickedId = room.kick(id, message.seat);
+        const watcher =
+          message.t === 'dismiss' && room.dismiss(id, message.spectator) ? message.spectator : null;
+        const gone = message.t === 'kick' ? room.kick(id, message.seat) : watcher;
 
-        if (kickedId === null) {
+        if (gone === null) {
           return;
         }
 
-        const target = found.seated.get(kickedId);
-        found.seated.delete(kickedId);
         touch();
+        const target = putOut(found, gone, 'kicked');
 
         if (target) {
           found.banned.add(target.address);
-          target.room = null;
-          target.told = '';
-          refuse(target.socket, 'kicked');
         }
 
         return;

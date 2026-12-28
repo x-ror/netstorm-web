@@ -486,16 +486,15 @@ test('summary endpoint, direct invites, and rematch grouping work together', asy
     (await (await fetch(`http://${address}${PATH}?summary=1`)).json()) as {
       online: number;
       open: number[];
-      live: number[];
     };
 
-  assert.deepEqual(await summary(), { online: 0, open: [], live: [] });
+  assert.deepEqual(await summary(), { online: 0, open: [] });
 
   const host = await connect(address);
   host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
   const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
   // Private room is counted in online, not in open.
-  assert.deepEqual(await summary(), { online: 1, open: [], live: [] });
+  assert.deepEqual(await summary(), { online: 1, open: [] });
 
   const guest = await connect(address);
   guest.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Guest' });
@@ -520,7 +519,7 @@ test('summary endpoint, direct invites, and rematch grouping work together', asy
   // Public room appears in summary.
   host.say({ t: 'show', shown: true });
   await host.until((m) => m.t === 'room' && m.shown === true);
-  assert.deepEqual(await summary(), { online: 2, open: [RULES_VERSION], live: [] });
+  assert.deepEqual(await summary(), { online: 2, open: [RULES_VERSION] });
 
   // Rematch groups two fresh connections by the finished room's code.
   const r1 = await connect(address);
@@ -631,6 +630,37 @@ test('who takes a seat after watching keeps his ping, and his name when he comes
     { t: 'hall' }
   >;
   assert.ok(hall.people.some(({ name, doing }) => name === 'Watcher' && doing === 'battle'));
+});
+
+test('one who watches is told why he may not, and does not come back once put out', async (t) => {
+  const address = await serve(t);
+  const host = await connect(address);
+  host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
+  const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
+  const watch = async () => {
+    const one = await connect(address);
+    one.say({ t: 'spectate', ...hello, room, name: 'Watcher' });
+    return one;
+  };
+  const refused = (why: string) => (m: ServerMessage) => m.t === 'refused' && m.why === why;
+
+  const first = await watch();
+  await first.until(({ t }) => t === 'room');
+  host.say({ t: 'watchable', watchable: false });
+  await first.until(refused('unwatchable'));
+  await (await watch()).until(refused('unwatchable'));
+
+  host.say({ t: 'watchable', watchable: true });
+  await host.until((m) => m.t === 'room' && m.watchable === true && !m.spectators);
+  host.heard.length = 0;
+  const second = await watch();
+  const told = (await host.until((m) => m.t === 'room' && m.spectators?.length === 1)) as Extract<
+    ServerMessage,
+    { t: 'room' }
+  >;
+  host.say({ t: 'dismiss', spectator: told.spectators![0]!.id! });
+  await second.until(refused('kicked'));
+  await (await watch()).until(refused('kicked'));
 });
 
 test('a host is told when the list has enough rooms from his address', async (t) => {

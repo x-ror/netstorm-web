@@ -15,6 +15,7 @@
     MIN_ROOM_SIZE,
     PROTOCOL_VERSION,
     type ChatLine,
+    type ClientMessage,
     type Kit,
     type Person,
     type Refusal,
@@ -75,6 +76,7 @@
     busy: m.net_refused_busy,
     expired: m.net_refused_expired,
     kicked: m.net_refused_kicked,
+    unwatchable: m.net_refused_unwatchable,
     late: m.net_lost,
     moved: m.net_lost,
     'bad message': m.net_lost,
@@ -341,7 +343,7 @@
    * the list is asked for anew. */
   function ended(why?: Refusal): void {
     if (room || knocking || why === 'version' || why === 'kicked') {
-      trouble = (why && REFUSALS[why]()) ?? m.net_lost();
+      trouble = (why && REFUSALS[why]?.()) ?? m.net_lost();
     }
 
     hangUp();
@@ -477,6 +479,7 @@
       document.title = baseTitle;
       inRoom = false;
       const line = link;
+      line.attend();
       line.listen(null);
       link = null;
       onbattle({
@@ -516,7 +519,8 @@
     }
   }
 
-  function call(where: { t: 'open' } | { t: 'join'; room: string }): void {
+  /** Ask to be let into a room, whatever for. */
+  function knock(message: ClientMessage): void {
     saveName(name.trim());
     trouble = '';
     copied = false;
@@ -535,8 +539,12 @@
     }
 
     knocking = true;
+    link.say(message);
+  }
+
+  function call(where: { t: 'open' } | { t: 'join'; room: string }): void {
     const hello = { protocol: PROTOCOL_VERSION, rules: RULES_VERSION, kit: kit() };
-    link.say(where.t === 'open' ? { ...where, ...hello, settings: mine } : { ...where, ...hello });
+    knock(where.t === 'open' ? { ...where, ...hello, settings: mine } : { ...where, ...hello });
   }
 
   function spectate(where: string): void {
@@ -544,25 +552,7 @@
       return;
     }
 
-    saveName(name.trim());
-    trouble = '';
-    copied = false;
-    roomChat = [];
-    incomingInvite = null;
-    clearTimeout(retry);
-
-    if (inviteBanner) {
-      inviteBanner = false;
-      onclearroom?.();
-    }
-
-    if (!link) {
-      link = new Link(server);
-      link.listen(hear);
-    }
-
-    knocking = true;
-    link.say({
+    knock({
       t: 'spectate',
       protocol: PROTOCOL_VERSION,
       rules: RULES_VERSION,
@@ -603,7 +593,7 @@
 
   // Share Fury and standing in the online list once the server signals support via `hall.me`.
   $effect(() => {
-    if (!room && hall?.me !== undefined && link) {
+    if (!room && hasHallExtras && link) {
       link.say({
         t: 'profile',
         theme: options.theme,
@@ -874,11 +864,28 @@
       {/each}
       {#if room.spectators?.length}
         <p class="muted spectators">
-          {m.net_spectators({
-            count: room.spectators.length,
-            names: room.spectators.map((spec) => spec.name || m.net_chat_nameless()).join(', '),
-          })}
+          {m.net_spectators({ count: room.spectators.length })}
         </p>
+        <ul class="spectator-list">
+          {#each room.spectators as spec, i (spec.id ?? `nth ${i}`)}
+            {const known = $derived(spec.name || m.net_chat_nameless())}
+            <li>
+              {known}
+              {#if host && spec.id !== undefined}
+                <span class="seat-actions">
+                  <button
+                    type="button"
+                    title={m.net_kick()}
+                    aria-label={m.net_kick_name({ name: known })}
+                    onclick={() => link?.say({ t: 'dismiss', spectator: spec.id! })}
+                  >
+                    ×
+                  </button>
+                </span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
       {/if}
       <div class="room-actions">
         {#if spectating}

@@ -222,6 +222,11 @@ export class Link {
   /** From now on the line is one of a battle, and is taken up again whenever it breaks. */
   hold(ticket: Ticket): void {
     this.ticket = ticket;
+    this.attend();
+  }
+
+  /** From now on the server is never silent for long, and a line on which it is counts as broken. */
+  attend(): void {
     this.watch ??= setInterval(() => {
       if (this.socket && performance.now() - this.heardAt > SILENCE_MS) {
         this.drop();
