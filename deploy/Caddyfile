@@ -19,6 +19,17 @@ netstorm.x-ror.win {
 	root * /srv-netstorm
 	import site
 
+	# Who comes, for deploy/traffic.sh. Files rolled over 30 days ago are deleted. Caddy 2.10 rolls
+	# by size alone, so they are kept small.
+	log {
+		output file /var/log/netstorm/access.log {
+			roll_size 1MiB
+			roll_keep 500
+			roll_keep_for 720h
+		}
+		format json
+	}
+
 	# The battles between people: a container without a network (deploy/battles), behind a socket.
 	# While it is away only this path answers 502.
 	reverse_proxy /net unix//run/netstorm/battles.sock

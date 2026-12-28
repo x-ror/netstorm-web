@@ -8,3 +8,8 @@ services:
       - ../netstorm-site/www:/srv-netstorm:ro
       - ../netstorm-site/battles/run:/run/netstorm:ro
       - ../x-ror-site/www:/srv-x-ror:ro
+      # The log of netstorm's visitors. A volume of Docker's: Caddy here has no right to write into
+      # a folder of the user's.
+      - netstorm_logs:/var/log/netstorm
+volumes:
+  netstorm_logs:

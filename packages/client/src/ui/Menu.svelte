@@ -421,6 +421,10 @@
       </section>
     {/if}
 
+    <!-- Where the network game is entered: a friend's link leads past the title screen. -->
+    {#if server && (screen === 'main' || screen === 'network')}
+      <p class="credit records">{m.menu_records()}</p>
+    {/if}
     <p class="credit">{m.menu_credit()}</p>
   {/key}
 </form>

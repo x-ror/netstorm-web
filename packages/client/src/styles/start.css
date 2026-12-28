@@ -180,7 +180,8 @@
   grid-template-columns: minmax(240px, 330px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   max-width: 1000px;
-  height: min(640px, calc(100vh - 150px));
+  /* what the window keeps for the rest: more where the line of the records stands under the page */
+  height: min(640px, calc(100vh - var(--page-room, 150px)));
   min-height: 420px;
 }
 .page-settings {
@@ -389,6 +390,18 @@
   color: #dfe4ec;
   font-size: 12.5px;
   text-align: center;
+}
+/* What the site records, and the credit right under it: the two take little more room than the
+   credit alone, so that a page which fitted the window still does. */
+.credit.records {
+  margin-top: 10px;
+}
+.records + .credit {
+  margin-top: 4px;
+}
+.start:has(.records) {
+  --page-room: 165px;
+  padding-bottom: 44px;
 }
 /* A tall narrow window shows the whole picture across its width, the logo uncut. */
 @media (max-aspect-ratio: 1 / 1) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { WebSocket } from 'ws';
 import {
@@ -256,4 +257,84 @@ test('on a socket the players are told apart by what the proxy says of them', as
   );
   assert.equal(flood.filter((said) => said === 'welcome').length, 16);
   assert.equal(await come('192.0.2.2'), 'welcome');
+});
+
+test('the journal tells who came and what was played, and no key or code', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'visits-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'stats.db');
+  const server = await startServer({ port: 0, host: '127.0.0.1', turnMs: TURN_MS, journal: file });
+  const address = `127.0.0.1:${server.port}`;
+  const { host, room } = await opened(address);
+  const guest = await connect(address);
+  guest.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  await host.until((m) => m.t === 'room' && m.seats.length === 2);
+  host.say({ t: 'begin' });
+  const start = (await guest.until(({ t }) => t === 'start')) as { key: string };
+  const asked = await fetch(`http://${address}${PATH}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      t: 'new',
+      progress: { done: [], rank: 0, known: [], sacrifices: 0, altarLevel: 1 },
+    }),
+  });
+  const { code } = (await asked.json()) as { code: string };
+  await fetch(`http://${address}${PATH}`, {
+    method: 'POST',
+    body: JSON.stringify({ t: 'forget', code: 'AAAA-AAAA-AAAA-AAAA' }),
+  });
+  guest.socket.close();
+  await guest.closed;
+  await server.close();
+
+  const db = new DatabaseSync(file, { readOnly: true });
+  const events = db.prepare('SELECT * FROM event ORDER BY rowid').all();
+  db.close();
+  const kinds = events.map(({ kind }) => kind);
+  assert.deepEqual(
+    kinds.filter((kind) => kind !== 'disconnect'),
+    ['connect', 'open', 'connect', 'join', 'start', 'account', 'account', 'end'],
+  );
+  const dataOf = (wanted: string) =>
+    events.filter(({ kind }) => kind === wanted).map(({ data }) => JSON.parse(String(data)));
+  // What the battle began with, and no names.
+  assert.deepEqual(dataOf('start'), [
+    { players: 2, themes: ['wind', 'rain'], ranks: [0, 0], settings },
+  ]);
+  assert.deepEqual(dataOf('account'), [
+    { action: 'new', answer: 'made' },
+    { action: 'forget', answer: 'refused', why: 'unknown' },
+  ]);
+  // Who left the battle is known by its room.
+  assert.ok(events.some((event) => event.kind === 'disconnect' && event.room === room));
+  const joined = events.find(({ kind }) => kind === 'join')!;
+  assert.equal(joined.name, 'Two');
+  assert.equal(joined.ip, '127.0.0.1');
+  assert.equal(joined.room, room);
+  assert.equal(events.find(({ kind }) => kind === 'account')!.ip, null);
+  const all = JSON.stringify(events);
+  assert.ok(!all.includes(start.key) && !all.includes(code));
+});
+
+test('a refused connection is recorded once in the journal', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'refused-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'stats.db');
+  const server = await startServer({ port: 0, host: '127.0.0.1', turnMs: TURN_MS, journal: file });
+  const bad = await connect(`127.0.0.1:${server.port}`);
+
+  for (let i = 0; i < 20; i++) {
+    bad.socket.send('{');
+  }
+
+  await bad.closed;
+  await server.close();
+
+  const db = new DatabaseSync(file, { readOnly: true });
+  const refused = db.prepare("SELECT kind, data FROM event WHERE kind = 'refused'").all();
+  db.close();
+  assert.deepEqual(
+    refused.map((row) => ({ ...row })),
+    [{ kind: 'refused', data: '{"why":"bad message"}' }],
+  );
 });

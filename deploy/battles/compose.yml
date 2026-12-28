@@ -14,6 +14,9 @@ services:
     environment:
       SOCKET: /run/netstorm/battles.sock
       ACCOUNTS: /data/accounts.db
+      # Visits and battles (journal.ts), and the countries by address that setup.sh brings.
+      STATS: /data/stats.db
+      GEOIP: /app/country.mmdb
     mem_limit: 256m
     cpus: 0.5
     pids_limit: 64

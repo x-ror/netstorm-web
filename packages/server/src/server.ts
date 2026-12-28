@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import {
@@ -13,6 +14,7 @@ import {
 import { Accounts } from './accounts.js';
 import { Meter, Meters } from './allowance.js';
 import { newCode } from './codes.js';
+import { Journal, type Who } from './journal.js';
 import { Room } from './room.js';
 
 /** The path of the battles, and of the accounts for who posts to it instead of opening a socket; the
@@ -42,6 +44,10 @@ const PING_MS = 10_000;
 /** A room whose battle has not begun by then is closed: 30 min. */
 const LOBBY_MS = 1_800_000;
 const CLOSE_REFUSED = 4000;
+/** Of what a browser says of itself, as much as is worth keeping. */
+const MAX_HEADER = 200;
+const SESSION_LENGTH = 12;
+const MS_PER_SECOND = 1000;
 const HTTP_OK = 200;
 const HTTP_BAD = 400;
 const HTTP_NOT_FOUND = 404;
@@ -60,6 +66,10 @@ export interface ServerOptions {
   pulseMs?: number;
   /** The file of the accounts; without one they last as long as the server runs. */
   accounts?: string;
+  /** The file of the journal of visits and battles; without one there is none. */
+  journal?: string;
+  /** The database of countries by address. */
+  geoip?: string;
 }
 
 export interface RunningServer {
@@ -86,6 +96,26 @@ function addressOf(request: IncomingMessage): string {
   return request.socket.remoteAddress ?? forwarded.at(-1)!.trim();
 }
 
+/** What the journal knows a connection by. */
+function visitorOf(address: string): Who {
+  return { session: randomUUID().replaceAll('-', '').slice(0, SESSION_LENGTH), ip: address };
+}
+
+const secondsSince = (start: number): number =>
+  Math.round((performance.now() - start) / MS_PER_SECOND);
+
+/** A room, with what the server has to know of it besides. */
+interface Open {
+  room: Room;
+  rules: number;
+  opened: number;
+  seated: Map<number, Player>;
+  /** When its battle began. */
+  started?: number;
+  /** Its players' battles have come apart. */
+  split?: true;
+}
+
 /** What a request brings, if it is not too long. */
 async function bodyOf(request: IncomingMessage): Promise<string> {
   const parts: Buffer[] = [];
@@ -107,14 +137,34 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
 
 /** Serve battles until closed. */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const rooms = new Map<
-    string,
-    { room: Room; rules: number; opened: number; seated: Map<number, Player> }
-  >();
+  const rooms = new Map<string, Open>();
   const players = new Set<Player>();
   const accounts = new Accounts(options.accounts);
   const questions = new Meters(QUESTIONS);
   const openings = new Meters(NEW_ACCOUNTS);
+  const journal = new Journal({ file: options.journal, geoip: options.geoip });
+  const visitors = new WeakMap<WebSocket, Who>();
+
+  const note = (socket: WebSocket, kind: string, details = {}, room: string | null = null): void =>
+    journal.write(kind, visitors.get(socket) ?? {}, details, room);
+
+  /** A room is closed; what came of its battle, if there was one. */
+  const closeRoom = (code: string, cut = false): void => {
+    const found = rooms.get(code);
+
+    if (found?.started !== undefined) {
+      const { started, room, split } = found;
+      const data = {
+        seconds: secondsSince(started),
+        ticks: room.tick,
+        split,
+        cut: cut || undefined,
+      };
+      journal.write('end', {}, data, code);
+    }
+
+    rooms.delete(code);
+  };
 
   const answerTo = (asked: AccountRequest, address: string): AccountAnswer => {
     switch (asked.t) {
@@ -154,7 +204,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     try {
       const asked = parseAccountRequest(JSON.parse(await bodyOf(request)));
-      tell(HTTP_OK, answerTo(asked, address));
+      const answer = answerTo(asked, address);
+      // An account is tied to no address, and its code is written nowhere.
+      const why = answer.t === 'refused' ? answer.why : undefined;
+      journal.writeUnnamed('account', address, { action: asked.t, answer: answer.t, why });
+      tell(HTTP_OK, answer);
     } catch (error) {
       if (error instanceof TypeError || error instanceof SyntaxError) {
         return tell(HTTP_BAD, { t: 'refused', why: 'bad message' });
@@ -197,6 +251,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   };
 
   const refuse = (socket: WebSocket, why: Refusal): void => {
+    if (socket.readyState !== socket.OPEN) {
+      return;
+    }
+
+    note(socket, 'refused', { why });
     send(socket, { t: 'refused', why });
     socket.close(CLOSE_REFUSED, why);
   };
@@ -228,6 +287,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const seated = new Map<number, Player>();
       const room = new Room(code, message.settings, { turnMs: options.turnMs }, (id, said) => {
         const socket = seated.get(id)?.socket;
+        const found = rooms.get(code);
+
+        // Both are told to everyone in turn, but happen once.
+        if (said.t === 'start' && found && found.started === undefined) {
+          found.started = performance.now();
+          const { seats, settings } = said;
+          // As they are at the start, whatever was chosen on entering; and nobody's name.
+          const themes = seats.map(({ theme }) => theme);
+          const ranks = seats.map(({ rank }) => rank);
+          journal.write('start', {}, { players: seats.length, themes, ranks, settings }, code);
+        }
+
+        if (said.t === 'split' && found && !found.split) {
+          found.split = true;
+          journal.write('split', {}, { tick: said.tick }, code);
+        }
 
         if (socket && said.t === 'refused') {
           refuse(socket, said.why);
@@ -255,6 +330,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     player.room = found.room;
     player.id = found.room.enter(message.kit, (id) => found.seated.set(id, player));
+    const { name, theme, rank } = message.kit;
+    note(player.socket, message.t, { name, theme, rank, rules: message.rules }, code);
   };
 
   /** Bring a player back into the battle his line was lost from. */
@@ -287,6 +364,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     player.room = found.room;
     player.id = id;
+    note(player.socket, 'rejoin', { tick: message.tick }, message.room);
   };
 
   const hear = (player: Player, message: ClientMessage): void => {
@@ -340,7 +418,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     if (room.empty) {
-      rooms.delete(room.code);
+      closeRoom(room.code);
     }
   };
 
@@ -354,6 +432,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       alive: true,
       meter: new Meter(MESSAGES),
     };
+    const connected = performance.now();
+    const header = (name: 'user-agent' | 'accept-language') =>
+      request.headers[name]?.slice(0, MAX_HEADER);
+    visitors.set(socket, visitorOf(address));
+    note(socket, 'connect', { agent: header('user-agent'), language: header('accept-language') });
 
     const neighbours = [...players].filter((other) => other.address === address).length;
 
@@ -382,7 +465,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
     });
     socket.on('error', () => socket.terminate());
-    socket.on('close', () => {
+    socket.on('close', (code: number) => {
+      // With the room he was in: who leaves in the middle of a battle is told from the rest.
+      const seconds = secondsSince(connected);
+      note(socket, 'disconnect', { seconds, code }, player.room?.code ?? null);
       players.delete(player);
       leave(player);
     });
@@ -395,7 +481,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       room.advance(now);
 
       if (room.empty) {
-        rooms.delete(code);
+        closeRoom(code);
       } else if (!room.begun && now - opened > LOBBY_MS) {
         for (const { socket } of [...seated.values()]) {
           refuse(socket, 'expired');
@@ -429,6 +515,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       clearInterval(pulse);
       clearInterval(ping);
 
+      // Whatever is being fought is cut short.
+      for (const code of [...rooms.keys()]) {
+        closeRoom(code, true);
+      }
+
       for (const { socket } of players) {
         socket.terminate();
       }
@@ -439,6 +530,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         http.closeAllConnections();
       });
       await accounts.close();
+      journal.close();
     },
   };
 }

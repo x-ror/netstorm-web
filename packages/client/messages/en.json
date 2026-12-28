@@ -9,6 +9,7 @@
   "menu_network_note": "a battle with another person",
   "menu_account": "Account",
   "menu_account_note": "your progress on every device",
+  "menu_records": "This site records IP addresses, browsers and network games. Addresses are kept for 30 days.",
   "menu_return": "Back to the battle",
   "menu_return_note": "the server keeps your place",
   "menu_settings": "Settings",
