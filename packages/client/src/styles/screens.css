@@ -51,6 +51,66 @@
   border-color: var(--bad);
   background: var(--bad);
 }
+#log .chat::before {
+  border-color: var(--cold);
+  background: var(--cold);
+}
+.chat-button {
+  position: relative;
+}
+.chat-button .badge {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--warm);
+  color: var(--paper-hi);
+  font: 700 10px / 15px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+#battle-chat {
+  position: fixed;
+  left: 282px;
+  bottom: 10px;
+  z-index: 3;
+  width: 320px;
+  padding: 8px 10px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#battle-chat header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#battle-chat header b {
+  font: 700 13px / 1.2 var(--font);
+}
+#battle-chat .chat-scope {
+  margin-left: auto;
+}
+#battle-chat .chat-scope span {
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+#battle-chat .chat-close {
+  margin-left: auto;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+}
+#battle-chat .chat-scope + .chat-close {
+  margin-left: 0;
+}
 #minimap {
   position: fixed;
   /* Dark as the original's: a white side has to be seen on it. */
@@ -96,6 +156,12 @@
   #minimap {
     bottom: calc(38vh + 20px);
     width: 140px;
+  }
+  #battle-chat {
+    left: 10px;
+    right: 10px;
+    bottom: calc(38vh + 16px);
+    width: auto;
   }
   /* Beside the map's corner. */
   #fingers {

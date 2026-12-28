@@ -1,5 +1,12 @@
 import type { Command, World } from '@netstorm/sim';
-import { HASH_EVERY, Lockstep, MAX_ORDERS, REPORT_EVERY, type Refusal } from '@netstorm/net';
+import {
+  HASH_EVERY,
+  Lockstep,
+  MAX_ORDERS,
+  REPORT_EVERY,
+  type ChatLine,
+  type Refusal,
+} from '@netstorm/net';
 import { m } from '../paraglide/messages.js';
 import { playerName } from '../render/owner-colours.js';
 import type { UiState } from '../input/ui-state.js';
@@ -32,6 +39,9 @@ export interface SharedBattleOptions {
   repaint: () => void;
   /** Nothing is drawn behind another tab: take in at least what the battle has come to. */
   settle: () => void;
+  /** In-battle chat line received immediately over the line. */
+  onChat?: (line: ChatLine) => void;
+  onChatHistory?: (lines: ChatLine[]) => void;
 }
 
 /** The battle as it is shared with other people: the turns come over the line, everybody plays them,
@@ -89,6 +99,13 @@ export class SharedBattle {
     }
   }
 
+  /** Send an in-battle chat line to all players, or only to the given seat IDs. */
+  say(text: string, targets?: number[]): void {
+    if (this.link && this.options.net?.chat) {
+      this.link.say({ t: 'say', text, ...(targets && { targets }) });
+    }
+  }
+
   /** How far this battle is, with its hash now and then, for the server to compare. */
   report(): void {
     const { world } = this.options;
@@ -114,6 +131,11 @@ export class SharedBattle {
     } else if (heard.t === 'turns') {
       this.lockstep.receiveAll(heard.from, heard.to, heard.commands);
       this.catchUp();
+    } else if (heard.t === 'chat' && heard.scope === 'battle') {
+      const { t: _, scope: _scope, ...line } = heard;
+      this.options.onChat?.(line);
+    } else if (heard.t === 'history' && heard.scope === 'battle') {
+      this.options.onChatHistory?.(heard.lines);
     } else {
       this.notices.push({ tick: this.lockstep.latest, heard });
     }

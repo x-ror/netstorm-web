@@ -12,6 +12,7 @@ import type { Tool, UiState } from './ui-state.js';
 export type Hotkey =
   | 'keys'
   | 'buildings'
+  | 'chat'
   | 'colours'
   | 'knowledge'
   | 'temple'
@@ -33,6 +34,7 @@ const OUTPOST = { build: ['outpost'] };
 const KEYS: Readonly<Record<string, Hotkey>> = {
   F1: 'keys',
   F2: 'buildings',
+  F3: 'chat',
   F4: 'temple',
   F6: 'knowledge',
   F7: 'colours',
@@ -63,6 +65,7 @@ const KEYS: Readonly<Record<string, Hotkey>> = {
 const LOOKING: ReadonlySet<Hotkey> = new Set<Hotkey>([
   'keys',
   'buildings',
+  'chat',
   'colours',
   'knowledge',
   'temple',
@@ -89,6 +92,7 @@ export function keyList(): { keys: string; what: string }[] {
   return [
     { keys: '← ↑ → ↓', what: m.key_pan() },
     { keys: 'F2', what: m.key_buildings() },
+    { keys: 'F3', what: m.key_chat() },
     { keys: 'F6', what: m.key_knowledge() },
     { keys: 'F7', what: m.key_colours() },
     { keys: 'F8', what: m.key_objectives() },
@@ -164,6 +168,7 @@ export function createHotkeys(options: {
   selected: () => void;
   repaint: () => void;
   togglePause: () => void;
+  toggleChat?: () => void;
   /** Bring up a card, or put it away. */
   toggleCard: (card: 'knowledge' | 'keys') => void;
 }) {
@@ -218,6 +223,8 @@ export function createHotkeys(options: {
       case 'buildings':
         ui.seeThrough = !ui.seeThrough;
         return options.repaint();
+      case 'chat':
+        return options.toggleChat?.();
       case 'colours':
         ui.banners = !ui.banners;
         return options.repaint();

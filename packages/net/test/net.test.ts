@@ -25,6 +25,9 @@ test('every message a player may send survives the wire', () => {
     { t: 'kick', seat: 2 },
     { t: 'host', seat: 3 },
     { t: 'chat', text: 'Привіт!' },
+    { t: 'countdown', start: true },
+    { t: 'say', text: 'Гайда!' },
+    { t: 'say', text: 'Союзникам', targets: [1, 3] },
     { t: 'open', protocol: 1, rules: 112, kit, settings: { mapSize: 5, spells: 'none' } },
     { t: 'join', protocol: 1, rules: 112, kit, room: 'ABC234' },
     { t: 'kit', kit },
@@ -62,6 +65,10 @@ test('what is not a message is refused', () => {
     { t: 'kick', seat: 0 },
     { t: 'host', seat: 9 },
     { t: 'chat', text: 'x'.repeat(201) },
+    { t: 'countdown', start: 'yes' },
+    { t: 'say', text: 'x'.repeat(201) },
+    { t: 'say', text: 'ok', targets: [0] },
+    { t: 'say', text: 'ok', targets: [9] },
     { t: 'sit', seat: 0 },
     { t: 'sit', seat: 9 },
     { t: 'at', tick: -1, hash: null },
@@ -93,7 +100,9 @@ test('a name keeps its letters and loses its control characters', () => {
 
 test("a server's message is known by its type", () => {
   assert.ok(isServerMessage({ t: 'hall', rooms: [], people: [], online: 0 }));
-  assert.ok(isServerMessage({ t: 'chat', scope: 'room', from: 1, name: 'A', text: 'hi' }));
+  assert.ok(
+    isServerMessage({ t: 'chat', scope: 'battle', from: 1, name: 'A', text: 'hi', allies: true }),
+  );
   assert.ok(isServerMessage({ t: 'history', scope: 'hall', lines: [] }));
   assert.ok(isServerMessage({ t: 'turn', tick: 1, commands: [] }));
   assert.ok(!isServerMessage({ t: 'orders', commands: [] }));

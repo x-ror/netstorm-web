@@ -399,6 +399,86 @@ test('hall and room chat keep history, stay out of the journal, and kick bans un
   assert.ok(!all.includes('secret room phrase'));
 });
 
+test('countdown cancels cleanly and in-battle chat filters ally messages without logging', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'battle-chat-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'stats.db');
+  const server = await startServer({ port: 0, host: '127.0.0.1', turnMs: TURN_MS, journal: file });
+  const address = `127.0.0.1:${server.port}`;
+
+  const one = await connect(address);
+  one.say({ t: 'open', ...hello, kit: kitOf('One', 'wind'), settings });
+  const { room } = (await one.until(({ t }) => t === 'room')) as { room: string };
+  const two = await connect(address);
+  two.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  const three = await connect(address);
+  three.say({ t: 'join', ...hello, kit: kitOf('Three', 'thunder'), room });
+  await one.until((m) => m.t === 'room' && m.seats.length === 3);
+
+  // Countdown starts and can be cancelled by host.
+  one.say({ t: 'countdown', start: true });
+  await two.until((m) => m.t === 'room' && m.countdown === 3);
+  one.say({ t: 'countdown', start: false });
+  await two.until((m) => m.t === 'room' && m.countdown === undefined);
+
+  // Start battle immediately for chat testing.
+  one.say({ t: 'begin' });
+  const startTwo = (await two.until(({ t }) => t === 'start')) as Extract<
+    ServerMessage,
+    { t: 'start' }
+  >;
+  assert.equal(startTwo.chat, true);
+  assert.equal(typeof startTwo.me, 'number');
+
+  // Public message reaches everyone; ally message reaches only sender + target.
+  one.say({ t: 'say', text: 'battle public' });
+  await three.until((m) => m.t === 'chat' && m.scope === 'battle' && m.text === 'battle public');
+  one.say({ t: 'say', text: 'battle secret', targets: [2] });
+  const allyMsg = (await two.until(
+    (m) => m.t === 'chat' && m.scope === 'battle' && m.text === 'battle secret',
+  )) as Extract<ServerMessage, { t: 'chat' }>;
+  assert.equal(allyMsg.allies, true);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.ok(!three.heard.some((m) => m.t === 'chat' && m.text === 'battle secret'));
+
+  // Rejoining player gets filtered battle chat history.
+  two.socket.terminate();
+  await two.closed;
+  const twoBack = await connect(address);
+  twoBack.say({ t: 'rejoin', ...hello, room, key: startTwo.key, tick: 0 });
+  const historyTwo = (await twoBack.until(
+    (m) => m.t === 'history' && m.scope === 'battle',
+  )) as Extract<ServerMessage, { t: 'history' }>;
+  assert.deepEqual(
+    historyTwo.lines.map((line) => line.text),
+    ['battle public', 'battle secret'],
+  );
+
+  three.socket.terminate();
+  await three.closed;
+  const startThree = three.heard.find((m) => m.t === 'start') as Extract<
+    ServerMessage,
+    { t: 'start' }
+  >;
+  const threeBack = await connect(address);
+  threeBack.say({ t: 'rejoin', ...hello, room, key: startThree.key, tick: 0 });
+  const historyThree = (await threeBack.until(
+    (m) => m.t === 'history' && m.scope === 'battle',
+  )) as Extract<ServerMessage, { t: 'history' }>;
+  assert.deepEqual(
+    historyThree.lines.map((line) => line.text),
+    ['battle public'],
+  );
+
+  // Battle chat text never touches the journal.
+  await server.close();
+  const db = new DatabaseSync(file, { readOnly: true });
+  const all = JSON.stringify(db.prepare('SELECT * FROM event').all());
+  db.close();
+  assert.ok(!all.includes('battle public'));
+  assert.ok(!all.includes('battle secret'));
+});
+
 test('one address holds no more than its share of the connections', async (t) => {
   const address = await serve(t);
   const some = await Promise.all(Array.from({ length: 16 }, () => connect(address)));

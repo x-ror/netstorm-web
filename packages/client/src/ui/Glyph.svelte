@@ -3,7 +3,7 @@
   let {
     name,
   }: {
-    name: 'storm' | 'energy' | 'clock' | 'pause' | 'play' | 'sound' | 'muted' | 'menu';
+    name: 'storm' | 'energy' | 'clock' | 'pause' | 'play' | 'sound' | 'muted' | 'chat' | 'menu';
   } = $props();
 </script>
 
@@ -46,6 +46,14 @@
     {:else}
       <path d="m11 6 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
     {/if}
+  {:else if name === 'chat'}
+    <path
+      d="M2.5 3.5h11v7.5H6.5l-4 2.5Z"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.3"
+      stroke-linejoin="round"
+    />
   {:else}
     <path
       d="M3 4h10M3 8h10M3 12h10"

@@ -1,3 +1,4 @@
+import type { ChatLine } from '@netstorm/net';
 import { mount, unmount } from 'svelte';
 import type { WorldView } from '@netstorm/sim';
 import type { Atlas } from '../render/assets.js';
@@ -21,6 +22,8 @@ export function createHud(
   encyclopedia: Encyclopedia,
   /** The computer plays a side: its reasons can be copied. */
   aiLog: boolean,
+  /** Whether the server supports in-battle chat. */
+  canChat = false,
 ) {
   const hud = contract(
     'Hud',
@@ -28,7 +31,18 @@ export function createHud(
       target: root,
       props: { atlas, encyclopedia, actions },
     }),
-    ['update', 'count', 'addLog', 'showPage', 'hidePage', 'openContext', 'toggleCard'],
+    [
+      'update',
+      'count',
+      'addLog',
+      'showPage',
+      'hidePage',
+      'openContext',
+      'toggleCard',
+      'toggleChat',
+      'addChat',
+      'setChatHistory',
+    ],
   );
 
   const storm = () => Math.floor(world.players.get(ui.viewer)!.storm);
@@ -39,7 +53,7 @@ export function createHud(
 
   return {
     render(): void {
-      hud.update(hudModel(world, ui.viewer, ui, atlas, aiLog));
+      hud.update(hudModel(world, ui.viewer, ui, atlas, aiLog, canChat));
     },
     /** `ms` later: the Storm Power rolls on to the player's. Another side's is shown at once. */
     advance(ms: number): void {
@@ -76,6 +90,15 @@ export function createHud(
     /** The menu of the selected unit, opened at a point on the screen. */
     context(x: number, y: number): void {
       hud.openContext(x, y);
+    },
+    toggleChat(): void {
+      hud.toggleChat();
+    },
+    addChat(line: ChatLine, me: number | null): boolean {
+      return hud.addChat(line, me);
+    },
+    setChatHistory(lines: ChatLine[], me: number | null): void {
+      hud.setChatHistory(lines, me);
     },
     dispose(): void {
       void unmount(hud);

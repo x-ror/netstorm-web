@@ -110,6 +110,9 @@ interface Player {
   /** The list of the open rooms as he was last told it. */
   told: string;
   alive: boolean;
+  /** When the last WebSocket ping was sent, and the latest measured RTT (ms). */
+  pingedAt: number | null;
+  pingMs: number | null;
   /** The messages it may still send. */
   meter: Meter;
   chatMeter: Meter;
@@ -143,6 +146,8 @@ interface Open {
   banned: Set<string>;
   /** Recent room chat lines for newcomers; never written to the journal. */
   chat: ChatLine[];
+  /** Recent in-battle chat lines with optional target seat allowlist; never written to the journal. */
+  battleChat: { line: ChatLine; targets: number[] | null }[];
   /** When its battle began. */
   started?: number;
   /** Its players' battles have come apart. */
@@ -354,6 +359,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     return count;
   };
 
+  const pingPlayer = (player: Player): void => {
+    if (player.socket.readyState === player.socket.OPEN) {
+      player.pingedAt = performance.now();
+      player.socket.ping();
+    }
+  };
+
   /** Give a player his seat in a room he has opened or found. */
   const seat = (player: Player, message: Extract<ClientMessage, { t: 'open' | 'join' }>): void => {
     if (message.protocol !== PROTOCOL_VERSION) {
@@ -370,7 +382,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       code = newRoom();
       const seated = new Map<number, Player>();
       const room = new Room(code, message.settings, { turnMs: options.turnMs }, (id, said) => {
-        const socket = seated.get(id)?.socket;
+        const member = seated.get(id);
+        const socket = member?.socket;
         const found = rooms.get(code);
 
         // Both are told to everyone in turn, but happen once.
@@ -390,6 +403,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
         if (socket && said.t === 'refused') {
           refuse(socket, said.why);
+        } else if (socket && member && (said.t === 'start' || said.t === 'resumed')) {
+          send(socket, { ...said, chat: true, me: member.connId });
         } else if (socket) {
           send(socket, said);
         }
@@ -402,6 +417,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         names: new Map(),
         banned: new Set(),
         chat: [],
+        battleChat: [],
       });
     }
 
@@ -440,6 +456,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       send(player.socket, { t: 'history', scope: 'room', lines: found.chat });
     }
 
+    if (player.pingMs !== null) {
+      found.room.setPing(player.id, player.pingMs);
+    }
+
+    pingPlayer(player);
     note(player.socket, message.t, { name, theme, rank, rules: message.rules }, code);
   };
 
@@ -474,6 +495,20 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     player.room = found.room;
     player.id = id;
     player.name = found.names.get(id) ?? null;
+
+    if (found.battleChat.length) {
+      const mySeat = found.room.seatOf(id)?.id;
+      const lines = found.battleChat
+        .filter(
+          (entry) => !entry.targets || (mySeat !== undefined && entry.targets.includes(mySeat)),
+        )
+        .map((entry) => entry.line);
+
+      if (lines.length) {
+        send(player.socket, { t: 'history', scope: 'battle', lines });
+      }
+    }
+
     note(player.socket, 'rejoin', { tick: message.tick }, message.room);
   };
 
@@ -558,6 +593,43 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
   };
 
+  const sayBattle = (player: Player, text: string, to?: number[]): void => {
+    const { room, id } = player;
+
+    if (!room || !room.begun || !text || !player.chatMeter.take()) {
+      return;
+    }
+
+    const found = rooms.get(room.code);
+    const seat = room.seatOf(id);
+
+    if (!found || !seat) {
+      return;
+    }
+
+    const targets = to ? [...new Set([...to, seat.id])] : null;
+    const line: ChatLine = {
+      from: player.connId,
+      name: seat.name,
+      text,
+      seat: seat.id,
+      ...(targets && { allies: true }),
+    };
+    found.battleChat.push({ line, targets });
+
+    if (found.battleChat.length > MAX_HISTORY) {
+      found.battleChat.shift();
+    }
+
+    for (const other of found.seated.values()) {
+      const otherSeat = room.seatOf(other.id)?.id;
+
+      if (!targets || (otherSeat !== undefined && targets.includes(otherSeat))) {
+        send(other.socket, { t: 'chat', scope: 'battle', ...line });
+      }
+    }
+  };
+
   const hear = (player: Player, message: ClientMessage): void => {
     const { room, id } = player;
 
@@ -573,6 +645,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     if (message.t === 'chat') {
       return sayChat(player, message.text);
+    }
+
+    if (message.t === 'say') {
+      return sayBattle(player, message.text, message.targets);
     }
 
     if (message.t === 'open' || message.t === 'join') {
@@ -665,6 +741,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         }
 
         return;
+      case 'countdown':
+        if (room && !room.begun) {
+          touch();
+
+          if (message.start) {
+            room.startCountdown(id, performance.now());
+          } else {
+            room.cancelCountdown(id);
+          }
+        }
+
+        return;
       case 'begin':
         return room?.begin(id, performance.now());
       case 'orders':
@@ -729,6 +817,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       standing: null,
       told: '',
       alive: true,
+      pingedAt: null,
+      pingMs: null,
       meter: new Meter(MESSAGES),
       chatMeter: new Meter(CHAT_LIMIT),
     };
@@ -747,6 +837,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     players.add(player);
     socket.on('pong', () => {
       player.alive = true;
+
+      if (player.pingedAt !== null) {
+        const rtt = Math.round(performance.now() - player.pingedAt);
+        player.pingMs = rtt;
+        player.pingedAt = null;
+        player.room?.setPing(player.id, rtt);
+      }
     });
     socket.on('message', (data: RawData, binary: boolean) => {
       try {
@@ -798,7 +895,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       }
 
       player.alive = false;
-      player.socket.ping();
+      pingPlayer(player);
     }
   }, PING_MS);
 

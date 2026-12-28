@@ -24,7 +24,7 @@ import { knowledgeCard } from '../ui/knowledge-model.js';
 import { priestBuilds } from '../ui/selected-model.js';
 import { createHud } from '../ui/hud.js';
 import { paintSides, type Atlas } from '../render/assets.js';
-import { colourOf } from '../render/owner-colours.js';
+import { COLOUR_NAMES, colourOf } from '../render/owner-colours.js';
 import type { Sounds } from '../audio/sound.js';
 import { BattleSounds } from '../audio/battle-sounds.js';
 import { createMinimap } from '../render/minimap.js';
@@ -278,6 +278,15 @@ export async function runMatch(
       view: lookThrough,
       keys: () => toggleCard('keys'),
       copyAiLog: () => void copyAiLog(),
+      toggleChat: () => {
+        if (ui.online && net?.chat) {
+          hud.toggleChat();
+        }
+      },
+      sendChat: (text, allies) => {
+        const targets = allies ? [...world.players.get(me)!.allies] : undefined;
+        shared.say(text, targets);
+      },
       page: (button) => pages.press(button),
       exit: () => {
         if (!mission && (course.ended || ui.watching)) {
@@ -291,6 +300,7 @@ export async function runMatch(
     data.encyclopedia,
     // The computer's reasons are a tool for working on it: the dev server only.
     import.meta.env.DEV && [...world.players.keys()].some(computer),
+    Boolean(net?.chat),
   );
   const log = new BattleLog(
     view,
@@ -376,6 +386,11 @@ export async function runMatch(
     },
     repaint: () => renderer.repaint(),
     togglePause,
+    toggleChat: () => {
+      if (ui.online && net?.chat) {
+        hud.toggleChat();
+      }
+    },
     toggleCard,
   });
   const minimapCanvas = document.createElement('canvas');
@@ -424,6 +439,23 @@ export async function runMatch(
     settle: () => {
       renderer.sync();
       conclude();
+    },
+    onChatHistory: (lines) => hud.setChatHistory(lines, net?.me ?? null),
+    onChat: (line) => {
+      const shown = hud.addChat(line, net?.me ?? null);
+
+      if (shown && line.from !== (net?.me ?? null)) {
+        data.sounds.play('newwarnmessage');
+        const sender =
+          line.name
+          || (line.seat !== undefined
+            ? COLOUR_NAMES[colourOf(line.seat)]()
+            : m.net_chat_nameless());
+        const text = line.allies
+          ? m.net_chat_log_allies({ name: sender, text: line.text })
+          : m.net_chat_log({ name: sender, text: line.text });
+        log.tell(text, 'chat');
+      }
     },
   });
 
