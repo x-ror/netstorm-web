@@ -573,7 +573,8 @@
 
     if (room) {
       link?.say({ t: 'kit', kit: kit() });
-    } else if (link && hall) {
+    } else if (link) {
+      // Even before the first list has come: the server was asked for it by the name of before.
       watch();
     }
   }

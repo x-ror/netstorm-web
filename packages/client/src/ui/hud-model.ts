@@ -207,7 +207,7 @@ export function hudModel(
     tool: ui.tool.kind,
     inFingers: inFingers(world, ui),
     selected: selected(world, me, ui),
-    hint: ui.watching ? m.hud_watching_hint() : hint(world, ui),
+    hint: ui.watching ? watchingHint(ui) : hint(world, ui),
     watching: ui.watching,
     gift: giftWindow(world, me, ui),
     aiLog,
@@ -323,6 +323,11 @@ function inFingers(world: WorldView, { touch, tool }: UiState): HudModel['inFing
   }
 
   return { turns: tool.kind === 'piece' || hasFacing(world.def(tool.type)) };
+}
+
+/** Whose battle it is that is only watched: people's over the network, or the computer's own. */
+function watchingHint(ui: UiState): string {
+  return ui.online ? m.hud_watching_net_hint() : m.hud_watching_hint();
 }
 
 function hint(world: WorldView, ui: UiState): string {
