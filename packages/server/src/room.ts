@@ -3,6 +3,7 @@ import { MAX_PLAYERS, TPS, type Command } from '@netstorm/sim';
 import {
   MAX_ORDERS,
   type Kit,
+  type LiveBattle,
   type OpenRoom,
   type Seat,
   type ServerMessage,
@@ -28,6 +29,8 @@ const CATCH_UP = 5;
 
 /** Players it takes to begin. */
 const FEWEST = 2;
+/** Maximum spectators allowed in one room or live battle. */
+export const MAX_SPECTATORS = 16;
 /** Seconds counted down before the battle launches when the host starts it. */
 export const COUNTDOWN_SECONDS = 3;
 const COUNTDOWN_MS = COUNTDOWN_SECONDS * MS_PER_SECOND;
@@ -68,8 +71,11 @@ interface Member {
  */
 export class Room {
   private readonly members = new Map<number, Member>();
+  private readonly spectators = new Map<number, { name: string }>();
   private readonly turnMs: number;
   private size: number;
+  /** Whether spectators may enter or watch this battle. */
+  private watchable = true;
   /** The number of the host, and the last one given. */
   private host = 0;
   private entered = 0;
@@ -121,6 +127,18 @@ export class Room {
     return this.members.size >= this.size;
   }
 
+  get allowWatch(): boolean {
+    return this.watchable;
+  }
+
+  get canSpectate(): boolean {
+    return (
+      this.watchable
+      && this.spectators.size < MAX_SPECTATORS
+      && (!this.begun || (this.state === 'fighting' && this.since === 0))
+    );
+  }
+
   /** What the list of the open rooms tells of it; nothing when it is not there to be entered. */
   get offer(): Omit<OpenRoom, 'rules'> | null {
     const host = this.members.get(this.host)?.seat;
@@ -132,8 +150,44 @@ export class Room {
           players: this.members.size,
           seats: this.size,
           settings: this.settings,
+          watchable: this.watchable,
         }
       : null;
+  }
+
+  /** Public summary of a running battle that spectators can still catch up on from tick 0. */
+  get live(): Omit<LiveBattle, 'rules'> | null {
+    const watching =
+      this.shown
+      && this.watchable
+      && this.state === 'fighting'
+      && this.since === 0
+      && this.spectators.size < MAX_SPECTATORS;
+    return watching
+      ? {
+          room: this.code,
+          players: this.entrants.map(({ id, name, theme }) => ({ id, name, theme })),
+          spectators: this.spectators.size,
+          settings: this.settings,
+        }
+      : null;
+  }
+
+  isSpectator(player: number): boolean {
+    return this.spectators.has(player);
+  }
+
+  spectatorName(player: number): string | undefined {
+    return this.spectators.get(player)?.name;
+  }
+
+  spectatorIds(): number[] {
+    return [...this.spectators.keys()];
+  }
+
+  /** Current room composition and settings, including for private rooms sending direct invites. */
+  get summary(): { players: number; seats: number; settings: Settings } {
+    return { players: this.members.size, seats: this.size, settings: this.settings };
   }
 
   /** The internal ID of the current host, or 0 when empty. */
@@ -293,6 +347,117 @@ export class Room {
     }
   }
 
+  /** Join an open room or live battle as a spectator. Returns internal ID, or null if disallowed. */
+  watch(name: string, known?: (player: number) => void): number | null {
+    if (!this.canSpectate) {
+      return null;
+    }
+
+    const player = ++this.entered;
+    this.spectators.set(player, { name });
+    known?.(player);
+
+    if (!this.begun) {
+      this.tell();
+    } else {
+      this.say(player, {
+        t: 'watching',
+        room: this.code,
+        seats: this.entrants,
+        settings: this.settings,
+      });
+      this.say(player, { t: 'turns', from: 0, to: this.tick, commands: this.log });
+
+      for (const { id } of this.entrants) {
+        const other = [...this.members.values()].find((one) => one.seat.id === id);
+
+        if (!other || other.out) {
+          this.say(player, { t: 'left', player: id, ...(other && { away: true }) });
+        }
+      }
+    }
+
+    return player;
+  }
+
+  /** Host enables or disables spectators before battle. Returns IDs of removed spectators. */
+  setWatchable(player: number, watchable: boolean): number[] {
+    if (player !== this.host || this.begun || watchable === this.watchable) {
+      return [];
+    }
+
+    this.watchable = watchable;
+    const removed = watchable ? [] : [...this.spectators.keys()];
+
+    if (!watchable) {
+      this.spectators.clear();
+    }
+
+    this.tell();
+    return removed;
+  }
+
+  /** Switch a non-host participant between seated player and spectator before battle starts. */
+  setRole(player: number, spectator: boolean, kit?: Kit): void {
+    if (this.begun) {
+      return;
+    }
+
+    if (spectator) {
+      const member = this.members.get(player);
+
+      if (
+        !member
+        || player === this.host
+        || !this.watchable
+        || this.spectators.size >= MAX_SPECTATORS
+      ) {
+        return;
+      }
+
+      this.members.delete(player);
+      this.spectators.set(player, { name: member.seat.name });
+      this.stopCountdown();
+      this.tell();
+      return;
+    }
+
+    if (!this.spectators.has(player) || this.full || !kit) {
+      return;
+    }
+
+    let id = 1;
+
+    while (this.taken(id)) {
+      id++;
+    }
+
+    this.spectators.delete(player);
+    this.members.set(player, {
+      seat: { ...kit, id },
+      ready: false,
+      ping: null,
+      tick: 0,
+      late: null,
+      key: randomUUID(),
+      away: false,
+      out: false,
+      behind: false,
+    });
+    this.stopCountdown();
+    this.tell();
+  }
+
+  /** Update a spectator's display name in an open room. */
+  renameSpectator(player: number, name: string): void {
+    const spec = this.spectators.get(player);
+
+    if (spec && !this.begun && spec.name !== name) {
+      spec.name = name;
+      this.tell();
+    }
+  }
+
   /** The host removes a player by seat ID. Returns the removed player's internal ID, or null. */
   kick(player: number, seatId: number): number | null {
     if (player !== this.host || this.begun) {
@@ -360,6 +525,10 @@ export class Room {
       this.say(member, { t: 'start', you: seat.id, seats, settings: this.settings, key });
     }
 
+    for (const spec of this.spectators.keys()) {
+      this.say(spec, { t: 'watching', room: this.code, seats, settings: this.settings });
+    }
+
     this.entrants = seats;
   }
 
@@ -418,6 +587,14 @@ export class Room {
 
   /** His line is lost: before the battle his seat is free again, in it he may come back. */
   lose(player: number): void {
+    if (this.spectators.delete(player)) {
+      if (!this.begun) {
+        this.tell();
+      }
+
+      return;
+    }
+
     const member = this.members.get(player);
 
     if (this.state !== 'fighting' || !member) {
@@ -476,6 +653,14 @@ export class Room {
 
   /** He is gone for good. */
   leave(player: number): void {
+    if (this.spectators.delete(player)) {
+      if (!this.begun) {
+        this.tell();
+      }
+
+      return;
+    }
+
     const member = this.members.get(player);
 
     if (!member) {
@@ -646,21 +831,28 @@ export class Room {
     }
 
     const hasPings = Object.keys(pings).length > 0;
+    const spectators = [...this.spectators.values()].map(({ name }) => ({ name }));
+    const shared = {
+      t: 'room' as const,
+      room: this.code,
+      host,
+      seats: this.seats(),
+      settings: this.settings,
+      shown: this.shown,
+      size: this.size,
+      ready,
+      watchable: this.watchable,
+      ...(spectators.length > 0 && { spectators }),
+      ...(this.counted !== null && { countdown: this.counted }),
+      ...(hasPings && { pings }),
+    };
 
     for (const [player, { seat }] of this.members) {
-      this.say(player, {
-        t: 'room',
-        room: this.code,
-        you: seat.id,
-        host,
-        seats: this.seats(),
-        settings: this.settings,
-        shown: this.shown,
-        size: this.size,
-        ready,
-        ...(this.counted !== null && { countdown: this.counted }),
-        ...(hasPings && { pings }),
-      });
+      this.say(player, { ...shared, you: seat.id });
+    }
+
+    for (const spec of this.spectators.keys()) {
+      this.say(spec, { ...shared, you: 0 });
     }
   }
 
@@ -669,6 +861,10 @@ export class Room {
       if (!away) {
         this.say(player, message);
       }
+    }
+
+    for (const spec of this.spectators.keys()) {
+      this.say(spec, message);
     }
   }
 }

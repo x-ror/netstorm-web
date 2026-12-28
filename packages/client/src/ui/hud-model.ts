@@ -212,14 +212,16 @@ export function hudModel(
     gift: giftWindow(world, me, ui),
     aiLog,
     canChat,
-    hasAllies: [...player.allies].some((id) => id !== me),
+    hasAllies: !ui.watching && [...player.allies].some((id) => id !== me),
     sides: ui.watching
-      ? [...world.players.values()].map((side) => ({
-          id: side.id,
-          // Neither side is the player's: each is named by its number and Fury.
-          name: m.hud_side({ id: side.id, fury: FURIES[side.theme]?.() ?? side.theme }),
-          on: side.id === me,
-        }))
+      ? [...world.players.values()].map((side) => {
+          const fury = FURIES[side.theme]?.() ?? side.theme;
+          return {
+            id: side.id,
+            name: side.name ? `${side.name} (${fury})` : m.hud_side({ id: side.id, fury }),
+            on: side.id === me,
+          };
+        })
       : [],
   };
 }

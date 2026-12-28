@@ -52,6 +52,17 @@ export interface OpenRoom {
   seats?: number;
   /** The battle's options as chosen by its host; older servers omit this. */
   settings?: Settings;
+  /** Whether spectators may enter this room. */
+  watchable?: boolean;
+}
+
+/** An ongoing public battle that spectators may join. */
+export interface LiveBattle {
+  room: string;
+  rules: number;
+  players: { id: number; name: string; theme: (typeof KIT_THEMES)[number] }[];
+  spectators: number;
+  settings?: Settings;
 }
 
 /** Who is online: a name, or nothing for one who has given none. */
@@ -71,6 +82,7 @@ export interface ChatLine {
   text: string;
   seat?: number;
   allies?: true;
+  observer?: true;
 }
 
 /** What a player brings to a battle: as in the original, the Knowledge he has won is his own. */
@@ -117,6 +129,24 @@ export type ClientMessage =
   | { t: 'chat'; text: string }
   | { t: 'countdown'; start: boolean }
   | { t: 'say'; text: string; targets?: number[] }
+  | { t: 'invite'; to: number }
+  | {
+      t: 'spectate';
+      protocol: number;
+      rules: number;
+      room: string;
+      name: string;
+    }
+  | { t: 'watchable'; watchable: boolean }
+  | { t: 'role'; spectator: boolean; kit?: Kit }
+  | {
+      t: 'rematch';
+      protocol: number;
+      rules: number;
+      kit: Kit;
+      from: string;
+      settings: Settings;
+    }
   | { t: 'begin' }
   /** Back into a battle after his line was lost, by the key he got at its start. What he has missed
    * after `tick` comes next. */
@@ -146,7 +176,14 @@ export type Refusal =
 
 export type ServerMessage =
   /** The answer to `watch`, told anew at every change. The longest lists are cut; `online` counts all. */
-  | { t: 'hall'; me?: number; rooms: OpenRoom[]; people: Person[]; online: number }
+  | {
+      t: 'hall';
+      me?: number;
+      rooms: OpenRoom[];
+      live?: LiveBattle[];
+      people: Person[];
+      online: number;
+    }
   /** The room before the battle, told anew at every change in it. */
   | {
       t: 'room';
@@ -165,6 +202,10 @@ export type ServerMessage =
       countdown?: number;
       /** Latest measured round-trip time (ms) by seat ID. */
       pings?: Record<number, number>;
+      /** Whether spectators may enter or watch this battle. */
+      watchable?: boolean;
+      /** Spectators currently waiting in the open room. */
+      spectators?: { name: string }[];
     }
   | {
       t: 'chat';
@@ -174,8 +215,30 @@ export type ServerMessage =
       text: string;
       seat?: number;
       allies?: true;
+      observer?: true;
     }
   | { t: 'history'; scope: 'hall' | 'room' | 'battle'; lines: ChatLine[] }
+  /** Free online players a host or member may invite into the open room. */
+  | { t: 'free'; people: Person[] }
+  /** A direct invitation from a player in an open room. */
+  | {
+      t: 'invited';
+      room: string;
+      from: string;
+      rules: number;
+      players: number;
+      seats: number;
+      settings: Settings;
+    }
+  /** Sent to a spectator when a battle starts or when joining one already in progress. */
+  | {
+      t: 'watching';
+      room: string;
+      seats: Seat[];
+      settings: Settings;
+      chat?: true;
+      me?: number;
+    }
   | {
       t: 'start';
       you: number;
@@ -292,6 +355,11 @@ export function parseClientMessage(raw: unknown): ClientMessage {
       'chat',
       'countdown',
       'say',
+      'invite',
+      'spectate',
+      'watchable',
+      'role',
+      'rematch',
       'begin',
       'rejoin',
       'leave',
@@ -388,6 +456,48 @@ export function parseClientMessage(raw: unknown): ClientMessage {
           ),
         }),
       };
+    case 'invite':
+      keys(value, ['t', 'to'], 'message');
+      return { t, to: integer(value.to, 'to', 1) };
+    case 'spectate':
+      keys(value, ['t', 'protocol', 'rules', 'room', 'name'], 'message');
+      return {
+        t,
+        protocol: integer(value.protocol, 'protocol'),
+        rules: integer(value.rules, 'rules'),
+        room: word(value.room, 'room'),
+        name: nameOf(value.name, 'name'),
+      };
+    case 'watchable':
+      keys(value, ['t', 'watchable'], 'message');
+
+      if (typeof value.watchable !== 'boolean') {
+        throw new TypeError('watchable must be true or false');
+      }
+
+      return { t, watchable: value.watchable };
+    case 'role':
+      keys(value, ['t', 'spectator', 'kit'], 'message');
+
+      if (typeof value.spectator !== 'boolean') {
+        throw new TypeError('spectator must be true or false');
+      }
+
+      return {
+        t,
+        spectator: value.spectator,
+        ...(value.kit !== undefined && { kit: parseKit(value.kit) }),
+      };
+    case 'rematch':
+      keys(value, ['t', 'protocol', 'rules', 'kit', 'from', 'settings'], 'message');
+      return {
+        t,
+        protocol: integer(value.protocol, 'protocol'),
+        rules: integer(value.rules, 'rules'),
+        kit: parseKit(value.kit),
+        from: word(value.from, 'from'),
+        settings: parseSettings(value.settings),
+      };
     case 'begin':
     case 'leave':
       keys(value, ['t'], 'message');
@@ -423,6 +533,9 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
     'room',
     'chat',
     'history',
+    'free',
+    'invited',
+    'watching',
     'start',
     'resumed',
     'turn',

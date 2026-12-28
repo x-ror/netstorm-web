@@ -4,7 +4,7 @@ import { outcome } from '../game/setup.js';
 import type { UiState } from '../input/ui-state.js';
 import { m } from '../paraglide/messages.js';
 import { playerName } from '../render/owner-colours.js';
-import { playOn, toMenu, type Course, type Pages } from './pages.js';
+import { playOn, rematchButton, toMenu, type Course, type Pages } from './pages.js';
 
 /** Seconds from an Altar's blast to the page of the battle's end: the original clears the Altar's
  * site 3 s later (FUN_00455fd0), and in the recorded mission the page came then. */
@@ -20,6 +20,8 @@ export interface EndingOptions {
   ended: () => void;
   music: (track: string, loop: boolean) => void;
   onprogress: () => void;
+  /** Offer a rematch / back-to-room button after a network battle. */
+  rematch?: boolean;
 }
 
 /** How a skirmish comes to its end, and what the player is told on the way there: that his Priest is
@@ -86,9 +88,19 @@ export class Ending {
   }
 
   private end(result: 'won' | 'lost' | 'draw', rank: string): void {
-    const { world, pages, course, ended, music } = this.options;
+    const { world, ui, pages, course, ended, music } = this.options;
     course.ended = true;
     ended();
+
+    if (ui.watching && result !== 'draw' && world.winner !== null) {
+      music('fanfare', false);
+      pages.show(m.page_battle_over(), {
+        text: m.page_winner({ name: playerName(world, world.winner) }),
+        buttons: [toMenu()],
+      });
+      return;
+    }
+
     const beaten = world.players.size > 2 ? m.page_enemies_sacrificed() : m.page_enemy_sacrificed();
     // A Draw has no music of its own: it is over with the menu's (0x4e93fa).
     const { title, text, track } = {
@@ -99,7 +111,7 @@ export class Ending {
     music(track, result === 'draw');
     pages.show(title, {
       text: [text, rank].filter(Boolean).join('\n\n'),
-      buttons: [toMenu()],
+      buttons: this.options.rematch ? [rematchButton(), toMenu()] : [toMenu()],
     });
   }
 

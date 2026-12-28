@@ -146,6 +146,7 @@ test('players take the seats in turn and the room tells everyone', () => {
     shown: false,
     size: 2,
     ready: [],
+    watchable: true,
   });
   assert.equal((last(2) as { you: number }).you, 2);
 });
@@ -185,6 +186,7 @@ test('a room is offered to everybody only at the word of its host, while there i
     players: 2,
     seats: 3,
     settings: { seed: 7 },
+    watchable: true,
   });
   assert.equal((last(2) as { shown: boolean }).shown, true);
   const third = room.enter(kitOf('Three', 'wind'));
@@ -198,6 +200,7 @@ test('a room is offered to everybody only at the word of its host, while there i
     players: 1,
     seats: 3,
     settings: { seed: 7 },
+    watchable: true,
   });
   room.show(2, false);
   assert.equal(room.offer, null);
@@ -287,6 +290,48 @@ test('countdown ticks down, cancels on changes, and pings throttle small jitter'
   room.advance(6000);
   assert.equal(room.begun, true);
   assert.equal(last(1)?.t, 'start');
+});
+
+test('spectators watch open rooms, switch roles, and catch up on live battles', () => {
+  const { room, told, last } = quiet(2);
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  room.show(1, true);
+  assert.ok(room.full);
+
+  // Spectator can enter a full room and does not occupy a seat.
+  const spec = room.watch('Watcher')!;
+  assert.equal((last(spec) as Extract<ServerMessage, { t: 'room' }>).you, 0);
+  assert.deepEqual((last(1) as Extract<ServerMessage, { t: 'room' }>).spectators, [
+    { name: 'Watcher' },
+  ]);
+
+  // Guest can switch to spectator, freeing a seat for the waiting spectator.
+  room.setRole(2, true);
+  assert.equal((last(2) as Extract<ServerMessage, { t: 'room' }>).you, 0);
+  assert.equal(room.full, false);
+  room.setRole(spec, false, kitOf('Watcher', 'thunder'));
+  assert.equal((last(spec) as Extract<ServerMessage, { t: 'room' }>).you, 2);
+
+  // Host disabling watchable removes spectators.
+  assert.deepEqual(room.setWatchable(1, false), [2]);
+  assert.equal(room.canSpectate, false);
+  room.setWatchable(1, true);
+  room.enter(kitOf('Two', 'rain'));
+  const watcher = room.watch('LiveSpec')!;
+
+  // Spectator gets `watching` on start and catches up on late join without affecting turns.
+  room.begin(1, 0);
+  assert.equal(told(watcher, 'watching').length, 1);
+  room.order(1, [move(1)]);
+  room.advance(TURN_MS);
+  const late = room.watch('LateSpec')!;
+  assert.equal(told(late, 'watching').length, 1);
+  assert.deepEqual(told(late, 'turns'), [
+    { t: 'turns', from: 0, to: 1, commands: [[1, [move(1)]]] },
+  ]);
+  room.leave(watcher);
+  assert.equal(told(1, 'left').length, 0);
 });
 
 test('when the host leaves before the battle, the other is the host and his seat is free', () => {

@@ -23,7 +23,10 @@ export function showMenu(
   campaign: Record<'uk' | 'en', Chapter[]>,
   defs: DefTable,
   atlas: Atlas,
-  more: Pick<MenuProps, 'muted' | 'onmovie' | 'server' | 'room' | 'playSound' | 'onclearroom'>,
+  more: Pick<
+    MenuProps,
+    'muted' | 'onmovie' | 'server' | 'room' | 'rematch' | 'playSound' | 'onclearroom'
+  >,
 ): Promise<Choice> {
   root.hidden = false;
   const initial = loadOptions(

@@ -29,10 +29,54 @@ export interface NetBattle {
   seats: Seat[];
   settings: Settings;
   link: Link;
+  /** The room code of this battle, used for rematch grouping. */
+  room?: string;
   /** Whether the server supports in-battle chat (`say`). */
   chat?: boolean;
   /** This player's connection ID for chat ignore/self checks. */
   me?: number;
+  /** True when watching a battle without controlling a side. */
+  spectator?: boolean;
+}
+
+/** What to return to after a finished network battle. */
+export interface Rematch {
+  from: string;
+  settings: Settings;
+}
+
+/** Live player and open-room counts fetched over HTTP without opening a WebSocket. */
+export interface ServerSummary {
+  online: number;
+  rooms: number;
+}
+
+const SUMMARY_TIMEOUT_MS = 3000;
+
+/** Ask the server how many players are online and how many public battles match this version. */
+export async function fetchSummary(server: string): Promise<ServerSummary | null> {
+  try {
+    const url = new URL(server.replace(/^ws/, 'http'));
+    url.searchParams.set('summary', '1');
+    const response = await fetch(url, { signal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS) });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as { online?: unknown; open?: unknown };
+
+    if (typeof data?.online !== 'number' || !Array.isArray(data.open)) {
+      return null;
+    }
+
+    return {
+      online: data.online,
+      rooms: data.open.filter((rules) => rules === RULES_VERSION).length,
+    };
+  } catch {
+    return null;
+  }
 }
 
 const NAME_KEY = 'netstorm.name';
