@@ -359,8 +359,15 @@ export function settingsOf(options: MatchOptions): Settings {
   return Object.fromEntries(BATTLE_OPTIONS.map((key) => [key, options[key]]));
 }
 
-/** The last options, remembered per browser; storage may be unavailable. A first visit is in the
- * language of the page opened. */
+/** The language of a first visit. The English page says it by its address; the main one is
+ * Ukrainian for a browser that lists Ukrainian among its languages, and English for any other. */
+export function firstLanguage(page: string, preferred: readonly string[]): MatchOptions['lang'] {
+  const ukrainian = preferred.some((tag) => tag.toLowerCase().split('-')[0] === 'uk');
+  return page !== 'en' && ukrainian ? 'uk' : 'en';
+}
+
+/** The last options, remembered per browser; storage may be unavailable. `lang` is the language
+ * of a first visit. */
 export function loadOptions(missions: readonly Mission[], lang?: string): MatchOptions {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');

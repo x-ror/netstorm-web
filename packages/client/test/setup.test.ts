@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { AI_ALIGNMENTS, aiMove, createAiMemory, DRAW, TPS, type Difficulty } from '@netstorm/sim';
 import { nextEvent } from '../src/game/mission-events.js';
 import { createMatchWorld, ENEMY, lineUp, ME, outcome } from '../src/game/setup.js';
-import { DEFAULT_OPTIONS, MAX_STORM, normalizeOptions, opponentOf } from '../src/game/options.js';
+import {
+  DEFAULT_OPTIONS,
+  firstLanguage,
+  MAX_STORM,
+  normalizeOptions,
+  opponentOf,
+} from '../src/game/options.js';
 import { defs, maps, skirmish, missions } from './data.js';
 
 test('the default match is the first mission on its own map', () => {
@@ -410,4 +416,13 @@ test('a mission is the player against the computer, whoever the skirmish screen 
   const world = createMatchWorld(defs, maps, missions, { ...DEFAULT_OPTIONS, opponent: 'watch' });
   assert.ok(!world.players.get(ME)!.ai);
   assert.ok(world.players.get(ENEMY)!.ai);
+});
+
+test('a first visit is in Ukrainian only for a browser that asks for it', () => {
+  assert.equal(firstLanguage('uk', ['uk-UA', 'en-US']), 'uk');
+  assert.equal(firstLanguage('uk', ['en-US', 'uk']), 'uk');
+  assert.equal(firstLanguage('uk', ['de-DE', 'en']), 'en');
+  assert.equal(firstLanguage('uk', []), 'en');
+  // The English page is English by its address.
+  assert.equal(firstLanguage('en', ['uk-UA']), 'en');
 });
