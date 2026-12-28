@@ -149,9 +149,9 @@ function gameAssets(): Plugin {
         });
       }
 
-      // The music and the introduction, as scripts/music.py and scripts/intro.py left them in
-      // `public`.
-      for (const folder of ['music', 'movie']) {
+      // The music, the introduction and the cursors, as scripts/music.py, scripts/intro.py and
+      // scripts/cursors.py left them in `public`.
+      for (const folder of ['music', 'movie', 'cursors']) {
         for (const file of readdirSync(new URL(`./public/${folder}`, import.meta.url))) {
           this.emitFile({
             type: 'asset',
