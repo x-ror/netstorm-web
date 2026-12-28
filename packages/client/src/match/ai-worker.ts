@@ -18,6 +18,8 @@ export interface AiRequest {
   world: unknown;
   options: AiOptions;
   seed: number;
+  /** Send back why the computer did what it did. */
+  explain?: boolean;
 }
 
 export interface AiReply {
@@ -43,8 +45,7 @@ function reply(data: AiRequest): AiReply {
   const memory = memories.get(player) ?? createAiMemory(data.seed + player);
   memories.set(player, memory);
   const lines: string[] = [];
-  // The built site keeps no reasons: there is no button there to copy them with.
-  const explain = import.meta.env.DEV ? (line: string) => lines.push(line) : undefined;
+  const explain = data.explain ? (line: string) => lines.push(line) : undefined;
   const commands = aiMove(world.view(), data.options, memory, explain);
   const { wakeAt } = memory;
   const ms = performance.now() - start;
