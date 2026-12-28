@@ -48,7 +48,7 @@ test('temple hands out bridge pieces; pieces must touch own ground', () => {
     'not connected',
   );
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 51, y: 40, rot: 1 }), null); // right edge of island is x=50
-  assert.equal(p.hand.length, 0);
+  assert.deepEqual(p.hand, [null]);
   const cells = w.events.at(-1)!.data as [number, number][];
   // the piece spent no time in the window, so it is laid as cracked bridge
   assert.ok(cells.every(([x, y]) => w.terrain[y * 256 + x] === 3 && w.owner[y * 256 + x] === 1));
@@ -99,7 +99,7 @@ test('the Temple fills the window with the original pieces, small ones guarantee
   assert.equal(p.hand[0]!.piece, 0);
   assert.equal(p.piecesDrawn, HAND_SIZE);
   // Draws 6 and 7 go into the last free slot: a single block, then a domino.
-  p.hand = p.hand.filter((entry) => entry.piece > 1).slice(0, HAND_SIZE - 1);
+  p.hand = p.hand.filter((entry) => entry && entry.piece > 1).slice(0, HAND_SIZE - 1);
 
   while (p.hand.length < HAND_SIZE - 1) {
     p.hand.push({ piece: 5, age: 0 });
@@ -121,6 +121,34 @@ test('the Temple fills the window with the original pieces, small ones guarantee
   assert.equal(p.hand.at(-1)!.piece, 1);
 });
 
+test('a piece keeps its slot when another is laid, and the next takes the first free one', () => {
+  const w = mk();
+  const p = w.players.get(1)!;
+  const [a, b, c] = [3, 1, 7].map((piece) => ({ piece, age: PIECE_HARDEN }));
+  p.hand = [a!, b!, c!];
+  p.pieceTimer = PIECE_INTERVAL;
+  const lay = { t: 'dropPiece', player: 1, hand: 1, x: 51, y: 40, rot: 1 } as const;
+  // The same order given twice before it is carried out lays nothing else.
+  w.step([lay, { ...lay, x: 53 }]);
+  assert.deepEqual(
+    w.events.filter(({ what }) => what === 'rejected').map(({ data }) => data),
+    [{ cmd: 'dropPiece', err: 'no piece' }],
+  );
+  assert.deepEqual([p.hand[0], p.hand[1], p.hand[2]], [a, null, c]);
+  // A free slot is part of the saved state.
+  const copy = World.fromSnapshot(JSON.parse(JSON.stringify(w.snapshot())));
+  assert.equal(copy.hash(), w.hash());
+  assert.equal(copy.players.get(1)!.hand[1], null);
+
+  for (let i = 1; i < PIECE_INTERVAL; i++) {
+    w.step();
+  }
+
+  assert.equal(p.hand.length, 3);
+  assert.equal(p.hand[1]!.age, 0);
+  assert.deepEqual([p.hand[0], p.hand[2]], [a, c]);
+});
+
 test('the Bridges option picks the set of pieces the Temple draws from', () => {
   assert.deepEqual(BRIDGE_SETS, ['standard', 'traditional', 'simplified', 'crazy']);
   const drawn = (bridges: (typeof BRIDGE_SETS)[number]) => {
@@ -130,7 +158,7 @@ test('the Bridges option picks the set of pieces the Temple draws from', () => {
 
     for (let i = 0; i < 3000; i++) {
       w.step();
-      p.hand.forEach((entry) => seen.add(entry.piece));
+      p.hand.forEach((entry) => seen.add(entry!.piece));
       p.hand = [];
     }
 
@@ -159,7 +187,7 @@ test('the Bridge Slots option sets how many pieces the window holds', () => {
 
     assert.equal(p.hand.length, slots);
     // The single block still comes on its schedule into the last free slot.
-    assert.ok(p.hand.some((entry) => entry.piece === 0));
+    assert.ok(p.hand.some((entry) => entry?.piece === 0));
     assert.equal(World.fromSnapshot(JSON.parse(JSON.stringify(w.snapshot()))).bridgeSlots, slots);
   }
 
@@ -183,7 +211,7 @@ test('bridge needs an unbroken attachment to the Temple; attaching to a geyser c
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 77, y: 40, rot: 1 }), null);
   // The geyser islet (79..81 × 39..41) now belongs to the player and carries the connection on.
   assert.equal(w.owner[39 * 256 + 80], 1);
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 82, y: 40, rot: 1 }), null);
+  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 1, x: 82, y: 40, rot: 1 }), null);
 });
 
 test('geysers set side by side are each attached by a bridge of their own', () => {
@@ -488,7 +516,7 @@ test('a piece hardens in the window; explosions and salvage crack solid bridge a
     { piece: 1, age: 0 },
   ];
   assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 51, y: 40, rot: 1 }), null);
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 53, y: 40, rot: 1 }), null);
+  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 1, x: 53, y: 40, rot: 1 }), null);
   assert.deepEqual([at(51, 40), at(52, 40), at(53, 40), at(54, 40)], [2, 2, 3, 3]);
   // A cannon off the bridge, touching one solid cell (52) and two cracked cells (53, 54).
   // Put there directly: beside a bridge is not a place a player could build on.
@@ -547,7 +575,7 @@ test('a piece turns normal in the window, never hard; hard bridge survives an ex
     [51, 40],
     [52, 40],
   ]);
-  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 0, x: 53, y: 40, rot: 1 }), null);
+  assert.equal(w.apply({ t: 'dropPiece', player: 1, hand: 1, x: 53, y: 40, rot: 1 }), null);
   assert.deepEqual([at(51, 40), at(52, 40), at(53, 40), at(54, 40)], [4, 4, 2, 2]);
   // A cannon touching one hard cell (52) and two normal cells (53, 54).
   // Put there directly: beside a bridge is not a place a player could build on.

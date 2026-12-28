@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatchWorld, ENEMY, ME } from '../src/game/setup.js';
 import { DEFAULT_OPTIONS } from '../src/game/options.js';
+import { Held } from '../src/input/held.js';
 import { createHotkeys, hotkeyOf } from '../src/input/hotkeys.js';
 import { anchorFor, createUiState, entityAt, fingerOn, type Tool } from '../src/input/ui-state.js';
 import { hudModel } from '../src/ui/hud-model.js';
@@ -34,6 +35,27 @@ test('an invisible unit is under the cursor of its owner alone', () => {
     assert.notEqual(entityAt(view, unit.x, unit.y, ME)?.id, unit.id);
     assert.equal(entityAt(view, unit.x, unit.y, ENEMY)?.id, unit.id);
   }
+});
+
+test('what is in hand is the piece that was taken, not whatever lies in its slot', () => {
+  const world = skirmish();
+  const ui = createUiState(ME);
+  const held = new Held(world.view(), ui);
+  const player = world.players.get(ME)!;
+  player.hand = [{ piece: 0, age: 0 }, { piece: 4, age: 0 }, null];
+  assert.ok(!held.take(2), 'nothing to take from a free slot');
+  assert.ok(!held.take(5));
+  assert.ok(held.take(1));
+  ui.tool = { kind: 'piece', hand: 1 };
+  assert.ok(held.turns);
+  // Another piece laid moves nothing.
+  player.hand[0] = null;
+  assert.deepEqual([held.piece, held.gone], [4, false]);
+  // It is laid itself, and at once the next one of its kind takes the slot.
+  player.hand[1] = { piece: 4, age: 0 };
+  assert.ok(held.gone);
+  ui.tool = { kind: 'build', type: 'sunwalker' };
+  assert.deepEqual([held.gone, held.turns], [false, false]);
 });
 
 test('the keys of the original answer by where they lie, and leave the browser its own', () => {

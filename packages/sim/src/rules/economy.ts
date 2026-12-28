@@ -10,6 +10,7 @@ import {
   BRIDGE_SET_WEIGHTS,
   SINGLE_PIECE,
   TPS,
+  piecesIn,
   type Advantage,
   type Player,
 } from '../state.js';
@@ -129,15 +130,15 @@ function nextPiece(world: World, player: Player): number {
   let piece = drawPiece(world);
 
   for (const entry of player.hand) {
-    if (entry.piece === piece) {
+    if (entry?.piece === piece) {
       piece = drawPiece(world);
     }
   }
 
-  const lacks = (wanted: number): boolean => !player.hand.some((entry) => entry.piece === wanted);
+  const lacks = (wanted: number): boolean => !player.hand.some((entry) => entry?.piece === wanted);
   const turn = player.piecesDrawn++;
 
-  if (player.hand.length === handSize(world, player) - 1) {
+  if (piecesIn(player.hand) === handSize(world, player) - 1) {
     if (turn % LAST_SLOT_CYCLE === 0) {
       return lacks(SINGLE_PIECE) ? SINGLE_PIECE : piece;
     }
@@ -186,14 +187,18 @@ export function tickPlayer(world: World, player: Player): void {
   player.refresh = player.refresh.filter((entry) => entry.ticks > 0);
 
   for (const entry of player.hand) {
-    entry.age = Math.min(PIECE_HARDEN, entry.age + 1);
+    if (entry) {
+      entry.age = Math.min(PIECE_HARDEN, entry.age + 1);
+    }
   }
 
   if (world.templeOf(player.id) && --player.pieceTimer <= 0) {
     player.pieceTimer = pieceInterval(player.advantage);
 
-    if (player.hand.length < handSize(world, player)) {
-      player.hand.push({ piece: nextPiece(world, player), age: 0 });
+    if (piecesIn(player.hand) < handSize(world, player)) {
+      const free = player.hand.indexOf(null);
+      const slot = free < 0 ? player.hand.length : free;
+      player.hand[slot] = { piece: nextPiece(world, player), age: 0 };
     }
   }
 }

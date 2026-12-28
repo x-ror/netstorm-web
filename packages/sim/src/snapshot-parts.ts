@@ -521,6 +521,10 @@ export function parsePlayer(raw: unknown): SnapshotPlayer {
     storm: finite(value.storm, 'player.storm', -Number.MAX_SAFE_INTEGER),
     tech,
     hand: list(value.hand, 'player.hand').map((rawPiece) => {
+      if (rawPiece === null) {
+        return null;
+      }
+
       const entry = record(rawPiece, 'hand piece');
       keys(entry, ['piece', 'age'], 'hand piece');
       return {

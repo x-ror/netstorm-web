@@ -92,7 +92,8 @@ export function createControls(options: ControlsOptions) {
   }
 
   function setTool(tool: Tool): void {
-    if (tool.kind === 'piece' && !options.allows('bridge')) {
+    // A free slot has nothing to take, and what is in hand stays there.
+    if (tool.kind === 'piece' && !(options.allows('bridge') && held.take(tool.hand))) {
       return;
     }
 
@@ -188,8 +189,13 @@ export function createControls(options: ControlsOptions) {
     const { tool } = ui;
 
     if (tool.kind === 'piece') {
-      if (held.slot >= 0) {
-        submit({ t: 'dropPiece', player: ui.viewer, hand: held.slot, x, y, rot: ui.rot });
+      const drop = { player: ui.viewer, hand: tool.hand, x, y, rot: ui.rot };
+      submit({ t: 'dropPiece', ...drop });
+
+      // As in the original, the hand is empty once the piece is laid; where it cannot lie, it stays
+      // in hand.
+      if (world.canDropPiece(drop) === null) {
+        setTool({ kind: 'select' });
       }
     } else if (tool.kind === 'build') {
       const def = world.def(tool.type);
@@ -280,12 +286,18 @@ export function createControls(options: ControlsOptions) {
   }
 
   function drawOverlay(): void {
+    // Taken again before the order to lay it was carried out: it is on the map now.
+    if (held.gone) {
+      setTool({ kind: 'select' });
+      return;
+    }
+
     const hovered = entityAt(world, ui.hover.x, ui.hover.y, ui.viewer);
     overlay.draw(hovered);
     drawSign(hovered);
   }
 
-  /** Right click or Escape: drop the current tool, then the selection. */
+  /** Escape, or a right click with nothing to turn: drop the current tool, then the selection. */
   function cancel(): void {
     if (ui.tool.kind !== 'select') {
       setTool({ kind: 'select' });
@@ -296,11 +308,17 @@ export function createControls(options: ControlsOptions) {
   }
 
   /**
-   * Right click or long press: with nothing in hand, the unit there is selected and its menu
-   * opened, as "Right Click on a window or unit to get a menu of commands" of the original.
-   * Anywhere else it cancels, as before.
+   * Right click or long press: "To rotate a bridge 90 degrees simply right-click", and so for a
+   * unit that is aimed. With nothing in hand, the unit there is selected and its menu opened, as
+   * "Right Click on a window or unit to get a menu of commands" of the original. Anywhere else it
+   * cancels.
    */
   function secondary(clientX: number, clientY: number): void {
+    if (held.turns) {
+      turn();
+      return;
+    }
+
     const cell = cellAt(camera, clientX, clientY);
     const target =
       ui.tool.kind === 'select' ? entityAt(world, cell.x, cell.y, ui.viewer) : undefined;

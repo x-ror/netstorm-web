@@ -29,6 +29,7 @@ import {
   HANDOUTS,
   generateMap,
   loadDefs,
+  piecesIn,
   MAP_DENSITIES,
   MAP_MODES,
   MAP_SIZES,
@@ -158,7 +159,7 @@ for (const seed of seeds) {
       }
 
       const player = world.players.get(p)!;
-      const full = player.hand.length >= world.bridgeSlots;
+      const full = piecesIn(player.hand) >= world.bridgeSlots;
       const from = performance.now();
       const mine = aiMove(world.view(), { player: p, difficulty: level }, memories.get(p)!);
       const ms = performance.now() - from;
@@ -232,7 +233,7 @@ for (const seed of seeds) {
           `S${p} storm ${player.storm} +${income}/min geysers ${geysers} transports `
           + `${transports} guns ${guns} buildings ${buildings.length} priest `
           + `${priest?.state ?? '-'}/${priest?.hp ?? '-'} hand ${player.hand
-            .map((h) => h.piece)
+            .map((h) => h?.piece ?? '-')
             .join(' ')}`;
         spent[p] = 0;
         return line;

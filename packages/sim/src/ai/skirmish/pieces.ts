@@ -60,6 +60,20 @@ function coversOrClears(
   return off.includes(0) || off.every((far) => far > 1);
 }
 
+/** The pieces a move may lay, by their slots: only those no longer cracked, for a cracked loose end
+ * soon falls and the bridge would have to be laid again, and none that the move already takes. */
+export function readyPieces(
+  world: WorldView,
+  me: number,
+  used: ReadonlySet<number>,
+): { index: number; piece: number }[] {
+  return world.players
+    .get(me)!
+    .hand.flatMap((entry, index) =>
+      entry && entry.age >= PIECE_HARDEN && !used.has(index) ? { index, piece: entry.piece } : [],
+    );
+}
+
 /** The piece placement near the head that shortens the bridge still needed the most. */
 export function bestPiece(
   world: WorldView,
@@ -71,22 +85,15 @@ export function bestPiece(
   bar: number,
 ): Extract<Command, { t: 'dropPiece' }> | null {
   const me = move.me;
-  const hand = world.players.get(me)!.hand;
   const hung = hangs(world, me);
   let best: Extract<Command, { t: 'dropPiece' }> | null = null;
   // A piece must bring the bridge nearer than its nearest head is now, wherever it is laid from.
   let bestNeed = Math.min(head.need, bar);
 
-  for (let index = 0; index < hand.length; index++) {
-    // Only pieces that are no longer cracked: a cracked loose end soon falls, and the bridge
-    // would have to be laid again. Nor a piece another bridge of this move already takes.
-    if (hand[index]!.age < PIECE_HARDEN || used.has(index)) {
-      continue;
-    }
-
+  for (const { index, piece } of readyPieces(world, me, used)) {
     for (let rot = 0; rot < ROTATIONS; rot++) {
-      const cells = rotatePiece(PIECES[hand[index]!.piece]!, rot);
-      const ends = pieceEnds(hand[index]!.piece, rot);
+      const cells = rotatePiece(PIECES[piece]!, rot);
+      const ends = pieceEnds(piece, rot);
 
       for (const [x, y] of nearby(head, SEARCH_RADIUS)) {
         const need = needAfter(world, me, field, reached, cells, ends, x, y);
@@ -130,17 +137,16 @@ export function dumpPiece(
   reached: Uint8Array,
 ): Extract<Command, { t: 'dropPiece' }> | null {
   const me = move.me;
-  const hand = world.players.get(me)!.hand;
   const heads = bridgeHeads(world, me, field, bounds, reached);
 
   // The best each piece could do at any head: the worst of them goes. A piece still cracked is
   // kept: it may fit once it has hardened. One this move already lays is no longer in the hand.
-  const bestNeedOf = (index: number): number => {
+  const bestNeedOf = ({ index, piece }: { index: number; piece: number }): number => {
     let best = Infinity;
 
     for (let rot = 0; rot < ROTATIONS; rot++) {
-      const cells = rotatePiece(PIECES[hand[index]!.piece]!, rot);
-      const ends = pieceEnds(hand[index]!.piece, rot);
+      const cells = rotatePiece(PIECES[piece]!, rot);
+      const ends = pieceEnds(piece, rot);
       const spots = heads.flatMap((head) => nearby(head, SEARCH_RADIUS));
 
       for (const [x, y] of spots) {
@@ -154,20 +160,19 @@ export function dumpPiece(
 
     return best;
   };
-  let worst = -1;
+  let worst: { index: number; piece: number } | null = null;
   let worstNeed = -Infinity;
 
-  for (let index = 0; index < hand.length; index++) {
-    const kept = hand[index]!.age < PIECE_HARDEN || move.usedHands.has(index);
-    const best = kept ? -Infinity : bestNeedOf(index);
+  for (const ready of readyPieces(world, me, move.usedHands)) {
+    const best = bestNeedOf(ready);
 
     if (best > worstNeed) {
-      worst = index;
+      worst = ready;
       worstNeed = best;
     }
   }
 
-  if (worst < 0) {
+  if (!worst) {
     return null;
   }
 
@@ -201,14 +206,14 @@ export function dumpPiece(
 
   for (const back of backs) {
     for (let rot = 0; rot < ROTATIONS; rot++) {
-      const cells = rotatePiece(PIECES[hand[worst]!.piece]!, rot);
+      const cells = rotatePiece(PIECES[worst.piece]!, rot);
 
       for (const [x, y] of nearby(back, DUMP_RADIUS)) {
         if (
           cells.every(([dx, dy]) => !move.planned.has(world.at(x + dx, y + dy)))
-          && world.canDropPiece({ player: me, hand: worst, x, y, rot }) === null
+          && world.canDropPiece({ player: me, hand: worst.index, x, y, rot }) === null
         ) {
-          return { t: 'dropPiece', player: me, hand: worst, x, y, rot };
+          return { t: 'dropPiece', player: me, hand: worst.index, x, y, rot };
         }
       }
     }
@@ -292,8 +297,7 @@ function touchesWalkable(
 export const SLOT_HEADS = 3;
 const SLOT_RETRY_MOVES = 3;
 
-/** Add a drop of a piece to the move, naming it by where it will be in the hand by then, and
- * keep its cells from anything else the move lays. */
+/** Add a drop of a piece to the move, and keep its cells from anything else the move lays. */
 export function drop(
   world: WorldView,
   move: Move,
@@ -308,8 +312,7 @@ export function drop(
     move.planned.add(world.at(piece.x + dx, piece.y + dy));
   }
 
-  const shift = [...move.usedHands].filter((h) => h < piece.hand).length;
-  move.commands.push({ ...piece, hand: piece.hand - shift });
+  move.commands.push(piece);
   move.usedHands.add(piece.hand);
 }
 
@@ -324,15 +327,11 @@ export function stubFor(
   site: { x: number; y: number },
   def: Readonly<UnitDef>,
 ): Extract<Command, { t: 'dropPiece' }> | null {
-  const hand = world.players.get(move.me)!.hand;
+  for (const { index } of readyPieces(world, move.me, move.usedHands)) {
+    const found = slotPieceFrom(world, move, { ...site, need: 0 }, index, [def], () => true);
 
-  for (let index = 0; index < hand.length; index++) {
-    if (hand[index]!.age >= PIECE_HARDEN && !move.usedHands.has(index)) {
-      const found = slotPieceFrom(world, move, { ...site, need: 0 }, index, [def], () => true);
-
-      if (found) {
-        return found;
-      }
+    if (found) {
+      return found;
     }
   }
 
@@ -381,7 +380,7 @@ export function slotPiece(
   }
 
   const me = move.me;
-  const hand = world.players.get(me)!.hand;
+  const ready = readyPieces(world, me, used);
   // One shooter for each footprint there is: the room is the same for the rest.
   const shapes = [
     ...new Map(knownShooters(world, me).map((d) => [`${d.footX}x${d.footY}`, d])).values(),
@@ -389,13 +388,11 @@ export function slotPiece(
   const reachesMarks: SiteOk = (def, ax, ay) => reachesAny(def, ax, ay, marks) !== false;
 
   for (const head of heads.slice(0, SLOT_HEADS)) {
-    for (let index = 0; index < hand.length; index++) {
-      if (hand[index]!.age >= PIECE_HARDEN && !used.has(index)) {
-        const found = slotPieceFrom(world, move, head, index, shapes, reachesMarks);
+    for (const { index } of ready) {
+      const found = slotPieceFrom(world, move, head, index, shapes, reachesMarks);
 
-        if (found) {
-          return found;
-        }
+      if (found) {
+        return found;
       }
     }
   }

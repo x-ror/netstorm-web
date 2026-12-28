@@ -156,6 +156,63 @@ try {
     result.before,
   );
 
+  // The bridge: a right click turns the piece in hand, a left click lays it and empties the hand. The
+  // piece taken with the next key at once, before the order is carried out, stays the one in hand.
+  await page.waitForFunction(() => window.ns.world.players.get(1).hand.filter(Boolean).length > 3);
+  const site = await page.evaluate(() => {
+    const { world, camera } = window.ns;
+    const temple = world.templeOf(1);
+
+    for (let i = 0; i < 80 * 80; i++) {
+      const x = temple.x - 40 + (i % 80);
+      const y = temple.y - 40 + Math.floor(i / 80);
+
+      for (let rot = 0; rot < 4; rot++) {
+        if (world.canDropPiece({ player: 1, hand: 0, x, y, rot }) === null) {
+          camera.position.set(
+            640 - (x + 0.5) * 16 * camera.scale.x,
+            400 - (y + 0.5) * 11 * camera.scale.y,
+          );
+          return { rot, third: world.players.get(1).hand[2].piece };
+        }
+      }
+    }
+  });
+  await page.mouse.move(640, 400);
+  await page.keyboard.press('1');
+
+  for (let turned = 1; turned <= 4 + site.rot; turned++) {
+    await page.mouse.click(640, 400, { button: 'right' });
+    const { rot, kind } = await page.evaluate(() => ({
+      rot: window.ns.ui.rot,
+      kind: window.ns.ui.tool.kind,
+    }));
+    assert.deepEqual({ rot, kind }, { rot: turned % 4, kind: 'piece' });
+  }
+
+  const taken = await page.evaluate(() => {
+    const { ui, world, app } = window.ns;
+    const at = { clientX: 640, clientY: 400, pointerId: 1, pointerType: 'mouse', bubbles: true };
+    const [first] = world.players.get(1).hand;
+    app.canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+    app.canvas.dispatchEvent(new PointerEvent('pointerup', at));
+    const after = ui.tool.kind;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    window.laid = () => world.players.get(1).hand[0] !== first;
+    return { after, before: !window.laid() };
+  });
+  assert.deepEqual(taken, { after: 'select', before: true });
+  await page.waitForFunction(() => window.laid());
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const { ui, world } = window.ns;
+      return [ui.tool, world.players.get(1).hand[2].piece];
+    }),
+    [{ kind: 'piece', hand: 2 }, site.third],
+  );
+  await page.keyboard.press('Escape');
+
   // Production Window: picking a unit arms the build tool, Escape returns to selection. Without a
   // Workshop it holds only what the Temple makes, the Golem.
   const golem = page.getByRole('button', { name: 'Голем', exact: true });
@@ -445,6 +502,9 @@ try {
   await tablet.waitForFunction(() =>
     window.ns.world.terrain.some((cell) => cell === 2 || cell === 3),
   );
+  // Laid, it leaves the hand empty; the next one is put away.
+  await tablet.locator('#fingers').waitFor({ state: 'detached' });
+  await tablet.locator('#hand button').first().tap();
   await tablet.getByRole('button', { name: 'Скасувати' }).tap();
   await tablet.waitForFunction(() => window.ns.ui.tool.kind === 'select');
   await tablet.locator('#fingers').waitFor({ state: 'detached' });
