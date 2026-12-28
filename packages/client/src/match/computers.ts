@@ -72,6 +72,8 @@ export class Computers {
           ? { ...side?.ai, player, original: true, between }
           : { player, difficulty },
         seed,
+        // The built site keeps no reasons: there is no button there to copy them with.
+        explain: import.meta.env.DEV,
       };
       this.wakes.set(player, Number.POSITIVE_INFINITY);
       thinker.postMessage(request);

@@ -18,6 +18,8 @@ export interface AiRequest {
   world: unknown;
   options: AiOptions;
   seed: number;
+  /** Send back why the computer did what it did. */
+  explain?: boolean;
 }
 
 export interface AiReply {
@@ -43,7 +45,8 @@ function reply(data: AiRequest): AiReply {
   const memory = memories.get(player) ?? createAiMemory(data.seed + player);
   memories.set(player, memory);
   const lines: string[] = [];
-  const commands = aiMove(world.view(), data.options, memory, (line) => lines.push(line));
+  const explain = data.explain ? (line: string) => lines.push(line) : undefined;
+  const commands = aiMove(world.view(), data.options, memory, explain);
   const { wakeAt } = memory;
   const ms = performance.now() - start;
   return { due: data.due, player, commands, wakeAt, lines, ms };
