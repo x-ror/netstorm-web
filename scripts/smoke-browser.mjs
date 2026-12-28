@@ -670,6 +670,9 @@ try {
   await host.getByRole('button', { name: /Гра через мережу/ }).click();
   await host.getByRole('button', { name: 'Створити бій' }).click();
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
+  // The room is in the list of the open ones until its host takes it out, and again when he wishes.
+  const listed = host.getByLabel('Показувати у списку відкритих боїв');
+  await host.waitForFunction(() => document.querySelector('input[name=shown]').checked);
   await host.locator('select[name=netTeams]').selectOption('vsai');
   await host.locator('select[name=netDifficulty]').selectOption('immortal');
   // The answers of the guest's computers can be held back for longer than the others will wait.
@@ -689,7 +692,14 @@ try {
     };
   });
   await guest.getByLabel('Your name').fill('Marquis');
-  await guest.getByRole('button', { name: 'Join' }).click();
+  // By the list, though the link has filled in the code: the host has no name but his colour.
+  const row = guest.locator('.rooms li');
+  await row.getByText('1 of 8 players').waitFor();
+  await guest.getByText('Online: 2').waitFor();
+  await listed.uncheck();
+  await guest.getByText('No battles are open right now').waitFor();
+  await listed.check();
+  await row.getByRole('button').click();
   await host.getByText('Marquis').waitFor();
   // The Rank and Level are beside each name.
   assert.equal(await host.getByText('1.1', { exact: true }).count(), 2);
@@ -703,7 +713,8 @@ try {
       }
     };
   });
-  await third.getByRole('button', { name: 'Увійти' }).click();
+  await third.getByText('Marquis').waitFor();
+  await third.getByRole('button', { name: 'Увійти', exact: true }).click();
   await third.getByRole('button', { name: 'Пересісти: Блакитний' }).click();
   await host.getByRole('button', { name: 'Пересісти: Пурпуровий' }).waitFor();
   await host.getByRole('button', { name: 'Почати бій' }).click();

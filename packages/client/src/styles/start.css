@@ -327,6 +327,66 @@
   color: var(--ink);
   text-decoration: underline;
 }
+.rooms,
+.online {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* However many there are, the ways into a battle of one's own stay in sight. */
+.rooms {
+  max-height: 220px;
+  overflow: auto;
+}
+.online {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  max-height: 260px;
+  overflow: auto;
+}
+.online li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rooms li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--rule);
+}
+.rooms i {
+  grid-row: span 2;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ink);
+}
+.rooms b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rooms small {
+  grid-area: 2 / 2;
+}
+.rooms button {
+  grid-area: 1 / 3 / span 2;
+}
+.rooms small,
+.online small {
+  color: var(--ink-soft);
+}
+.listing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.listing input {
+  accent-color: var(--ink);
+}
 .line-up {
   display: flex;
   flex-wrap: wrap;

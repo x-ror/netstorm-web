@@ -16,6 +16,9 @@ const move: Command = { t: 'movePriest', player: 1, x: 3, y: 4 };
 
 test('every message a player may send survives the wire', () => {
   const messages: ClientMessage[] = [
+    { t: 'watch', protocol: 1, name: 'Ґреллін' },
+    { t: 'watch', protocol: 1, name: '' },
+    { t: 'show', shown: false },
     { t: 'open', protocol: 1, rules: 112, kit, settings: { mapSize: 5, spells: 'none' } },
     { t: 'join', protocol: 1, rules: 112, kit, room: 'ABC234' },
     { t: 'kit', kit },
@@ -42,6 +45,9 @@ test('what is not a message is refused', () => {
     { t: 'turn', tick: 1, commands: [] },
     { t: 'begin', extra: 1 },
     { t: 'rejoin', protocol: 1, rules: 112, room: 'ABC234', key: 'x'.repeat(65), tick: 0 },
+    { t: 'watch', protocol: 1, name: 'x'.repeat(MAX_NAME + 1) },
+    { t: 'watch', protocol: 1 },
+    { t: 'show', shown: 1 },
     { t: 'sit', seat: 0 },
     { t: 'sit', seat: 9 },
     { t: 'at', tick: -1, hash: null },
@@ -72,6 +78,7 @@ test('a name keeps its letters and loses its control characters', () => {
 });
 
 test("a server's message is known by its type", () => {
+  assert.ok(isServerMessage({ t: 'hall', rooms: [], people: [], online: 0 }));
   assert.ok(isServerMessage({ t: 'turn', tick: 1, commands: [] }));
   assert.ok(!isServerMessage({ t: 'orders', commands: [] }));
   assert.ok(!isServerMessage(null));

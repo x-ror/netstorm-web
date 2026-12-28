@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_PLAYERS, TPS, type Command } from '@netstorm/sim';
-import { MAX_ORDERS, type Kit, type Seat, type ServerMessage, type Settings } from '@netstorm/net';
+import {
+  MAX_ORDERS,
+  type Kit,
+  type OpenRoom,
+  type Seat,
+  type ServerMessage,
+  type Settings,
+} from '@netstorm/net';
 
 const MS_PER_SECOND = 1000;
 /** Turns a player may be behind before the others wait for him: 3 s. */
@@ -57,6 +64,8 @@ export class Room {
   /** The number of the host, and the last one given. */
   private host = 0;
   private entered = 0;
+  /** Whether it is in the list of the open rooms: only at its host's word. */
+  private shown = false;
   /** Commands that have come since the last turn, in the order they came. */
   private orders: { player: number; command: Command }[] = [];
   /** The first hash reported of each tick. */
@@ -98,6 +107,13 @@ export class Room {
 
   get full(): boolean {
     return this.members.size >= this.size;
+  }
+
+  /** What the list of the open rooms tells of it; nothing when it is not there to be entered. */
+  get offer(): Omit<OpenRoom, 'rules'> | null {
+    const host = this.members.get(this.host)?.seat;
+    const open = this.shown && !this.begun && !this.full;
+    return open && host ? { room: this.code, host, players: this.members.size } : null;
   }
 
   /** Take the first free seat. Returns the number the room knows him by, told to `known` before
@@ -151,6 +167,14 @@ export class Room {
   choose(player: number, settings: Settings): void {
     if (player === this.host && !this.begun) {
       this.settings = settings;
+      this.tell();
+    }
+  }
+
+  /** Put the room in the list of the open ones, or take it out. */
+  show(player: number, shown: boolean): void {
+    if (player === this.host && !this.begun && shown !== this.shown) {
+      this.shown = shown;
       this.tell();
     }
   }
@@ -434,6 +458,7 @@ export class Room {
         host,
         seats: this.seats(),
         settings: this.settings,
+        shown: this.shown,
       });
     }
   }
