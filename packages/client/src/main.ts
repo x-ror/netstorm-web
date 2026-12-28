@@ -6,6 +6,7 @@ import { hotFeet, type Encyclopedia } from './game/unit-data.js';
 import type { Chapter } from './game/campaign-data.js';
 import type { Maps, Mission } from './game/game-data.js';
 import { loadCode, syncAccount } from './game/account.js';
+import { errorText, report, reportTo } from './game/report.js';
 import { showMenu } from './ui/menu.js';
 import { createSounds, type SoundIndex } from './audio/sound.js';
 import { runMatch } from './match/match.js';
@@ -14,6 +15,9 @@ import { burners } from './render/burning.js';
 import { m } from './paraglide/messages.js';
 
 async function main() {
+  const server = serverOf(location, import.meta.env.VITE_NET_SERVER);
+  // Before anything is loaded: a game that does not start is worth knowing of too.
+  reportTo(server);
   const [
     unitsRaw,
     maps,
@@ -60,7 +64,6 @@ async function main() {
 
   const texts = { en: missions, uk: translated };
   const books = { en: encyclopedia, uk: encyclopediaUk };
-  const server = serverOf(location, import.meta.env.VITE_NET_SERVER);
   // What is won goes to the player's account at once, if he has one.
   const onprogress = () => {
     if (server && loadCode()) {
@@ -125,6 +128,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 main().catch((error) => {
   console.error(error);
+  report({ kind: 'error', message: errorText(error) });
   const menu = document.getElementById('menu')!;
   menu.hidden = false;
   menu.textContent = m.start_failed();

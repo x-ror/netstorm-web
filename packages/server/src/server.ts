@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import {
+  isReport,
   parseAccountRequest,
   parseClientMessage,
+  parseReport,
   PROTOCOL_VERSION,
   type AccountAnswer,
   type AccountRequest,
@@ -35,6 +37,10 @@ const MESSAGES = { burst: 120, rate: 60 };
 const QUESTIONS = { burst: 30, rate: 1 };
 const SECONDS_PER_ACCOUNT = 600;
 const NEW_ACCOUNTS = { burst: 8, rate: 1 / SECONDS_PER_ACCOUNT };
+/** What a game may tell of itself from one address (report.ts of @netstorm/net): a few battles at
+ * once, and one in ten seconds after. Apart from the questions, which they are not to use up. */
+const SECONDS_PER_REPORT = 5;
+const REPORTS = { burst: 40, rate: 1 / SECONDS_PER_REPORT };
 /** Milliseconds in which a question has to be asked. */
 const ASKING_MS = 10_000;
 /** How often the battles look at the clock: a small part of a turn. */
@@ -49,6 +55,7 @@ const MAX_HEADER = 200;
 const SESSION_LENGTH = 12;
 const MS_PER_SECOND = 1000;
 const HTTP_OK = 200;
+const HTTP_NOTED = 204;
 const HTTP_BAD = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_BUSY = 429;
@@ -142,6 +149,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const accounts = new Accounts(options.accounts);
   const questions = new Meters(QUESTIONS);
   const openings = new Meters(NEW_ACCOUNTS);
+  const reports = new Meters(REPORTS);
   const journal = new Journal({ file: options.journal, geoip: options.geoip });
   const visitors = new WeakMap<WebSocket, Who>();
 
@@ -197,13 +205,30 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       response.end(JSON.stringify(answer));
     };
     const address = addressOf(request);
-
-    if (!questions.take(address)) {
-      return tell(HTTP_BUSY, { t: 'refused', why: 'busy' });
-    }
+    /** Whether what he sent has been taken from what he may send. */
+    let counted = false;
 
     try {
-      const asked = parseAccountRequest(JSON.parse(await bodyOf(request)));
+      const raw: unknown = JSON.parse(await bodyOf(request));
+      counted = true;
+
+      if (isReport(raw)) {
+        // Nobody waits for an answer to it; and of its sender only the country is kept.
+        if (reports.take(address)) {
+          const { t: _, kind, ...told } = parseReport(raw);
+          journal.writeUnnamed(kind, address, told);
+        }
+
+        response.writeHead(HTTP_NOTED, { 'Access-Control-Allow-Origin': '*' });
+        response.end();
+        return;
+      }
+
+      if (!questions.take(address)) {
+        return tell(HTTP_BUSY, { t: 'refused', why: 'busy' });
+      }
+
+      const asked = parseAccountRequest(raw);
       const answer = answerTo(asked, address);
       // An account is tied to no address, and its code is written nowhere.
       const why = answer.t === 'refused' ? answer.why : undefined;
@@ -211,7 +236,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       tell(HTTP_OK, answer);
     } catch (error) {
       if (error instanceof TypeError || error instanceof SyntaxError) {
-        return tell(HTTP_BAD, { t: 'refused', why: 'bad message' });
+        // What cannot even be read is a question, and a poor one.
+        const busy = !counted && !questions.take(address);
+        return busy
+          ? tell(HTTP_BUSY, { t: 'refused', why: 'busy' })
+          : tell(HTTP_BAD, { t: 'refused', why: 'bad message' });
       }
 
       if (request.destroyed) {

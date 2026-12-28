@@ -13,7 +13,8 @@ import type { Encyclopedia } from '../game/unit-data.js';
 import type { Maps, Mission } from '../game/game-data.js';
 import { MissionScript } from '../game/mission-script.js';
 import { normalizeOptions, opponentOf, type MatchOptions } from '../game/options.js';
-import { createMatchWorld, createNetWorld, ME } from '../game/setup.js';
+import { createMatchWorld, createNetWorld, ME, outcome } from '../game/setup.js';
+import { report } from '../game/report.js';
 import type { NetBattle } from './net.js';
 import { hiddenFrom } from '../render/presentation.js';
 import { createWorldRenderer, type WorldRenderer } from '../render/renderer.js';
@@ -39,6 +40,21 @@ import { Ending } from './ending.js';
 import { Pages, type Course } from './pages.js';
 import { openScreen } from './screen.js';
 import { SharedBattle } from './shared-battle.js';
+
+const MS_PER_SECOND = 1000;
+
+/** What a battle is, for the journal of the server. */
+function modeOf(shared: boolean, scripted: boolean, watching: boolean) {
+  if (shared) {
+    return 'network';
+  }
+
+  if (scripted) {
+    return 'mission';
+  }
+
+  return watching ? 'watch' : 'skirmish';
+}
 
 const HUD_REFRESH_TICKS = 5;
 /** The gift window of a Sacrifice closes by itself after this, keeping the gift chosen. */
@@ -282,6 +298,21 @@ export async function runMatch(
     (lines) => hud.log(lines),
   );
   const onprogress = () => data.onprogress?.();
+  /** What is played, and how it has ended so far, for the journal of the server. */
+  const played = {
+    mode: modeOf(net !== undefined, mission !== undefined, ui.watching),
+    ...(mission && { mission: mission.id }),
+  } as const;
+  const began = performance.now();
+  let completed = false;
+  const tellEnd = (gone: 'left' | 'closed') => {
+    const result = completed ? 'won' : (outcome(view, me) ?? gone);
+    const seconds = Math.round((performance.now() - began) / MS_PER_SECOND);
+    report({ kind: 'played', ...played, result, seconds });
+  };
+  const closed = () => tellEnd('closed');
+  report({ kind: 'play', ...played });
+  window.addEventListener('pagehide', closed);
   const pages = new Pages({
     world: view,
     me,
@@ -293,7 +324,11 @@ export async function runMatch(
     resetClock,
     showKnowledge: () => toggleCard('knowledge'),
     leave,
-    onprogress,
+    // Pages have one thing to tell of: the mission is completed.
+    onprogress: () => {
+      completed = true;
+      onprogress();
+    },
   });
   const controls = createControls({
     world: view,
@@ -605,6 +640,8 @@ export async function runMatch(
   data.sounds.ambience(true);
   battleSounds.startMusic();
   const next = await left;
+  window.removeEventListener('pagehide', closed);
+  tellEnd('left');
   shared.leave();
   data.sounds.ambience(false);
   data.sounds.music(null);

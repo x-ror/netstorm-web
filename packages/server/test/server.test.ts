@@ -338,3 +338,62 @@ test('a refused connection is recorded once in the journal', async (t) => {
     [{ kind: 'refused', data: '{"why":"bad message"}' }],
   );
 });
+
+test('what a game tells of itself is kept without its address, and nonsense is not', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'reports-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'stats.db');
+  const server = await startServer({ port: 0, host: '127.0.0.1', journal: file });
+  const tell = (body: unknown) =>
+    fetch(`http://127.0.0.1:${server.port}${PATH}`, { method: 'POST', body: JSON.stringify(body) });
+  const event = { t: 'event' };
+  const played = { mode: 'mission', mission: 'm01' };
+  const good = [
+    { ...event, kind: 'visit', screen: 'phone', touch: true, language: 'uk' },
+    { ...event, kind: 'play', ...played },
+    { ...event, kind: 'played', ...played, result: 'won', seconds: 754 },
+    { ...event, kind: 'error', message: 'TypeError: x is\nundefined' },
+  ];
+
+  for (const body of good) {
+    assert.equal((await tell(body)).status, 204);
+  }
+
+  const bad = [
+    { ...event, kind: 'visit', screen: 'watch', touch: true, language: 'uk' },
+    { ...event, kind: 'play', ...played, name: 'Ann' },
+    { ...event, kind: 'error', message: 'x'.repeat(121) },
+    { ...event, kind: 'open' },
+  ];
+
+  for (const body of bad) {
+    assert.equal((await tell(body)).status, 400);
+  }
+
+  // Many of them use up no questions about accounts, and past 40, the bad ones among them, they
+  // are no longer kept.
+  for (let i = 0; i < 50; i++) {
+    await tell(good[1]);
+  }
+
+  const asked = await tell({ t: 'forget', code: 'AAAA-AAAA-AAAA-AAAA' });
+  assert.deepEqual(await asked.json(), { t: 'refused', why: 'unknown' });
+  await server.close();
+
+  const db = new DatabaseSync(file, { readOnly: true });
+  const events = db
+    .prepare("SELECT kind, ip, session, name, data FROM event WHERE kind <> 'account'")
+    .all();
+  db.close();
+  assert.ok(events.every(({ ip, session, name }) => ip === null && session === null && !name));
+  assert.deepEqual(
+    events.slice(0, 4).map(({ kind, data }) => [kind, JSON.parse(String(data))]),
+    [
+      ['visit', { screen: 'phone', touch: true, language: 'uk' }],
+      ['play', played],
+      ['played', { ...played, result: 'won', seconds: 754 }],
+      ['error', { message: 'TypeError: x is undefined' }],
+    ],
+  );
+  assert.equal(events.length, 40 - bad.length);
+});
