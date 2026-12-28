@@ -66,6 +66,7 @@ export { altitude, FLYER_SCALE, footOf } from './rules/reach.js';
 export { hasRoom } from './rules/carrying.js';
 export { stepShare } from './rules/movement.js';
 export {
+  opensWorkshop,
   canMake,
   canProduce,
   canUpgrade,

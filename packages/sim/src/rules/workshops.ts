@@ -58,8 +58,13 @@ export function priestError(world: WorldView, player: number, def: UnitDef): Com
 function knowsFury(world: WorldView, player: number, fury: string): boolean {
   return [...(world.players.get(player)?.tech ?? [])].some((id) => {
     const def = world.defs.get(id);
-    return def && takesSlot(def) && def.group !== 'battery' && (def.theme ?? 'sun') === fury;
+    return def && opensWorkshop(def, fury);
   });
+}
+
+/** Whether to know a unit is to control Knowledge of the Fury, so that its Workshop may be built. */
+export function opensWorkshop(def: Readonly<UnitDef>, fury: string): boolean {
+  return takesSlot(def) && def.group !== 'battery' && (def.theme ?? 'sun') === fury;
 }
 
 /** Whether a Workshop can make a unit: "Each Workshop can only build the units corresponding to its

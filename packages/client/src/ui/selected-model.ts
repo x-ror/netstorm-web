@@ -10,6 +10,7 @@ import {
   sacrificing,
   MAX_ALTAR_UPGRADES,
   giftsOf,
+  opensWorkshop,
   knowsAll,
   WORKSHOP_SLOTS,
   canProduce,
@@ -35,6 +36,7 @@ import {
 import type { UiState } from '../input/ui-state.js';
 import { m } from '../paraglide/messages.js';
 import { sideName } from '../render/owner-colours.js';
+import { FURIES } from './knowledge-model.js';
 import { unitName, className } from './messages.js';
 
 /** The Furies with a Temple. */
@@ -63,6 +65,49 @@ export function priestBuilds(
     const denied = refused.has(id) || (id === OUTPOST && !world.players.get(me)?.tech.has(OUTPOST));
     return def && !denied && priestError(world, me, def) === null ? def : [];
   });
+}
+
+/** The Workshop of the player's own Fury while he may not build it, and why. The original has it in
+ * the Priest's menu and brings up "May Not Build" when it is chosen (tell `NoTechTheme`). How to come
+ * by the Knowledge is ours: a gift is of the Altar's very Level, and not every Level has a unit of
+ * the Fury besides its Generator. The campaign has no such gifts. */
+function lockedWorkshop(
+  world: WorldView,
+  me: number,
+  refused: ReadonlySet<string>,
+): SelectedAction[] {
+  const player = world.players.get(me);
+  const fury = PRIEST_FURIES.find((theme) => theme === player?.theme);
+  const def = fury && world.defs.get(`${fury}factory`);
+
+  if (
+    !player
+    || !fury
+    || !def
+    || refused.has(def.id)
+    || priestError(world, me, def) !== 'no knowledge'
+  ) {
+    return [];
+  }
+
+  const named = { fury: FURIES[fury]!() };
+  const opens = (level: number) =>
+    giftsOf(world, { upgrades: level - 1 }).some((id) => opensWorkshop(world.def(id), fury));
+  let level = player.altarLevel;
+
+  while (level <= MAX_ALTAR_UPGRADES && !opens(level)) {
+    level++;
+  }
+
+  const byGift =
+    level === player.altarLevel ? m.locked_gift(named) : m.locked_altar({ ...named, level });
+  return [
+    {
+      kind: 'locked',
+      label: m.action_build({ name: unitName(def.id, def.name) }),
+      why: world.multiplayer ? byGift : m.locked_mission(named),
+    },
+  ];
 }
 
 /** Ask for an alliance; wait for the answer; agree to the one asked for; break the one there is. */
@@ -94,6 +139,8 @@ export type SelectedAction =
   | { kind: 'cast'; label: string; cost: number }
   | { kind: 'pray'; spell: string; label: string }
   | { kind: 'build'; type: string; label: string; cost: number }
+  /** What cannot be had yet, and what it takes. */
+  | { kind: 'locked'; label: string; why: string }
   | { kind: 'drop'; label: string }
   | { kind: 'altar'; label: string }
   | { kind: 'salvage'; label: string; key: string }
@@ -403,6 +450,8 @@ function tellPriest(sheet: Sheet, entity: DeepReadonly<Priest>): void {
         cost: def.cost,
       });
     }
+
+    actions.push(...lockedWorkshop(world, me, denied));
   }
 }
 

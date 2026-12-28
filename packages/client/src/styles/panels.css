@@ -482,6 +482,18 @@ button.unit .cooling + .stamp {
   gap: 5px;
   margin-top: 6px;
 }
+#info .actions button:has(.why) {
+  color: var(--ink-soft);
+  text-align: left;
+  opacity: 1;
+}
+#info .actions .why {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.4;
+}
 #info .actions small {
   color: var(--ink);
   font-weight: 700;
