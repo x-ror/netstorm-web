@@ -231,18 +231,22 @@ test('who looks at the list sees the open rooms and who is online', async (t) =>
   const sees = (is: (hall: Hall) => boolean) =>
     looker.until((m) => m.t === 'hall' && is(m)) as Promise<Hall>;
   looker.say(watch('Looker'));
-  assert.deepEqual(await sees(() => true), {
-    t: 'hall',
-    rooms: [],
-    people: [{ name: 'Looker', doing: 'free' }],
-    online: 1,
-  });
+  const firstHall = await sees(() => true);
+  assert.equal(firstHall.me, 1);
+  assert.deepEqual(firstHall.rooms, []);
+  assert.equal(firstHall.online, 1);
+  assert.deepEqual(firstHall.people, [{ id: 1, name: 'Looker', doing: 'free' }]);
+
+  // Profile updates theme and standing shown in the online list.
+  looker.say({ t: 'profile', theme: 'thunder', standing: '2.15' });
 
   // One of an older page has opened a room: he is counted, and neither he nor his room is named.
   await opened(address);
   const { rooms, people } = await sees(({ people: all }) => all[1]?.doing === 'room');
   assert.deepEqual(rooms, []);
   assert.equal(people[1]!.name, '');
+  assert.equal(people[0]!.theme, 'thunder');
+  assert.equal(people[0]!.standing, '2.15');
 
   // Another opens his to everybody.
   const host = await connect(address);
@@ -252,20 +256,37 @@ test('who looks at the list sees the open rooms and who is online', async (t) =>
   host.say({ t: 'show', shown: true });
   const listed = await sees((hall) => hall.rooms.length === 1 && hall.online === 3);
   assert.deepEqual(listed.rooms, [
-    { room, rules: RULES_VERSION, host: { ...kitOf('Host', 'wind'), id: 1 }, players: 1 },
+    {
+      room,
+      rules: RULES_VERSION,
+      host: { ...kitOf('Host', 'wind'), id: 1 },
+      players: 1,
+      seats: 8,
+      settings,
+    },
   ]);
   // The nameless come last.
-  assert.deepEqual(listed.people, [
-    { name: 'Looker', doing: 'free' },
-    { name: 'Host', doing: 'room' },
-    { name: '', doing: 'room' },
-  ]);
+  assert.deepEqual(
+    listed.people.map(({ name, doing }) => ({ name, doing })),
+    [
+      { name: 'Looker', doing: 'free' },
+      { name: 'Host', doing: 'room' },
+      { name: '', doing: 'room' },
+    ],
+  );
 
   // It fills, and is gone from the list with the start of the battle.
   const guest = await connect(address);
   guest.say(watch('Guest'));
   guest.say({ t: 'join', ...hello, kit: kitOf('Guest', 'rain'), room });
   await sees((hall) => hall.rooms[0]?.players === 2);
+
+  // Renaming inside the room updates the online list too.
+  guest.say({ t: 'kit', kit: kitOf('Guest2', 'rain') });
+  await sees((hall) => hall.people.some(({ name }) => name === 'Guest2'));
+  guest.say({ t: 'kit', kit: kitOf('Guest', 'rain') });
+  await sees((hall) => hall.people.some(({ name }) => name === 'Guest'));
+
   host.say({ t: 'begin' });
   const { key } = (await guest.until(({ t }) => t === 'start')) as { key: string };
   const fighting = ({ rooms: open, people: all }: Hall) =>
@@ -289,6 +310,93 @@ test('who looks at the list sees the open rooms and who is online', async (t) =>
   back.say({ t: 'leave' });
   const hall = (await back.until(({ t }) => t === 'hall')) as Hall;
   assert.ok(hall.people.some(({ name, doing }) => name === 'Guest' && doing === 'free'));
+});
+
+test('hall and room chat keep history, stay out of the journal, and kick bans until host changes', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'chat-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'stats.db');
+  const server = await startServer({ port: 0, host: '127.0.0.1', turnMs: TURN_MS, journal: file });
+  const address = `127.0.0.1:${server.port}`;
+
+  const one = await connect(address);
+  one.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'One' });
+  await one.until(({ t }) => t === 'hall');
+  one.say({ t: 'chat', text: 'secret hall phrase' });
+  await one.until((m) => m.t === 'chat' && m.scope === 'hall');
+
+  const two = await connect(address);
+  two.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Two' });
+  const hallHistory = (await two.until((m) => m.t === 'history' && m.scope === 'hall')) as Extract<
+    ServerMessage,
+    { t: 'history' }
+  >;
+  assert.equal(hallHistory.lines[0]?.text, 'secret hall phrase');
+
+  // Open a room, send room chat, then join with a third connection and see history.
+  one.say({ t: 'open', ...hello, kit: kitOf('One', 'wind'), settings });
+  const { room } = (await one.until(({ t }) => t === 'room')) as { room: string };
+  one.say({ t: 'chat', text: 'secret room phrase' });
+  await one.until((m) => m.t === 'chat' && m.scope === 'room');
+
+  two.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  const roomHistory = (await two.until((m) => m.t === 'history' && m.scope === 'room')) as Extract<
+    ServerMessage,
+    { t: 'history' }
+  >;
+  assert.equal(roomHistory.lines[0]?.text, 'secret room phrase');
+
+  // Kick bans Two's address while One remains host.
+  one.say({ t: 'kick', seat: 2 });
+  assert.deepEqual(await two.until((m) => m.t === 'refused'), { t: 'refused', why: 'kicked' });
+  const retry = await connect(address);
+  retry.say({ t: 'join', ...hello, kit: kitOf('Two', 'rain'), room });
+  assert.deepEqual(await retry.until((m) => m.t === 'refused'), { t: 'refused', why: 'kicked' });
+
+  // Once a new host takes over, the ban list clears.
+  const other = await connect(address);
+  other.say({ t: 'open', ...hello, kit: kitOf('Other', 'thunder'), settings });
+  const { room: room2 } = (await other.until(({ t }) => t === 'room')) as { room: string };
+  const third = await connect(address);
+  third.say({ t: 'join', ...hello, kit: kitOf('Third', 'wind'), room: room2 });
+  await other.until((m) => m.t === 'room' && m.seats.length === 2);
+  other.say({ t: 'host', seat: 2 });
+  await third.until((m) => m.t === 'room' && m.host === 2);
+
+  // Public rooms per address are capped at 2.
+  const roomsMade: string[] = [];
+
+  for (let i = 0; i < 3; i++) {
+    const maker = await connect(address);
+    maker.say({ t: 'open', ...hello, kit: kitOf(`H${i}`, 'wind'), settings });
+    const opened = (await maker.until(({ t }) => t === 'room')) as { room: string };
+    maker.say({ t: 'show', shown: true });
+
+    if (i < 2) {
+      await maker.until((m) => m.t === 'room' && m.shown === true);
+    }
+
+    roomsMade.push(opened.room);
+  }
+
+  // Wait briefly for the third show message to be processed by the server.
+  await new Promise((resolve) => setTimeout(resolve, 25));
+
+  const watcher = await connect(address);
+  watcher.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Watcher' });
+  const seen = (await watcher.until(({ t }) => t === 'hall')) as Extract<
+    ServerMessage,
+    { t: 'hall' }
+  >;
+  assert.equal(seen.rooms.filter((r) => roomsMade.includes(r.room)).length, 2);
+
+  // Chat text is never stored in the journal.
+  await server.close();
+  const db = new DatabaseSync(file, { readOnly: true });
+  const all = JSON.stringify(db.prepare('SELECT * FROM event').all());
+  db.close();
+  assert.ok(!all.includes('secret hall phrase'));
+  assert.ok(!all.includes('secret room phrase'));
 });
 
 test('one address holds no more than its share of the connections', async (t) => {
@@ -354,6 +462,14 @@ test('the journal tells who came and what was played, and no key or code', async
   });
   guest.socket.close();
   await guest.closed;
+
+  while (
+    (await (await fetch(`http://${address}/health`)).text())
+    !== 'ok, 1 rooms, 1 players, 1 accounts\n'
+  ) {
+    // The server hears of the disconnect a moment later.
+  }
+
   await server.close();
 
   const db = new DatabaseSync(file, { readOnly: true });

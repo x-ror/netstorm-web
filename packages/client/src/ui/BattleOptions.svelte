@@ -250,6 +250,18 @@
   </label>
   <label>
     {m.menu_seed()}
-    <input name="seed" type="number" min="0" max={MAX_SEED} bind:value={options.seed} />
+    <div class="seed-field">
+      <input name="seed" type="number" min="0" max={MAX_SEED} bind:value={options.seed} />
+      {#if !fixed}
+        <button
+          type="button"
+          title={m.menu_seed_random()}
+          aria-label={m.menu_seed_random()}
+          onclick={() => (options.seed = Math.floor(Math.random() * MAX_SEED) + 1)}
+        >
+          ↻
+        </button>
+      {/if}
+    </div>
   </label>
 </fieldset>

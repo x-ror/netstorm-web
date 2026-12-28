@@ -144,6 +144,8 @@ test('players take the seats in turn and the room tells everyone', () => {
     ],
     settings: { seed: 7 },
     shown: false,
+    size: 2,
+    ready: [],
   });
   assert.equal((last(2) as { you: number }).you, 2);
 });
@@ -177,7 +179,13 @@ test('a room is offered to everybody only at the word of its host, while there i
   assert.equal(room.offer, null);
   room.show(1, true);
   const host = { ...kitOf('One', 'wind'), id: 1 };
-  assert.deepEqual(room.offer, { room: 'ABC234', host, players: 2 });
+  assert.deepEqual(room.offer, {
+    room: 'ABC234',
+    host,
+    players: 2,
+    seats: 3,
+    settings: { seed: 7 },
+  });
   assert.equal((last(2) as { shown: boolean }).shown, true);
   const third = room.enter(kitOf('Three', 'wind'));
   assert.equal(room.offer, null);
@@ -188,6 +196,8 @@ test('a room is offered to everybody only at the word of its host, while there i
     room: 'ABC234',
     host: { ...kitOf('Two', 'rain'), id: 2 },
     players: 1,
+    seats: 3,
+    settings: { seed: 7 },
   });
   room.show(2, false);
   assert.equal(room.offer, null);
@@ -195,6 +205,46 @@ test('a room is offered to everybody only at the word of its host, while there i
   room.enter(kitOf('Four', 'wind'));
   room.begin(2, 0);
   assert.equal(room.offer, null);
+});
+
+test('host controls size, kick and host transfer; guests ready resets on changes', () => {
+  const { room, last } = quiet();
+  room.enter(kitOf('One', 'wind'));
+  room.enter(kitOf('Two', 'rain'));
+  room.enter(kitOf('Three', 'thunder'));
+
+  // Guests cannot change room size, kick, or transfer host.
+  room.setSize(2, 4);
+  assert.equal((last(1) as { size: number }).size, 8);
+  assert.equal(room.kick(2, 3), null);
+  assert.equal(room.transferHost(2, 3), false);
+
+  // Ready check works only for guests and resets when host changes settings or size.
+  room.setReady(1, true);
+  room.setReady(2, true);
+  room.setReady(3, true);
+  assert.deepEqual((last(1) as { ready: number[] }).ready, [2, 3]);
+  room.choose(1, { seed: 99 });
+  assert.deepEqual((last(1) as { ready: number[] }).ready, []);
+  room.setReady(2, true);
+  // Cannot shrink below current member count (3).
+  room.setSize(1, 2);
+  assert.equal((last(1) as { size: number }).size, 3);
+  assert.deepEqual((last(1) as { ready: number[] }).ready, []);
+  assert.ok(room.full);
+
+  // Players can still move to seat 6 even when size is 3 (e.g. vsai seating).
+  room.sit(3, 6);
+  assert.equal((last(3) as { you: number }).you, 6);
+
+  // Kick removes guest by seat ID; host transfer hands over control and clears successor ready.
+  assert.equal(room.kick(1, 6), 3);
+  assert.equal((last(1) as { seats: unknown[] }).seats.length, 2);
+  room.setReady(2, true);
+  assert.equal(room.transferHost(1, 2), true);
+  const transferred = last(2) as Extract<ServerMessage, { t: 'room' }>;
+  assert.equal(transferred.host, 2);
+  assert.deepEqual(transferred.ready, []);
 });
 
 test('when the host leaves before the battle, the other is the host and his seat is free', () => {

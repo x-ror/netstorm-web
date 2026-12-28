@@ -359,6 +359,19 @@ export function settingsOf(options: MatchOptions): Settings {
   return Object.fromEntries(BATTLE_OPTIONS.map((key) => [key, options[key]]));
 }
 
+/** Apply another player's battle settings while keeping this player's own Fury, language, and menu
+ * choices intact. */
+export function applySettings(options: MatchOptions, settings: Settings): MatchOptions {
+  const normalized = normalizeOptions({ ...options, ...settings }, []);
+  const next = { ...options };
+
+  for (const key of BATTLE_OPTIONS) {
+    (next as Record<string, unknown>)[key] = normalized[key];
+  }
+
+  return next;
+}
+
 /** The language of a first visit. The English page says it by its address; the main one is
  * Ukrainian for a browser that lists Ukrainian among its languages, and English for any other. */
 export function firstLanguage(page: string, preferred: readonly string[]): MatchOptions['lang'] {

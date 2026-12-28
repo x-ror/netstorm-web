@@ -28,6 +28,9 @@ export const REPORT_EVERY = 5;
 /** Commands one player may give for one tick; a hand on the mouse never comes near. */
 export const MAX_ORDERS = 32;
 export const MAX_NAME = 24;
+export const MAX_CHAT = 200;
+export const MAX_STANDING = 12;
+export const MIN_ROOM_SIZE = 2;
 export const MAX_KNOWN = 64;
 export const MAX_RANK = 999;
 const MAX_WORD = 32;
@@ -45,12 +48,28 @@ export interface OpenRoom {
   rules: number;
   host: Seat;
   players: number;
+  /** Maximum seats the host allows; older servers omit this. */
+  seats?: number;
+  /** The battle's options as chosen by its host; older servers omit this. */
+  settings?: Settings;
 }
 
 /** Who is online: a name, or nothing for one who has given none. */
 export interface Person {
+  /** Connection ID within the server, for ignoring chat; older servers omit this. */
+  id?: number;
   name: string;
   doing: 'free' | 'room' | 'battle';
+  theme?: (typeof KIT_THEMES)[number];
+  standing?: string;
+}
+
+/** One line of hall or room chat. */
+export interface ChatLine {
+  from: number;
+  name: string;
+  text: string;
+  seat?: number;
 }
 
 /** What a player brings to a battle: as in the original, the Knowledge he has won is his own. */
@@ -77,6 +96,8 @@ export type ClientMessage =
   /** Tell me, while I am in no room, which rooms are open and who is online; and tell the others of
    * me by this name. Said again, it changes the name. */
   | { t: 'watch'; protocol: number; name: string }
+  /** Update Fury and standing shown in the online list. */
+  | { t: 'profile'; theme: (typeof KIT_THEMES)[number]; standing: string }
   /** Open a room and be its host. */
   | { t: 'open'; protocol: number; rules: number; kit: Kit; settings: Settings }
   | { t: 'join'; protocol: number; rules: number; kit: Kit; room: string }
@@ -84,10 +105,15 @@ export type ClientMessage =
   | { t: 'kit'; kit: Kit }
   /** To a free seat, before the battle. */
   | { t: 'sit'; seat: number }
-  /** The host's: other options, and the start of the battle. */
+  /** The host's: other options, room size, visibility, kicking, transferring host, and starting. */
   | { t: 'settings'; settings: Settings }
   /** The host's too: whether the room is in the list of the open ones. It is not until he says so. */
   | { t: 'show'; shown: boolean }
+  | { t: 'size'; size: number }
+  | { t: 'ready'; ready: boolean }
+  | { t: 'kick'; seat: number }
+  | { t: 'host'; seat: number }
+  | { t: 'chat'; text: string }
   | { t: 'begin' }
   /** Back into a battle after his line was lost, by the key he got at its start. What he has missed
    * after `tick` comes next. */
@@ -108,6 +134,7 @@ export type Refusal =
   | 'begun'
   | 'busy'
   | 'expired'
+  | 'kicked'
   /** He kept the others waiting too long, and they fight on without him. */
   | 'late'
   /** He has come back to the battle in another window. */
@@ -116,7 +143,7 @@ export type Refusal =
 
 export type ServerMessage =
   /** The answer to `watch`, told anew at every change. The longest lists are cut; `online` counts all. */
-  | { t: 'hall'; rooms: OpenRoom[]; people: Person[]; online: number }
+  | { t: 'hall'; me?: number; rooms: OpenRoom[]; people: Person[]; online: number }
   /** The room before the battle, told anew at every change in it. */
   | {
       t: 'room';
@@ -127,7 +154,20 @@ export type ServerMessage =
       settings: Settings;
       /** It is in the list of the open rooms. A server of before says nothing of it. */
       shown?: boolean;
+      /** Maximum seats the host allows; signals newer room features when present. */
+      size?: number;
+      /** Sorted seat IDs of guests who have marked themselves ready. */
+      ready?: number[];
     }
+  | {
+      t: 'chat';
+      scope: 'hall' | 'room';
+      from: number;
+      name: string;
+      text: string;
+      seat?: number;
+    }
+  | { t: 'history'; scope: 'hall' | 'room'; lines: ChatLine[] }
   | { t: 'start'; you: number; seats: Seat[]; settings: Settings; key: string }
   /** The answer to `rejoin`: the battle as it started. */
   | { t: 'resumed'; you: number; seats: Seat[]; settings: Settings }
@@ -166,9 +206,13 @@ export function short(value: unknown, label: string, max: number): unknown[] {
   return items;
 }
 
-/** Line breaks and other control characters have no place in a name. */
+/** Line breaks and other control characters have no place in a name or chat message. */
+function cleanText(value: unknown, label: string, max: number): string {
+  return word(value, label, max).replace(/\p{C}/gu, '').trim();
+}
+
 function nameOf(value: unknown, label: string): string {
-  return word(value, label, MAX_NAME).replace(/\p{C}/gu, '').trim();
+  return cleanText(value, label, MAX_NAME);
 }
 
 export function parseKit(raw: unknown): Kit {
@@ -211,12 +255,18 @@ export function parseClientMessage(raw: unknown): ClientMessage {
     value.t,
     [
       'watch',
+      'profile',
       'open',
       'join',
       'kit',
       'sit',
       'settings',
       'show',
+      'size',
+      'ready',
+      'kick',
+      'host',
+      'chat',
       'begin',
       'rejoin',
       'leave',
@@ -233,6 +283,13 @@ export function parseClientMessage(raw: unknown): ClientMessage {
         t,
         protocol: integer(value.protocol, 'protocol'),
         name: nameOf(value.name, 'name'),
+      };
+    case 'profile':
+      keys(value, ['t', 'theme', 'standing'], 'message');
+      return {
+        t,
+        theme: choice(value.theme, KIT_THEMES, 'theme'),
+        standing: cleanText(value.standing, 'standing', MAX_STANDING),
       };
     case 'open':
       keys(value, ['t', 'protocol', 'rules', 'kit', 'settings'], 'message');
@@ -269,6 +326,24 @@ export function parseClientMessage(raw: unknown): ClientMessage {
       }
 
       return { t, shown: value.shown };
+    case 'size':
+      keys(value, ['t', 'size'], 'message');
+      return { t, size: integer(value.size, 'size', MIN_ROOM_SIZE, MAX_PLAYERS) };
+    case 'ready':
+      keys(value, ['t', 'ready'], 'message');
+
+      if (typeof value.ready !== 'boolean') {
+        throw new TypeError('ready must be true or false');
+      }
+
+      return { t, ready: value.ready };
+    case 'kick':
+    case 'host':
+      keys(value, ['t', 'seat'], 'message');
+      return { t, seat: integer(value.seat, 'seat', 1, MAX_PLAYERS) };
+    case 'chat':
+      keys(value, ['t', 'text'], 'message');
+      return { t, text: cleanText(value.text, 'text', MAX_CHAT) };
     case 'begin':
     case 'leave':
       keys(value, ['t'], 'message');
@@ -302,6 +377,8 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
   const types: readonly ServerMessage['t'][] = [
     'hall',
     'room',
+    'chat',
+    'history',
     'start',
     'resumed',
     'turn',

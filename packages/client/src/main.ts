@@ -87,6 +87,8 @@ async function main() {
       onmovie: (playing) => (playing ? data.sounds.music(null) : play()),
       server,
       room,
+      playSound: (name) => data.sounds.play(name),
+      onclearroom: leaveRoom,
     });
   };
   let choice = await menuOf();

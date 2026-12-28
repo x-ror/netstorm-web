@@ -703,6 +703,12 @@ try {
   await host.getByText('Marquis').waitFor();
   // The Rank and Level are beside each name.
   assert.equal(await host.getByText('1.1', { exact: true }).count(), 2);
+  // Ready check and room chat work before starting.
+  await guest.getByRole('button', { name: 'Ready' }).click();
+  await host.getByText('Усі готові до бою.').waitFor();
+  await guest.locator('input[name=chat]').fill('gl hf');
+  await guest.getByRole('button', { name: 'Send' }).click();
+  await host.getByText('gl hf').waitFor();
   // The third can have his line cut.
   const third = await arrive(invitation, () => {
     window.lines = [];

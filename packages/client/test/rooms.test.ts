@@ -4,7 +4,7 @@ import { HANDOUTS } from '@netstorm/sim';
 import { sideName } from '../src/render/owner-colours.js';
 import { createNetWorld } from '../src/game/setup.js';
 import { codeOf, invitedTo, inviteTo, serverOf } from '../src/match/net.js';
-import { normalizeOptions, settingsOf } from '../src/game/options.js';
+import { applySettings, normalizeOptions, settingsOf } from '../src/game/options.js';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { defs } from './data.js';
 
@@ -114,4 +114,14 @@ test('the code of a room is understood however it is typed', () => {
   assert.equal(codeOf(' 3bpa 32 '), '3BPA32');
   assert.equal(codeOf('звра32'), '3BPA32');
   assert.equal(codeOf('АВЕКМНРСТУХЗ'), 'ABEKMHPCTYX3');
+});
+
+test('applySettings copies battle options while keeping local fury and language', () => {
+  const local = normalizeOptions({ theme: 'thunder', lang: 'en', seed: 1, storm: 5000 }, []);
+  const next = applySettings(local, { seed: 99, storm: 7000, gameType: 'teams' });
+  assert.equal(next.theme, 'thunder');
+  assert.equal(next.lang, 'en');
+  assert.equal(next.seed, 99);
+  assert.equal(next.storm, 7000);
+  assert.equal(next.gameType, 'teams');
 });
