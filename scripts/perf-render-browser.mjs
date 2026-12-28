@@ -50,7 +50,7 @@ try {
     executablePath,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'uk-UA' });
   page.on('pageerror', (error) => {
     throw error;
   });

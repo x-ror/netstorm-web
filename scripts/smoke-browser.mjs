@@ -84,7 +84,7 @@ try {
       '--ignore-gpu-blocklist',
     ],
   });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'uk-UA' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
@@ -334,6 +334,12 @@ try {
   assert.ok(menu.y >= 0 && menu.y + menu.height <= 800, 'the menu of a unit stays in the window');
   assert.deepEqual(errors, []);
 
+  // The main page speaks English to a browser that does not ask for Ukrainian.
+  const foreigner = await browser.newPage({ locale: 'de-DE' });
+  await foreigner.goto(url, { waitUntil: 'networkidle' });
+  await foreigner.getByRole('button', { name: /Skirmish/ }).waitFor();
+  await foreigner.close();
+
   // The page for those who read English opens in it, and finds the files of the folder above.
   const english = await browser.newPage();
   english.on('pageerror', (error) => errors.push(error.message));
@@ -377,6 +383,7 @@ try {
 
   // A tablet: a finger tries a place, turns the piece, lays it and puts the next one away.
   const tablet = await browser.newPage({
+    locale: 'uk-UA',
     viewport: { width: 1024, height: 768 },
     hasTouch: true,
     isMobile: true,
@@ -433,6 +440,7 @@ try {
   // Actual emulated DPRs and each discrete physical-pixel zoom level, with reduced motion.
   for (const deviceScaleFactor of [1, 1.5, 2]) {
     const pixelPage = await browser.newPage({
+      locale: 'uk-UA',
       viewport: { width: 1280, height: 800 },
       deviceScaleFactor,
       reducedMotion: 'reduce',
@@ -501,7 +509,7 @@ try {
 
   // The introduction plays over the title screen, or says why not where a browser has no codec for
   // it, and Escape leaves it.
-  const viewer = await browser.newPage();
+  const viewer = await browser.newPage({ locale: 'uk-UA' });
   viewer.on('pageerror', (error) => errors.push(error.message));
   await viewer.goto(url, { waitUntil: 'networkidle' });
   await viewer.getByRole('button', { name: /Вступ/ }).click();
@@ -520,7 +528,7 @@ try {
   await serving;
   const online = `${url}?server=ws://127.0.0.1:${NET_PORT}/net`;
   const accountOf = async (prepare) => {
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext({ locale: 'uk-UA' })).newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(prepare);
     await page.goto(online, { waitUntil: 'networkidle' });
@@ -558,7 +566,10 @@ try {
   // Three battles are drawn without a graphics card on the two cores of the CI: small windows make
   // that lighter, and a page that loads beside the other two may take most of a minute.
   const arrive = async (address, prepare) => {
-    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    const context = await browser.newContext({
+      viewport: { width: 800, height: 600 },
+      locale: 'uk-UA',
+    });
     context.setDefaultTimeout(PATIENCE);
     const person = await context.newPage();
 
@@ -738,7 +749,7 @@ try {
 
   // Without a network: a browser that has opened the game once starts it with the server gone, in
   // either language, and plays. The last of the test, for it takes the server away.
-  const traveller = await browser.newContext();
+  const traveller = await browser.newContext({ locale: 'uk-UA' });
   const offline = await traveller.newPage();
   await offline.goto(url, { waitUntil: 'networkidle' });
   await offline.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));

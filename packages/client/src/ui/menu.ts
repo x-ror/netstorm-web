@@ -5,7 +5,7 @@ import type { Chapter } from '../game/campaign-data.js';
 import type { Mission } from '../game/game-data.js';
 import { doneMissions } from '../game/campaign.js';
 import type { NetBattle } from '../match/net.js';
-import { loadOptions, saveOptions, type MatchOptions } from '../game/options.js';
+import { firstLanguage, loadOptions, saveOptions, type MatchOptions } from '../game/options.js';
 import { typed, type MenuProps } from './contracts.js';
 import Menu from './Menu.svelte';
 import { setLocale } from '../paraglide/runtime.js';
@@ -26,7 +26,10 @@ export function showMenu(
   more: Pick<MenuProps, 'muted' | 'onmovie' | 'server' | 'room'>,
 ): Promise<Choice> {
   root.hidden = false;
-  const initial = loadOptions(texts.en, document.documentElement.lang);
+  const initial = loadOptions(
+    texts.en,
+    firstLanguage(document.documentElement.lang, navigator.languages),
+  );
   // The interface speaks the language last chosen, as the missions' texts do.
   setLocale(initial.lang, { reload: false });
   return new Promise((resolve) => {
