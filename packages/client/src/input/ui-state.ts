@@ -38,8 +38,10 @@ export interface UiState {
   muted: boolean;
   /** The side whose eyes the screen looks through: its colours, panels and log. */
   viewer: number;
-  /** The computer plays every side: the screen only looks on and gives no orders. */
+  /** The screen only looks on and gives no orders: the computer plays every side, or people do. */
   watching: boolean;
+  /** It is people's battle that is watched, whether the line to it still holds or not. */
+  spectator: boolean;
   /** The window of a Sacrifice's gift, open on the player's Altar until a tick. */
   gift: { altar: number; until: number } | null;
   /** The player's Rank, counted from 1. */
@@ -66,6 +68,7 @@ export function createUiState(viewer = 1): UiState {
     muted: false,
     viewer,
     watching: false,
+    spectator: false,
     gift: null,
     rank: 1,
     seeThrough: false,

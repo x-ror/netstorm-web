@@ -313,7 +313,7 @@ export class SharedBattle {
       this.unlink(false);
       this.endElsewhere(
         m.page_net_lost(),
-        why === 'expired' ? m.net_battle_gone() : m.page_net_gone_text(),
+        why === 'expired' ? m.net_battle_gone() : m.page_net_lost_watching_text(),
       );
       return;
     }

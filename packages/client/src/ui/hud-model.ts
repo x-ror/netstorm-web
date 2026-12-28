@@ -327,7 +327,7 @@ function inFingers(world: WorldView, { touch, tool }: UiState): HudModel['inFing
 
 /** Whose battle it is that is only watched: people's over the network, or the computer's own. */
 function watchingHint(ui: UiState): string {
-  return ui.online ? m.hud_watching_net_hint() : m.hud_watching_hint();
+  return ui.spectator ? m.hud_watching_net_hint() : m.hud_watching_hint();
 }
 
 function hint(world: WorldView, ui: UiState): string {

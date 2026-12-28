@@ -759,7 +759,9 @@ try {
   people.pop();
   // On a slow line he gives his name before the server's first word, and is known by it all the same.
   const named = Promise.withResolvers();
+  let cut;
   await spectator.routeWebSocket(/\/net$/, (line) => {
+    cut = () => line.close();
     const server = line.connectToServer();
     server.onMessage(async (said) => {
       await named.promise;
@@ -776,6 +778,11 @@ try {
     () => window.ns?.ui.watching === true && window.ns?.world.tick > 5,
   );
   await spectator.getByText('Ви спостерігаєте за боєм').waitFor();
+  // His line is not taken up again, but he is told where the battle is to be found.
+  await cut();
+  await spectator.getByRole('heading', { name: "Немає зв'язку" }).waitFor();
+  await spectator.getByText('у списку «Тривають бої»').waitFor();
+  assert.equal(await spectator.getByText('Ви спостерігаєте за боєм').count(), 1);
   await spectator.context().close();
 
   // Each sends his Priest a step away, by the click that does it.

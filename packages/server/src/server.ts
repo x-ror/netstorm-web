@@ -53,6 +53,9 @@ const PULSE_MS = 20;
 const HALL_MS = 500;
 /** A player who does not answer one ping by the next is gone. */
 const PING_MS = 10_000;
+/** How often those not in a battle are told that their line is whole: a page takes one that is silent
+ * for six seconds for lost. In a battle the turns say so. */
+const ALIVE_MS = 2000;
 /** A room whose battle has not begun by then is closed: 30 min. */
 const LOBBY_MS = 1_800_000;
 /** Recent chat messages kept for newcomers in the hall and in each room. */
@@ -90,6 +93,8 @@ export interface ServerOptions {
   /** Milliseconds of a turn, for tests that are in a hurry. */
   turnMs?: number;
   pulseMs?: number;
+  /** Milliseconds between two words that the line is whole, for the same tests. */
+  aliveMs?: number;
   /** The file of the accounts; without one they last as long as the server runs. */
   accounts?: string;
   /** The file of the journal of visits and battles; without one there is none. */
@@ -1205,6 +1210,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       pingPlayer(player);
     }
   }, PING_MS);
+  const beat = setInterval(() => {
+    for (const { socket, room } of players) {
+      if (!room?.begun) {
+        send(socket, { t: 'alive' });
+      }
+    }
+  }, options.aliveMs ?? ALIVE_MS);
 
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
@@ -1219,6 +1231,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     close: async () => {
       clearInterval(pulse);
       clearInterval(ping);
+      clearInterval(beat);
       clearInterval(hall);
 
       // Whatever is being fought is cut short.

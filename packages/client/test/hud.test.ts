@@ -420,7 +420,7 @@ test('who only watches is told whose battle it is: the computer’s or people’
   const view = createMatchWorld(defs, maps, missions, DEFAULT_OPTIONS).view();
   assert.match(hudModel(view, ME, ui, atlas).hint, /Комп'ютер грає за всі сторони/);
   assert.match(
-    hudModel(view, ME, { ...ui, online: true }, atlas).hint,
+    hudModel(view, ME, { ...ui, spectator: true }, atlas).hint,
     /^Ви спостерігаєте за боєм/,
   );
 });

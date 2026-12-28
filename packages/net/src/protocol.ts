@@ -267,6 +267,9 @@ export type ServerMessage =
   | { t: 'turns'; from: number; to: number; commands: [number, Command[]][] }
   /** The commands of the step to `tick`. One comes for every tick, most of them empty. */
   | { t: 'turn'; tick: number; commands: Command[] }
+  /** Told every two seconds to everyone who is not in a battle: the line is whole, though nothing
+   * changes. A server of before says nothing of the kind, and its silence means nothing. */
+  | { t: 'alive' }
   /** The battle stands still until these players catch up; nobody: it goes on. */
   | { t: 'waiting'; players: number[] }
   /** A player has left; his side stands where he left it. */
@@ -552,6 +555,7 @@ export function isServerMessage(raw: unknown): raw is ServerMessage {
     'turn',
     'turns',
     'waiting',
+    'alive',
     'left',
     'back',
     'split',
