@@ -83,14 +83,27 @@ export class Journal {
   /** Forget what has been kept long enough. */
   prune(): void {
     this.attempt('The journal is not pruned', () => {
+      if (!this.db) {
+        return;
+      }
+
       const before = (days: number): number => this.now() - days * MS_PER_DAY;
-      this.db
-        ?.prepare('UPDATE event SET ip = NULL, session = NULL, name = NULL WHERE at < ?')
-        .run(before(DAYS_OF_ADDRESSES));
-      this.db?.prepare('DELETE FROM event WHERE at < ?').run(before(DAYS_OF_EVENTS));
-      this.db
-        ?.prepare('DELETE FROM event WHERE rowid <= (SELECT max(rowid) FROM event) - ?')
-        .run(MAX_EVENTS);
+      const wiped = this.db
+        .prepare(
+          'UPDATE event SET ip = NULL, session = NULL, name = NULL WHERE at < ? AND (ip IS NOT NULL OR session IS NOT NULL OR name IS NOT NULL)',
+        )
+        .run(before(DAYS_OF_ADDRESSES)).changes;
+      const old = this.db
+        .prepare('DELETE FROM event WHERE at < ?')
+        .run(before(DAYS_OF_EVENTS)).changes;
+      const extra = this.db
+        .prepare('DELETE FROM event WHERE rowid <= (SELECT max(rowid) FROM event) - ?')
+        .run(MAX_EVENTS).changes;
+
+      if (wiped || old || extra) {
+        // Move the erasures out of the WAL file so forgotten addresses do not linger there.
+        this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      }
     });
   }
 

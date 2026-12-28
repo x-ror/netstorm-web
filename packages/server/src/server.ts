@@ -250,6 +250,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   };
 
   const refuse = (socket: WebSocket, why: Refusal): void => {
+    if (socket.readyState !== socket.OPEN) {
+      return;
+    }
+
     note(socket, 'refused', { why });
     send(socket, { t: 'refused', why });
     socket.close(CLOSE_REFUSED, why);

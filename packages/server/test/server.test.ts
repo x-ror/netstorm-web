@@ -297,3 +297,26 @@ test('the journal tells who came and what was played, and no key or code', async
   const all = JSON.stringify(events);
   assert.ok(!all.includes(start.key) && !all.includes(code));
 });
+
+test('a refused connection is recorded once in the journal', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'refused-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'stats.db');
+  const server = await startServer({ port: 0, host: '127.0.0.1', turnMs: TURN_MS, journal: file });
+  const bad = await connect(`127.0.0.1:${server.port}`);
+
+  for (let i = 0; i < 20; i++) {
+    bad.socket.send('{');
+  }
+
+  await bad.closed;
+  await server.close();
+
+  const db = new DatabaseSync(file, { readOnly: true });
+  const refused = db.prepare("SELECT kind, data FROM event WHERE kind = 'refused'").all();
+  db.close();
+  assert.deepEqual(
+    refused.map((row) => ({ ...row })),
+    [{ kind: 'refused', data: '{"why":"bad message"}' }],
+  );
+});

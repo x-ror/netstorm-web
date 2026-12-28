@@ -57,16 +57,21 @@ setup_key() {
 # The countries by address, DB-IP Lite (CC BY 4.0, https://db-ip.com), new every month. Without it
 # the server runs as well and only knows no countries.
 send_countries() {
-  local month file
+  local month prev file
   file=$(mktemp)
-  for month in "$(date -u +%Y-%m)" "$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)"; do
+  month=$(date -u +%Y-%m)
+  prev=$(date -u -d "$month-01 -1 day" +%Y-%m 2>/dev/null || date -u -v1d -v-1d +%Y-%m)
+  for month in "$month" "$prev"; do
     if curl -sfL "https://download.db-ip.com/free/dbip-country-lite-$month.mmdb.gz" | gunzip >"$file"; then
-      remote 'mkdir -p netstorm-site/battles/app && cat > netstorm-site/battles/app/country.new && mv netstorm-site/battles/app/country.new netstorm-site/battles/app/country.mmdb' <"$file"
-      rm "$file"
-      return
+      if remote 'mkdir -p netstorm-site/battles/app && cat > netstorm-site/battles/app/country.new && mv netstorm-site/battles/app/country.new netstorm-site/battles/app/country.mmdb' <"$file"; then
+        rm -f "$file"
+        return
+      fi
+      rm -f "$file"
+      return 1
     fi
   done
-  rm "$file"
+  rm -f "$file"
   echo 'no database of countries to be had: the server keeps the one it has' >&2
 }
 

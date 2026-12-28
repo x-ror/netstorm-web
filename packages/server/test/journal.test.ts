@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -37,6 +37,9 @@ test('after 30 days only what happened is left, and after a year nothing', (t) =
   assert.deepEqual(rows(path), [
     { kind: 'join', session: null, ip: null, name: null, data: '{"theme":"rain"}' },
   ]);
+  const files = [path, `${path}-wal`].filter((name) => existsSync(name));
+  const onDisk = Buffer.concat(files.map((name) => readFileSync(name))).toString('latin1');
+  assert.ok(!onDisk.includes('203.0.113.7') && !onDisk.includes('Ann'));
 
   time += 365 * DAY;
   journal.prune();
