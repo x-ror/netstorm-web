@@ -314,6 +314,7 @@
   "hud_watching": "Watching",
   "hud_side": "Side {id} · {fury}",
   "hud_watching_hint": "The computer plays every side: you only watch. Tab, or the names above, look through another side's eyes.",
+  "hud_watching_net_hint": "You are watching this battle. Tab, or the names above, look through another side's eyes.",
   "hud_ai_log": "AI log",
   "hud_ai_log_hint": "Copy what the computer saw and why it chose each command, every move of every side",
   "ai_log_copied": "AI log copied: {lines} lines",

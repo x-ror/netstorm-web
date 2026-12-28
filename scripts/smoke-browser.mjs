@@ -757,11 +757,25 @@ try {
   // A fourth visitor can spectate the ongoing battle from the hall.
   const spectator = await arrive(online);
   people.pop();
+  // On a slow line he gives his name before the server's first word, and is known by it all the same.
+  const named = Promise.withResolvers();
+  await spectator.routeWebSocket(/\/net$/, (line) => {
+    const server = line.connectToServer();
+    server.onMessage(async (said) => {
+      await named.promise;
+      line.send(said);
+    });
+  });
   await spectator.getByRole('button', { name: /Гра через мережу/ }).click();
+  await spectator.getByLabel("Ваше ім'я").fill('Argus');
+  await spectator.getByLabel("Ваше ім'я").press('Tab');
+  named.resolve();
+  await spectator.locator('.online').getByText('Argus').waitFor();
   await spectator.locator('.rooms.live').getByRole('button', { name: 'Дивитися' }).click();
   await spectator.waitForFunction(
     () => window.ns?.ui.watching === true && window.ns?.world.tick > 5,
   );
+  await spectator.getByText('Ви спостерігаєте за боєм').waitFor();
   await spectator.context().close();
 
   // Each sends his Priest a step away, by the click that does it.
