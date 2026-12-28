@@ -24,6 +24,7 @@
   import {
     codeOf,
     inviteTo,
+    isHost,
     Link,
     loadName,
     saveName,
@@ -124,7 +125,7 @@
   let trouble = $state('');
   let copied = $state(false);
 
-  const host = $derived(room !== null && room.you === room.host);
+  const host = $derived(room !== null && isHost(room));
   const spectating = $derived(room !== null && room.you === 0);
   /** Rooms of another version of the game cannot be entered from this one. */
   const open = $derived(hall?.rooms.filter(({ rules }) => rules === RULES_VERSION) ?? []);
@@ -367,13 +368,13 @@
 
     // The one who has opened it says at once whether it is for everybody; a server of before, which
     // tells nothing of that, would hang up on him. Rematch rooms start private by default.
-    if (knocking && heard.shown === false && heard.you === heard.host && shown && autoShow) {
+    if (knocking && heard.shown === false && isHost(heard) && shown && autoShow) {
       link?.say({ t: 'show', shown });
     }
 
     autoShow = true;
 
-    if (prev && prev.you !== prev.host && heard.you === heard.host) {
+    if (prev && !isHost(prev) && isHost(heard)) {
       // Preserve the room's settings when promoted to host so the settings $effect does not
       // overwrite them with this client's old local options.
       Object.assign(options, applySettings(options, heard.settings));
@@ -381,6 +382,10 @@
 
     knocking = false;
     room = heard;
+
+    if (heard.shown) {
+      trouble = '';
+    }
 
     if (prev && heard.seats.length > prev.seats.length) {
       notify('newwarnmessage');
@@ -433,6 +438,10 @@
       }
     } else if (heard.t === 'free') {
       freeOnline = heard.people;
+    } else if (heard.t === 'unlisted') {
+      trouble = m.net_unlisted();
+      // Told anew, the room takes back the tick the player has just set.
+      room = room && { ...room };
     } else if (heard.t === 'invited') {
       if (!room && heard.rules === RULES_VERSION) {
         incomingInvite = heard;
@@ -651,12 +660,7 @@
 
 {#snippet listing(checked: boolean, choose: (now: boolean) => void)}
   <label class="listing">
-    <input
-      type="checkbox"
-      name="shown"
-      {checked}
-      onchange={({ currentTarget }) => choose(currentTarget.checked)}
-    />
+    <input type="checkbox" name="shown" bind:checked={() => checked, choose} />
     {m.net_show()}
   </label>
 {/snippet}
@@ -890,7 +894,7 @@
           <button
             type="button"
             class={room.countdown !== undefined ? '' : 'primary'}
-            disabled={!ready}
+            disabled={!ready && room.countdown === undefined}
             onclick={startOrCancel}
           >
             {room.countdown !== undefined

@@ -718,6 +718,18 @@ try {
   await guest.locator('input[name=chat]').fill('gl hf');
   await guest.getByRole('button', { name: 'Send' }).click();
   await host.getByText('gl hf').waitFor();
+  // The chat follows its last line, however many rows that takes.
+
+  for (const word of ['first', 'second', 'third']) {
+    await guest.locator('input[name=chat]').fill(`${word} `.repeat(30));
+    await guest.getByRole('button', { name: 'Send' }).click();
+    await host.getByText(`${word} ${word}`).waitFor();
+  }
+
+  await host.waitForFunction(() => {
+    const log = document.querySelector('.chat-log');
+    return log.scrollTop > 0 && log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+  });
   // The third can have his line cut.
   const third = await arrive(invitation, () => {
     window.lines = [];

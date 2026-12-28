@@ -602,6 +602,48 @@ test('spectators see live battles and observer chat stays isolated from fighters
   assert.ok(!two.heard.some((m) => m.t === 'chat' && m.text === 'observer whisper'));
 });
 
+test('who takes a seat after watching keeps his ping, and his name when he comes back', async (t) => {
+  const address = await serve(t);
+  const host = await connect(address);
+  host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
+  const { room } = (await host.until(({ t }) => t === 'room')) as { room: string };
+  const watcher = await connect(address);
+  watcher.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Watcher' });
+  // A seat of his own first, so that his ping is measured.
+  watcher.say({ t: 'join', ...hello, kit: kitOf('Watcher', 'rain'), room });
+  await host.until((m) => m.t === 'room' && m.pings?.[2] !== undefined);
+  watcher.say({ t: 'leave' });
+  watcher.say({ t: 'spectate', ...hello, room, name: 'Watcher' });
+  await watcher.until((m) => m.t === 'room' && m.you === 0);
+  host.heard.length = 0;
+  watcher.say({ t: 'role', spectator: false, kit: kitOf('Watcher', 'rain') });
+  await host.until((m) => m.t === 'room' && m.pings?.[2] !== undefined);
+
+  host.say({ t: 'begin' });
+  const { key } = (await watcher.until(({ t }) => t === 'start')) as { key: string };
+  const again = await connect(address);
+  again.say({ t: 'rejoin', ...hello, room, key, tick: 0 });
+  await again.until(({ t }) => t === 'resumed');
+  const looker = await connect(address);
+  looker.say({ t: 'watch', protocol: PROTOCOL_VERSION, name: 'Looker' });
+  const hall = (await looker.until(({ t }) => t === 'hall')) as Extract<
+    ServerMessage,
+    { t: 'hall' }
+  >;
+  assert.ok(hall.people.some(({ name, doing }) => name === 'Watcher' && doing === 'battle'));
+});
+
+test('a host is told when the list has enough rooms from his address', async (t) => {
+  const address = await serve(t);
+
+  for (const listed of [true, true, false]) {
+    const host = await connect(address);
+    host.say({ t: 'open', ...hello, kit: kitOf('Host', 'wind'), settings });
+    host.say({ t: 'show', shown: true });
+    await host.until((m) => (listed ? m.t === 'room' && m.shown === true : m.t === 'unlisted'));
+  }
+});
+
 test('one address holds no more than its share of the connections', async (t) => {
   const address = await serve(t);
   const some = await Promise.all(Array.from({ length: 16 }, () => connect(address)));

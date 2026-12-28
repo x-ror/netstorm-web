@@ -278,6 +278,13 @@ test('countdown ticks down, cancels on changes, and pings throttle small jitter'
   room.setReady(2, false);
   assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, undefined);
 
+  // So does a move to another seat, which may leave everybody in one team.
+  room.startCountdown(1, 2000);
+  room.sit(2, 4);
+  assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, undefined);
+  room.advance(5000);
+  assert.equal(room.begun, false);
+
   // Explicit cancel works, and full countdown starts the battle.
   room.startCountdown(1, 2000);
   assert.equal((last(1) as Extract<ServerMessage, { t: 'room' }>).countdown, 3);

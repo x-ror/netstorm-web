@@ -4,7 +4,7 @@ import { HANDOUTS } from '@netstorm/sim';
 import { sideName } from '../src/render/owner-colours.js';
 import { createNetWorld } from '../src/game/setup.js';
 import { RULES_VERSION } from '@netstorm/sim';
-import { codeOf, fetchSummary, invitedTo, inviteTo, serverOf } from '../src/match/net.js';
+import { codeOf, fetchSummary, invitedTo, inviteTo, isHost, serverOf } from '../src/match/net.js';
 import { applySettings, normalizeOptions, settingsOf } from '../src/game/options.js';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { defs } from './data.js';
@@ -143,4 +143,11 @@ test('fetchSummary counts only rooms matching this RULES_VERSION', async (t) => 
   assert.equal(requested, 'https://example.com/net?summary=1');
   globalThis.fetch = async () => new Response('not found', { status: 404 });
   assert.equal(await fetchSummary('wss://example.com/net'), null);
+});
+
+test('one who only watches is never the host, not even of a room everybody has left', () => {
+  assert.equal(isHost({ you: 2, host: 2 }), true);
+  assert.equal(isHost({ you: 1, host: 2 }), false);
+  assert.equal(isHost({ you: 0, host: 1 }), false);
+  assert.equal(isHost({ you: 0, host: 0 }), false);
 });

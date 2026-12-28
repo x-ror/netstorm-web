@@ -239,6 +239,8 @@ export class Room {
 
     if (member && !this.begun && id >= 1 && id <= MAX_PLAYERS && !this.taken(id)) {
       member.seat = { ...member.seat, id };
+      // The teams go by the seats: the host may have nobody to fight now.
+      this.stopCountdown();
       this.tell();
     }
   }
