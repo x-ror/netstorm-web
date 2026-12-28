@@ -60,6 +60,26 @@ show(
    FROM event WHERE at >= :since AND kind = 'account' GROUP BY 1, 2 ORDER BY 1, 2`,
 );
 show(
+  'Visits of the page, by the screen',
+  `SELECT coalesce(country, '?') AS country, data ->> 'screen' AS screen, count(*) AS visits
+   FROM event WHERE at >= :since AND kind = 'visit' GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 30`,
+);
+show(
+  'What is played, and how it ends',
+  `SELECT data ->> 'mode' AS mode, coalesce(data ->> 'mission', '') AS mission,
+     count(*) FILTER (WHERE kind = 'play') AS begun,
+     count(*) FILTER (WHERE data ->> 'result' = 'won') AS won,
+     count(*) FILTER (WHERE data ->> 'result' = 'lost') AS lost,
+     count(*) FILTER (WHERE data ->> 'result' IN ('left', 'closed')) AS left,
+     round(avg(data ->> 'seconds') FILTER (WHERE kind = 'played') / 60.0, 1) AS minutes
+   FROM event WHERE at >= :since AND kind IN ('play', 'played') GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 60`,
+);
+show(
+  'Errors of the game',
+  `SELECT data ->> 'message' AS message, count(*) AS times, max(${day}) AS last
+   FROM event WHERE at >= :since AND kind = 'error' GROUP BY 1 ORDER BY 2 DESC LIMIT 30`,
+);
+show(
   'Latest events of players',
   `SELECT datetime(at / 1000, 'unixepoch') AS time, kind, session, ip, country, room, name,
      substr(data, 1, 60) AS data
