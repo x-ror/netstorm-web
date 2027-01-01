@@ -1,8 +1,7 @@
 /**
  * What the game tells the server of battles of itself (report.ts of @netstorm/net): that the page was
  * opened, what is played and how it ends, and that the game broke. Nothing of it names the player,
- * and a browser that asks not to be followed tells nothing. Without a server, as on GitHub Pages,
- * nothing is told either.
+ * and a browser that asks not to be followed tells nothing. Builds without a server send no reports.
  */
 import { MAX_ERROR, type Report } from '@netstorm/net';
 

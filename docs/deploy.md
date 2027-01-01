@@ -1,6 +1,6 @@
 # Деплой на власний сервер
 
-Кожен push у `main` збирає клієнт і викладає його на <https://netstorm.x-ror.win> (workflow [deploy.yml](../.github/workflows/deploy.yml)). GitHub Pages (`pages.yml`) працює незалежно від цього.
+Після кожного push у `main` GitHub Actions збирає клієнт і публікує його на <https://netstorm.x-ror.win> через [deploy.yml](../.github/workflows/deploy.yml). [Сервер боїв](#сервер-боїв) оновлюється окремо.
 
 ## Як це влаштовано
 

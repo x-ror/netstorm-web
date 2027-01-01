@@ -11,7 +11,7 @@ export type PageTexts = Record<
   string
 >;
 
-/** The address the game is known by; a copy elsewhere (GitHub Pages) points here too. */
+/** Canonical address for the game, social cards and sitemap. */
 export const SITE = 'https://netstorm.x-ror.win/';
 /** Where index.html has the head of the page put. */
 export const HEAD_MARK = '<!-- head: seo.ts -->';

@@ -254,7 +254,7 @@ const SKY = 'sprites/sky.png';
 const TITLE = 'sprites/title.webp';
 
 export default defineConfig(({ command }) => ({
-  // Relative URLs let the build run from any path, e.g. a GitHub Pages project site.
+  // Relative URLs let the build run from any path.
   base: './',
   publicDir: command === 'build' ? false : 'public',
   plugins: [
