@@ -25,7 +25,7 @@ export function showMenu(
   atlas: Atlas,
   more: Pick<
     MenuProps,
-    'muted' | 'onmovie' | 'server' | 'room' | 'rematch' | 'playSound' | 'onclearroom'
+    'muted' | 'sound' | 'onmovie' | 'server' | 'room' | 'rematch' | 'playSound' | 'onclearroom'
   >,
 ): Promise<Choice> {
   root.hidden = false;

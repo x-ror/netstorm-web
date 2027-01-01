@@ -21,6 +21,7 @@ export type Hotkey =
   | 'transport'
   | 'placed'
   | 'pause'
+  | 'sound'
   | 'again'
   | 'last piece'
   | { piece: number }
@@ -45,6 +46,8 @@ const KEYS: Readonly<Record<string, Hotkey>> = {
   KeyP: 'priest',
   KeyU: 'lost',
   KeyN: 'transport',
+  // Ours: the original has no key for it.
+  KeyM: 'sound',
   KeyD: 'again',
   KeyQ: { piece: 0 },
   KeyW: { piece: 1 },
@@ -72,6 +75,7 @@ const LOOKING: ReadonlySet<Hotkey> = new Set<Hotkey>([
   'priest',
   'lost',
   'pause',
+  'sound',
 ]);
 /** "Cycle through the last five units you've placed." */
 const REMEMBERED = 5;
@@ -101,6 +105,7 @@ export function keyList(): { keys: string; what: string }[] {
     { keys: 'N', what: m.key_transport() },
     { keys: 'Tab', what: m.key_placed() },
     { keys: 'U', what: m.key_lost() },
+    { keys: 'M', what: m.key_sound() },
     { keys: 'Q W A S Z X, 1–6', what: m.key_pieces() },
     { keys: 'R', what: m.key_turn() },
     { keys: 'D', what: m.key_again() },
@@ -168,6 +173,7 @@ export function createHotkeys(options: {
   selected: () => void;
   repaint: () => void;
   togglePause: () => void;
+  toggleSound: () => void;
   toggleChat?: () => void;
   /** Bring up a card, or put it away. */
   toggleCard: (card: 'knowledge' | 'keys') => void;
@@ -233,6 +239,8 @@ export function createHotkeys(options: {
         return options.toggleCard(key);
       case 'pause':
         return options.togglePause();
+      case 'sound':
+        return options.toggleSound();
       case 'again':
         return last ? options.setTool({ kind: 'build', type: last }) : undefined;
       case 'last piece':

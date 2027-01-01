@@ -25,6 +25,7 @@
   import Lobby from './Lobby.svelte';
   import Return from './Return.svelte';
   import UnitIcon from './UnitIcon.svelte';
+  import Volume from './Volume.svelte';
   import { knowledgeOf } from '../game/knowledge.js';
   import { m } from '../paraglide/messages.js';
   import { loadProfile, standingText } from '../game/profile.js';
@@ -39,6 +40,7 @@
     atlas,
     initial,
     muted,
+    sound,
     onmovie,
     onstart,
     server,
@@ -473,6 +475,8 @@
                 <span>English</span>
               </label>
             </div>
+            <h3>{m.hud_sound()}</h3>
+            <Volume {...sound} />
           </div>
         {/if}
       </section>

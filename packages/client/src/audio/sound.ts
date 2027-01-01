@@ -7,6 +7,15 @@
  * of it, and comes from the side it is on; eight at once are heard at most (sound.cpp).
  */
 
+import {
+  CHANNELS,
+  channelsOf,
+  gainOf,
+  type Channel,
+  type VolumeKind,
+  type Volumes,
+} from './volumes.js';
+
 /** data/sounds.json: each sound's file and volume, and the sounds of each unit type. */
 export interface SoundIndex {
   files: Record<string, [path: string, volume: number]>;
@@ -59,6 +68,9 @@ export interface Sounds {
    * stops it. `ended` is told when the track has played to its end; a looping one never ends. */
   music(name: string | null, loop?: boolean, ended?: () => void): void;
   muted: boolean;
+  /** How loud each kind of sound is, as the player has set it. */
+  readonly volumes: Readonly<Volumes>;
+  setVolume(kind: VolumeKind, volume: number): void;
   /** The sounds there are, and those of each unit type. */
   index: SoundIndex;
   /** How loud a sound made at a place is heard, 0 (not at all) to 1; a match sets it from its
@@ -106,10 +118,15 @@ export function unitSound(index: SoundIndex, type: string, what: UnitSound): str
   return index.units[type]?.[what];
 }
 
-export function createSounds(index: SoundIndex): Sounds {
+export function createSounds(index: SoundIndex, initial: Volumes): Sounds {
+  let muted = false;
+  const volumes = { ...initial };
+  const channelOf = channelsOf(index);
+  /** What each kind of sound goes through on its way to the master. */
+  const channels = new Map<Channel, GainNode>();
+  const masterGain = () => (muted ? 0 : gainOf(volumes.master));
   let context: AudioContext | undefined;
   let master: GainNode | undefined;
-  let muted = false;
   const buffers = new Map<string, Promise<AudioBuffer | undefined>>();
   const last = new Map<string, number>();
   let voices = 0;
@@ -131,8 +148,16 @@ export function createSounds(index: SoundIndex): Sounds {
 
     context = new AudioContext();
     master = context.createGain();
-    master.gain.value = muted ? 0 : 1;
+    master.gain.value = masterGain();
     master.connect(context.destination);
+
+    for (const kind of CHANNELS) {
+      const channel = context.createGain();
+      channel.gain.value = gainOf(volumes[kind]);
+      channel.connect(master);
+      channels.set(kind, channel);
+    }
+
     const wake = () => void context?.resume().catch(() => undefined);
 
     for (const kind of ['pointerdown', 'keydown'] as const) {
@@ -185,7 +210,16 @@ export function createSounds(index: SoundIndex): Sounds {
       muted = value;
 
       if (master) {
-        master.gain.value = value ? 0 : 1;
+        master.gain.value = masterGain();
+      }
+    },
+    volumes,
+    setVolume(kind, volume) {
+      volumes[kind] = volume;
+      const node = kind === 'master' ? master : channels.get(kind);
+
+      if (node) {
+        node.gain.value = kind === 'master' ? masterGain() : gainOf(volume);
       }
     },
     index,
@@ -196,7 +230,12 @@ export function createSounds(index: SoundIndex): Sounds {
       const file = name === undefined ? undefined : index.files[name];
       const now = performance.now();
 
-      if (!file || muted || now - (last.get(name!) ?? -Infinity) < MIN_GAP_MS) {
+      // What is turned all the way down takes no voice from what is heard.
+      if (!file || muted || volumes[channelOf(name!)] === 0) {
+        return;
+      }
+
+      if (now - (last.get(name!) ?? -Infinity) < MIN_GAP_MS) {
         return;
       }
 
@@ -212,7 +251,9 @@ export function createSounds(index: SoundIndex): Sounds {
       voices++;
 
       void load(name!).then((buffer) => {
-        if (!buffer || !context || !master || performance.now() - now > LATE_MS) {
+        const channel = channels.get(channelOf(name!));
+
+        if (!buffer || !context || !channel || performance.now() - now > LATE_MS) {
           voices--;
           return;
         }
@@ -223,7 +264,7 @@ export function createSounds(index: SoundIndex): Sounds {
         gain.gain.value = volume;
         const panner = context.createStereoPanner();
         panner.pan.value = pan;
-        source.connect(gain).connect(panner).connect(master);
+        source.connect(gain).connect(panner).connect(channel);
         source.addEventListener('ended', () => voices--);
         source.start();
       });
@@ -239,7 +280,9 @@ export function createSounds(index: SoundIndex): Sounds {
 
       let place = () => {};
       void load(name).then((buffer) => {
-        if (stopped || !buffer || !context || !master) {
+        const channel = channels.get(channelOf(name));
+
+        if (stopped || !buffer || !context || !channel) {
           return;
         }
 
@@ -255,7 +298,7 @@ export function createSounds(index: SoundIndex): Sounds {
         };
         place();
         looping.add(place);
-        source.connect(gain).connect(panner).connect(master);
+        source.connect(gain).connect(panner).connect(channel);
         source.start();
       });
       return () => {
@@ -288,7 +331,9 @@ export function createSounds(index: SoundIndex): Sounds {
       }
 
       void load(WIND).then((buffer) => {
-        if (!buffer || !context || !master || air !== airs) {
+        const channel = channels.get('ambience');
+
+        if (!buffer || !context || !channel || air !== airs) {
           return;
         }
 
@@ -297,7 +342,7 @@ export function createSounds(index: SoundIndex): Sounds {
         wind.loop = true;
         const gain = context.createGain();
         gain.gain.value = file[1];
-        wind.connect(gain).connect(master);
+        wind.connect(gain).connect(channel);
         wind.start();
       });
     },
@@ -313,8 +358,9 @@ export function createSounds(index: SoundIndex): Sounds {
       track?.pause();
       track = undefined;
       const ctx = audio();
+      const channel = channels.get('music');
 
-      if (name === null || !ctx || !master || typeof Audio === 'undefined') {
+      if (name === null || !ctx || !channel || typeof Audio === 'undefined') {
         return;
       }
 
@@ -326,7 +372,7 @@ export function createSounds(index: SoundIndex): Sounds {
           ended?.();
         }
       });
-      ctx.createMediaElementSource(playing).connect(master);
+      ctx.createMediaElementSource(playing).connect(channel);
       track = playing;
       // Until the player has touched the page the browser refuses to play; the first touch does.
       const start = () => {

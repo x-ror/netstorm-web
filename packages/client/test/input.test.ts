@@ -76,6 +76,7 @@ test('the jump keys go through the units and remember the last ones', () => {
   const seen: [number, number][] = [];
   const tools: Tool[] = [];
   let chatted = 0;
+  let silenced = 0;
   const keys = createHotkeys({
     world: world.view(),
     ui,
@@ -85,6 +86,9 @@ test('the jump keys go through the units and remember the last ones', () => {
     selected: () => {},
     repaint: () => {},
     togglePause: () => {},
+    toggleSound: () => {
+      silenced++;
+    },
     toggleChat: () => {
       chatted++;
     },
@@ -154,6 +158,8 @@ test('the jump keys go through the units and remember the last ones', () => {
   assert.equal(ui.seeThrough, true);
   assert.equal(press('F3'), true);
   assert.equal(chatted, 1);
+  assert.equal(press('KeyM'), true);
+  assert.equal(silenced, 1);
 });
 
 test('a finger lays, turns and puts away what is in hand by buttons of its own', () => {

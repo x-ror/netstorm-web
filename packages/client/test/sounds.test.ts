@@ -7,6 +7,7 @@ import { ENEMY, ME } from '../src/game/setup.js';
 import { overlayOf } from '../src/render/animations.js';
 import { struggleOf, type Struggle } from '../src/render/altar-frames.js';
 import type { Gun } from '../src/render/gun-frames.js';
+import { CHANNELS, channelsOf, gainOf, volumesIn } from '../src/audio/volumes.js';
 import { noisesOf } from '../src/audio/noises.js';
 import {
   createSounds,
@@ -160,7 +161,10 @@ test('units sound as their .type files say, and every sound named is shipped', (
 
 test('a far-off sound comes ten seconds into the battle and every two minutes, the thunder with a flash', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const sounds = createSounds(read('../packages/client/public/data/sounds') as SoundIndex);
+  const sounds = createSounds(
+    read('../packages/client/public/data/sounds') as SoundIndex,
+    volumesIn(null),
+  );
   const heard: [string | undefined, number | undefined][] = [];
   let flashes = 0;
   sounds.play = (name, _at, from) => void heard.push([name, from]);
@@ -202,4 +206,36 @@ test('an alarm sounds when units are hit on their home island, at most once in t
   temple.hp -= 10;
   world.tick += 30 * 10;
   assert.equal(alarm(ME), true);
+});
+
+test('every sound goes by its kind, and a slider saved wrong is at its loudest', () => {
+  const index = read('../packages/client/public/data/sounds') as SoundIndex;
+  const channelOf = channelsOf(index);
+  const kinds = Object.keys(index.files).map(channelOf);
+
+  // The music has files of its own; each other kind has sounds to turn down.
+  for (const kind of CHANNELS) {
+    assert.equal(kinds.includes(kind), kind !== 'music', kind);
+  }
+
+  assert.deepEqual(
+    [
+      'golemmove1',
+      'priestpickup',
+      'chainrattle25',
+      'islandunderattack',
+      'button',
+      'whale',
+      'thundercannon',
+      'healcast',
+    ].map(channelOf),
+    ['units', 'units', 'units', 'alerts', 'interface', 'ambience', 'effects', 'effects'],
+  );
+
+  const volumes = volumesIn({ master: 0.5, music: 0, effects: 7, units: 'loud' });
+  assert.deepEqual(
+    [volumes.master, volumes.music, volumes.effects, volumes.units, volumes.alerts],
+    [0.5, 0, 1, 1, 1],
+  );
+  assert.deepEqual([0, 0.5, 1].map(gainOf), [0, 0.25, 1]);
 });

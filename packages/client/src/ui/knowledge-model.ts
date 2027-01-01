@@ -14,6 +14,7 @@ import {
   type Building,
   type Theme,
 } from '@netstorm/sim';
+import type { Volumes } from '../audio/volumes.js';
 import { knowledgeTable } from '../input/hotkeys.js';
 import type { UiState } from '../input/ui-state.js';
 import { m } from '../paraglide/messages.js';
@@ -125,7 +126,9 @@ export type Card =
       }[];
     }
   /** The keys, and what each does (F1). */
-  | { kind: 'keys'; rows: { keys: string; what: string }[] };
+  | { kind: 'keys'; rows: { keys: string; what: string }[] }
+  /** How loud each kind of sound is. */
+  | { kind: 'sound'; volumes: Readonly<Volumes> };
 
 /** The Furies by name, for the sides of a match the computer plays alone. */
 export const FURIES: Record<string, () => string> = {
