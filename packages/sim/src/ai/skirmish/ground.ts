@@ -30,8 +30,6 @@ export function geysersFor(world: WorldView, me: number): View<Geyser>[] {
     .sort((a, b) => distance(a.x, a.y, x, y) - distance(b.x, b.y, x, y) || a.id - b.id);
 }
 
-/** Geysers with stock on the AI's own ground that a transport can walk to from the Temple,
- * nearest to the Temple first. */
 /** Whether one of the four cells beside a thing one cell across is among those reached. */
 export function besideReached(
   world: WorldView,
@@ -43,8 +41,9 @@ export function besideReached(
   );
 }
 
-/** The side's geysers with a walkable cell beside them, nearest the Temple first. `reached` is
- * `walkableFrom(world, me, home)`, found once for the move. */
+/** Geysers with stock and a walkable cell beside them, nearest the Temple first: an enemy's too,
+ * for a transport mines "even if it is in enemy territory" (tell, tip17), but not an ally's
+ * (invented). `reached` is `walkableFrom(world, me, home)`, found once for the move. */
 export function reachableGeysers(
   world: WorldView,
   me: number,
@@ -53,14 +52,15 @@ export function reachableGeysers(
 ): View<Geyser>[] {
   const { x, y } = centre(home);
   return [...world.entities.values()]
-    .filter(
-      (e): e is View<Geyser> =>
-        e.kind === 'geyser'
-        && e.stock > 0
-        // On its own islet the geyser is the side's; on an island it stays nobody's.
-        && (world.owner[world.at(e.x, e.y)] === me || world.owner[world.at(e.x, e.y)] === 0)
-        && besideReached(world, e, reached),
-    )
+    .filter((e): e is View<Geyser> => {
+      if (e.kind !== 'geyser' || e.stock <= 0 || !besideReached(world, e, reached)) {
+        return false;
+      }
+
+      // On an island that is nobody's the geyser is nobody's too.
+      const owner = world.owner[world.at(e.x, e.y)]!;
+      return owner === me || owner === 0 || world.hostile(owner, me);
+    })
     .sort((a, b) => distance(a.x, a.y, x, y) - distance(b.x, b.y, x, y) || a.id - b.id);
 }
 
