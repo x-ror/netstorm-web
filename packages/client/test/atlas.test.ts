@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildAtlas, decodePng, encodePng, pack, type Picture } from '../atlas.js';
+import sharp from 'sharp';
+import { buildAtlas, decodePng, encodeWebp, pack, type Picture } from '../atlas.js';
 
 function picture(width: number, height: number, shade: number): Picture {
   return { width, height, pixels: new Uint8Array(width * height * 4).fill(shade) };
@@ -10,22 +11,26 @@ function picture(width: number, height: number, shade: number): Picture {
 const sprite = (file: string) =>
   decodePng(readFileSync(new URL(`../public/sprites/${file}`, import.meta.url)));
 
-test('a picture survives being written as a PNG and read back', () => {
-  const made = picture(5, 3, 0);
-  made.pixels.set([255, 128, 0, 255, 1, 2, 3, 4], 8);
-  assert.deepEqual(decodePng(encodePng(made)), made);
+const png = ({ width, height, pixels }: Picture) =>
+  sharp(pixels, { raw: { width, height, channels: 4 } })
+    .png()
+    .toBuffer();
 
-  // With more than 256 colours it is written as RGBA, and still read back the same.
-  const rich = picture(300, 1, 255);
-  rich.pixels.forEach((_, i) => {
-    rich.pixels[i] = i % 4 === 3 ? 255 : (i >> 2) % 256;
+test('a picture written as a WebP is read back with every pixel that shows', async () => {
+  // More than 256 colours, some half clear, and one clear pixel at the end.
+  const made = picture(300, 2, 255);
+  made.pixels.forEach((_, i) => {
+    made.pixels[i] = i % 4 === 3 ? 255 - (i % 3) * 100 : (i * 7) % 256;
   });
-  rich.pixels[299 * 4 + 1] = 7;
-  assert.deepEqual(decodePng(encodePng(rich)), rich);
-  // A clear pixel keeps no colour of its own: it comes back clear and black.
-  const clear = picture(2, 1, 0);
-  clear.pixels.set([9, 9, 9, 0], 0);
-  assert.deepEqual([...decodePng(encodePng(clear)).pixels], [0, 0, 0, 0, 0, 0, 0, 0]);
+  made.pixels.fill(0, -4);
+  const back = await sharp(await encodeWebp(made))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert.deepEqual([back.info.width, back.info.height, back.info.channels], [300, 2, 4]);
+  // The clear pixel stays clear; what colour lies under it is nobody's business.
+  assert.equal(back.data.at(-1), 0);
+  assert.deepEqual([...back.data.subarray(0, -4)], [...made.pixels.subarray(0, -4)]);
 });
 
 test('the sprites of both kinds, RGBA and palette, are read alike', () => {
@@ -36,7 +41,7 @@ test('the sprites of both kinds, RGBA and palette, are read alike', () => {
   assert.equal(golem.pixels[(12 * 11 + 5) * 4 + 3], 255);
 });
 
-test('pictures are packed apart from each other and found again by their keys', () => {
+test('pictures are packed apart from each other and found again by their keys', async () => {
   const pictures = [
     picture(4, 2, 10),
     picture(3, 6, 20),
@@ -62,10 +67,10 @@ test('pictures are packed apart from each other and found again by their keys', 
   }
 
   const files = new Map([
-    ['a.png', encodePng(pictures[0]!)],
-    ['b.png', encodePng(pictures[1]!)],
+    ['a.png', await png(pictures[0]!)],
+    ['b.png', await png(pictures[1]!)],
   ]);
-  const { atlas } = buildAtlas(
+  const { atlas } = await buildAtlas(
     new Map([
       ['one', { file: 'a.png' }],
       ['same', { file: 'a.png', offset: [-2, -1] as [number, number] }],
@@ -73,7 +78,7 @@ test('pictures are packed apart from each other and found again by their keys', 
     ]),
     (file) => files.get(file)!,
   );
-  assert.deepEqual(atlas.atlases, ['sprites/atlas-0.png']);
+  assert.deepEqual(atlas.atlases, ['sprites/atlas-0.webp']);
   assert.deepEqual(atlas.frames.one!.slice(3), [4, 2]);
   // Keys that share a file share its place; a hot spot rides along.
   assert.deepEqual(atlas.frames.same, [...atlas.frames.one!, -2, -1]);

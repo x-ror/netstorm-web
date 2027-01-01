@@ -1,11 +1,12 @@
 /**
  * Pack the frames the client draws into a few large pictures, so that it loads those and not
  * thousands of files. Build-time only: used by vite.config.ts for the build and the dev server.
- * PNG is read and written here with node:zlib alone; the sprites are 8-bit RGBA or palette PNGs
- * without interlacing, which is all this reads.
+ * The sprites are 8-bit RGBA or palette PNGs without interlacing, which is all this reads; the
+ * atlases are written as lossless WebP by sharp, which never reaches the player.
  */
 /* biome-ignore-start lint/style/noMagicNumbers: the numbers of the PNG format */
-import { deflateSync, inflateSync } from 'node:zlib';
+import { inflateSync } from 'node:zlib';
+import sharp from 'sharp';
 
 export interface Picture {
   width: number;
@@ -24,26 +25,6 @@ export interface Atlas {
 const SIGNATURE = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const RGBA = 6;
 const PALETTE = 3;
-
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-
-  return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-
-  for (const byte of bytes) {
-    c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
-  }
-
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 /** The Paeth predictor of PNG filter 4. */
 function paeth(a: number, b: number, c: number): number {
@@ -135,87 +116,14 @@ export function decodePng(file: Uint8Array): Picture {
   return { width, height, pixels };
 }
 
-function chunk(name: string, body: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + body.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, body.length);
-  out.set(
-    [...name].map((letter) => letter.charCodeAt(0)),
-    4,
-  );
-  out.set(body, 8);
-  view.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)));
-  return out;
-}
-
-/** The colours of a picture as a palette and an index per pixel, or null for more than 256. Every
- * clear pixel shares one entry, whatever colour it carries. */
-function paletted(pixels: Uint8Array): { colours: number[]; indices: Uint8Array } | null {
-  const colours: number[] = [];
-  const seen = new Map<number, number>();
-  const indices = new Uint8Array(pixels.length / 4);
-
-  for (let i = 0; i < indices.length; i++) {
-    const alpha = pixels[i * 4 + 3]!;
-    const colour =
-      alpha === 0
-        ? 0
-        : ((pixels[i * 4]! << 24) | (pixels[i * 4 + 1]! << 16) | (pixels[i * 4 + 2]! << 8) | alpha)
-          >>> 0;
-    let index = seen.get(colour);
-
-    if (index === undefined) {
-      if (colours.length === 256) {
-        return null;
-      }
-
-      index = colours.push(colour) - 1;
-      seen.set(colour, index);
-    }
-
-    indices[i] = index;
-  }
-
-  return { colours, indices };
-}
-
 /**
- * A PNG of a picture: a palette PNG when it has at most 256 colours, as the original's artwork
- * does, or 8-bit RGBA otherwise. Both decode to the same pixels.
+ * A lossless WebP of a picture, about a fifth smaller than a palette PNG of it. Every pixel that
+ * shows comes back as it was; a clear one may lose the colour it carried.
  */
-export function encodePng({ width, height, pixels }: Picture): Uint8Array {
-  const header = new Uint8Array(13);
-  const view = new DataView(header.buffer);
-  view.setUint32(0, width);
-  view.setUint32(4, height);
-  const palette = paletted(pixels);
-  header.set([8, palette ? PALETTE : RGBA, 0, 0, 0], 8);
-  const stride = width * (palette ? 1 : 4);
-  const rows = palette ? palette.indices : pixels;
-  const raw = new Uint8Array((stride + 1) * height);
-
-  for (let y = 0; y < height; y++) {
-    raw.set(rows.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
-  }
-
-  const extra = palette
-    ? [
-        chunk(
-          'PLTE',
-          Uint8Array.from(
-            palette.colours.flatMap((c) => [c >>> 24, (c >>> 16) & 255, (c >>> 8) & 255]),
-          ),
-        ),
-        chunk('tRNS', Uint8Array.from(palette.colours.map((c) => c & 255))),
-      ]
-    : [];
-  return Buffer.concat([
-    SIGNATURE,
-    chunk('IHDR', header),
-    ...extra,
-    chunk('IDAT', deflateSync(raw, { level: 9 })),
-    chunk('IEND', new Uint8Array(0)),
-  ]);
+export async function encodeWebp({ width, height, pixels }: Picture): Promise<Uint8Array> {
+  return sharp(pixels, { raw: { width, height, channels: 4 } })
+    .webp({ lossless: true, quality: 100 })
+    .toBuffer();
 }
 
 /** Side of an atlas: what any graphics card of the last fifteen years takes as one texture. */
@@ -292,14 +200,15 @@ export function pack(pictures: readonly Picture[]): {
  * picture and, for a frame drawn about its hot spot, where the picture lies from it; `read` loads
  * a file. Keys that share a file share its place.
  */
-export function buildAtlas(
+export async function buildAtlas(
   wanted: ReadonlyMap<string, { file: string; offset?: [number, number] }>,
   read: (file: string) => Uint8Array,
-): { atlas: Atlas; files: Map<string, Uint8Array> } {
+): Promise<{ atlas: Atlas; files: Map<string, Uint8Array> }> {
   const names = [...new Set([...wanted.values()].map((entry) => entry.file))].sort();
   const pictures = names.map((name) => decodePng(read(name)));
   const { atlases, places } = pack(pictures);
-  const files = new Map(atlases.map((sheet, i) => [`sprites/atlas-${i}.png`, encodePng(sheet)]));
+  const sheets = await Promise.all(atlases.map(encodeWebp));
+  const files = new Map(sheets.map((sheet, i) => [`sprites/atlas-${i}.webp`, sheet]));
   const frames: Record<string, number[]> = {};
 
   for (const [key, { file, offset }] of wanted) {
