@@ -2,7 +2,7 @@
 #log {
   position: fixed;
   right: 10px;
-  top: 62px;
+  top: 54px;
   z-index: 2;
   width: 290px;
   max-height: 33vh;
@@ -75,7 +75,7 @@
 }
 #battle-chat {
   position: fixed;
-  left: 282px;
+  left: 272px;
   bottom: 10px;
   z-index: 3;
   width: 320px;
@@ -125,7 +125,9 @@
 @media (max-width: 760px) {
   #panel {
     top: auto;
+    left: 10px;
     right: 10px;
+    bottom: 10px;
     width: auto;
     max-height: 38vh;
   }
@@ -149,7 +151,7 @@
     display: none;
   }
   #log {
-    top: 62px;
+    top: 54px;
     width: 220px;
     max-height: 20vh;
   }
@@ -178,6 +180,10 @@
 }
 /* A phone held upright: the numbers alone, so that the bar's buttons keep their size. */
 @media (max-width: 480px) {
+  /* A phone has no keys to list: the room is for the button that finds the Priest. */
+  .keys-button {
+    display: none;
+  }
   #topbar {
     padding-left: 8px;
   }
@@ -197,9 +203,6 @@
 }
 /* A short window: the left column packs closer so the selected unit's commands stay in view. */
 @media (max-height: 820px) {
-  #panel {
-    gap: 12px;
-  }
   #panel .card {
     padding: 7px 10px 9px;
   }

@@ -10,6 +10,7 @@ import {
   type WorldView,
   type UnitDef,
 } from '@netstorm/sim';
+import type { VolumeKind } from '../audio/volumes.js';
 import { placeable, hasFacing, type Tool, type UiState } from '../input/ui-state.js';
 import { m } from '../paraglide/messages.js';
 import type { Atlas } from '../render/assets.js';
@@ -36,6 +37,7 @@ export interface HudModel {
   /** Every slot of the Production Window, filled or waiting for the Temple's next piece. */
   slots: Slot[];
   hasTemple: boolean;
+  hasPriest: boolean;
   /** No Workshop yet, so the Production Window holds the Golem alone: how to get more is told. */
   hasWorkshop: boolean;
   units: UnitCard[];
@@ -70,6 +72,11 @@ export interface HudActions {
   cancel(): void;
   togglePause(): void;
   toggleSound(): void;
+  /** Bring up the sliders of the sound, or put them away. */
+  soundCard(): void;
+  setVolume(kind: VolumeKind, volume: number): void;
+  /** Select the player's Priest and bring him into view. */
+  findPriest(): void;
   /** Open the card of the keys, or put it away. */
   keys(): void;
   salvageSelected(): void;
@@ -202,6 +209,7 @@ export function hudModel(
       };
     }),
     hasTemple: world.templeOf(me) !== undefined,
+    hasPriest: world.priestOf(me) !== undefined,
     hasWorkshop: world.buildingsOf(me).some((b) => world.defs.get(b.type)?.cls === 'Production'),
     units: unitCards(world, me, ui),
     tool: ui.tool.kind,

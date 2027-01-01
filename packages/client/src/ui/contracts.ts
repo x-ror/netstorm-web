@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 import type { DefTable } from '@netstorm/sim';
 import type { Atlas } from '../render/assets.js';
+import type { VolumeKind, Volumes } from '../audio/volumes.js';
 import type { Level } from './counter.js';
 import type { Chapter } from '../game/campaign-data.js';
 import type { Encyclopedia } from '../game/unit-data.js';
@@ -42,6 +43,12 @@ export type HudExports = {
   /** Append a battle chat line; returns false if the sender is ignored. */
   addChat(line: ChatLine, me: number | null): boolean;
   setChatHistory(lines: ChatLine[], me: number | null): void;
+};
+
+export type VolumeProps = {
+  volumes: Readonly<Volumes>;
+  /** A slider has moved. */
+  onvolume(kind: VolumeKind, volume: number): void;
 };
 
 export type IntroProps = {
@@ -131,6 +138,7 @@ export type MenuProps = {
   onbattle(options: MatchOptions, battle: NetBattle): void;
   /** Whether the player has turned the sound off. */
   muted: boolean;
+  sound: VolumeProps;
   /** The introduction starts or is over: the music of the menu makes room for it. */
   onmovie(playing: boolean): void;
 };

@@ -3,7 +3,17 @@
   let {
     name,
   }: {
-    name: 'storm' | 'energy' | 'clock' | 'pause' | 'play' | 'sound' | 'muted' | 'chat' | 'menu';
+    name:
+      | 'storm'
+      | 'energy'
+      | 'clock'
+      | 'pause'
+      | 'play'
+      | 'sound'
+      | 'muted'
+      | 'chat'
+      | 'priest'
+      | 'menu';
   } = $props();
 </script>
 
@@ -52,6 +62,18 @@
       fill="none"
       stroke="currentColor"
       stroke-width="1.3"
+      stroke-linejoin="round"
+    />
+  {:else if name === 'priest'}
+    <!-- A robed figure with a staff. -->
+    <circle cx="6.5" cy="3.5" r="2" fill="currentColor" />
+    <path d="M6.5 6.2 10 14.5H3Z" fill="currentColor" />
+    <path
+      d="M12.5 3v11.5M11 4.5 12.5 2 14 4.5"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.3"
+      stroke-linecap="round"
       stroke-linejoin="round"
     />
   {:else}

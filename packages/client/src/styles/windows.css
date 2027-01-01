@@ -76,6 +76,31 @@
 .menu-card.keys dd {
   margin: 0;
 }
+/* The sliders of the sound, in the settings and in battle. */
+.volumes {
+  display: grid;
+  gap: 8px;
+  max-width: 460px;
+  margin: 12px 0 18px;
+}
+.volumes label {
+  display: grid;
+  grid-template-columns: 140px 1fr 44px;
+  gap: 12px;
+  align-items: center;
+}
+.volumes .master {
+  padding-bottom: 8px;
+  border-bottom: 1px solid currentcolor;
+  font-weight: 700;
+}
+.volumes input {
+  min-width: 0;
+  accent-color: var(--ink);
+}
+.volumes output {
+  text-align: right;
+}
 .known-row {
   display: grid;
   grid-template-columns: 72px repeat(7, 1fr);

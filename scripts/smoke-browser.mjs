@@ -431,6 +431,24 @@ try {
   await english.getByRole('button', { name: /Skirmish/ }).click();
   await english.getByRole('button', { name: 'Start' }).click();
   await english.waitForFunction(() => window.ns?.world.tick > 0);
+  // The button of the top bar finds the Priest.
+  await english.getByRole('button', { name: 'Find your Priest' }).click();
+  await english.waitForFunction(() => {
+    const { world, ui } = window.ns;
+    return ui.selected === world.priestOf(1).id;
+  });
+  // A slider of the sound is remembered, and M turns the sound off.
+  await english.getByRole('button', { name: 'Sound', exact: true }).click();
+  await english.getByRole('slider', { name: 'Music' }).fill('40');
+  await english.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
+  await english.keyboard.press('m');
+  assert.deepEqual(
+    await english.evaluate(() => [
+      JSON.parse(localStorage.getItem('netstorm.volumes')).music,
+      window.ns.ui.muted,
+    ]),
+    [0.4, true],
+  );
   // The drawing outlives the Upgrades of a Workshop. The picture of one is made for it and goes when
   // it is over, while the picture over the Workshop, its falling water, stays.
   await english.evaluate(() => {

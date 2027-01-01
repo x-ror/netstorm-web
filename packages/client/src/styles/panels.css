@@ -1,5 +1,5 @@
-/* --- the panels around the map. The top strip is the chart's title band, a warm front
- * along its foot. */
+/* --- the panels around the map. The top strip is the chart's title band, and the
+ * blocks of the left column hang from it as one sheet. */
 #topbar {
   position: fixed;
   left: 0;
@@ -15,16 +15,6 @@
   background: var(--isobars), var(--paper);
   box-shadow: var(--shadow);
   white-space: nowrap;
-}
-#topbar::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -7px;
-  height: 7px;
-  background: var(--warm-front) 0 0 / 22px 7px repeat-x;
-  pointer-events: none;
 }
 #topbar svg {
   width: 16px;
@@ -155,20 +145,25 @@
 }
 #panel {
   position: fixed;
-  left: 10px;
-  top: 62px;
-  bottom: 10px;
+  left: 0;
+  top: 44px;
   z-index: 2;
   width: 262px;
+  max-height: calc(100% - 44px);
   display: flex;
   flex-direction: column;
-  gap: 20px;
   overflow: auto;
-  padding-top: 8px;
-  margin-top: -8px;
+  box-shadow: var(--shadow);
 }
 #panel .card {
+  flex: none;
   padding: 9px 11px 11px;
+  border-top: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#panel .card + .card {
+  border-top: 1px solid var(--rule);
 }
 #panel h3 {
   display: flex;

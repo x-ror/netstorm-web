@@ -8,6 +8,7 @@ import type { Maps, Mission } from './game/game-data.js';
 import { loadCode, syncAccount } from './game/account.js';
 import { errorText, report, reportTo } from './game/report.js';
 import { showMenu } from './ui/menu.js';
+import { loadVolumes, saveVolumes, type VolumeKind } from './audio/volumes.js';
 import { createSounds, type SoundIndex } from './audio/sound.js';
 import { runMatch } from './match/match.js';
 import { invitedTo, serverOf, type Rematch } from './match/net.js';
@@ -49,7 +50,7 @@ async function main() {
     missions,
     textures: await loadTextures(manifest),
     atlas: manifest,
-    sounds: createSounds(soundIndex),
+    sounds: createSounds(soundIndex, loadVolumes()),
   };
   keepForOffline();
   // "button.wav" on the buttons of menus and panels; a piece or a unit taken in hand has a sound of
@@ -84,6 +85,13 @@ async function main() {
     play();
     return showMenu(menu, texts, { en: campaign, uk: campaignUk }, data.defs, data.atlas, {
       muted: data.sounds.muted,
+      sound: {
+        volumes: data.sounds.volumes,
+        onvolume: (kind: VolumeKind, volume: number) => {
+          data.sounds.setVolume(kind, volume);
+          saveVolumes(data.sounds.volumes);
+        },
+      },
       onmovie: (playing) => (playing ? data.sounds.music(null) : play()),
       server,
       room,

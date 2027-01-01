@@ -26,6 +26,7 @@ import { createHud } from '../ui/hud.js';
 import { paintSides, type Atlas } from '../render/assets.js';
 import { COLOUR_NAMES, colourOf } from '../render/owner-colours.js';
 import type { Sounds } from '../audio/sound.js';
+import { saveVolumes } from '../audio/volumes.js';
 import { BattleSounds } from '../audio/battle-sounds.js';
 import { createMinimap } from '../render/minimap.js';
 import { m } from '../paraglide/messages.js';
@@ -236,6 +237,12 @@ export async function runMatch(
 
     controls.setTool(tool);
   };
+  const toggleSound = () => {
+    ui.muted = !ui.muted;
+    data.sounds.muted = ui.muted;
+    data.sounds.ambience(true); // start the wind again, or still it
+    hud.render();
+  };
   const toggleCard = (card: 'knowledge' | 'keys') =>
     hud.toggleCard(
       card === 'keys'
@@ -252,12 +259,13 @@ export async function runMatch(
       lay: () => controls.lay(),
       cancel: () => controls.cancel(),
       togglePause,
-      toggleSound: () => {
-        ui.muted = !ui.muted;
-        data.sounds.muted = ui.muted;
-        data.sounds.ambience(true); // start the wind again, or still it
-        hud.render();
+      toggleSound,
+      soundCard: () => hud.toggleCard({ kind: 'sound', volumes: data.sounds.volumes }),
+      setVolume: (kind, volume) => {
+        data.sounds.setVolume(kind, volume);
+        saveVolumes(data.sounds.volumes);
       },
+      findPriest: () => hotkeys.findPriest(),
       salvageSelected: () => controls.salvageSelected(),
       produceSelected: (type) => controls.produceSelected(type),
       upgradeSelected: () => controls.upgradeSelected(),
@@ -397,6 +405,7 @@ export async function runMatch(
       }
     },
     toggleCard,
+    toggleSound,
   });
   const minimapCanvas = document.createElement('canvas');
   minimapCanvas.id = 'minimap';

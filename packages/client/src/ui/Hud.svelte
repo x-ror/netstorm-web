@@ -10,6 +10,7 @@
   import Glyph from './Glyph.svelte';
   import Planks from './Planks.svelte';
   import UnitIcon from './UnitIcon.svelte';
+  import Volume from './Volume.svelte';
   import { m } from '../paraglide/messages.js';
 
   let { atlas, encyclopedia, actions }: HudProps = $props();
@@ -20,6 +21,11 @@
   const PER_CENT = 100;
   const EDGE = 8; // pixels the menu keeps from the sides of the window
   const MAX_BATTLE_CHAT = 100;
+  const CARDS: Record<Card['kind'], { style: string; title: () => string }> = {
+    keys: { style: 'keys', title: m.hud_keys },
+    sound: { style: 'sound', title: m.hud_sound },
+    knowledge: { style: 'known', title: m.menu_knowledge },
+  };
   /** Actions that destroy what they act on: kept apart at the foot of the menu. */
   const DESTRUCTIVE: ReadonlySet<SelectedAction['kind']> = new Set(['salvage', 'meltdown']);
 
@@ -328,6 +334,15 @@
       </button>
     {/if}
     <span class="sep"></span>
+    <button
+      class="icon-button"
+      aria-label={m.hud_find_priest()}
+      title="{m.hud_find_priest()} (P)"
+      disabled={!model.hasPriest}
+      onclick={actions.findPriest}
+    >
+      <Glyph name="priest" />
+    </button>
     {#if model.online && model.canChat}
       <button
         class={['icon-button', 'chat-button', { on: chatOpen, unread: chatUnread > 0 }]}
@@ -354,13 +369,13 @@
     <button
       class="icon-button"
       aria-label={m.hud_sound()}
-      title={model.muted ? m.hud_sound_on() : m.hud_sound_off()}
-      onclick={actions.toggleSound}
+      title={m.hud_sound()}
+      onclick={actions.soundCard}
     >
       <Glyph name={model.muted ? 'muted' : 'sound'} />
     </button>
     <button
-      class="icon-button"
+      class="icon-button keys-button"
       aria-label={m.hud_keys()}
       title="{m.hud_keys()} (F1)"
       onclick={actions.keys}
@@ -733,9 +748,9 @@
 {#if card}
   <div id="overlay">
     <div
-      class={['menu-card', card.kind === 'keys' ? 'keys' : 'known']}
+      class={['menu-card', CARDS[card.kind].style]}
       role="dialog"
-      aria-label={card.kind === 'keys' ? m.hud_keys() : m.menu_knowledge()}
+      aria-label={CARDS[card.kind].title()}
     >
       {#if card.kind === 'keys'}
         <h2>{m.hud_keys()}</h2>
@@ -745,6 +760,12 @@
             <dd>{row.what}</dd>
           {/each}
         </dl>
+      {:else if card.kind === 'sound'}
+        <h2>{m.hud_sound()}</h2>
+        <button aria-pressed={model?.muted} onclick={actions.toggleSound}>
+          {model?.muted ? m.hud_sound_on() : m.hud_sound_off()} <kbd>M</kbd>
+        </button>
+        <Volume volumes={card.volumes} onvolume={actions.setVolume} />
       {:else if reading}
         <h2>
           {#if !encyclopedia[reading.id]?.title}
