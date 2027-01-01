@@ -1,103 +1,99 @@
-# Комп'ютерний суперник оригіналу
+# Mission AI
 
-Прочитано з коду `netstorm.game` 10.82 (`ai.cpp`, `FUN_00404c00`–`FUN_00411f00`) і звірено зі станом ШІ в запущеній грі: The War Begins!, Fragile Fortune, Save The Island!, Thundering Power!. У нас це [original.ts](../packages/sim/src/ai/original.ts); він грає за всі комп'ютерні сторони місій. У сутичці грає наш власний ШІ (`ai.ts`, [ai-design.md](ai-design.md)).
+A computer player in a mission can sit on thousands of Storm Power while a single cannon wears down the player’s Temple. In *Fragile Fortune*, that happened in both the original and the browser game. The opponent had money but no usable straight bridge ends. Before treating a pause as a bug, check the mission settings, the move clock and the available sites.
 
-Чому в місіях саме він: заголовки місій (`aiAbility`, `aiGeyserAttachments` та інші) вмикають і вимикають частини саме цього ШІ, а Easy, Normal і Hard відрізняються його темпом (`aiTimeBetweenMoves`), кількістю транспортів і гейзерів та стартовими грошима. Складність кожної місії розрахована на нього.
+[Mission AI](../packages/sim/src/ai/original.ts) follows the behavior of NetStorm 10.82. The original mission designers tuned their scenarios around that opponent. Skirmishes use a [separate planner](../packages/sim/src/ai/skirmish/turn.ts). The observations below come from the original `ai.cpp` routines (`FUN_00404c00` through `FUN_00411f00`) and comparisons with the running game.
 
-## Хід
+## Read the mission header
 
-ШІ робить **одну** дію, першу можливу з цього списку, відпочиває `aiTimeBetweenMoves` секунд (без ключа — 3) і береться за наступну. Поки робити нічого, він пробує далі без перерви:
+Common `ai…` values apply to all computer sides. An `aiN…` entry overrides a value for side N. Difficulty can change the opening balance, pace and goals even when two missions use the same map.
 
-| № | Дія | Коли | Код |
-| --- | --- | --- | --- |
-| 1 | Купити транспорт | транспортів менше за `aiCollectors` (без ключа — 3), а поки не приєднано жодного гейзера — менше одного; літуна — також щоб забрати впалого ворожого жерця, і тоді навіть у борг. Golem — лише коли інших транспортів не знає; літун у жеребі має дві частки | `buyCollector` |
-| 2 | Заповнити слот Майстерні наступним відомим юнітом; Майстерню, що заповнилася раніше, ніж отримала все, що може виробляти, — покращити | апгрейд — коли транспортів досить і є 800 Storm Power, навіть якщо юніта вже взяла інша Майстерня | `FUN_0040b450` |
-| 3 | Послати жерця будувати; ходом є не наказ, а закладена будівля | див. «Жрець» | `FUN_0040d840` |
-| 4 | Поставити юніта | див. «Юніти» | `FUN_0040edf0` |
-| 5 | Покласти сегмент мосту | див. «Міст»; лише коли у вікні повна рука (6) | `FUN_00410cf0` |
+| Setting | Meaning |
+| --- | --- |
+| `aiTimeBetweenMoves` | Seconds after a successful move, normally 3 when absent |
+| `aiCollectors` | Desired transports, normally 3. Before the first geyser connection, the normal target is one |
+| `aiGeyserAttachments` | Geyser connections to seek before the enemy, normally 1 |
+| `aiMoneyRechargeRate` | Storm Power per second below the income ceiling |
+| `aiNEnemy` | Preferred opponent of side N |
+| `aiAbility` | Individual switches for collection, building, capture, targeting and sacrifice |
+| `aiBridgeDrawRate` and `aiStuffRefreshRate` | Delay before the next bridge piece and next unit of a type |
+| `aiSalvageChance` | The original mission opponent does not salvage |
+| `aiColor` | Ignored by the web client |
 
-Накази транспортам (`FUN_0040e000`) ходу не коштують, але їхня черга остання, і лише поки хід не зроблено: щойно ШІ купив транспорт, заповнив слот чи почав апгрейд, годинник іде знову, і транспорти чекають. Тому в Breaking Through! вороже поповнення перших п'яти слотів тримає їх 16 с (бачено в грі), а тоді повітряна куля одразу летить по впалого жерця гравця. Так само чекають вони, коли ставиться юніт: у Guard My Back ворог дві хвилини поспіль ставив Whirlibase, і весь цей час не прийшов жоден кристал. Сегмент мосту оригінал добирає багато кадрів, і транспорти тим часом дістають накази.
+In *Vicious* and *Surrounded!* the player starts with a Priest alone. Enemy sides wait without earning income until the first Temple **finishes**. They wake together and stay awake if that Temple later falls (`FUN_0040c040`).
 
-**Місце для юніта** він шукає, обходячи все поле по 1800 клітинок за кадр (`FUN_0040ab90`), для одного типу в одному повороті: 0,3–0,6 с (виміряно в грі). Шукає він, поки відпочиває, тож на хід припадає одна така спроба. Не знайшлося місця — черга наступного типу чи повороту, а хід тим часом забирає міст, якщо йому є куди рости. Тому юніти з'являються рідко, і то ходом, то двома пізніше за міст. Коли моста немає куди класти, він перебирає типи один за одним, по два на секунду. Блукання й сухе місце мають власний годинник, на пів секунди довший (`FUN_00408610`).
+## One move at a time
 
-Без Храму ШІ лише посилає жерця збудувати новий.
+The opponent takes the first available action below and restarts its clock. If no action succeeds, it keeps looking. When it has lost its own Temple, rebuilding takes precedence.
 
-**Початок** (`FUN_0040c040`). ШІ спить, доки його ворог не має свого острова: не робить нічого, і гроші йому не йдуть. У Vicious і Surrounded! гравець починає з самим лише жерцем, тож має скільки завгодно часу на перший Храм. Прокидаються всі сторони водночас і саме тоді, коли Храм добудовано, а не закладено: у Surrounded! за 180 с не ворухнувся ніхто, а щойно Храм став, три сторони тієї ж миті купили по Golem (бачено в грі). Далі ШІ вже не засинає, навіть якщо Храм зруйновано.
-
-## Гроші
-
-- Поки не стоять усі потрібні Майстерні, юніта ставить і мостом «блукає» лише тоді, коли має ціну найдорожчого відомого юніта **плюс 800**. Коли Майстерні стоять, ставить усе, на що вистачає.
-- `aiMoneyRechargeRate` додає щосекунди, поки Storm Power менше за ціну найдорожчого відомого **плюс 1800** (`FUN_0040b6f0`).
-- У місії, поки транспорт несе жерця цієї сторони або її ворога, Storm Power одразу доповнюється до тієї самої межі (`FUN_0040b680`).
-- Наказ будувати не питає в ШІ ні ціни, ні готовності типу (`FUN_00408740`): усе це він рахує сам перед наказом. Не рахує лише раз — коли купує літуна по впалого ворожого жерця. У The Noose він мав 300 Storm Power, купив повітряну кулю за 1000 і лишився з −700, а куля за 16 с підібрала жерця (бачено в грі).
-- Апгрейд Майстерні коштує ШІ двічі: ціна знімається на початку й ще раз наприкінці, навіть у мінус (бачено в Save The Island! і Thundering Power!; чому, у коді не знайдено). Гравець платить раз (перевірено в Dissolved Alliance!).
-- Тип, який щойно поставив, ШІ має знову вже за 1 с (`aiStuffRefreshRate`), а не за 8 с, як гравець. Сегмент мосту приходить раз на 1 с (`aiBridgeDrawRate`).
-- У місіях ШІ нічого не розбирає: `aiSalvageChance` діє лише поза ними.
-
-## Міст
-
-Мета мосту (`FUN_0040b7a0`), перша придатна:
-
-1. **Гейзер**, поки приєднаних менше за `aiGeyserAttachments` (без ключа — 1). З 12 000 Storm Power іде на ворога без огляду на гейзери.
-2. **Острів ворога**, доки туди не приєднано (`!ATTACH_TO_ENEMY_ISLAND` забороняє).
-3. **Сухе місце** — точка, де юніта можна було б поставити, якби вистачало енергії.
-4. **Блукання**: сегмент біля власних будівель без мети, коли є запас грошей. Таких сегментів 3 на старті й ще по 3 за кожен Храм, Майстерню, генератор чи Outpost.
-5. Інакше наступний **гейзер**.
-
-Гейзер обирає найближчий до свого Храму. Якщо жоден сегмент не лягає, гейзер відкладає на 140 с.
-
-Як кладе (`FUN_004101d0`, `FUN_00407ab0`, `FUN_00407430`): від голови мосту спіраллю шукає до п'яти вільних кінців; для кожного сегмента, повороту й кінця рахує кроки від дальшого кінця до мети; кінець, що дивиться вбік, +4 (але не менше 6), назад — не годиться. Найменше число виграє, рівні — жереб. Дальший кінець стає новою головою.
-
-## Юніти
-
-Місце для юніта — кінець **прямого** сегмента мосту, за яким три вільні клітинки (`FUN_0040aa40`), а коли всі Майстерні вже стоять — ще й будь-яка земля, приєднана до Храму: своя або союзника. Поки жрець іде будувати, юнітів не ставить. ШІ йде по колу своїх типів, пробує кожен у чотирьох поворотах і ставить перший, для якого є місце з ненульовою вартістю, на випадкове з найкращих (`FUN_0040ab90`).
-
-- **Стрілець** вартий того, у що стрілятиме (`FUN_0040a0b0`): Храм, Майстерня, генератор, Вівтар, повітряна база, транспорт із бранцем — сотні й тисячі, решта — одиниці. Той, хто вже стріляв по його будівлях, дорожчає. Якщо ціль, для якої ставив останнього юніта, ще стоїть, +50 (`!CONCENTRATE_FIRE` вимикає).
-- **Генератор** — біля сухого місця, до 22 клітинок по осі (`FUN_00409f80`). Немає сухого місця — ШІ вигадує одну з восьми точок навколо обох островів (`FUN_0040b1b0`, `!ENCIRCLE_ENEMY_ISLAND` вимикає).
-- **Блокер** — там, куди б'є ворожа зброя, якої ніхто ще не заступає (`FUN_0040a360`).
-- **Повторення:** вдалий тип і поворот ставить знову з імовірністю 0,3, а проти того, хто бив по його будівлях, 0,8 (`FUN_0040aeb0`, `!REPEAT_SUCCESSFUL_DROPS` вимикає).
-
-Поки обраний тип не готовий, ШІ чекає саме на нього, а міст росте далі; коли на юніта з місцем бракує грошей, переходить до наступного типу.
-
-## Жрець
-
-Поранений іде до Храму. Далі, за порядком (`FUN_00409c30`, `FUN_0040d840`):
-
-1. **Вівтар**, щойно транспорт несе ворожого жерця. Коли бранця прикуто, іде до жертви (`!SACRIFICE_ENEMY_PRIEST` забороняє).
-2. **Храм**, якщо його немає.
-3. **Майстерні**: по одній на кожні п'ять відомих юнітів Фурії, дешевші першими. Місце — на своєму острові найдалі від ворожого Храму (`FUN_00406f00`).
-4. Носить кристали, поки транспортів бракує (`!USE_PRIEST_TO_COLLECT` забороняє).
-5. Іде додому.
-
-Поставивши будівлю, жрець 10 с не береться за наступну. На ворожий вогонь він не зважає.
-
-## Транспорти
-
-- Транспорт комп'ютера сам не ходить туди й назад, як транспорт гравця: взявши кристал, він стоїть біля гейзера, доки ШІ не пошле його додому, а здавши — біля Храму, доки не пошле знов (`FUN_00404e10` у `FUN_0042ba90`). Накази ж приходять лише між ходами. У Master of Whirligigs (хід раз на 6 с) гейзер стоїть упритул до Храму, а кристал приходить раз на 12–24 с.
-- По впалого ворожого жерця йдуть щонайбільше двоє, літун — один. Після втрати носія нового шле за 30 с (`!CAPTURE_ENEMY_PRIEST` забороняє).
-- Гейзер, дорогою до якого загинув транспорт, більше не використовує (`!STOP_COLLECTING_FROM_DANGEROUS_GEYSERS` вимикає).
-
-## Звірка з грою
-
-Гравець бездіяльний, та сама карта, перші хвилини. Збігаються темп, порядок цілей і здебільшого самі клітинки мосту:
-
-| Місія | Оригінал | У нас |
+| Priority | Action | Original routine |
 | --- | --- | --- |
-| The War Begins! | сегмент кожні 6 с, острів гравця приєднано до 15-ї секунди, далі гейзери на схід, північ і південний захід | те саме; приєднано до 18-ї |
-| Save The Island! | два слоти, апгрейд, Sun Workshop, мости до гейзерів 93,94 · 132,105 · 124,87 | те саме, ті самі клітинки |
-| Thundering Power! | транспорти, перші мости 143,157 · 112,122 · 150,135 · 98,133 · 156,133; генератор на 122,118, Whirlibase і Man o'War Pool на своєму острові (110,127 · 104,138 · 108,137) | ті самі мости у трохи іншому порядку; генератор там само, бази поруч (101,135 · 106,138 · 108,135) |
-| Guard My Back | п'ять слотів, апгрейд на 20-й секунді, мости 126,99 · 126,98 · 136,9x, два Golem; будівель на 1, 30, 60, 120, 180-й секунді: 13, 13, 16, 22, 30 і 15, 15, 18, 31, 37 | той самий порядок, ті самі перші мости; 13, 13, 17, 23, 28 і 15, 15, 18, 30, 38 |
-| Breaking Through! | будівель 41, 41, 42, 46, 50; Храм гравця за 200 с стоїть | 41, 41, 42, 45, 51; стоїть |
-| Enemy Territory, сторона 3 | будівель 39, 40, 42, 43, 43 | 40, 41, 42, 42, 42 |
-| Master of Whirligigs | будівель 9, 9, 11, 16, 18 | 9, 10, 13, 16, 18 |
-| Vicious, Surrounded! | доки гравець без Храму, вороги стоять, і гроші в них не міняються | так само |
-| Run for It! | будівель 11, 11, 12, 16, 19 | 11, 11, 13, 18, 21 |
-| Dissolved Alliance! | Храм гравця падає на 182-й секунді | на 179-й |
-| Fragile Fortune | приєднує острів гравця, ставить Sun Archer і два генератори, далі стоїть із 6000+ Storm Power; одна гармата за 8–9 хвилин нищить Храм | те саме, Храм падає на 458-й секунді |
+| 1 | Buy a transport. Prefer known alternatives to the Golem and give flying transports twice the weight. A fallen enemy Priest can trigger an emergency purchase. | `buyCollector` |
+| 2 | Fill a Workshop slot or upgrade a full Workshop that still has types to produce. The upgrade check requires enough carriers and 800 Storm Power. | `FUN_0040b450` |
+| 3 | Put the Priest to work. The start of construction counts as the move, so time spent walking matters. | `FUN_0040d840` |
+| 4 | Place a unit at a site found by the current search. | `FUN_0040edf0` |
+| 5 | Lay a bridge piece from a full hand of six. | `FUN_00410cf0` |
 
-Що ШІ часом стоїть із грошима, — не наша помилка: він так грає і в оригіналі, коли на його мостах немає прямих кінців із вільним місцем.
+[Transport orders](../packages/sim/src/ai/original/carriers.ts) cost no move, but they come last (`FUN_0040e000`). A purchase, slot assignment or placement can therefore leave carriers waiting. In *Breaking Through!* filling the opening slots delayed the first rescue flight by 16 seconds. In *Guard My Back*, repeated Whirlibase placements delayed deliveries for about two minutes.
 
-## Відмінності
+The original searches roughly 1,800 cells per frame for one unit type and facing (`FUN_0040ab90`). A pass took 0.3–0.6 seconds in the measured games. The browser implementation models the search delay in ticks and does the calculation in a worker. It can lay a bridge while the next type or facing is still under consideration.
 
-- Випадковість своя (`AiMemory.rng`), тож збігається поведінка, а не кожна клітинка.
-- Поза місіями код робить ще дещо (розбирає юнітів, будує Outpost, інакше вибирає місце для Майстерні); цього не перенесено.
+## Spending and income
+
+- Until the required Workshops are in place, unit placement and exploratory bridging reserve the price of the most expensive known unit plus 800 Storm Power.
+- Passive income stops at the price of the most expensive known unit plus 1,800 (`FUN_0040b6f0`). During a mission, a carrier holding this side’s Priest or its enemy’s Priest can trigger an immediate top-up to that ceiling (`FUN_0040b680`).
+- An emergency flying transport can take the balance below zero. In *The Noose*, a side with 300 bought a balloon for 1,000 and collected the fallen Priest 16 seconds later.
+- The original charged the computer twice for a Workshop upgrade in *Save The Island!* and *Thundering Power!*, once at each end. A human player paid once in *Dissolved Alliance!*. The observation is stronger than the explanation, which remains uncertain.
+- Typical mission settings replenish a bridge slot and refresh a unit type in one second each. A player’s usual unit cooldown is eight seconds.
+
+## Bridge targets
+
+[Bridge selection](../packages/sim/src/ai/original/bridges.ts) follows `FUN_0040b7a0`. The first applicable goal wins.
+
+1. Connect the nearest geyser to the Temple until the attachment target is met. At 12,000 Storm Power, the opponent can skip directly to the enemy.
+2. Connect the enemy island unless `!ATTACH_TO_ENEMY_ISLAND` forbids it.
+3. Approach a promising weapon site that lacks energy.
+4. If the reserve allows it, explore near existing buildings. The allowance starts at three pieces and grows by three per Temple, Workshop, Generator or Outpost.
+5. Try another geyser. A geyser that cannot be approached with the available pieces is set aside for 140 seconds.
+
+The search spirals from the bridge head and considers up to five open ends. For each piece, rotation and attachment, it scores the far end by distance to the goal. A sideways end adds four with a minimum score of six. Backward ends are discarded. The lowest score wins, ties use seeded randomness and the winning end becomes the next head (`FUN_004101d0`, `FUN_00407ab0`, `FUN_00407430`).
+
+## Units and facing
+
+[Placement](../packages/sim/src/ai/original/units.ts) starts at straight ends with three clear cells ahead. Once the required Workshops stand, the opponent also considers connected friendly and allied ground. It suspends placement while the Priest is walking to a construction site.
+
+The search cycles through types and four facings. It takes the first combination with a positive score and chooses among its best sites. A cooldown can make the opponent wait for the selected type. An unaffordable type sends it on to the next one.
+
+- **Weapons** favor valuable structures, air bases and carriers with captives. An attacker that has damaged the base gets extra weight. An existing focus target receives another 50 unless `!CONCENTRATE_FIRE` is set (`FUN_0040a0b0`).
+- **Generators** favor a site short of energy within 22 cells along an axis. The fallback considers eight positions around the islands unless `!ENCIRCLE_ENEMY_ISLAND` is set (`FUN_00409f80`, `FUN_0040b1b0`).
+- **Blockers** intercept an uncovered enemy firing line (`FUN_0040a360`).
+- **Repeat placement** reuses a successful type and facing with probability 0.3, rising to 0.8 against an attacker that hit the base. `!REPEAT_SUCCESSFUL_DROPS` disables this (`FUN_0040aeb0`).
+
+## Priest and transports
+
+A wounded [Priest](../packages/sim/src/ai/original/priest.ts) heads for the Temple. With a captive en route, the Priest builds an Altar and performs the sacrifice once the captive is chained, unless `!SACRIFICE_ENEMY_PRIEST` forbids it. The next priorities are the Temple, Workshops, collection and returning home. Construction starts are at least ten seconds apart.
+
+The opponent plans one Workshop per five known units of a Fury, cheapest first. It favors home ground far from the enemy Temple (`FUN_00406f00`). A Priest can help collect crystals when carriers are scarce unless `!USE_PRIEST_TO_COLLECT` is set.
+
+Mission transports wait for orders at each end of a delivery. In *Master of Whirligigs*, a six-second move interval produced deliveries 12–24 seconds apart despite the short route. `!COLLECT_STORM_POWER` disables collection. Losing a carrier on the way to a geyser can disqualify that geyser unless `!STOP_COLLECTING_FROM_DANGEROUS_GEYSERS` is set.
+
+Up to two ground carriers or one flyer pursue a fallen enemy Priest. A lost carrier delays the next attempt by 30 seconds. `!CAPTURE_ENEMY_PRIEST` suppresses attempts entirely.
+
+## Regression examples
+
+Run the same mission with an idle human player. Compare the opening sequence, targets and timing before comparing individual cells. The computer has its own seeded random stream, so tied choices can differ.
+
+| Mission | Original observation | Browser observation |
+| --- | --- | --- |
+| The War Begins! | A piece every 6 s, connected by 15 s | Same pace, connected by 18 s |
+| Save The Island! | Two slots, upgrade, Sun Workshop, then geysers at (93,94), (132,105), (124,87) | Same order and cells |
+| Thundering Power! | Five opening bridges, Generator at (122,118) | Same bridges in a different order, same Generator site |
+| Guard My Back | First side had 13, 13, 16, 22, 30 buildings | 13, 13, 17, 23, 28 |
+| Breaking Through! | 41, 41, 42, 46, 50 buildings | 41, 41, 42, 45, 51 |
+| Enemy Territory, side 3 | 39, 40, 42, 43, 43 buildings | 40, 41, 42, 42, 42 |
+| Master of Whirligigs | 9, 9, 11, 16, 18 buildings | 9, 10, 13, 16, 18 |
+| Run for It! | 11, 11, 12, 16, 19 buildings | 11, 11, 13, 18, 21 |
+| Dissolved Alliance! | Temple fell at 182 s | Temple fell at 179 s |
+| Fragile Fortune | Temple fell after 8–9 minutes | Temple fell at 458 s |
+
+Building counts were sampled at 1, 30, 60, 120 and 180 seconds. Use these historical comparisons to spot changes in pacing. Individual runs can vary. See the [mission AI tests](../packages/sim/test/original-ai.test.ts) for executable expectations. The original’s non-mission routines for salvage, Outposts and Workshop placement fall outside this opponent’s scope.

@@ -1,5 +1,5 @@
 /** Missions built from the original's maps: the islands, bridges and units a .fort file holds
- * (read into data/maps.json by scripts/fort-maps.py). See "Карти місій" in docs/game-rules.md. */
+ * (read into data/maps.json by scripts/fort-maps.py). See "Mission maps" in docs/game-rules.md. */
 import { OUTPOST } from './unit-types.js';
 import { GEYSER_ISLAND_SIZE, RESIDENCE_FOOT, World } from './world.js';
 import type { DefTable, Theme, UnitDef } from './defs.js';

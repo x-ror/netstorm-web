@@ -1,24 +1,10 @@
 /**
- * NetStorm simulation core — deterministic, fixed-tick, engine-agnostic.
+ * The deterministic, fixed-tick simulation. World owns the map, entities and command order.
+ * Rules live in rules/. See docs/game-rules.md for sources and differences from the original.
  *
- * Rules reproduced from the original (see project doc "Ядро механіки"):
- *  - the world is a 256×256 cell grid of sky; players own islands; everything else is reached by bridges
- *  - the temple hands out the original's bridge pieces, drawn by weight; a piece may only be dropped on sky cells
- *    touching the player's own island or bridges
- *  - combat units are buildings: placed on own island/bridge cells, never move. They fire separate shots at
- *    the closest target and stay locked on it. Cannons fire along a line (the Sun Cannon turns itself to
- *    one of four directions), disc throwers / anti-air in a radius; buildings in the way stop line fire
- *  - transports loop between a Storm Geyser and the Temple, carrying crystals until the geyser is depleted,
- *    then move on to the non-depleted geyser closest to the Temple
- *  - the High Priest cannot be killed by units, only immobilized at ≤50 % HP; an enemy transport then
- *    carries him to its altar, where the enemy priest wards five runes to sacrifice him → that
- *    player is defeated
- *
- * docs/game-rules.md lists every rule of the original with its source and how this code differs.
- *
- * Approximations still to verify against the original (marked TODO):
- *  - energy: generators give 1 energy of their theme, a temple 2; a unit needs energy per its level but does
- *    not consume it permanently (original: "once built units don't consume energy")
+ * A High Priest falls below half health. A sacrifice removes the Priest, but surviving allies
+ * can still win the battle. Keep the state transitions in sync with rules/priest.ts and
+ * rules/ritual.ts.
  */
 import { OUTPOST } from './unit-types.js';
 import { hashWorld } from './checksum.js';

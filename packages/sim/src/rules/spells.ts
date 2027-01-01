@@ -1,6 +1,6 @@
 /**
  * Spells, from bomb.cpp of netstorm.game 10.82 and the bomb*.type files. A transport acquires one
- * at an Obelisk and casts it around itself for Storm Power. See "Заклинання" in docs/game-rules.md.
+ * at an Obelisk and casts it around itself for Storm Power. See "Spells" in docs/game-rules.md.
  */
 import type { Command, CommandError } from '../commands.js';
 import { TPS, DEVASTATION, Terrain, type Transport, type Priest } from '../state.js';

@@ -1,6 +1,6 @@
 /**
  * What a gun reaches, as netstorm.game 10.82 measures it and as the game itself was seen to fire
- * (docs/game-rules.md, "Дальність"). A target is hit in the cells of its footprint and in as many
+ * (docs/game-rules.md, "Range"). A target is hit in the cells of its footprint and in as many
  * rows over it as its `height` says, for everything is drawn standing up:
  * - an archer or an anti-air gun reaches a circle round the middle of its footprint, up to the
  *   nearest edge of the target (FUN_0047f8f0);

@@ -1,30 +1,23 @@
 # NetStorm Web
 
-Фан-ремейк NetStorm: Islands At War для браузера. `packages/sim` — детерміноване ядро на TypeScript, `packages/client` — клієнт на PixiJS, `packages/net` і `packages/server` — бій через мережу.
+This browser game has a deterministic TypeScript simulation, a PixiJS and Svelte client, a shared network protocol and a WebSocket battle server.
 
-## Документи
+## Before editing
 
-Карта документації — у [docs/README.md](docs/README.md). Коротко:
+- Start with the [documentation index](docs/README.md), [architecture](docs/architecture.md) and [open work](docs/TODO.md).
+- Read [Game rules](docs/game-rules.md) before changing the simulation. Update the relevant rule and its evidence in the same commit.
+- Search [the original reference texts](docs/reference/) for specific terms. Preserve these files unchanged. Check values against the original unit data when available. Label estimates and unresolved discrepancies explicitly. A fan wiki or a prototype constant is insufficient evidence.
+- The local `original/` directory is outside Git. Original unit files live in `original/extracted/d/*.type`. The original configuration and patch notes can help explain differences between versions. Keep extracted material out of commits.
 
-- Правила гри й те, що з них реалізовано: [docs/game-rules.md](docs/game-rules.md). Читати перед зміною правил і оновлювати в тому ж коміті.
-- Будова коду: [docs/architecture.md](docs/architecture.md).
-- Черга робіт: [docs/TODO.md](docs/TODO.md).
-- Єдине джерело істини про правила гри — `docs/reference/*.txt` (офіційні тексти оригіналу, не редагувати). Фан-вікі й власні здогадки правилами не вважаються. Файли великі: шукайте в них, а не читайте цілком.
-- Сама гра лежить локально в `original/` (поза git): дані юнітів `original/extracted/d/*.type`, конфіг, `DevLog.txt`. Якщо теки `extracted` немає, розпакуйте `netstorm.tarc` скриптом `scripts/untarc.py`. `DevLog.txt` шукайте через `grep -a`.
+## Simulation contracts
 
-Не подавайте вигадане для прототипу число чи правило як факт про оригінал: позначайте `?` або «вигадано».
+Use `World.rng` for simulation randomness. Keep wall time, frame timing and `Math.random()` out of the rules. Apply player and computer actions through commands. Preserve stable iteration order.
 
-## Команди
+Review `RULES_VERSION` for behavior changes and `SNAPSHOT_VERSION` for changes to serialized state in [snapshot.ts](packages/sim/src/snapshot.ts). Recheck the expected hashes in [architecture.test.ts](packages/sim/test/architecture.test.ts) and explain any change before accepting it. A network protocol change also needs a [server release](docs/deploy.md).
 
-- `npm run check` — lint, формат, typecheck, тести, збірка, звіт про розмір. Запускати перед комітом.
-- `npm run test:browser` — smoke у Chromium, включно з replay.
-- `npm test` — тести симуляції й чистих модулів клієнта (без браузера).
-- `npm run test:engines` — той самий бій у рушіях Chrome, Firefox і Safari; запускати, коли міняється арифметика ядра.
-- `npm run lint:fix`, `npm run format` — автовиправлення Biome.
+## Verification
 
-## Правила роботи з кодом
-
-- Симуляція детермінована: без `Math.random()`, `Date.now()` і часу кадру; випадковість лише через `World.rng`.
-- Зміна поведінки правил або полів стану потребує підняття `RULES_VERSION` / `SNAPSHOT_VERSION` у `packages/sim/src/snapshot.ts` і оновлення зафіксованих хешів у `packages/sim/test/architecture.test.ts`.
-- Стиль тримає Biome (`biome.json`): дужки в усіх блоках, порожні рядки навколо блоків (плагін `scripts/blank-lines.js`, без автовиправлення), без магічних чисел у `src`.
-- Коміти — Conventional Commits, перевіряються хуком.
+- Run `npm run check` before committing. It checks style, formatting, types, tests, the client build and its size.
+- Use `npm test` for a faster pass through the workspace tests and `npm run test:browser` for the Chromium smoke test.
+- Run `npm run test:engines` after changing simulation arithmetic. Review the first divergent tick if the engines disagree.
+- Follow [Development](docs/development.md) for local setup, Biome conventions and Conventional Commits.

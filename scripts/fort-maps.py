@@ -8,7 +8,7 @@ streams 11 to 30 the objects of each of those islands. An object stream
 is a version byte and then, for every chunk in turn, 'c', a 16-bit count and that many records.
 Chaff lists all 256 chunks row by row, an island stream only the chunks of its island. A record is
 the cell in the chunk (x in the high half of the byte), the type, and bytes the type's flags call
-for: a frame, the owner, what a carrier holds. See "Острови: як їх будує гра" and "Карти місій" in
+for: a frame, the owner, what a carrier holds. See "Islands" and "Mission maps" in
 docs/game-rules.md.
 
 Usage: fort-maps.py <dir with *.fort> <data/units.json> <out.json>

@@ -8,59 +8,48 @@ web
 
 ## Users
 
-Порівну дві аудиторії:
+Design for two groups in equal measure. Returning NetStorm players know where to look for a command and expect familiar behavior. First-time players need to see why a cannon stays put, how a bridge changes their options and why the Priest matters.
 
-- ветерани NetStorm: Islands At War (1997), які знають правила й чекають, що гру буде впізнавано;
-- нові гравці, які оригіналу не бачили: їм інтерфейс має пояснювати механіку (стаціонарні юніти, мости, енергію, жерця) і не лякати.
-
-Грають на комп'ютері (миша й клавіатура) і на планшеті (палець) нарівні: обидва способи повноцінні, а не запасні. Телефон не в пріоритеті.
+Mouse and keyboard on desktop and touch on tablets are equally important. Phones are a lower priority.
 
 ## Product Purpose
 
-Некомерційний фан-ремейк NetStorm для браузера з ідентичною механікою. Інтерфейс дає вибрати й запустити сутичку чи місію, а в матчі показує ресурси, будує, керує вибраним юнітом і пояснює, що робить кожен юніт. Успіх: ветеран одразу впізнає гру, новачок розуміє, що робити, а керування не заважає темпу бою.
+NetStorm Web is a non-commercial browser remake of *NetStorm: Islands At War*. A player should be able to choose a mission, arrange a skirmish or meet friends in a network room, then direct the battle without losing sight of the map.
 
 ## Positioning
 
-Єдиний браузерний ремейк із детермінованою симуляцією, звіреною з офіційною довідкою оригіналу (`docs/reference/`). Інтерфейс зроблено заново під сучасні екрани й тач; спрайти, звуки й тексти взято з оригіналу.
+The [simulation](../../docs/architecture.md) follows the original game’s rules. The interface adapts those rules to modern screens and touch input. Preserve familiar art, terminology and actions. Explain a rule where a player needs it.
 
 ## Operating Context
 
-- Меню: вибір Фурії своєї й суперника, місії чи карти, опцій (стартова Буресила, зерно, AI), брифінг і база знань, мова (українська / English), старт.
-- Матч: мапа на PixiJS займає екран; навколо неї DOM-панелі на Svelte: верхня смуга (Буресила, енергія, час, пауза), виробництво (картки юнітів), вибраний юніт (портрет, власник, здоров'я, дії), журнал, міні-карта.
-- Контекстне меню на праву кнопку, як в оригіналі: «Right Click on a window or unit to get a menu of commands» (`docs/reference/help.english.txt`). Через нього в оригіналі: About (опис юніта чи вікна), Upgrade майстерні з ціною, Pray і будівництво храму, майстерні та вівтаря жерцем, Meltdown, закляття з транспорта, запас Буресили на гейзері. На планшеті цьому меню потрібен рівноцінний жест.
-- Права кнопка під час розміщення юніта повертає його (так в оригіналі). Скасування тоді лишається за Escape.
-- Гарячі клавіші вже є (`src/input/controls.ts`): R/F, цифри слотів, пробіл, Delete, Escape, стрілки.
+- **Before a match**, players read briefings, inspect available units, pick a Fury and adjust the map, opponents and resources. A network host also manages seats, teams and invitations.
+- **In battle**, PixiJS draws the map. Svelte panels show Storm Power, energy, time, production, selected units, the event log and the minimap. Keep threats and placement previews visible while a panel is open.
+- **With an empty hand**, a right click or long press opens the unit menu. Show relevant commands, costs and unit information. A selected Priest can build, a Workshop can upgrade and a carrier can use its cargo.
+- **While placing a piece**, right-click or press `R` to rotate it. On touchscreens, let the player preview, drag, rotate, confirm or cancel before committing. Keep the help text consistent with [controls](src/input/controls.ts) and [hotkeys](src/input/hotkeys.ts).
 
 ## Capabilities and Constraints
 
-- Стек: Svelte 5 для панелей (`src/ui/`), PixiJS 8 для мапи, логіка без DOM у `hud-model.ts`, `ui-state.ts`, `options.ts`. Межу компонентів тримає `src/ui/contracts.ts`.
-- Усі тексти йдуть через inlang і Paraglide (`messages/{uk,en}.json`). Нових рядків у розмітці не пишемо. Українські назви бувають довшими, тож макет має їх вміщати.
-- Симуляція детермінована: інтерфейс лише читає стан і подає накази.
-- Дії вибраного юніта (`SelectedAction` у `hud-model.ts`): cast, build, drop, salvage, produce, upgrade, meltdown. Ці самі дії мають бути в контекстному меню.
-- Smoke-тест у Chromium (`npm run test:browser`) спирається на `data-testid`. Їх треба зберегти.
-- Розмір збірки поки не обмежує.
+- Use Svelte 5 for panels and PixiJS 8 for the map. Keep presentation models independent of the DOM and use [component contracts](src/ui/contracts.ts) at the boundary.
+- Read the simulation through `WorldView`. Submit commands and let the simulation decide whether they succeed. Use the same eligibility checks for previews and placement.
+- Put interface strings in both [message catalogs](messages/). Check the longer translation in context. Use the translation glossary for Ukrainian game terms.
+- Keep actions in the selection panel and context menu consistent. Preserve the `data-testid` hooks used by the Chromium smoke test.
 
 ## Brand Commitments
 
-- Назва «NetStorm Web», фан-ремейк з явною згадкою Titanic Entertainment / Activision.
-- Світ: Nimbus, летючі острови над штормом, три Фурії (Вітер, Дощ, Грім) і нейтральне Сонце. Кольори стихій і сторін (свій синій, ворожий червоний на краях островів) є частиною гри.
-- Глосарій перекладу (Буресила, Бурекамінь, назви юнітів) лежить у скілі `translate`.
-- Графіку інтерфейсу оригіналу (панелі `fortgump`, іконки, титули, `original/all-assets/screens`) можна брати, якщо доречно, але це не обов'язково.
+Use **NetStorm Web** and credit Titanic Entertainment / Activision. The floating islands of Nimbus, the three Furies of Wind, Rain and Thunder, and the neutral Sun give the game its visual vocabulary. Keep side colors distinct from elemental identity. A player should be able to tell who owns an island even when several sides follow the same Fury.
 
 ## Evidence on Hand
 
-- Спрайти й іконки юнітів в атласі клієнта; GIF оригіналу (іконки юнітів, TITLE7, Victory/Defeat) у `original/all-assets/screens`.
-- Звуки в `packages/client/public/sounds`.
-- Тексти місій і брифінгів (англ. і укр.) у `data/missions*.json`. Статей енциклопедії для «About» у проєкті ще немає: їх не вигадувати, а показувати лише дані юніта (клас, рівень, ціна, HP, шкода, дальність).
+Use the [original Help](../../docs/reference/help.english.txt), [rules](../../docs/game-rules.md) and [unit definitions](../../data/units.json) to check claims. Mission briefings and encyclopedia entries are available in both languages under [data/](../../data/). The client includes a sprite atlas, icons and sounds.
 
 ## Product Principles
 
-1. Впізнавано для ветерана: дії там, де їх шукали в 1997-му (права кнопка, About, Upgrade).
-2. Зрозуміло новачку: кожен юніт і кожна дія мають доступне пояснення.
-3. Миша й палець рівні: кожна дія досяжна обома способами.
-4. Бій важливіший за обгортку: панелі не закривають мапу й не забирають темп.
-5. Правда оригіналу: числа й правила з довідки, вигадане позначено.
+1. Put a familiar command where a returning player will look for it.
+2. Give a new player an explanation and a clear next action.
+3. Make every essential action reachable by mouse and by touch.
+4. Keep the battlefield visible and responsive.
+5. Separate evidence about the original from choices made for the web client.
 
 ## Accessibility & Inclusion
 
-Повна робота з клавіатури у меню, видимий фокус, цілі дотику достатнього розміру для планшета. Окремого стандарту не встановлено.
+Support keyboard navigation throughout the menus, show focus clearly and size touch targets for tablets. Check both languages at narrow widths. Keep instructions available without relying on hover alone.

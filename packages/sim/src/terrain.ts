@@ -4,7 +4,7 @@ import { H, W } from './state.js';
  * The island builder of the original (ChunkMap.cpp, islandbuilder.cpp and terrainBuilder.cpp of
  * netstorm.game 10.82). The map is 16×16 chunks of 16×16 cells. An island takes the chunks of one
  * of 21 shapes, and the ground in them is grown from a seed, so the same description always gives
- * the same island. See "Острови: як їх будує гра" in docs/game-rules.md.
+ * the same island. See "Islands" in docs/game-rules.md.
  */
 export interface IslandSpec {
   /** Index of the shape whose cells are the island's chunks, see ISLAND_SHAPES. */

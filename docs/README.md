@@ -1,36 +1,23 @@
-# Документація
+# NetStorm Web documentation
 
-| Файл | Що в ньому | Коли читати |
-| --- | --- | --- |
-| [development.md](development.md) | Локальний запуск клієнта й сервера, тести, коміти та стиль коду | Перед першим запуском із вихідного коду |
-| [game-rules.md](game-rules.md) | Правила оригінальної гри з посиланнями на довідку і стан кожного в симуляції | Перед будь-якою зміною правил у `packages/sim` |
-| [architecture.md](architecture.md) | Будова коду: модулі, порядок тіку, детермінізм, snapshot і replay | Перед зміною структури коду |
-| [client-decisions.md](client-decisions.md) | Рішення веб-клієнта, ухвалені без даних оригіналу: проєкція, тайли, керування, меню | Перед зміною клієнта; щоб перевірити й підтвердити |
-| [animation-analysis.md](animation-analysis.md), [animation-plan.md](animation-plan.md), [animation-results.md](animation-results.md) | Анімація клієнта: розбір вад, план виправлень і що з нього зроблено з вимірами (англійською) | Перед зміною таймінгу анімації, глибини чи камери |
-| [deploy.md](deploy.md) | Деплой на власний сервер: що де лежить, ключ, Caddy, налаштування й відкат | Перед зміною `deploy/` чи workflow `deploy.yml` |
-| [TODO.md](TODO.md) | Черга робіт за пріоритетом | Щоб обрати наступну задачу |
-| [ai-original.md](ai-original.md) | Комп'ютерний суперник оригіналу, прочитаний із коду; він грає в наших місіях | Перед зміною `ai/original.ts` чи ключів заголовка місії |
-| [ai-analysis.md](ai-analysis.md) | Розбір теперішнього комп'ютерного суперника: будова, поведінка, слабкі місця з посиланнями на код | Перед зміною `ai.ts` |
-| [ai-design.md](ai-design.md) | Дизайн нового суперника: цілі, економіка, планувальник, розширення, військо, перемога, складність | Перед реалізацією нового ШІ; крок за кроком за його §10 |
-| [ai-strategy.md](ai-strategy.md) | Що показала арена після кроків дизайну: виміряні вади, механіки, яких ШІ не вживає, і підхід через плани; `npm run ai:arena` | Перед будь-якою зміною ШІ; щоб міряти її |
-| [perf-review.md](perf-review.md) | Продуктивність: огляд perf-гілки PR #5, baseline і виміри оптимізацій, наступні кроки | Перед роботою над продуктивністю |
-| [animation-review.md](animation-review.md) | Огляд гілки анімації PR #6: що тримається, що прибрати перед мерджем | Перед мерджем або зміною анімації клієнта |
-| [project.md](project.md) | Задум: мета, юридичні рамки, дані оригіналу, кампанія, асети, вибір стеку | Для контексту; правила тут лише оглядово |
-| [reference/](reference/) | Тексти оригінальної гри 10.82: `help.english.txt` (довідка), `tell.english.txt` (підказки й повідомлення) | Як першоджерело; не редагувати |
-| `original/` (поза git) | Сама гра 10.82 і розпаковані дані: `extracted/d/*.type`, `extracted/setup.cfg.txt`, `game/Netstorm/DevLog.txt` | Щоб перевірити число чи правило у файлах гри. Розпакування: `python3 scripts/untarc.py original/game/Netstorm/netstorm.tarc original/extracted`; усі спрайти з `_shapes.shp`: `python3 scripts/unshp.py original/game/Netstorm original/extracted original/all-assets/sprites` |
+[Play NetStorm Web](https://netstorm.x-ror.win/en/) · [Player guide](../README.md) · [Українською](../README.uk.md)
 
-## Що чому вірити
+## Where to start
 
-Правильним вважається лише те, що є в офіційній документації, тобто в `reference/`. Фан-вікі, `DevLog`, наші здогадки й числа прототипу — припущення, доки їх не підтверджено там або в самій грі.
+| If you want to… | Read |
+| --- | --- |
+| Run the game locally, test a change or prepare a commit | [Development](development.md) |
+| Trace a command from the browser to the simulation and back | [Architecture](architecture.md) |
+| Check a rule, its source or a difference from the original | [Game rules](game-rules.md) |
+| Understand why a computer opponent behaves differently in a mission | [Mission AI](ai-original.md) |
+| Design a control that works with a mouse and on a tablet | [Client design brief](../packages/client/PRODUCT.md) |
+| Release the client, update the battle server or restore accounts | [Deployment and operations](deploy.md) |
+| Pick up an outstanding task | [Open work](TODO.md) |
 
-1. `reference/` і файли гри в `original/` — джерела істини про правила. Де довідка має стару й нову версію розділу, діє нова. Якщо довідка й дані юнітів (`.type`) розходяться, діють дані: саме їх виконує гра. `DevLog.txt` — журнал патчів спільноти: він описує зміни, а не повні правила.
-2. `game-rules.md` — наш переказ `reference/` зі станом реалізації. Якщо він суперечить `reference/`, помилка в ньому.
-3. `project.md`, `TODO.md`, коментарі в коді — похідні. Якщо вони суперечать `game-rules.md`, правий він.
+## How we check a rule
 
-Позначка `?` означає, що відповіді в текстах немає і її треба перевірити в самій грі. Число чи правило, вигадане для прототипу, має бути так і позначене, а не подане як факт про оригінал.
+Start with the original [Help](reference/help.english.txt) and [in-game messages](reference/tell.english.txt). These files are preserved as evidence. Keep their wording and line numbers intact. When Help contains two revisions, use the later one.
 
-## Як підтримувати
+For a specific unit value, compare the text with the unit’s definition and observed behavior in the original game. Record disagreements and the evidence for the value we use. Keep an estimate visibly separate from a measurement. A passing test describes the current implementation. It cannot establish how the 1997 game behaved.
 
-- Змінили правило в симуляції — оновіть його рядок у `game-rules.md` у тому ж коміті.
-- Закрили задачу — позначте її в `TODO.md`; нову розбіжність з оригіналом спершу запишіть у `game-rules.md`.
-- Структурні зміни коду описуйте в `architecture.md`, а не в `project.md`.
+Update [Game rules](game-rules.md) alongside rule changes and [Architecture](architecture.md) when module boundaries, data flow or compatibility contracts change. Keep completed work in the commit history. The [previous documentation tree](https://github.com/x-ror/netstorm-web/tree/d1dbbe727f01cf6be39a126a7113cadb3941e6a7/docs) preserves the original research notes, measurements and design discussions.

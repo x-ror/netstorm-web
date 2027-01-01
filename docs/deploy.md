@@ -1,60 +1,84 @@
-# Деплой на власний сервер
+# Deployment and operations
 
-Після кожного push у `main` GitHub Actions збирає клієнт і публікує його на <https://netstorm.x-ror.win> через [deploy.yml](../.github/workflows/deploy.yml). [Сервер боїв](#сервер-боїв) оновлюється окремо.
+[NetStorm Web](https://netstorm.x-ror.win/) has two release paths. Every push to `main` publishes the browser client. An operator updates the battle server separately. **Replacing the battle server ends active games.** Plan that step before merging a protocol change.
 
-## Як це влаштовано
+## Check a release
 
-На сервері вже живуть інші проєкти, а порти 80 і 443 тримає Caddy з `~/tavernlab-site`. Свого вебсервера в нас немає: той самий Caddy віддає і наші файли. Тут же налаштовано й адресу особистої сторінки автора, <https://x-ror.win>: її вміст і деплой живуть у репозиторії `x-ror.github.io`, а тут лише адреса, бо файл Caddy один на всіх. `www.x-ror.win` перенаправляє на неї.
-
-| На сервері | Що це | Хто пише |
-| --- | --- | --- |
-| `~/netstorm-site/www` | збірка клієнта, `version.txt` — SHA коміту | GitHub Actions, через `rsync` |
-| `~/x-ror-site/www` | особиста сторінка | GitHub Actions репозиторію `x-ror.github.io` |
-| `~/netstorm-site/battles` | сервер боїв через мережу: `compose.yml` ([deploy/battles](../deploy/battles/compose.yml)), `app/battles.mjs` — збірка, `run/` — сокет для Caddy, `data/` — акаунти гравців (`accounts.db`) і їхні копії та журнал (`stats.db`), `before/` — попередня версія | `deploy/setup.sh battles` |
-| `~/netstorm-site/edge/Caddyfile` | [deploy/Caddyfile](../deploy/Caddyfile): бере Caddyfile tavernlab і додає наші адреси | `deploy/setup.sh edge` |
-| `~/tavernlab-site/compose.override.yml` | [deploy/compose.override.yml](../deploy/compose.override.yml): монтує ці теки в контейнер Caddy | `deploy/setup.sh edge` |
-
-Деплой tavernlab переписує `compose.yml` і `.env`, а `compose.override.yml` не чіпає, тож наша адреса його переживає. Звідси й обмеження:
-
-- поки існує `compose.override.yml`, теки `~/netstorm-site/edge` і `~/netstorm-site/battles/run` видаляти не можна: без них Caddy не запуститься, і сайт tavernlab теж;
-- якщо зупинити контейнер tavernlab, не працюватиме й наш сайт;
-- коли деплой tavernlab чи `setup.sh edge` перезапускає Caddy, бої через мережу стають на кілька секунд, доки гравці з'єднаються знову самі.
-
-Ключ GitHub Actions лежить у середовищі `hetzner`, доступному лише з `main`. На сервері він обмежений командою `rrsync -wo`: може тільки писати в `~/netstorm-site/www`, без shell, Docker і решти проєктів.
-
-## Сервер боїв
-
-`wss://netstorm.x-ror.win/net` — окремий контейнер (`netstorm-battles`), що лише роздає гравцям команди одне одного; як він працює, описано в [architecture.md](architecture.md), розділ «Бій через мережу». Мережі контейнер не має зовсім: Caddy заходить у нього через Unix-сокет у `~/netstorm-site/battles/run`. Тож ні порту назовні, ні дороги до інших контейнерів чи інтернету з нього немає. Пам'яті йому дано до 256 МБ, процесора — пів ядра. Якщо сервер лежить, `/net` відповідає 502, а сайт працює далі.
-
-Цей самий контейнер зберігає акаунти гравців, у `data/accounts.db` (SQLite). Це єдине на сервері, чого не відновити з репозиторію, тож теку `data/` не видаляйте. Оновлення її не чіпає. Копії за останні сім днів лежать у `data/copies`, на тому самому диску. Щоб повернутися до копії: `docker compose stop`, замінити `accounts.db` копією, видалити `accounts.db-wal` і `accounts.db-shm`, якщо вони є, і `docker compose start`.
-
-Оновлює його людина, бо ключ GitHub Actions туди не дістає:
+Run these checks from any machine with HTTPS access.
 
 ```sh
-deploy/setup.sh battles user@server   # збирає сервер із робочої копії, замінює й перезапускає
+curl -fsS https://netstorm.x-ror.win/version.txt
+curl -fsS https://netstorm.x-ror.win/net
 ```
 
-Новий сервер, що не запустився, скрипт замінює попереднім. Бої, що саме тривають, оновлення обриває.
+The first response should match the deployed commit SHA. The second reports `protocol N, build HASH`. The [Deploy workflow](../.github/workflows/deploy.yml) checks both after upload.
 
-Коли оновлювати, каже workflow Deploy: він порівнює збірку на сервері зі своєю (`https://netstorm.x-ror.win/net` відповідає `protocol N, build …`). Інша збірка — попередження: нове на сайті може її потребувати, тож зміну в `packages/net` чи `packages/server` теж краще викладати до злиття. Інший протокол — помилка, бо мережева гра на сайті тоді не працює; щоб до цього не дійшло, зміну `PROTOCOL_VERSION` викладайте на сервер перед злиттям у `main`. Правил гри сервер не знає: версію правил він звіряє лише між гравцями однієї кімнати, тож зміна `RULES_VERSION` оновлення не потребує.
+| Result | What to do |
+| --- | --- |
+| Unexpected client SHA | Check the upload and the domain’s A record. The workflow skips the SHA check with a warning if DNS points elsewhere. |
+| Same protocol, different server build | Review changes to `packages/server` and `packages/net`. Deploy the matching server if the client relies on new behavior. |
+| Different protocol | Network play is incompatible. Deploy the matching server before publishing a client that changes `PROTOCOL_VERSION`. |
+| `/net` returns 502 while the game loads | Check the battle container and its Unix socket. The static client can still serve single-player games. |
 
-Подивитися на нього: `cd ~/netstorm-site/battles && docker compose logs --tail 50`. Прибрати: `docker compose down` там само; пункт «Гра через мережу» зникне, коли зі збірки прибрати `VITE_NET_SERVER`.
+A change to `RULES_VERSION` alone does not require a server release. The server checks that clients in a room agree on the rules. See [Network play](architecture.md#network-play).
 
-## Хто заходить
+## Client releases
 
-Записують двоє, і обидва зберігають повні IP-адреси приблизно 30 днів. Про це сказано гравцям у головному меню.
+The workflow builds the client with `VITE_NET_SERVER=wss://netstorm.x-ror.win/net` and uploads `packages/client/dist/` to `~/netstorm-site/www`. The `hetzner` environment supplies `DEPLOY_SSH_KEY`, `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS`. The key is restricted to write-only rsync access under the web root. It cannot restart containers or access account data.
 
-| Що | Де | Що в записах |
-| --- | --- | --- |
-| Лог Caddy, лише для `netstorm.x-ror.win` | Docker-том `netstorm_logs` | кожен запит: час, IP, шлях, відповідь, браузер, мова, звідки прийшли |
-| Журнал сервера боїв ([journal.ts](../packages/server/src/journal.ts)) | `~/netstorm-site/battles/data/stats.db` | підключення й відключення, кімнати, старт бою з налаштуваннями, стихіями й рангами сторін і його кінець, імʼя, стихія й ранг гравця на вході, відмови, десинхронізації, дії з акаунтами |
-| Те, що гра сама каже серверу ([report.ts](../packages/net/src/report.ts)), у тому самому журналі | там само | відкриття сторінки (телефон, планшет чи компʼютер, дотик, мова браузера), початок бою (місія, сутичка, мережа, перегляд), його кінець (виграно, програно, покинуто, скільки тривав), помилки гри; без IP, лише країна |
+Assets go up before the HTML that points to them. Content comparisons preserve the ETags of unchanged files. Older hashed assets stay available because a tab opened before a release may load its AI worker much later. To reclaim space, run **Actions → Deploy → Run workflow** with `prune` enabled. Older tabs may then need a reload.
 
-Підключення — це кожне відкриття сторінки «Гра через мережу», а не лише вхід у бій: список відкритих боїв іде тією самою лінією.
+To roll back the client, revert the change on `main` or rerun a known-good Deploy job. Check server compatibility before choosing an older build.
 
-У журналі через 30 днів стираються IP, номер сесії й імʼя, лишаються країна й сама подія; через рік зникає і вона. Дії з акаунтами й те, що каже про себе гра, з адресою не повʼязуються ніколи (хоча сам запит видно в лозі Caddy, поки той живе), а кодів акаунтів і ключів повернення в бій там немає. Копій `stats.db` не роблять. Caddy 2.10 змінює файли лише за розміром, тому лог ріжеться по 1 МБ, а старі файли видаляються через 30 днів після закриття: адреса живе 30 днів і ще стільки, скільки наповнювався її файл.
+## Battle server releases
 
-Якщо хтось просить стерти свої дані раніше, сервер зупиняти не треба. `secure_delete` діє лише на те зʼєднання, яке його ввімкнуло, а без `wal_checkpoint` стерте лишається у файлі `stats.db-wal`, тож усі три команди йдуть одним зʼєднанням:
+The [setup script](../deploy/setup.sh) builds from **your local working tree**. Check the branch, commit and working tree before running it. Replace `user@server` with the deployment account.
+
+```sh
+git status --short --branch
+git rev-parse HEAD
+deploy/setup.sh battles user@server
+```
+
+The script stages the bundle and [Compose file](../deploy/battles/compose.yml), saves the previous pair in `before/` and restarts the service. If startup fails, it attempts to restore that pair. Persistent data stays in `data/`. Check both public endpoints again.
+
+Inspect the container on the server.
+
+```sh
+cd ~/netstorm-site/battles
+docker compose ps
+docker compose logs --tail 50 battles
+```
+
+The container has no external network interface. Caddy reaches it through `run/battles.sock`. Compose limits it to 256 MB of memory and half a CPU. The internal health check uses `/health` on the socket.
+
+## Account recovery
+
+**Preserve `~/netstorm-site/battles/data/` before replacing or retiring the host.** The repository cannot restore player accounts. The server keeps a week of SQLite copies under `data/copies/` on the same disk. A disk failure can take those copies with it.
+
+To restore an account backup, schedule an interruption and work in `~/netstorm-site/battles`.
+
+1. Stop the service with `docker compose stop`. Save the current `accounts.db` and any matching `-wal` and `-shm` files together in a separate recovery directory.
+2. Put the selected backup in `data/accounts.db`. Check ownership and write access for the container user. Move aside any stale `accounts.db-wal` and `accounts.db-shm` files before starting the restored database.
+3. Run `docker compose start`. Check the container logs, `/net` and a known account before discarding the recovery copy.
+
+`stats.db` holds the event journal and has no scheduled backup. Leave it alone during account recovery.
+
+## Traffic and privacy
+
+The [player policy](https://netstorm.x-ror.win/en/policy/) describes the records players can expect. Keep both [policy translations](../packages/client/policy/) in sync with operational changes.
+
+| Record | Location and retention |
+| --- | --- |
+| HTTP requests | Caddy writes IP, path, response, browser, language and referrer to the `netstorm_logs` volume. Files rotate at 1 MiB. A closed file can remain for another 30 days, so an entry may be older than 30 days. |
+| Connections, rooms and matches | The [journal](../packages/server/src/journal.ts) stores events in `data/stats.db`. IP address, name and session identifier expire after 30 days. Event and country expire after a year. Opening the lobby counts as a connection. |
+| Client reports and account events | [Reports](../packages/net/src/report.ts) cover visits, device category, language, match outcomes and errors. The journal omits IP addresses for these and for account actions. Caddy still sees the HTTP requests. Account codes and reconnect keys stay out of the journal. |
+
+Run `deploy/traffic.sh user@server` locally for the last 30 days, or pass a day count as the second argument. The script writes a GoAccess report to `traffic-report/site.html` and a game summary to `traffic-report/battles.txt`. Keep this untracked directory private. Country lookup uses [IP Geolocation by DB-IP](https://db-ip.com/) (DB-IP Lite, CC BY 4.0), refreshed by the battle deployment.
+
+### Remove journal identifiers early
+
+For a verified request, substitute the exact address for the example below. This clears identifiers in the battle journal. It does not remove an account or edit the separate Caddy logs. Use one SQLite connection so secure deletion applies to the update and the checkpoint follows it.
 
 ```sh
 cd ~/netstorm-site/battles
@@ -62,43 +86,25 @@ sql="PRAGMA secure_delete = ON; UPDATE event SET ip = NULL, session = NULL, name
 docker compose exec -T -e SQL="$sql" battles node -e "new (require('node:sqlite').DatabaseSync)('/data/stats.db').exec(process.env.SQL)"
 ```
 
-У лозі Caddy рядків окремої адреси не стерти: або чекати 30 днів, або видалити файли логу в томі `netstorm_logs`.
+Caddy rotates whole files. Removing a log file also removes unrelated records. Account for that separately when handling a request.
 
-Країну визначає [DB-IP Lite](https://db-ip.com) (CC BY 4.0, IP Geolocation by DB-IP): `setup.sh battles` завантажує свіжу базу й кладе в `battles/app/country.mmdb`.
+## Shared host and first installation
 
-Звіт:
+The existing `~/tavernlab-site` stack owns ports 80 and 443. Our [Compose override](../deploy/compose.override.yml) mounts the [Caddy configuration](../deploy/Caddyfile), site roots, log volume and battle socket into that stack. The personal site at `x-ror.win` has its own repository and web root, `~/x-ror-site/www`.
 
-```sh
-deploy/traffic.sh user@server        # за 30 днів; інший строк — другим аргументом
-```
+**Keep `~/netstorm-site/edge` and `~/netstorm-site/battles/run` in place while the override is active.** Removing either can prevent Caddy from starting for all sites. Stopping the shared proxy affects all sites and briefly disconnects players.
 
-Кладе у `traffic-report/` (поза git) `site.html` — відвідини за логом Caddy, звіт [GoAccess](https://goaccess.io) — і `battles.txt` — гру через мережу за журналом. Назовні на сервері нічого не відкрито.
-
-Щоб почати записувати після змін у цьому розділі, потрібні обидва кроки: `setup.sh battles` (він обриває бої, що тривають) і `setup.sh edge`.
-
-## Викладка
-
-- Файли порівнюються за вмістом, тому незмінені звуки й музика зберігають ETag і не завантажуються у гравців знову.
-- `assets/` попередніх збірок лишаються: вкладка, відкрита до деплою, бере скрипт ШІ аж на старті матчу. Це близько 1 МБ на деплой. Прибрати старі: Actions → Deploy → Run workflow з `prune`.
-- Крок «Check the site» порівнює `version.txt` на сайті з комітом. Якщо DNS не веде на сервер, крок лише попереджає.
-
-Відкотити: revert у `main`, або Re-run потрібного старого запуску Deploy.
-
-## Налаштування з нуля
-
-Потрібні `gh` із правами на репозиторій і вхід на сервер по ssh. Ключ для входу задає `SSH`:
+Use an account with SSH access to the host and `gh` access to the repository. Verify the server’s SSH host key before setup. The host needs Docker Compose and `rrsync`. Point the A records for `netstorm.x-ror.win`, `x-ror.win` and `www.x-ror.win` at the host. Caddy handles certificates.
 
 ```sh
-export SSH="ssh -i ~/.ssh/<ключ> -o IdentitiesOnly=yes"
-deploy/setup.sh key user@server    # ключ для Actions; повторний запуск замінює його новим
-deploy/setup.sh battles user@server # сервер боїв; до edge, бо Caddy монтує його теку
-deploy/setup.sh edge user@server   # адреси в Caddy; повторити після зміни deploy/Caddyfile чи override
+export SSH="ssh -i ~/.ssh/deployment_key -o IdentitiesOnly=yes"
+deploy/setup.sh key user@server
+deploy/setup.sh battles user@server
+deploy/setup.sh edge user@server
 ```
 
-`edge` спершу перевіряє конфіг в окремому контейнері, потім перезапускає Caddy (кілька секунд простою всіх сайтів) і повертає все назад, якщо сайт tavernlab не відповів.
+- `key` rotates the workflow key. Run it again only when rotation is intended.
+- `battles` prepares the service and socket before Caddy mounts the directory.
+- `edge` validates the configuration in a separate container, restarts the proxy and checks the existing site. It attempts a rollback on failure. Repeat this step after changing the Caddyfile or override.
 
-Ключ для іншого репозиторію створюють, запустивши `setup.sh key user@server <тека>` у його клоні: ключ відкриє лише `~/<тека>/www`.
-
-DNS: записи `A` для `netstorm.x-ror.win`, `x-ror.win` і `www.x-ror.win` на адресу сервера. Сертифікат Caddy отримує сам; після зміни DNS це може тривати, бо невдалі спроби він повторює дедалі рідше. Щоб не чекати, запустіть `deploy/setup.sh edge` ще раз.
-
-Прибрати наш сайт із сервера: видалити `~/tavernlab-site/compose.override.yml`, виконати там `docker compose up -d` (зникне й `x-ror.win`), видалити том логів (`docker volume rm tavernlab-site_netstorm_logs`), зупинити сервер боїв (`docker compose down` у `~/netstorm-site/battles`), забрати `battles/data`, якщо акаунти ще потрібні, і лише потім видаляти `~/netstorm-site` та рядок `netstorm-web-github-actions` у `~/.ssh/authorized_keys`.
+After setup, run Deploy from `main` and verify both endpoints. For retirement, back up the accounts first. Coordinate removal of the shared override with the other sites, recreate the proxy without the mounts, stop the battle stack, then retire the deployment key and unused directories. Removing the override also disconnects `x-ror.win` unless it has been migrated.

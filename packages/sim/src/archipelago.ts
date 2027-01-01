@@ -2,7 +2,7 @@
  * The map of a multiplayer battle, in each of the four of the Map Mode option, as the original makes it
  * (terrainBuilder.cpp and ChunkMap.cpp of netstorm.game 10.82: FUN_004f5c80, FUN_00435fe0). The
  * homes stand in a ring, one for each of up to eight players; ground strewn over the square between
- * them grows until it covers the share of it that Map Density asks for. See "Карта мультиплеєра"
+ * them grows until it covers the share of it that Map Density asks for. See "Multiplayer maps"
  * in docs/game-rules.md.
  */
 import { syncRand } from './rng.js';

@@ -77,8 +77,8 @@ export function createUiState(viewer = 1): UiState {
   };
 }
 
-/** Classes the Production Window cannot place yet: the simulation refuses them ('cannot build')
- * because aerial units and spells have no rules yet; see docs/game-rules.md. */
+/** Classes that cannot be placed directly. Bases launch flyers and carriers cast spells.
+ * See docs/game-rules.md. */
 const NOT_PLACEABLE = new Set<string>([
   'Aerial Attack',
   'High Priest',

@@ -1,245 +1,125 @@
-# Архітектура NetStorm Web
+# Architecture
 
-## Межі модулів
+A battle is an ordered stream of commands applied to a world ten times a second. The same starting world and the same commands must produce the same result in every browser. That contract supports computer opponents, replays and network play.
 
-`packages/sim` містить стан світу й правила. Тут немає DOM, PixiJS, запитів HTTP або часу браузера. `World.step(commands)` виконує один тік при 10 TPS. Порядок команд, гравців і сутностей впливає на результат, тому його потрібно зберігати в записах матчів.
+## Four packages
 
-Архітектура — модульне детерміноване ядро з контрольованою мутацією стану та окремими адаптерами введення/відображення. Не копіюємо весь світ кожного тіку й не вводимо ECS або ієрархію класів юнітів.
+| Package | Owns | Entry points |
+| --- | --- | --- |
+| [Simulation](../packages/sim/src/) | World state, rules, map generation, computer players and serialization | [World](../packages/sim/src/world.ts), [WorldView](../packages/sim/src/view.ts), [commands](../packages/sim/src/commands.ts) |
+| [Client](../packages/client/src/) | Menus, input, the match loop, presentation and local progress | [Startup](../packages/client/src/main.ts), [match](../packages/client/src/match/match.ts), [UI contracts](../packages/client/src/ui/contracts.ts) |
+| [Network](../packages/net/src/) | Shared message formats, progress merging and turn order | [Protocol](../packages/net/src/protocol.ts), [lockstep](../packages/net/src/lockstep.ts) |
+| [Server](../packages/server/src/) | Connections, lobby, rooms, turn distribution, accounts and event records | [HTTP and WebSocket handlers](../packages/server/src/server.ts), [room](../packages/server/src/room.ts) |
 
-| Модуль `sim/src` | Відповідальність |
+The simulation has no dependency on PixiJS, the DOM, network requests or browser time. A local game needs only the client and simulation. A network game runs a copy of the simulation in each browser.
+
+## Follow a command
+
+Consider placing a bridge. [Controls](../packages/client/src/input/controls.ts) translate a pointer position into a cell. The preview calls `canDropPiece`, which uses the same site check as the placement command. A preview can become stale while another player acts, so the world always checks again when the command executes.
+
+1. Input and Svelte controls read `World.view()` and submit typed commands through callbacks. The view is a live, deeply read-only TypeScript interface. Code that needs a historical value must capture it.
+2. A local match queues commands for the next step. A network match waits for the server to include them in a turn.
+3. `World.execute` returns success or a typed error. `World.step` turns a refusal into a `rejected` event. The older `apply` interface returns `null` on success or the error code.
+4. The match drains events after each step, including intermediate steps during catch-up. Presentation code uses them for effects, sound and the battle log. The renderer reads the resulting state.
+
+Put new eligibility rules in [the simulation](../packages/sim/src/rules/). Reuse them for previews and explanations in the client. Changes to the camera, selection or animation belong in the client alone.
+
+## Tick order
+
+A local [fixed-step clock](../packages/sim/src/clock.ts) advances in 100 ms increments, caps accumulated time at five steps by default and can wait for a pending command. A hidden local match suspends play. The network clock must account for every server turn.
+
+The order in [`World.step`](../packages/sim/src/world.ts) affects the outcome.
+
+1. Clear per-step blast tracking and execute the incoming commands in order.
+2. Rebuild the transport index, increment the tick and update each player.
+3. Age bridges on scan ticks. Lift expired veils, land shots, update geysers, inject resources and update obelisks.
+4. Capture the entity list in insertion order. Skip removed and spellbound entities. Update each transport, Priest, building or flyer in its place in that list.
+5. Resolve the draw timer.
+
+A building placed by an incoming command can act on that tick. A flyer spawned during the entity loop waits until the next one. Grouping updates by entity type would change who gets to act first.
+
+## State and spatial queries
+
+The map uses 256 × 256 typed arrays for terrain, ownership, bridge links, island identity, wear and occupancy. `occupant` is authoritative. Some starting scenarios have overlapping footprints, so the entity list alone cannot reconstruct it.
+
+[Pathfinding](../packages/sim/src/spatial/pathfinding.ts) reuses queues, predecessor arrays and visit markers. Use `findPath` for the nearest acceptable destination and `floodFrom` when several destinations share one origin. Ground access depends on connections as well as neighboring cell coordinates.
+
+[CellIndex](../packages/sim/src/cell-index.ts) tracks transports by cell. A moving transport keeps its original tie-breaking priority among occupants. Remove dead targets from consideration. Guns use [reach](../packages/sim/src/rules/reach.ts) to test geometry against candidate entities. The same geometry informs placement hints and computer decisions.
+
+## Computer players
+
+[`aiMove`](../packages/sim/src/ai.ts) reads a view and returns ordinary commands. Each computer side has its own [worker](../packages/client/src/match/ai-worker.ts) and memory outside the world. [Computers](../packages/client/src/match/computers.ts) requests a move one second of simulation time ahead. The [schedule](../packages/client/src/match/ai-schedule.ts) waits for all replies due on a tick and sorts them by side number. Worker completion order cannot decide a battle.
+
+- **Missions** use the [original opponent](ai-original.md). The mission sets its abilities, income and timing. The worker reports when that side should wake again.
+- **Skirmishes** use a [priority-ordered turn](../packages/sim/src/ai/skirmish/turn.ts). Each step inherits the budget, reserved cells and orders left by earlier steps. Rescue, capture and replacing a lost Temple take priority over routine expansion. Ground access, air routes and enemy fire inform transport routes and bridge targets.
+
+When diagnosing a stalled opponent, trace the whole chain. A full hand can prevent a new draw. A route can reach a geyser yet expose every returning carrier to fire. A bridge can approach a target without leaving space for a weapon. Compare several fixed seeds with [the arena](development.md#reproduce-a-performance-or-ai-issue) before changing a priority.
+
+## Client and rendering
+
+[Startup](../packages/client/src/main.ts) loads definitions, translations, mission data and textures. The menu chooses a setup, [game setup](../packages/client/src/game/setup.ts) constructs the world and the match loop connects input, simulation and presentation. Svelte renders the menu and HUD through plain models. PixiJS owns the battlefield.
+
+### Coordinates and input
+
+[Projection](../packages/client/src/render/projection.ts) maps one cell to a 16 × 11 pixel rectangle, normally drawn at 2× with nearest-neighbor sampling. This interpretation comes from the grass tiles, straight island rims and visible front edges of bridge planks. Route both drawing and hit testing through `project` and `unproject`.
+
+The camera moves on frame time. Dragging, the minimap and discrete zoom respond immediately. Round the final offset to physical pixels for crisp edges. Placement, selection and path checks use simulation cells even when a sprite is between cells. A touch previews a placement before confirmation. A long press gives access to the context menu. See the [client brief](../packages/client/PRODUCT.md).
+
+### Motion and depth
+
+Capture adjacent simulation samples even when one display frame covers multiple ticks. Interpolate mobile units between those samples using clock `alpha`. This trades one tick of visual latency for smooth motion. Reset the samples on discontinuities such as a replay seek or a visibility change. Keep impacts, removal and sound tied to simulation events.
+
+Sort ground sprites by the displayed point where they meet the ground. Attach overlays and health bars to the displayed sprite. Flyers have a separate layer above ground units and below effects. Keep the camera, ground and moving entities in separate [render groups](../packages/client/src/match/screen.ts) so a change in depth order does not rebuild static terrain.
+
+The terrain revision tells the renderer when to refresh the ground. Shore tiles and bridge edges follow neighboring connections. The minimap and HUD can refresh less frequently than the map, with immediate updates after input. Distinguish the player’s team color from their chosen Fury. Visual effects and audio must never advance the simulation’s random stream.
+
+### Measuring a slowdown
+
+Add `?perf=1` to a local game URL, start a match and inspect `window.ns.perf()` in the console. The [monitor](../packages/client/src/match/perf.ts) separates frame time, simulation, AI, pathfinding, renderer synchronization, rendering and draw calls. Compare a quiet opening with a crowded battle. Check the tail of the distribution as well as the median.
+
+If simulation time is stable while rendering gets slower, inspect terrain invalidation, depth sorting and draw calls first. For a simulation change, compare final hashes on identical inputs before interpreting timings. Historical [rendering measurements](https://github.com/x-ror/netstorm-web/blob/d1dbbe727f01cf6be39a126a7113cadb3941e6a7/docs/animation-results.md) and [performance notes](https://github.com/x-ror/netstorm-web/blob/d1dbbe727f01cf6be39a126a7113cadb3941e6a7/docs/perf-review.md) describe particular machines and workloads.
+
+## Data, language and offline play
+
+[Vite](../packages/client/vite.config.ts) derives browser data from [the source tables](../data/) in development and production. It selects mission maps and definitions, builds the campaign in both languages and emits the sprite data the client uses. Treat generated files as disposable.
+
+The [page builder](../packages/client/seo.ts) produces the Ukrainian root page, English `/en/` page and both policy pages. On first visit, the root chooses Ukrainian if the browser lists it, otherwise English. The English page starts in English. A saved preference takes precedence on later visits. Localized labels stay out of shared world state.
+
+The [offline build](../packages/client/offline.ts) supplies a content-versioned file list to the [service worker](../packages/client/sw.js). After a successful cache fill, missions and skirmishes can run offline. Large media such as the intro and music are excluded from the initial cache. Network matches and account sync require a connection.
+
+## Network play
+
+The browser connects to `/net` over WebSocket. Local development can override the address through [the local URL](development.md#try-a-network-battle). Public builds use `VITE_NET_SERVER` and ignore a URL-supplied server. A build without a configured endpoint hides network play.
+
+1. The [hall](../packages/server/src/hall.ts) publishes available rooms and online players. The [lobby](../packages/client/src/ui/Lobby.svelte) handles invitations, chat, seats, teams and readiness. A room code identifies a room. A seat number identifies a side.
+2. The host starts a countdown when the room is ready. Clients use the shared setup to construct the same starting world, including the seed, settings and sides. Spectators can follow an enabled match without controlling a seat.
+3. The server validates message shapes and side ownership. It distributes ordered commands for each turn. [Lockstep](../packages/net/src/lockstep.ts) advances on received turns and allows a lagging client to catch up. The server never simulates combat.
+4. Clients acknowledge their tick and report state hashes at tick zero and every 50 ticks. A mismatch produces `split` and ends the game. For a tick-zero mismatch, compare starting data first. For a later one, find the earliest checkpoint that differs.
+
+[Room](../packages/server/src/room.ts) separates timing decisions from sockets. A player 30 ticks behind can hold up the room for up to a minute. A lost connection gets a 20-second grace period before others play on. The [client connection](../packages/client/src/match/net.ts) keeps a private seat key in the tab’s `sessionStorage`. On return, the client replays missing turns, skipping presentation during long catch-up. A full reload needs the history from the start. The server keeps a bounded command log in memory, so neither a server restart nor an arbitrarily old gap is recoverable.
+
+## Progress and accounts
+
+The browser keeps campaign and player progress locally. An optional account synchronizes progress over HTTP POST to `/net`. The server issues a personal code and stores its digest. A room code, reconnect key and account code have separate purposes.
+
+[`joined`](../packages/net/src/account.ts) merges completed missions by union. It keeps the higher rank and combines Knowledge earned at that rank only. For the Altar it takes the record with more sacrifices, breaking a tie by higher level. This preserves an upgrade spent on a gift even if an older browser remembers a higher level.
+
+[Accounts](../packages/server/src/accounts.ts) persist in SQLite if `ACCOUNTS` is set. Otherwise they live only for the process lifetime. Signing out saves progress and clears the local profile. Deleting the account leaves the browser’s progress intact. Client reports use the same endpoint and respect Do Not Track and Global Privacy Control. See [operations](deploy.md#traffic-and-privacy) for retention and recovery.
+
+## Determinism and compatibility
+
+Keep wall time, frame rate, translated strings and locale-sensitive sorting out of simulation decisions. Use seeded randomness and stable iteration order. Treat math functions with engine-dependent rounding carefully. A small numerical difference can change a target choice many ticks later.
+
+| Contract | Review when changing |
 | --- | --- |
-| `world.ts` | Сховище, setup/debug API, запити та оркестрація тіку |
-| `state.ts`, `defs.ts`, `unit-types.ts` | Discriminated unions сутностей, параметри правил, визначення юнітів; назви юнітів, про які правила говорять поіменно |
-| `commands.ts`, `events.ts`, `validation.ts` | Команди, типізовані результати, payload подій і розбір зовнішніх даних |
-| `rules/building.ts`, `rules/sites.ts`, `rules/construction.ts` | Наказ будувати; що не так із місцем; сама будова, покинуті майданчики й відростання Ice Tower |
-| `rules/workshops.ts`, `rules/energy.ts`, `rules/economy.ts` | Хто робить юніта: Майстерні, слоти, Upgrade; Енергія Храмів і генераторів; Storm Power і видача сегментів мостів |
-| `rules/bridges.ts`, `rules/bridge-decay.ts` | Укладання мосту; як він падає: тріщини, зношення, відірвані шматки |
-| `rules/shunt.ts`, `rules/islands.ts` | Хто стоїть під новою будівлею, відступає вбік; острови як ціле і чиї вони |
-| `rules/movement.ts`, `rules/carrying.ts`, `rules/priest.ts` | Рух; збір і доставка кристалів; переходи стану жерця |
-| `rules/capture.ts`, `rules/ritual.ts` | Захоплення жерця транспортом; вівтар, руни, жертвоприношення й дар за нього |
-| `rules/combat.ts`, `rules/aiming.ts`, `rules/shots.ts`, `rules/damage.ts` | Постріл гармати за кроками; вибір цілі; політ снаряда; шкода, нагорода й руйнування |
-| `rules/salvage.ts` | Розбирання своїх юнітів і Meltdown генератора |
-| `rules/spells.ts`, `rules/spell-effects.ts` | Як Заклинання отримують і чарують; що кожне з них робить |
-| `rules/reach.ts`, `rules/guns.ts` | Куди дістає гармата: коло лучника, лінія гармати, висота цілі; ним міряють і бій, і ШІ, і підказка дальності. Час повороту й пострілу |
-| `rules/fences.ts`, `rules/acid.ts` | Бар'єри між двома стовпами: пошук пари, смуга, лінія, перетин поля пострілом; кого розчиняє Acid Barricade |
-| `rules/flyers.ts`, `rules/geysers.ts`, `rules/alliance.ts`, `rules/draw.ts` | Літуни та їхні бази; нові гейзери; союзи; нічия |
-| `terrain.ts`, `farms.ts`, `mission.ts` | Будівник островів оригіналу з полями на краях і побудова місії з карти: острови, мости, юніти всіх сторін |
-| `archipelago.ts` | Карта мультиплеєра, як її будує оригінал: місця домівок, архіпелаг між ними й поле бою в чотирьох режимах |
-| `generate.ts`, `scenario.ts`, `sides.ts` | Карта сутички з зерна (детерміновано); проста сутичка на прямокутних островах; хто б'ється: номери сторін і команди для кожного режиму |
-| `spatial/pathfinding.ts`, `spatial/footing.ts`, `cell-index.ts` | Пошук шляху й його робоча пам'ять: `findPath` до найближчої цілі, `floodFrom` від одного місця до багатьох; на чому можна стояти і які боки з'єднано; похідний просторовий індекс |
-| `rng.ts`, `clock.ts` | Випадковість з одного зерна; годинник фіксованих тіків |
-| `view.ts` | Read-only контракт для клієнта |
-| `snapshot.ts`, `snapshot-parts.ts`, `replay.ts`, `checksum.ts`, `invariants.ts` | Версії, серіалізація, розбір частин знімка, відтворення, контрольні хеші й перевірка цілості світу |
+| `RULES_VERSION` in [snapshot.ts](../packages/sim/src/snapshot.ts) | The outcome of a command or tick, including order and arithmetic |
+| `SNAPSHOT_VERSION` in the same file | The serialized world or its interpretation |
+| `REPLAY_VERSION` in [replay.ts](../packages/sim/src/replay.ts) | How initial state, frames or checkpoints are encoded |
+| `PROTOCOL_VERSION` in [protocol.ts](../packages/net/src/protocol.ts) | Required messages, incompatible fields or command parsing shared with the server |
 
-Комп'ютерний суперник (`sim/src/ai.ts` і `ai/`) читає `WorldView` і повертає команди, без випадковості. Їх два: `ai.ts` вибирає, хто грає за сторону.
+`world.snapshot()` creates a detached JSON-safe value. `World.fromSnapshot` validates it and builds a separate world. Preserve ordered definitions, players, entities, grids, counters, pending shots and random state. Rebuild derived indices and scratch storage. Events and renderer revisions are transient. [Invariant checks](../packages/sim/src/invariants.ts) cover owners, types, occupancy, carriers and cargo at snapshot boundaries.
 
-| Модуль `sim/src/ai` | Відповідальність |
-| --- | --- |
-| `params.ts`, `memory.ts` | Рівні складності; пам'ять між ходами (належить клієнтові) |
-| `threat.ts`, `airways.ts`, `economy.ts`, `goals.ts`, `spells.ts` | Спільні оцінки: карта ворожого вогню й зважений шлях мосту по небу, шляхи в повітрі, на що йде Storm Power, пріоритети ходу, ціна Заклинань |
-| `skirmish/turn.ts`, `skirmish/move.ts` | Хід у сутичці за кроками, у порядку їхньої ваги; що хід несе від кроку до кроку: витрачене, зайняті місця, команди |
-| `skirmish/sides.ts`, `ground.ts`, `sky.ts`, `targets.ts` | Що він бачить: сторони, землю, якою можна йти, небо до цілі, куди вести мости |
-| `skirmish/base.ts`, `transports.ts`, `capture.ts`, `casting.ts`, `defence.ts`, `front.ts`, `placing.ts`, `pieces.ts` | Що він робить: домівка, транспорти, полон жерця, чари, оборона, наступ, розміщення юнітів і сегментів мосту |
-| `original.ts`, `original/*` | Комп'ютер оригіналу, прочитаний з його коду: він грає за сторони місій |
-
-Клієнт (`packages/client/src`) поділено на теки за роллю. `main.ts` завантажує дані й текстури та по черзі показує меню й матч.
-
-`match/` — один бій від початку до кінця:
-
-| Модуль | Відповідальність |
-| --- | --- |
-| `match.ts` | Складає матч із частин і веде його: `ReplayRecorder`, цикл `FixedStepClock`, пауза, звільнення ресурсів |
-| `screen.ts` | PixiJS: застосунок, шари сцени, небо |
-| `computers.ts`, `ai-schedule.ts`, `ai-worker.ts` | Комп'ютерні суперники: коли хто ходить і де рахується його хід (web worker) |
-| `shared-battle.ts`, `net.ts` | Бій через мережу з боку матчу; лінія до сервера, що сама відновлюється, його адреса, код і посилання на кімнату, ключ місця в бою |
-| `battle-log.ts`, `pages.ts`, `ending.ts` | Журнал подій; сторінки над мапою (пауза, сценарій, Знання, дар); кінець бою і що він дає профілю |
-| `perf.ts` | Вимірювання за `?perf=1` |
-
-`game/` — дані й правила клієнта без екрана:
-
-| Модуль | Відповідальність |
-| --- | --- |
-| `game-data.ts`, `unit-data.ts`, `campaign-data.ts`, `script-text.ts` | Формат і урізання даних для збірки: карти й місії, юніти, розділи кампанії, тексти сценаріїв |
-| `options.ts` | Параметри сутички без DOM: типи, типові значення, перевірка, останній вибір у `localStorage` |
-| `setup.ts` | Створює світ матчу з налаштувань: склад бою, бази, гейзери вибраної карти |
-| `mission-script.ts`, `mission-events.ts`, `tutorial.ts` | Перебіг місії: коли з'являються її сторінки; події сценарію; кроки уроків |
-| `campaign.ts`, `profile.ts`, `knowledge.ts`, `account.ts` | Пройдені місії, прогрес цього браузера, Знання місії; акаунт: створити, увійти, вийти, видалити |
-
-`input/` — миша, дотик і клавіатура:
-
-| Модуль | Відповідальність |
-| --- | --- |
-| `ui-state.ts` | Стан інтерфейсу (інструмент, поворот, напрям, вибір, пауза) і чисті запити: що можна ставити, що під курсором |
-| `controls.ts` | Клацання й клавіші → команди |
-| `pointer.ts`, `camera-keys.ts` | Жести на мапі: перетягування, два пальці, довге натискання, колесо; камера за стрілками |
-| `held.ts`, `placement.ts` | Що в руці й де воно ляже; юніт під курсором перед розміщенням: спрайт або червоний обрис, енергія, ціна, підказка |
-| `map-overlay.ts`, `energy-ring.ts`, `range-stars.ts` | Що введення малює над мапою: привид розміщення, контур під курсором; значки стихії на межі енергії; зірки дальності |
-| `orders.ts`, `hotkeys.ts` | Наказ, який дає клацання вибраному юніту, і курсор, що його показує; клавіші оригіналу, переходи між своїми юнітами, таблиця Знань |
-
-`render/` — світ на екрані:
-
-| Модуль | Відповідальність |
-| --- | --- |
-| `renderer.ts`, `stage.ts` | Складає рендерер із частин і тримає їхній порядок; спільне для них: шари, текстури, кадр і час показу |
-| `figures.ts`, `entity-view.ts` | Один запис `Figure` на сутність: спрайти, попередня поза, стан; де й на якій глибині вона стоїть |
-| `units.ts`, `forming.ts`, `carriers.ts` | Юніти на місцях: кадр, тінь, накладки, позначки; як вони будуються й утворюються; що несуть |
-| `supply.ts`, `shots.ts`, `losses.ts` | Потоки Буресили й болти Енергії; снаряди, трасери й поля бар'єрів; руйнування й розбирання |
-| `effects-layer.ts`, `effects.ts`, `burning.ts`, `smoke.ts`, `lightning.ts`, `shrapnel.ts`, `sparkles.ts`, `nimbians.ts`, `growth.ts`, `glass.ts` | Шар ефектів і самі ефекти, кожен окремо: вибухи, вогонь, дим, блискавка, уламки, іскри, мешканці знищених юнітів, ріст будівлі, Невидимість |
-| `terrain-layer.ts`, `ground-rows.ts`, `placed-marks.ts` | Тайли землі й мостів; які рядки карти змінилися: перебудовуються лише їхні тайли й сусідні; контур і ціна щойно поставленого |
-| `animations.ts`, `gun-frames.ts`, `altar-frames.ts`, `clock-frames.ts`, `slots.ts` | Який кадр якого типу показує сутність на тіку: хода й повороти; гармати; вівтар і ритуал; те, що йде за годинником |
-| `presentation.ts` | Час показу між тіками (без відмотування на паузі), стани анімації юнітів |
-| `dots.ts` | Іскри, дим і уламки: тисячі прямокутників одним викликом малювання |
-| `comet.ts`, `stream-batch.ts` | Комети: потік Буресили до місця будівництва й снаряд Sun Cannon; іскри, які вони лишають, і буфери меша для їхніх ліній |
-| `selection-marks.ts`, `frame-boxes.ts`, `unit-bars.ts` | Кутики під вибраним юнітом, рамки кадрів, на які вони лягають (`scripts/frame-boxes.py`), і які смуги він має |
-| `flight.ts`, `muzzles.ts`, `farm-slots.ts`, `owner-colours.ts`, `side-palettes.ts` | Висота польоту, звідки вилітає снаряд, поля на краях островів, кольори сторін |
-| `texture-selection.ts`, `assets.ts` | Список кадрів і їх завантаження |
-| `camera.ts`, `projection.ts`, `minimap.ts` | Камера (центрування, масштаб, клітинка під курсором; стоїть на 1/8 пікселя збоку від цілого, щоб на масштабі 0,5 земля не тремтіла, коли рухаєш карту), проєкція клітинки 16×11 і міні-карта в тій самій проєкції |
-
-`audio/` — звук: `sound.ts` грає, `noises.ts` каже, як звучить юніт, `battle-sounds.ts` озвучує події бою, `alarm.ts` б'є на сполох, коли горить домівка.
-
-`ui/` — панелі й меню:
-
-| Модуль | Відповідальність |
-| --- | --- |
-| `menu.ts`, `Menu.svelte` | Стартовий екран: Фурії, місії, брифінг, параметри бою; `menu.ts` лише монтує компонент |
-| `hud.ts`, `*.svelte` | Панелі навколо мапи на Svelte: `hud.ts` монтує `Hud.svelte` і на кожне оновлення віддає йому нову модель; журнал і сторінки сценарію теж там |
-| `hud-model.ts`, `selected-model.ts`, `knowledge-model.ts`, `icons.ts` | Що показують панелі, як прості дані: верхня смуга, слоти мостів, картки виробництва, підказка; вибраний юніт і його дії; Знання й вибір дару; іконки з атласу |
-| `messages.ts`, `counter.ts`, `contracts.ts` | Події симуляції → рядки журналу; Storm Power, що перегортається до нового числа; що компонент має віддати назовні |
-| `../messages/*.json`, `../project.inlang` | Тексти інтерфейсу українською (базова мова) й англійською; Paraglide JS компілює їх у `src/paraglide` (не в git) |
-| `../styles.css`, `../styles/*.css` | Стилі за частинами екрана; `styles.css` задає їхній порядок |
-
-Сітка малюється прямокутниками 16×11 у вигляді 3/4, а не ізометричними ромбами; чому — у [client-decisions.md](client-decisions.md). Усе, що залежить від проєкції, проходить через `project` / `unproject`.
-
-`controls.ts` і `hud.ts` отримують лише `WorldView`, спільний `UiState` і callback надсилання команди. Команди накопичуються до наступного тіку. `renderer.ts` не змінює стан світу. Після кожного кроку симуляції, і в наздоганянні теж, `match.ts` забирає події й кличе `renderer.capture()`: рендерер знімає позиції й стан цього тіку, поки спрайти ще на місці, тож вибух за подією `destroyed` і постріл у тік, що проскочив між кадрами, не губляться. Трасер малюється, коли перезарядка стрільця зросла від попереднього тіку, тобто він вистрілив; стрільця, якого на цьому ж тіку знищено, рендерер пам'ятає з попереднього знімка. Снаряд летить у клітинку, яку записала симуляція (`world.shots`), і сідає на тіку її влучання. Панелі — компоненти Svelte: `hud-model.ts` будує з `WorldView` і `UiState` прості дані, компонент лише малює їх, а Svelte оновлює в DOM тільки змінене, тож кнопки не втрачають hover і фокус.
-
-Нові правила додавайте до симуляції. Кнопки, камера й анімації належать клієнту. Рендерер не має змінювати HP, ресурси або положення сутностей. Введення накопичує команди до наступного тіку. `World.apply` також доступний для тестів та налагодження.
-
-`World.view()` повертає live read-only тип, не копію й не runtime sandbox: `ReadonlyMap`, `ReadonlySet`, read-only клітинки та глибоко read-only сутності. Повний `World` залишається доступним лише setup/debug коду та внутрішнім правилам. Мутація світу через debug API під час запису не підтримується.
-
-`World.execute(command)` повертає `{ ok: true }` або `{ ok: false, error: CommandError }`. Legacy `apply` зберігає `null` або той самий типізований код відмови для сумісності. `step` перетворює відмову на типізовану подію `rejected`; пошкоджені внутрішні посилання спричиняють явну помилку. `parseCommand(unknown)` перевіряє зовнішній формат. Цілі координати поза картою залишаються командами, які симуляція відхиляє, а не помилкою декодування.
-
-`World.canBuild` і `World.canDropPiece` є спільними чистими перевірками для preview і виконання; друга використовує ту саму `pieceSite`, що й команда `dropPiece`. Preview використовує footprint визначення юніта й показує недопустиме розміщення червоним; остаточна перевірка завжди виконується на тіку застосування.
-
-## Час і порядок оновлення
-
-`FixedStepClock` накопичує час кадрів і викликає симуляцію кроками по 100 мс. За один кадр допускає максимум п'ять кроків і відкидає надлишковий час. У прихованій вкладці гра призупиняється. Це політика локального матчу, для мережевої гри потрібен планувальник авторитетних тіків.
-
-Спочатку світ застосовує команди, потім оновлює гравців і сутності. Світ робить знімок переліку сутностей перед обходом, щоб нові сутності не отримували зайвий тік у момент створення. Цю семантику потрібно зберегти під час оптимізації.
-
-Рух, бій та економіка не є окремими глобальними фазами: обробник кожної сутності викликається в наявному порядку `Map`. Створені командами сутності входять до переліку цього тіку; створені всередині оновлення — лише наступного. Перевпорядкування систем потребує нової версії правил та окремої перевірки зміни поведінки.
-
-Координати сітки цілі. HP і деякі параметри правил залишаються дробовими. Це не реалізація симуляції лише на цілих числах. Перед мережевим релізом потрібні перевірки повторів у підтримуваних браузерах і версіонування правил та даних.
-
-## Пам'ять і рендеринг
-
-Карта використовує типізовані масиви 256×256 для поверхні, власника й зайнятості. BFS має окремі масиви черги, попередників і міток відвідування, які світ повторно використовує. Кожен світ виділяє для них приблизно 768 KiB. Пошук зберігає порядок сусідів N, E, S, W. Callback мети має бути чистим і не запускати вкладений пошук на тому самому світі.
-
-Рендерер створює на сутність контейнер зі спрайтом, тінню й накладкою і впорядковує контейнери за точкою опори на землі, як вона показана, а не за клітинкою симуляції; літуни — окремою смугою над землею, під ефектами. Земля — окремий спрайт-тайл на клітинку, перебудовується за `terrainRevision`. `addIsland` і успішне розміщення мосту змінюють ревізію; після прямої зміни `terrain` або `owner` редактор чи інструмент налагодження має викликати `invalidateTerrain()`.
-
-Між тіками юніти ковзають від позиції попереднього тіку до теперішнього за `alpha` годинника (одна тікова затримка). Снаряди й болти Енергії рухаються в межах поточного тіку без екстраполяції; їхні влучання, звуки й зникнення належать тіку. `presentation.ts` тримає час показу: пауза, прихована вкладка й скидання годинника заморожують уже показану дробову позу, а не відмотують її назад, і ніколи не програють пропущений час стіни. Там же `VisualStates`: хода починається з першого кадру, коли юніт рушає, а не з `tick % N`; тривалість кадрів лишається тіковою (про частоту кадрів оригіналу ми не знаємо). Смуги здоров'я й лінії будівництва — окремі `Graphics`, перемальовані на тіку й пересунуті на кадрі за спрайтом. Потоки Буресили до будівельних майданчиків `stream-batch.ts` малює буферами меша, по одному на колір лінії, замість окремих об'єктів; буфер росте до 8192 відрізків на штрих і звільняється з сценою. Удар підсвічує спрайт на два тіки, встановлена споруда чи міст на три тіки обведені контуром (не більше 64 клітинок). Числа ці вигадані, див. [client-decisions.md](client-decisions.md).
-
-Камера рухається на частоті кадрів: затиснуті стрілки ведуть її за минулим часом кадру, а не за автоповтором клавіш; перетягування, міні-карта й дискретний зум спрацьовують одразу. Кінцевий зсув камери округлюється до фізичних пікселів, і введення читає саме цей зсув. Інерції, плавного зуму й тряски немає.
-
-**Групи рендеру.** Камера, земля (`layers.ground`) і юніти (`layers.entities`) — окремі render group PixiJS (`match/screen.ts`). Юніти міняють порядок щокадру, а від цього PixiJS перебудовує всю групу; поки земля була в тій самій, кожен кадр наново обходив десятки тисяч тайлів. Не кладіть в одну групу те, що рідко міняється, і те, що міняється щокадру.
-
-**Вимірювання.** `?perf=1` в адресі матчу вмикає `PerformanceMonitor` (`client/src/match/perf.ts`): він обгортає таймерами крок симуляції, хід ШІ, `findPath`, `renderer.sync`, рендер PixiJS і виклики малювання WebGL, і повертає обгортки на місце при виході; `ns.perf()` у консолі дає перцентилі й семпли купи. Світ з ним і без нього дає той самий хеш (тест `perf.test.ts`). `npm run perf:stress` — детермінований безголовий пізній бій дванадцяти сторін (`scripts/perf-stress.ts`; хеш у звіті має збігатися від запуску до запуску), `node --cpu-prof --import tsx scripts/perf-stress.ts` дає профіль для DevTools; `npm run perf:render` ганяє той самий бій у безголовому Chromium на програмному WebGL, тож його числа рендеру — лише верхня межа. Результати й план — у [perf-review.md](perf-review.md).
-
-HUD і міні-карта оновлюються раз на п'ять тіків і після дій гравця. Клієнт забирає повідомлення через `drainEvents()` після кожного кроку, журнал DOM показує лише події, що стосуються гравця, і зберігає максимум 60 рядків. Події не є записом матчу. Інші споживачі симуляції теж повинні регулярно забирати події.
-
-## Пошук цілей
-
-`CellIndex` групує транспорти за клітинкою. На початку кожного тіку світ перебудовує цей похідний індекс, тому зміни сценарію через публічний `entities` враховуються без окремої синхронізації. Під час руху транспорт оновлює свою клітинку в індексі одразу. Будівлі та жреці залишаються в `occupant`.
-
-Порядок транспортів усередині клітинки відповідає порядку `entities` на початку тіку. Якщо ранній транспорт переходить у клітинку з пізнішим, він зберігає пріоритет. Загиблі або видалені транспорти не є цілями. Індекс повторно використовує масиви клітинок і не входить у хеш стану. Зовнішні зміни стану між тіками дозволені для сценаріїв і налагодження; змінювати стан під час виконання тіку не можна.
-
-Ціль гармата шукає серед усіх сутностей: перевірка кола чи лінії (`rules/reach.ts`) дешевша за обхід клітинок, а без цілі гармата дивиться лише раз на 4–6 тіків.
-
-`npm run benchmark` вимірює час тіку на двох синтетичних сценаріях: прогріває кожен світ 20 тіків і міряє наступні 120. Хешування, рендеринг і завантаження не входять у час тіку. Дані часу залежать від машини; CI не перевіряє їх порогами.
-
-Під час локального запуску на Node 26.15.1 медіана тіку — 0,28 мс для 24 веж і 536 транспортів із цілями в межах дальності й 0,22 мс для 24 веж і 512 транспортів поза нею. Це вимірювання конкретних синтетичних сцен, а не гарантія FPS браузера.
-
-## Дані та розмір
-
-Кореневі `data/units.json`, `data/maps.json` і `data/missions.json` є джерелом для dev-сервера та production-збірки. Обидва віддають урізані версії (`game-data.ts`): з карт — карти місій, з місій — кампанійні місії з брифінгами. Тексти уроків, що описують керування, перекриває `data/missions.en.json`, а поверх лягає переклад `data/missions.uk.json`. Кроки уроків — у `tutorial.ts`. Повний архів спрайтів зберігається в `packages/client/public`; список `TEXTURES` визначає потрібні кадри, а `packages/client/atlas.ts` пакує їх в атласи, які й завантажує клієнт. Додаючи візуальний тип або анімацію, внесіть її кадри до цього списку. За відсутності кадру клієнт показує геометричний маркер.
-
-Без мережі грати дає service worker (`packages/client/sw.js`). Збірка (`offline.ts`) ставить на його початок список файлів із початком SHA-256 кожного; музики й картинок для інших сайтів у списку немає, решта — близько 6 МБ. Відкрита вперше гра спершу завантажується сама, а тоді worker складає ці файли в Cache Storage. Поки мережа є, усе, крім `assets/`, береться з неї, як і без нього, тож нова версія видна одразу. Коли її немає, гра йде зі збереженої збірки. Збірка зберігається цілою або ніяк: файл, чий хеш не збігся (сайт саме оновлюється), відкидає її до наступного відкриття, а незмінені файли переходять від попередньої без завантаження. У dev-сервері worker не працює.
-
-Збірка копіює лише обрані PNG і створює скорочений `sprites.json`. Архів оригіналу не потрібно видаляти, щоб зменшити розмір гри. `check:size` лише повідомляє розмір збірки (без стиснення і з gzip для JS, JSON, HTML і CSS), обмеження знято: оптимізацію відкладено. Сервер розгортання має увімкнути стиснення, щоб отримати відповідний обсяг передачі.
-
-## Детермінізм і перевірки
-
-Випадкові рішення використовують `World.rng`. Правила не повинні викликати `Math.random()`, `Date.now()` або отримувати час кадру. Не можна їм і функцій, точність яких мова лишає браузерові (`Math.atan2`, `Math.hypot`, `Math.pow`, синуси, логарифми): Chrome, Firefox і Safari дають різні останні цифри. Єдиний `atan2`, у `bearingTo`, заокруглено до 1/1024 градуса; тест ядра стежить, щоб інших не з'явилося. Для ШІ заборона та сама, бо в бою через мережу його ходи кожен гравець рахує сам; `localeCompare` теж не можна, бо порядок слів залежить від мови браузера. `npm run test:engines` програє той самий десятихвилинний бій у трьох рушіях і звіряє всі хеші, а тоді кожен рушій, з іншою мовою браузера, грає його заново разом із ходами комп'ютерів і має прийти до того самого запису. `hash()` враховує карти, зайнятість, усі поля сутностей і гравців, черги руху, стан PRNG, лічильник ID, переможця та визначення юнітів. Події, ревізії рендерингу, індекс транспортів і робоча пам'ять BFS не входять у хеш.
-
-FNV-1a має 32 біти. Він допомагає виявляти розбіжності, але можливі колізії. Викликайте його на контрольних тіках, а не кожного кадру. Хеш не замінює перевірку команд на сервері або протокол мережевого матчу.
-
-## Бій через мережу
-
-Кожен гравець рахує бій сам, а сервер лише роздає всім однакові команди на однакові тіки (lockstep). У бою від двох до восьми людей, кожен сам за себе або в командах.
-
-| Модуль | Відповідальність |
-| --- | --- |
-| `packages/net/src/protocol.ts` | Повідомлення гравця й сервера (JSON), їх перевірка, `PROTOCOL_VERSION` |
-| `packages/net/src/lockstep.ts` | Черга ходів у гравця: бій робить крок лише на хід, що прийшов, і поспішає, коли відстав |
-| `packages/server/src/room.ts` | Один бій: місця, господар, ходи, хто відстав, звірка хешів. Без сокетів і таймерів, тож тест веде його на своєму годиннику |
-| `packages/server/src/hall.ts` | Список відкритих кімнат і хто онлайн |
-| `packages/server/src/server.ts` | HTTP і WebSocket (`/net`, `/health`), коди кімнат, обмеження |
-| `packages/net/src/account.ts` | Запити про акаунт і відповіді, прогрес гравця (`Progress`) і як звести два в один (`joined`) |
-| `packages/server/src/accounts.ts` | Акаунти в SQLite: створити, звести, видалити, щоденна копія |
-| `packages/client/src/game/account.ts` | Прогрес цього браузера й акаунт: створити, увійти, вийти, видалити |
-| `packages/client/src/match/net.ts` | Лінія до сервера, що сама відновлюється, його адреса, код і посилання на кімнату, ключ місця в бою |
-| `packages/client/src/ui/Return.svelte` | «Повернутися в бій» на титульному екрані |
-| `packages/client/src/ui/Lobby.svelte` | Сторінка мережевої гри: відкриті бої, хто онлайн, чат, і екран кімнати: ім'я, Фурія, вісім місць за командами, готовність, права господаря, параметри бою |
-| `packages/client/src/ui/Chat.svelte` | Чат залу й кімнати з локальним ігноруванням |
-
-Перебіг: `open` відкриває кімнату й дає код із шести знаків, `join` заходить за кодом на перше вільне місце, `sit` пересідає на інше вільне, `begin` господаря починає бій, коли людей хоча б двоє. Номер місця — це номер сторони в бою, а команду за ним визначає `teamOf` (`sim/src/sides.ts`), та сама, що й у сутичці. Господар — той, хто в кімнаті найдовше; вийде він до початку бою, господарем стане наступний. Далі сервер десять разів на секунду шле `turn` — номер тіку й команди, що надійшли від попереднього ходу, у порядку надходження. Команду сервер приписує тому, хто її прислав, що б у ній не стояло. Затримка команди — шлях до сервера й назад і до одного тіку очікування; домовлятися про сталу затримку в 2–3 тіки не треба.
-
-Хто відкрив сторінку мережевої гри, шле `watch` зі своїм іменем і, доки не в кімнаті, дістає `hall`: відкриті кімнати (до 30, найновіші першими, з лімітом місць і параметрами бою) і хто онлайн (до 100 імен із Фурією й рангом та загальна кількість). Повторюється він лише тоді, коли щось змінилося, і не частіше ніж раз на пів секунди. Тією самою лінією гравець потім заходить у кімнату й воює. Без відкриття WebSocket головне меню питає `GET /net?summary=1` (`{ online, open }`) і показує кількість людей онлайн та відкритих боїв. У списку лише кімнати, господар яких сказав `show`; клієнт каже це сам одразу після `open`, якщо прапорець «Показувати у списку» не знято. З однієї адреси у списку може бути не більше двох відкритих кімнат (`MAX_SHOWN_PER_ADDRESS`); на зайву сервер відповідає `unlisted`. Повна кімната і та, де бій почався, зі списку зникають. У відкриту неповну кімнату сервер надсилає список вільних гравців (`free`), яких можна покликати прямим запрошенням (`invite` → `invited`, працює й для приватних кімнат, окрім забанених господарем адрес). Після закінчення мережевого бою кнопка «Реванш / До кімнати» шле `rematch` з кодом попередньої кімнати: перший створює нову приватну кімнату з новим зерном карти (зв'язок живе `REMATCH_MS` = 5 хв), решта автоматично приєднуються до неї. До відкритої кімнати або активного бою можна зайти спостерігачем (`spectate`, до `MAX_SPECTATORS = 16`, якщо господар залишив `watchable: true`): спостерігачі не займають слотів і не затримують ходи, у кімнаті можуть перемикати роль (`role`), а в бою наздоганяють його від тіку 0 (`watching` + `turns`). Поки в бою немає на лінії жодного гравця, сервер шле спостерігачам `waiting` раз на дві секунди: шість секунд тиші клієнт вважає обривом. З тієї ж причини всім, хто не в бою, сервер раз на дві секунди шле `alive`: клієнт стежить за тишею від першого такого слова, тож із давнішим сервером, який мовчить, зв'язку не рве. Глядача, чий зв'язок обірвався, назад у бій не повертають: він сам заходить знову зі списку. Відкриті для перегляду активні бої показуються в залі (`hall.live`). Щоб уникнути підказок, чат спостерігачів у бою бачать лише інші спостерігачі, а чат союзників спостерігачам не передається. Господар може обмежувати кількість місць (`size`, від 2 до 8, при цьому сідати можна на будь-яке з восьми місць для режимів на кшталт `vsai`), виганяти гравців (`kick`) і спостерігачів (`dismiss`) із баном адреси до зміни господаря, передавати права господаря (`host`) і запускати/скасовувати трисекундний відлік старту (`countdown`), який автоматично скидається при зміні складу, місць, налаштувань, розміру чи знятті готовності. Сервер міряє затримку (RTT) кожного гравця через WebSocket `ping`/`pong` і показує її в кімнаті (`pings`). Гості ставлять готовність (`ready`), яка автоматично скидається при зміні параметрів чи розміру кімнати. Повідомлення `profile` оновлює Фурію й ранг у списку онлайн; `chat` надсилає репліку в зал або в кімнату, а `say` — під час бою (усім або вибраним союзникам, клавіша `F3` і кнопка у верхній смузі), з обмеженням частоти `CHAT_LIMIT` та історією останніх 30 повідомлень у `history` (при поверненні в бій історія фільтрується за місцем гравця); тексти чату в журнал не записуються. Онлайн — це кожне з'єднання з сервером; хто `watch` не слав (давніша сторінка), той рахується без імені. Кімнати з іншою версією правил сервер теж перелічує, а клієнт їх ховає й підказує оновити сторінку. Давніший сервер відповідає на `watch` відмовою `bad message`: тоді списку на сторінці немає, а вхід за кодом працює, як і раніше. Усі ці числа наші.
-
-Гравець звітує `at`: на якому він тіку, а раз на 50 тіків — і хеш стану. Хеш тіку 0 звіряє й самі початкові світи: різні дані чи карта видно ще до першого ходу. Якщо хеші розійшлися, сервер шле `split` і бій закінчується. Хто відстав на 30 тіків (3 с), на того решта чекає (`waiting`), але не довше хвилини; тоді бій іде без нього. Сторона того, хто вийшов (`left`), стоїть, як стояла. Самому бою сервер каже про це командою `presence` у черговому ході, бо від цього залежить нічия: згоди того, хто вийшов, не чекають. Від гравців таку команду сервер не приймає. Усі ці числа наші.
-
-Повернутися в бій можна, доки в ньому хтось є. Разом зі `start` кожен дістає ключ свого місця (`key`), якого решта не бачить. Коли зв'язок обірвався, сервер лишає місце за гравцем: решта чекає на нього до 20 с, а тоді воює далі (`left` з `away`). Клієнт (`Link`) пробує з'єднатися знову до півтори хвилини й шле `rejoin` з ключем і останнім тіком, що прийшов. Сервер відповідає `resumed` і одним `turns` з усіма пропущеними ходами; порожніх серед них не перелічує, решта дізнається про повернення з `back`. Мертву лінію клієнт упізнає за тишею: у бою сервер озивається щонайменше раз на 2 с, тож після 6 с мовчання з'єднання вважається втраченим. Коли зв'язок зник у всіх, як від перезапуску Caddy, бій стоїть до хвилини й чекає на першого, хто повернеться.
-
-Після перезавантаження сторінки ключ лишається в `sessionStorage` вкладки, а титульний екран показує «Повернутися в бій». Стану бою сервер не має, тож клієнт бере всі ходи від початку й програє бій заново, без картинки й звуку: `match.ts` робить так щоразу, коли попереду понад 50 ходів. Доки він наздоганяє, на нього ніхто не чекає. Бій лише між людьми наздоганяє тисячі тіків за секунди; у бою проти комп'ютерів час іде на їхні ходи, тому кожен комп'ютер думає у своєму worker-і. Команди сервер пам'ятає до 10 000 на бій; коли їх більше, старшу половину забуває, і від початку той бій уже не програти, лише продовжити після короткого обриву. Якщо після повернення хеш не збігся, `split` дістає тільки той, хто повернувся.
-
-Чужому серверу й чужому гравцеві вірити не треба: сервер приймає лише повідомлення, що розібралися (`parseClientMessage`), до 16 КБ і до 60 на секунду, а несправне закриває тільки своє з'єднання. Кімнат не більше 200, з'єднань 500, з однієї адреси 16; кімната без активності в підготовці закривається через пів години (`LOBBY_MS` від останньої дії `touched`). Пароля в кімнати немає: хто знає код, той зайде.
-
-У клієнті світ бою будує `createNetWorld` (`setup.ts`) з місць і параметрів, що прийшли з `start`. Усе в ньому має бути однаковим у всіх, навіть імена сторін: слова з мови гравця сюди не потрапляють. `match.ts` робить крок лише на хід із `Lockstep`, а власні команди шле серверові й виконує тоді, коли вони повернуться. Годинник бою йде з темпом `Lockstep.pace`: один хід у запасі гасить нерівну доставку, а хто відстав, той поспішає. Паузи в спільному бою немає. У вкладці на тлі кадрів немає, тож бій крокує з приходом ходу, а в бою проти комп'ютерів ще й з приходом відповіді ШІ: тому, хто відстав, чекаючи на неї, сервер нових ходів не шле. Решта повідомлень (`left`, `split`, утрата зв'язку) чекає, доки зіграють ходи, що прийшли перед ним. Комп'ютери (`gameType: 'vsai'`, склад дає `netLineUp`) грають так само, як у сутичці: кожен гравець рахує їхні ходи у своєму worker-і з того самого світу, рангу й seed, тож вони збігаються, і слати їх не треба. Крок робиться лише тоді, коли є і хід із сервера, і команди комп'ютерів на цей тік. Коли останній з інших людей вийшов сам або зв'язку не вдалося відновити, бій стає власним: можна воювати далі самому, вже й з паузою.
-
-`npm run server` піднімає сервер на `127.0.0.1:8787` (`PORT`, `HOST` міняють). Адресу сервера збірка бере з `VITE_NET_SERVER`; без неї пункту «Гра через мережу» в меню немає. На власному комп'ютері її дає `?server=ws://127.0.0.1:8787/net`; на сайті цей параметр не діє, щоб чуже посилання не завело гравця на чужий сервер. Замість порту сервер може слухати Unix-сокет (`SOCKET`); так він стоїть за Caddy на <https://netstorm.x-ror.win> ([deploy.md](deploy.md)). Версію протоколу сервер звіряє зі своєю, а версію правил — лише між гравцями кімнати: сам він їх не знає. Зміна команд гравця (`parseCommand`) — це теж зміна протоколу, бо сервер їх розбирає. Повідомлення чи поле, без якого давніша сторінка обійдеться, версії не піднімає.
-
-Чому сервер на Node.js: він не рахує бій, тож швидкість мови нічого не дає, а перевірку команд бере просто з ядра. 200 боїв (400 гравців) беруть 5,7 % одного ядра й 112 МБ; 40 боїв по 12 гравців на зміненій копії — 6,5 % і 135 МБ. Те, що має пережити бій, лежить в SQLite, вбудованому в Node; кімнати й бої — в пам'яті.
-
-### Акаунти
-
-Акаунт — це особистий код і прогрес: пройдені місії, Знання, рівень Вівтаря й Ранг (зберігається від 0, показується від 1). Ні пошти, ні пароля, ні імені сервер не питає. Код із 16 знаків (80 біт) вигадує сервер і каже один раз, а в себе тримає лише його SHA-256, тож файл бази нікому не відкриє чужого акаунта. Загублений код не відновити. Усе це наше: в оригіналі акаунти жили на серверах видавця.
-
-Гра йде за прогресом браузера, з сервером чи без нього. Акаунт — друга його копія, з якою браузер зводиться: коли відкрито меню, щойно пройдено місію чи принесено жертву, і на сторінці «Акаунт». Запит один, `sync`: клієнт шле свій прогрес, сервер додає до нього збережений (`joined`), зберігає й повертає разом. Порядок і повтори нічого не змінюють, тож бій, виграний без зв'язку, не губиться, хоч би скільки пристроїв було. Витрачене теж не повертається: дар жертви забирає рівень Вівтаря, тож з двох рівнів береться не вищий, а пізніший, за кількістю жертв (`sacrifices`). Вищий Ранг переважає нижчий разом зі своїми Знаннями, бо за нього віддано попередні.
-
-На ту саму адресу гра шле короткі звіти про себе (`report.ts` у `packages/net`, `game/report.ts` у клієнті): сторінку відкрито, бій почато, бій закінчено, гра зламалася. Відповіді на них немає, шлються вони через `sendBeacon`, і браузер із Do Not Track чи Global Privacy Control не шле нічого. Сервер кладе їх у журнал ([deploy.md](deploy.md), «Хто заходить») без адреси, лише з країною. Версії протоколу це не піднімає: давніший сервер відповідає на звіт `400`, і гра цього не помічає.
-
-Запити йдуть звичайним `POST` на ту саму адресу, що й бої (`/net`): Caddy пропускає лише її. Дозволено до 30 запитів поспіль з однієї адреси, далі один на секунду; нових акаунтів — вісім, далі один на десять хвилин; усього до 100 000. Вихід з акаунта спершу зберігає все на сервері, а тоді робить браузер новим гравцем; видалення лишає прогрес у браузері. Сервер вірить прогресу на слово, як і набору Знань у бою: сам він не грає, тож перевірити перемогу не може.
-
-Файл бази задає `ACCOUNTS`; без нього акаунти живуть, доки працює сервер. Версія таблиць — в `user_version`, зміни до них — у списку `STEPS`. Раз на день і при запуску поруч лягає копія (`copies/`, сім файлів за днем тижня).
-
-## Комп'ютерний суперник
-
-`aiMove(view, { player, difficulty }, memory)` повертає команди одного ходу. Суперників два. За сторони місій грає ШІ оригіналу (`original: true`, `ai/original.ts`, [ai-original.md](ai-original.md)): він сам веде свій годинник і після кожного виклику каже, з якого тіку кликати його знову (`AiMemory.wakeAt`): після ходу — за `aiTimeBetweenMoves` секунд (за замовчуванням 3), без ходу — за секунду; клієнт кличе його тоді з ключами заголовка місії, але не раніше, ніж застосовано попередні команди. У сутичці грає наш: раз на `DIFFICULTY[rank].moveSeconds` (`ai/params.ts`: від 6 до 2 с; `difficulty` — один із дев'яти рангів оригіналу), і все нижче про пам'ять, загрози й цілі — про нього. Що ранг дає самій стороні (`HANDOUTS`: темп сегментів і юнітів, рука, множник доходу), — це вже стан симуляції: `Player.advantage` і `Player.income`; сторони ходять по черзі на сусідніх тіках (сторона N — на тіках N, N + інтервал, …). Сам хід рахується у Web Worker (`client/src/ai-worker.ts`): на тіку T матч віддає йому світ як є (`World.handoff`, копії сіток без перевірки; worker відновлює його через `World.fromSnapshot`), а команди відповіді застосовуються рівно на тіку T + `AI_LEAD` (одна секунда; `client/src/ai-schedule.ts`). Якщо відповідь запізнилась, годинник не бере тік, доки вона не прийде (`FixedStepClock.advance` приймає `false` від кроку), тож матч детермінований і без гикавки на кадрі. Пам'ять сторін між ходами живе у worker-і. Команди подаються разом із командами гравця на той самий тік, тож replay записує саме команди, а не код AI: зміна AI не ламає записані матчі. AI не змінює світ і не бере `World.rng`; однаковий стан і однакова пам'ять дають однаковий хід. Пам'ять (`ai/memory.ts`: Storm Power на початку й витрати останніх десяти ходів) належить клієнтові, по одній на комп'ютерну сторону, і в snapshot не входить. Карта загроз (`ai/threat.ts`) — сума `dps` ворожих стрільців, що дістають клітинку, виміряна як у `rules/combat.ts` (квадрат, дуга Crossbow, лінія гармати, чотири лінії Sun Cannon); невидимі не рахуються, а з пам'яттю новий ворожий стрілець враховується лише через `reactionMoves` ходів рангу. По ній жрець виходить з-під вогню, Вівтар і Майстерня не закладаються під обстрілом, ритуал чекає, поки біля Вівтаря тихо, а шлях мосту рахує Дейкстра, де клітинка під вогнем коштує `1 + threatWeight × ceil(dps / 10)` (Лицар вогонь не зважує). Економіка (`ai/economy.ts`): транспортів — за гейзерами в досяжності, стрілець — за шкодою на Storm Power, накопичення понад три найдорожчі стрільці витрачається на стрільців; за хід кладеться до `actionsPerMove` юнітів різних типів (`Move.laid`), бо той самий тип після встановлення недоступний. Цілі (`ai/goals.ts`): оцінка оборони з тиску ворога (вогонь по своїх, втрати з пам'яті, ворожий міст у тривозі) і рішення про наступ за співвідношенням `dps` з гістерезисом; пам'ять веде перелік своїх будівель (для втрат), простій стрільців (для salvage) і власний PRNG (mulberry32), окремий від `World.rng`. Розбір і план перебудови AI — у `ai-analysis.md` та `ai-design.md`.
-
-Без Храму ШІ не робить нічого іншого, доки жрець не збудує новий: гроші (5000 SP) бережуться лише на нього, а якщо решту покриє продаж споруд, що не воюють, він їх продає. Місце — якнайближче до втраченого й поза ворожим вогнем, а коли там нема де (острів уже ворожий) — на найближчому своєму чи нічийному острові, до якого жрець дійде (`templeElsewhere`); розпочату жертву жрець не кидає. Поки жрець лежить, збудувати Храм нікому, тож гроші на нього не бережуться. Сторона, що ніколи не мала Храму, його не будує. (Що ШІ оригіналу ставить Храми, видно лише з `DevLog.txt`; коли й де — вигадано.)
-
-Додатково ШІ: купує повітряний транспорт, коли жодного гейзера не дістати пішки, і шле його до будь-якого гейзера із запасом; ставить базу літунів, коли голова мосту в межах її дальності від цілі (не більше двох); купує зенітки, лише коли в когось із ворогів є повітря; маючи три стрільці, закриває голову мосту бар'єром — добудовує другий стовп у лінію з самотнім або ставить перший (не більше чотирьох стовпів). Хід: вільні транспорти розходяться по своїх гейзерах, до яких можна дійти від Храму (туди, де їх менше); за знерухомленим ворожим жерцем ідуть два транспорти, що будуть біля нього найшвидше (`waysTo` заливає від нього кроки й вогонь на шляху, `catchSeconds` рахує секунди й відкидає шлях, якого транспорт не переживе); далекому полоненому `buyCatcher` купує транспорт ближче, а `makeWings` замовляє літуна в Майстерні; жрець іде до вівтаря, де прикутий полонений, а свого впалого звільняє `freePriest` — гармати проти тих, що його тримають. Команди одного ходу перевіряються на тому самому стані світу, тому AI сам веде бюджет Storm Power і зайняті клітинки ходу, щоб наступна команда не розраховувала на вже витрачене. Переможених гравців AI не атакує. Робочі сітки пошуку перевикористовуються між ходами, а сканування обмежене прямокутником власної землі. Хід читає світ через обгортку, де `buildingsOf` і `attachedGround` (земля, з'єднана з Храмом) запам'ятовуються на час ходу (`withAnswersKept`), а BFS від Храму робиться раз і передається далі. Коли рука повна і жоден сегмент не наближає жодної цілі, найгірший сегмент кладеться на найдальший від цілі власний берег (`dumpPiece`): Храм видає новий сегмент лише у вільний слот. Атака йде на Храм ворога: міст цілить у клітинку на його рядку чи стовпці в межах дальності гармати (`siegePoint`, тримається в пам'яті між ходами), гармати ставляться з будь-якої своєї землі, що дістає Храм чи жерця (`headsNear`), а Храм з його тисячами здоров'я збирає стільки гармат, щоб упасти за `siegeSeconds` рівня. Поле неба сіється лише у відкритому небі (`openSky`), не в ставку всередині острова. Хід Принца коштує близько 20 мс на сутичці за замовчуванням і 20–35 мс на дванадцяти сторонах з тисячею сутностей; дві третини — заливка Дейкстри по всьому небу карти (`skyCosts`), по одній на ціль мосту. Міст росте до першої цілі, до якої можна покласти сегмент: найближчий вільний гейзер, а з трьома гейзерами або 4000 Storm Power — ворожий жрець. Відстань рахується пошуком у ширину по небу, тож міст обходить острови. Біля голови мосту AI ставить стрільців (до трьох в обороні, без обмеження поблизу ворога), чергуючи гармати й стрільців з квадратною зоною, і генератори, щоб енергія йшла за мостом. Будівлі не стають поруч із мостом на острові, щоб не перекрити прохід транспортам. Усі пороги вигадані; поведінка оригінального AI невідома.
-
-## Snapshot і replay
-
-`world.snapshot()` повертає відокремлений JSON-safe знімок. `World.fromSnapshot(unknown)` перевіряє формат і створює новий світ, не змінюючи наявний. Знімок містить карти, зайнятість, повні нормалізовані визначення юнітів, сутності, гравців, PRNG, лічильник ID, тік і переможця. Сітки карти записано відрізками одного значення (`Runs`: значення, скільки клітинок, наступне значення…), бо майже вся карта — небо. Визначення в знімку є версією даних матчу; їх не підміняємо поточним `units.json` при відновленні.
-
-Формат snapshot і replay та правила мають окремі версії (`SNAPSHOT_VERSION`, `REPLAY_VERSION`, `RULES_VERSION`). Несумісні версії відхиляються; автоматичних міграцій поки немає. Масиви сутностей, гравців і визначень зберігають порядок `Map`. Події, ревізії рендерингу, індекси й робоча пам'ять BFS не серіалізуються.
-
-`assertWorldInvariants(view)` перевіряє посилання на власників, типи юнітів, вантажі, носіїв та фактичну зайнятість клітинок. Перевірка виконується на межах знімків і в тестах, а не кожного тіку. Початковий сценарій має перекриті footprint будівель; `occupant` зберігається як окремий авторитетний масив і не реконструюється з припущенням про відсутність перекриттів. Оригінальні визначення можуть мати нульовий footprint, зокрема для небудівельних типів.
-
-Виправлено пов'язані з інваріантами випадки: транспорт із вантажем не приймає новий `collect`; транспорт із вантажем не бере ні другого кристала, ні жерця. Ці команди повертають `bad target`, не змінюючи стан. Жрець не заходить на клітинку гейзера чи іншого жерця, тож не затирає їх в `occupant`. Гейзер має скінченний запас (`stock`) замість таймера. Транспорт пам'ятає свій гейзер у полі `target`, ходить між ним і Храмом, поки запас не вичерпано, а потім переходить до найближчого до Храму гейзера із запасом. Кристал існує лише як вантаж або як предмет на землі: у знищеного транспорту він випадає, і його можна забрати командою `pickupCrystal`. `UnitDef.cls` і `group` є закритими переліками: невідоме значення в даних відхиляється під час завантаження. Знерухомленого жерця забирає ворожий транспорт (`capturePriest`) і приковує на своєму вівтарі; далі жрець власника вівтаря, стоячи поруч, закриває п'ять рун, і лише тоді гравець вибуває. Полонений звільняється повністю здоровим, якщо знищено носія чи вівтар або ритуал зірвано. Логіка — в `rules/capture.ts`. Транспорти й жерці ходять по будь-якій землі, не лише своїй. Бойові будівлі стріляють окремими пострілами з перезарядкою (`cooldown`) і тримають зафіксовану ціль (`target`), поки її можна влучити; Sun Cannon сам повертається до найближчої цілі. Будівництво перевіряє місце й енергію в `rules/building.ts`: юніт стає або на власному острові, або в небі впритул до свого мосту (тоді під ним з'являється острівець), і поруч має бути Храм чи генератор його стихії. Наземний транспорт ставиться на вільну клітинку свого острова й створюється як транспорт; Golem потребує Храму, юніти Wind, Rain і Thunder — Майстерні своєї стихії; класи без правил (повітряні, заклинання) відхиляються. Сегмент мосту має торкатися землі, з'єднаної з Храмом. За знищений ворожий юніт стрілець отримує чверть його вартості; свій юніт можна розібрати командою `salvage` з поверненням до чверті вартості. Сегмент мосту в руці гравця має вік і твердне з часом; покладений раніше стає тріснутим мостом (`Terrain.CrackedBridge`). Знищення або Salvage будівлі тріскає сусідній міцний міст і обвалює тріснутий. Після встановлення юніт того самого типу недоступний `UNIT_REFRESH` тіків (`Player.refresh`).
-
-`ReplayRecorder` записує початковий знімок і кадри лише тих тіків, де були команди (також відхилені грою) або контрольний хеш: він додається кожні 50 тіків і завжди для останнього тіку експорту. Тіки між кадрами минули без команд. Десять хвилин бою двох комп'ютерів займають 130 КБ JSON (стиснуто 15 КБ). `playReplay(unknown)` перевіряє, що тіки кадрів зростають, відновлює початковий світ і відхиляє розбіжність на контрольному тіку. Під час replay події регулярно споживаються.
+A replay records the initial snapshot and sparse frames. Frames keep submitted commands, including rejected ones, and checkpoints every 50 ticks plus the final tick. Empty gaps are steps without commands. Playback consumes recorded AI decisions. A state hash helps locate disagreement and cannot establish whether a command was authorized.
 
 ```ts
 const recorder = new ReplayRecorder(world);
@@ -248,14 +128,4 @@ const replay = recorder.export();
 const restored = playReplay(JSON.parse(JSON.stringify(replay)));
 ```
 
-Клієнт записує локальний матч у пам'яті протягом життя сцени. Для налагодження доступні `window.ns.match.export()`, `window.ns.world.snapshot()` і `window.ns.playReplay(replay)`. Це API для запису/відтворення, а не UI збережень, постійне сховище чи мережевий протокол. Запис росте з тривалістю матчу; для довгих сесій потрібен окремий потоковий адаптер збереження, не мовчазне обрізання історії.
-
-`npm run check` виконує TypeScript, тести правил і циклу, production-збірку та перевірку розміру. Архітектурні тести фіксують хеші до рефакторингу, порядок оновлення, snapshot continuation, посилання вантажів, відмови декодування та replay checkpoints. Read-only межа має compile-only перевірки. `npm run test:browser` запускає preview на 127.0.0.1:4173 і в Chromium проходить меню, тіки, міст, панель виробництва, вибір транспорту й наказ, паузу, міні-карту, камеру, JSON replay і вихід у меню. `npm test` також запускає тести чистих модулів клієнта (`packages/client/test`). Скрипт використовує Playwright Chromium або `/usr/bin/google-chrome`; інший шлях можна задати через `CHROMIUM_PATH`. `npm run test:browser` ще й відтворює в Chromium десять хвилин бою двох комп'ютерів, які щойно зіграв Node (`scripts/golden-replay.ts`), і звіряє хеш стану кожні 5 с. Відстані в правилах рахує `Math.sqrt`, а не `Math.hypot`: його результат однаковий у всіх рушіях.
-
-## Наступні зміни
-
-Поточний світ залишається простим сховищем сутностей; правила бою, економіки й руху вже виділені в модулі. Нові здібності додавайте композицією обробників і перевірених визначень, а не успадкуванням класів юнітів. ECS або Web Worker поки не потрібні для наявної сцени.
-
-Перед збільшенням кількості юнітів виміряйте час `step`, BFS і рендерингу на реальних сценаріях. Для великих видимих карт потрібні чанки геометрії та відсікання невидимих частин. Ці зміни мають зберігати порядок вибору цілей і результати повторів.
-
-Система енергії, інтервали пострілів, форма островів та інтервал мостів залишаються наближеннями; повний перелік розбіжностей з оригіналом — у game-rules.md. Архітектурний рефакторинг не підтверджує їхню відповідність оригінальній NetStorm. AI, мережа, повітряні юніти й повні анімації ще не реалізовані.
+Use the [architecture tests](../packages/sim/test/architecture.test.ts) to check update order, continuation and replay. Run [the cross-engine suite](../scripts/engines.mjs) for changes to arithmetic or ordering. It replays a reference battle and runs the computers independently under different browser locales. Investigate the first mismatch before replacing a golden hash.
