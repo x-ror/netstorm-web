@@ -328,6 +328,15 @@
       </button>
     {/if}
     <span class="sep"></span>
+    <button
+      class="icon-button"
+      aria-label={m.hud_find_priest()}
+      title="{m.hud_find_priest()} (P)"
+      disabled={!model.hasPriest}
+      onclick={actions.findPriest}
+    >
+      <Glyph name="priest" />
+    </button>
     {#if model.online && model.canChat}
       <button
         class={['icon-button', 'chat-button', { on: chatOpen, unread: chatUnread > 0 }]}

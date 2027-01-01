@@ -101,6 +101,12 @@ test('the jump keys go through the units and remember the last ones', () => {
   press('KeyP');
   assert.deepEqual(seen.pop(), [priest.x, priest.y]);
 
+  // The button of the top bar does both at once.
+  ui.selected = null;
+  keys.findPriest();
+  assert.equal(ui.selected, priest.id);
+  assert.deepEqual(seen.pop(), [priest.x, priest.y]);
+
   // The Transports in turn, and round again.
   const first = world.spawnTransport('sunwalker', 1, priest.x + 1, priest.y);
   const second = world.spawnTransport('sunwalker', 1, priest.x + 2, priest.y);

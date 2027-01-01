@@ -271,6 +271,14 @@ export function createHotkeys(options: {
       act(key);
       return true;
     },
+    /** "View Your Priest": he is selected and shown at once, wherever he is. */
+    findPriest(): void {
+      const priest = world.priestOf(ui.viewer);
+
+      if (priest) {
+        show(priest, true);
+      }
+    },
     /** A unit was taken from the Production Window. */
     picked(type: string): void {
       last = type;

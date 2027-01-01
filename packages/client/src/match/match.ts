@@ -258,6 +258,7 @@ export async function runMatch(
         data.sounds.ambience(true); // start the wind again, or still it
         hud.render();
       },
+      findPriest: () => hotkeys.findPriest(),
       salvageSelected: () => controls.salvageSelected(),
       produceSelected: (type) => controls.produceSelected(type),
       upgradeSelected: () => controls.upgradeSelected(),
