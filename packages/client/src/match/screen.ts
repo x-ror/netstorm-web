@@ -32,7 +32,7 @@ export async function openScreen(sounds: Sounds) {
 
   // Without its picture the sky stays the plain background.
   try {
-    sky.texture = await Assets.load<Texture>('sprites/sky.png');
+    sky.texture = await Assets.load<Texture>('sprites/sky.webp');
     sky.texture.source.scaleMode = 'nearest';
   } catch {
     sky.visible = false;

@@ -100,18 +100,22 @@ function gameAssets(): Plugin {
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(gameData()[name]));
         } else if (path === 'data/sprites.json') {
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(atlases().atlas));
-        } else if (atlases().files.has(path)) {
-          res.setHeader('Content-Type', 'image/png');
-          res.end(atlases().files.get(path));
+          atlases().then(({ atlas }) => {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(atlas));
+          }, next);
+        } else if (path.startsWith('sprites/atlas-')) {
+          atlases().then(({ files }) => {
+            res.setHeader('Content-Type', 'image/webp');
+            res.end(files.get(path));
+          }, next);
         } else {
           next();
         }
       });
     },
-    generateBundle() {
-      const { atlas, files } = atlases();
+    async generateBundle() {
+      const { atlas, files } = await atlases();
 
       for (const [fileName, source] of files) {
         this.emitFile({ type: 'asset', fileName, source });
@@ -250,7 +254,7 @@ function offline(): Plugin {
 
 /** Proves to Google Search Console whose the site is; it is asked for again from time to time. */
 const GOOGLE = 'google8b3f0c63605c66b2.html';
-const SKY = 'sprites/sky.png';
+const SKY = 'sprites/sky.webp';
 const TITLE = 'sprites/title.webp';
 
 export default defineConfig(({ command }) => ({

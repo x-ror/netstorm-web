@@ -6,8 +6,8 @@ The .type files name a sound for what a unit does ("fireSound", "impactSound", "
 A file may carry a number after its name ("thunderCannon-1000.wav" for "thunderCannon.wav"): it is
 taken for the sound's attenuation in hundredths of a decibel, as DirectSound counts volume (`?`).
 
-This puts the sounds in use into the client's public folder as MP3 (ffmpeg, mono, 48 kbit/s: the
-originals are 8-bit 22 kHz WAV, about four times larger) and writes its index:
+This puts the sounds in use into the client's public folder as MP3 (ffmpeg, mono, 32 kbit/s: the
+originals are 8-bit 22 kHz WAV, about five times larger) and writes its index:
 data/sounds.json = {"files": {name: [path, volume 0..1]}, "units": {type: {what: name}}}.
 
 Usage: sounds.py <original/all-assets/sounds> <data/units.json> <packages/client/public>
@@ -64,7 +64,7 @@ EVENTS = [
     # Word from another player: Storm Power sent, a wish to declare a Draw (0x5107a0).
     "newWarnMessage",
 ]
-BITRATE = "48k"
+BITRATE = "32k"
 HUNDREDTHS_PER_BEL = 2000  # of amplitude: 20 dB is a factor of ten
 
 
