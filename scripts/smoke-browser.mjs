@@ -407,7 +407,7 @@ try {
     return { x: 640, y: 290 };
   });
   await page.mouse.click(temple.x, temple.y, { button: 'right' });
-  await page.locator('#context').getByRole('menuitem', { name: 'Про юніт' }).click();
+  await page.locator('#context').getByRole('menuitem', { name: 'Про юніта' }).click();
   await page.locator('#context blockquote').getByText('Кров святих мужів').waitFor();
   const menu = await page.locator('#context').boundingBox();
   assert.ok(menu.y >= 0 && menu.y + menu.height <= 800, 'the menu of a unit stays in the window');
@@ -691,7 +691,7 @@ try {
   };
 
   const host = await arrive(online);
-  await host.getByRole('button', { name: /Гра через мережу/ }).click();
+  await host.getByRole('button', { name: /Мережева гра/ }).click();
   await agree(host);
   await host.getByRole('button', { name: 'Створити бій' }).click();
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
@@ -796,7 +796,7 @@ try {
       line.send(said);
     });
   });
-  await spectator.getByRole('button', { name: /Гра через мережу/ }).click();
+  await spectator.getByRole('button', { name: /Мережева гра/ }).click();
   await agree(spectator);
   await spectator.getByLabel('Ваше ім’я').fill('Argus');
   await spectator.getByLabel('Ваше ім’я').press('Tab');

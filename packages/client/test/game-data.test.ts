@@ -209,7 +209,7 @@ test('the Knowledge of a mission is what its header gives the player, lowest lev
   );
   assert.equal(
     knowledgeOf(defs, first, 'wind').find((k) => k.def.id === 'sunwalker')!.kind,
-    'Транспорт',
+    'Наземний транспорт',
   );
   // Without a mission the Fury's skirmish units are known.
   assert.ok(knowledgeOf(defs, undefined, 'thunder').some((k) => k.def.id === 'thundercannon'));
