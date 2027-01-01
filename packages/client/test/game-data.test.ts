@@ -64,6 +64,34 @@ test('reflow handles CRLF, blank lines with spaces and trailing spaces', () => {
   assert.equal(reflow(''), '');
 });
 
+test('Ukrainian verse and attributions keep their line breaks in mission briefings', () => {
+  const translated = slimMissions(translateMissions(read('missions'), read('missions.uk')), maps);
+  const rescue = translated.find((mission) => mission.id === 'totherescue')!;
+  assert.match(rescue.briefing, /^«[^\n]+\n[^\n]+\n[^\n]+»\n— Книга Німбуса\n\n/);
+  assert.equal(reflow('Слова\nавтора.\n— Книга Німбуса'), 'Слова автора.\n— Книга Німбуса');
+});
+
+test('Ukrainian mission pages keep the timers and show no script commands or English fallback', () => {
+  const original = translateMissions(read('missions'), read('missions.en'));
+  const translated = slimMissions(translateMissions(original, read('missions.uk')), maps);
+
+  for (const mission of slimMissions(original, maps)) {
+    const ours = translated.find(({ id }) => id === mission.id)!;
+    assert.deepEqual(Object.keys(ours.pages), Object.keys(mission.pages), mission.id);
+
+    for (const [key, page] of Object.entries(mission.pages)) {
+      const other = ours.pages[key]!;
+      const label = `${mission.id} / ${key}`;
+      assert.deepEqual(other.timeout, page.timeout, label);
+      assert.doesNotMatch(other.text, /\$\w+=/, label);
+
+      if (page.text) {
+        assert.match(other.text, /[а-яіїєґ]/iu, label);
+      }
+    }
+  }
+});
+
 test('the encyclopedia tells of every unit there is to know, the same in both languages', () => {
   const articles = read('encyclopedia') as (Article & { types: string[] })[];
   const translation = read('encyclopedia.uk') as Encyclopedia;

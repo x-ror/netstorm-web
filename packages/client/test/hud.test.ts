@@ -9,6 +9,7 @@ import { Counter } from '../src/ui/counter.js';
 import { createUiState, placeable } from '../src/input/ui-state.js';
 import { describeEvent } from '../src/ui/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
+import { ai_log_copied, menu_range_option } from '../src/paraglide/messages.js';
 import { hudModel } from '../src/ui/hud-model.js';
 import { iconOf } from '../src/ui/icons.js';
 import { defs, maps, missions } from './data.js';
@@ -114,6 +115,25 @@ test('the interface has every message in English too, and speaks it once chosen'
     assert.equal(describeEvent(view, ME, refused)?.text, 'Build: not enough energy nearby');
   } finally {
     setLocale('uk', { reload: false });
+  }
+});
+
+test('Ukrainian range and log counts use the correct noun forms, including teens', () => {
+  for (const [count, cells, lines] of [
+    [0, 'клітинок', 'рядків'],
+    [1, 'клітинка', 'рядок'],
+    [2, 'клітинки', 'рядки'],
+    [5, 'клітинок', 'рядків'],
+    [11, 'клітинок', 'рядків'],
+    [14, 'клітинок', 'рядків'],
+    [21, 'клітинка', 'рядок'],
+    [22, 'клітинки', 'рядки'],
+    [112, 'клітинок', 'рядків'],
+  ] as const) {
+    const option = menu_range_option({ name: 'Радіус', cells: count }, { locale: 'uk' });
+    const log = ai_log_copied({ lines: count }, { locale: 'uk' });
+    assert.ok(option.endsWith(`${count} ${cells}`), option);
+    assert.ok(log.endsWith(`${count} ${lines}`), log);
   }
 });
 
@@ -418,7 +438,7 @@ test('who only watches is told whose battle it is: the computer’s or people’
   const ui = { ...createUiState(ME), watching: true };
   const atlas = { atlases: [], frames: {} };
   const view = createMatchWorld(defs, maps, missions, DEFAULT_OPTIONS).view();
-  assert.match(hudModel(view, ME, ui, atlas).hint, /Комп'ютер грає за всі сторони/);
+  assert.match(hudModel(view, ME, ui, atlas).hint, /Комп’ютер грає за всі сторони/);
   assert.match(
     hudModel(view, ME, { ...ui, spectator: true }, atlas).hint,
     /^Ви спостерігаєте за боєм/,

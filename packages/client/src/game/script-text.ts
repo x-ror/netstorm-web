@@ -4,10 +4,14 @@
  */
 /** "~y" and the like: the colour and the weight of what follows, in the players' missions. */
 const COLOURS = /~[a-z.]/gi;
+// The mission loader already reads the timer from the section's timeout field.
+const TIMEOUT = /^\$Timeout=.*$/gim;
 
 export function text(sections: Record<string, unknown>, name: string): string {
   const value = sections[name];
-  return typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(COLOURS, '') : '';
+  return typeof value === 'string'
+    ? value.replace(/\r\n?/g, '\n').replace(COLOURS, '').replace(TIMEOUT, '')
+    : '';
 }
 
 const titleKey = (line: string) =>
@@ -26,7 +30,7 @@ export function withoutTitle(body: string, title: string): string {
 }
 
 /** An attribution line under a quote: "--Lament of Light". An inline dash ("--and yours") is not. */
-const ATTRIBUTION = /^--\s*[A-Z]/;
+const ATTRIBUTION = /^(?:--\s*[A-Z]|—\s+\p{Lu})/u;
 
 /**
  * Reflow a text written for the original's 640 px windows. Paragraphs are split on blank lines,
@@ -44,7 +48,7 @@ export function reflow(body: string): string {
         .map((line) => line.trimEnd())
         .filter((line) => line.trim());
 
-      if (lines[0]?.trimStart().startsWith('"')) {
+      if (/^\s*["«]/.test(lines[0] ?? '')) {
         return lines.join('\n');
       }
 

@@ -110,7 +110,7 @@ export class Pages {
     }
 
     // The heading is the first line, on its own, unless it is the epigraph.
-    const heading = title ? null : /^([^"\n]{1,60})\n\n/.exec(page.text);
+    const heading = title ? null : /^([^"«\n]{1,60})\n\n/.exec(page.text);
     this.options.window.showPage(
       heading?.[1] ?? (page.text ? title : (mission?.title ?? title)),
       page.text.slice(heading?.[0].length ?? 0),

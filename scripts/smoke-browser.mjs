@@ -798,8 +798,8 @@ try {
   });
   await spectator.getByRole('button', { name: /Гра через мережу/ }).click();
   await agree(spectator);
-  await spectator.getByLabel("Ваше ім'я").fill('Argus');
-  await spectator.getByLabel("Ваше ім'я").press('Tab');
+  await spectator.getByLabel('Ваше ім’я').fill('Argus');
+  await spectator.getByLabel('Ваше ім’я').press('Tab');
   named.resolve();
   await spectator.locator('.online').getByText('Argus').waitFor();
   await spectator.locator('.rooms.live').getByRole('button', { name: 'Дивитися' }).click();
@@ -809,7 +809,7 @@ try {
   await spectator.getByText('Ви спостерігаєте за боєм').waitFor();
   // His line is not taken up again, but he is told where the battle is to be found.
   await cut();
-  await spectator.getByRole('heading', { name: "Немає зв'язку" }).waitFor();
+  await spectator.getByRole('heading', { name: 'Немає зв’язку' }).waitFor();
   await spectator.getByText('у списку «Тривають бої»').waitFor();
   assert.equal(await spectator.getByText('Ви спостерігаєте за боєм').count(), 1);
   await spectator.context().close();
@@ -899,7 +899,7 @@ try {
 
   // One's line breaks and is whole again; another loads the page anew and comes back to the battle.
   await third.evaluate(() => window.lines.at(-1).close());
-  await third.getByText("Зв'язок відновлено").waitFor();
+  await third.getByText('Зв’язок відновлено').waitFor();
   await guest.reload({ waitUntil: 'networkidle' });
   await guest.getByRole('button', { name: 'Back to the battle' }).click();
   await guest.waitForFunction(() => window.ns?.world.tick > 150);
