@@ -347,3 +347,40 @@ test('transports with no way home are not counted among those a side has', () =>
 
   assert.ok(bought());
 });
+
+test("a transport mines the geyser of an enemy that it has a way to, and leaves an ally's alone", () => {
+  const collects = (allied: boolean) => {
+    const world = mk();
+    const temple = world.templeOf(2)!;
+
+    for (const e of world.entities.values()) {
+      if (e.kind === 'geyser') {
+        world.entities.delete(e.id);
+      }
+    }
+
+    // A geyser by the computer's Temple, on ground the other side came to first.
+    const geyser = world.addGeyser(temple.x + 13, temple.y - 1, 2000, false);
+
+    for (let y = geyser.y - 1; y <= geyser.y + 1; y++) {
+      for (let x = geyser.x - 1; x <= geyser.x + 1; x++) {
+        world.owner[world.at(x, y)] = 1;
+      }
+    }
+
+    if (allied) {
+      world.players.get(1)!.allies.push(2);
+      world.players.get(2)!.allies.push(1);
+    }
+
+    world.spawnTransport('rainwalker', 2, temple.x - 2, temple.y + 2);
+    world.invalidateTerrain();
+    const orders = aiMove(world.view(), { player: 2 }).filter((c) => c.t === 'collect');
+    world.step(orders);
+    assert.ok(world.drainEvents().every((event) => event.what !== 'rejected'));
+    return orders.some((c) => c.t === 'collect' && c.geyser === geyser.id);
+  };
+
+  assert.ok(collects(false));
+  assert.ok(!collects(true));
+});
