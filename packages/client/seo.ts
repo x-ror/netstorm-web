@@ -116,8 +116,9 @@ export function pageOf(html: string, lang: Lang, texts: PageTexts): string {
     .replace('</body>', () => `  <noscript>${told}</noscript>\n  </body>`);
 }
 
-/** Where the players write to. */
-const CONTACT = 'https://github.com/x-ror/netstorm-web/issues';
+/** Where the players write to about their data, and where about errors of the game. */
+const CONTACT = 'andriitymchenko@protonmail.com';
+const ISSUES = 'https://github.com/x-ror/netstorm-web/issues';
 const POLICY_TITLES: Record<Lang, string> = {
   uk: 'Правила й приватність · NetStorm Web',
   en: 'Rules and privacy · NetStorm Web',
@@ -134,7 +135,10 @@ export function policyOf(text: string, lang: Lang, date: string): string {
   const other = LANGS.find((each) => each !== lang)!;
   const up = lang === 'uk' ? '../' : '../../';
   const game = lang === 'uk' ? up : `${up}en/`;
-  const said = text.replaceAll('{date}', date).replaceAll('{contact}', CONTACT);
+  const said = text
+    .replaceAll('{date}', date)
+    .replaceAll('{contact}', CONTACT)
+    .replaceAll('{issues}', ISSUES);
   return `<!doctype html>
 <html lang="${lang}">
   <head>
