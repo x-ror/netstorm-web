@@ -21,7 +21,8 @@ import {
 import { campaignOf } from './src/game/campaign-data.js';
 import { buildAtlas } from './atlas.js';
 import { workerOf } from './offline.js';
-import { pageOf, ROBOTS, sitemap, type Lang, type PageTexts } from './seo.js';
+import { POLICY_DATE } from './src/game/agreement.js';
+import { pageOf, policyOf, policyPath, ROBOTS, sitemap, type Lang, type PageTexts } from './seo.js';
 
 function readData(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`../../data/${name}.json`, import.meta.url), 'utf8'));
@@ -178,12 +179,33 @@ function pages(): Plugin {
     const texts = readFileSync(new URL(`./messages/${lang}.json`, import.meta.url), 'utf8');
     return pageOf(html, lang, JSON.parse(texts) as PageTexts);
   };
+  const policy = (lang: Lang) =>
+    policyOf(
+      readFileSync(new URL(`./policy/${lang}.html`, import.meta.url), 'utf8'),
+      lang,
+      POLICY_DATE,
+    );
   /** index.html as built, its files named, before it is made the page of a language. */
   let built = '';
 
   return {
     name: 'netstorm-pages',
     enforce: 'post',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url?.split('?')[0] ?? '')
+          .replace(/^\//, '')
+          .replace(/\/$/, '/index.html');
+        const lang = (['uk', 'en'] as const).find((each) => policyPath(each) === path);
+
+        if (lang) {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end(policy(lang));
+        } else {
+          next();
+        }
+      });
+    },
     transformIndexHtml: {
       order: 'post',
       handler(html) {
@@ -193,6 +215,11 @@ function pages(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'en/index.html', source: page(built, 'en') });
+
+      for (const lang of ['uk', 'en'] as const) {
+        this.emitFile({ type: 'asset', fileName: policyPath(lang), source: policy(lang) });
+      }
+
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: ROBOTS });
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap() });
 

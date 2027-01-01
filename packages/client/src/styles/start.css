@@ -704,6 +704,28 @@
   gap: 10px;
   padding: 16px 22px 22px;
 }
+.agreement {
+  font-size: 14px;
+}
+.agreement p {
+  margin: 0;
+}
+.agreement a {
+  color: inherit;
+  font-weight: 600;
+}
+.agreement label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.agreement input {
+  accent-color: var(--ink);
+}
+.credit a {
+  color: inherit;
+}
 .credit {
   margin: 28px 0 0;
   max-width: 720px;

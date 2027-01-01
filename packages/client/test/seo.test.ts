@@ -1,7 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { HEAD_MARK, pageOf, ROBOTS, SITE, sitemap, type Lang, type PageTexts } from '../seo.js';
+import { POLICY_DATE } from '../src/game/agreement.js';
+import {
+  HEAD_MARK,
+  pageOf,
+  policyOf,
+  ROBOTS,
+  SITE,
+  sitemap,
+  type Lang,
+  type PageTexts,
+} from '../seo.js';
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const texts = (lang: Lang) => JSON.parse(read(`messages/${lang}.json`)) as PageTexts;
@@ -71,4 +81,18 @@ test('a text cannot leave its attribute or the script', () => {
   });
   assert.ok(page.includes('<title>a &quot;b&quot; &lt;c&gt;</title>'));
   assert.ok(page.includes('\\u003c/script>$&"'));
+});
+
+test('the rules are told whole in each language, and lead to the other', () => {
+  const [uk, en] = LANGS.map((lang) => policyOf(read(`policy/${lang}.html`), lang, POLICY_DATE));
+
+  for (const page of [uk!, en!]) {
+    assert.ok(page.includes(POLICY_DATE));
+    assert.ok(!/\{\w+\}/.test(page), 'nothing left to fill in');
+  }
+
+  // The same sections, rows and points in both.
+  const shape = (page: string) => page.match(/<(h2|li|tr|p)\b/g);
+  assert.deepEqual(shape(uk!), shape(en!));
+  assert.ok(uk!.includes('href="../en/policy/"') && en!.includes('href="../../policy/"'));
 });

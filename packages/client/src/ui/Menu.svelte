@@ -18,6 +18,7 @@
   import { doneMissions } from '../game/campaign.js';
   import type { MenuProps } from './contracts.js';
   import Account from './Account.svelte';
+  import Agreement from './Agreement.svelte';
   import BattleOptions from './BattleOptions.svelte';
   import Furies from './Furies.svelte';
   import Intro from './Intro.svelte';
@@ -27,6 +28,7 @@
   import UnitIcon from './UnitIcon.svelte';
   import Volume from './Volume.svelte';
   import { knowledgeOf } from '../game/knowledge.js';
+  import { hasAgreed } from '../game/agreement.js';
   import { m } from '../paraglide/messages.js';
   import { loadProfile, standingText } from '../game/profile.js';
   import { setLocale } from '../paraglide/runtime.js';
@@ -114,6 +116,9 @@
   let screen: 'main' | 'missions' | 'skirmish' | 'network' | 'account' | 'settings' = $state(
     untrack(() => (server && (room || rematch) ? 'network' : 'main')),
   );
+  /** The network game and the accounts are for those who have agreed to the rules. */
+  let agreed = $state(hasAgreed());
+  const policy = $derived(options.lang === 'en' ? 'en/policy/' : 'policy/');
   let summary: ServerSummary | null = $state.raw(null);
 
   $effect(() => {
@@ -447,6 +452,8 @@
               <button type="submit" class="primary start-button">{m.menu_start()}</button>
             </div>
           </div>
+        {:else if (screen === 'network' || screen === 'account') && server && !agreed}
+          <Agreement {policy} onagree={() => (agreed = true)} />
         {:else if screen === 'network' && server}
           <Lobby
             {server}
@@ -484,7 +491,9 @@
 
     <!-- Where the network game is entered: a friend's link leads past the title screen. -->
     {#if server && (screen === 'main' || screen === 'network')}
-      <p class="credit records">{m.menu_records()}</p>
+      <p class="credit records">
+        {m.menu_records()} <a href={policy} target="_blank" rel="noopener">{m.menu_policy()}</a>
+      </p>
     {/if}
     <p class="credit">{m.menu_credit()}</p>
   {/key}

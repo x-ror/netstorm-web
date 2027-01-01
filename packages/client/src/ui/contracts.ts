@@ -51,6 +51,13 @@ export type VolumeProps = {
   onvolume(kind: VolumeKind, volume: number): void;
 };
 
+export type AgreementProps = {
+  /** The address of the rules in the player's language. */
+  policy: string;
+  /** He has agreed to them. */
+  onagree(): void;
+};
+
 export type IntroProps = {
   lang: MatchOptions['lang'];
   muted: boolean;
