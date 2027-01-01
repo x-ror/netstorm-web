@@ -14,7 +14,7 @@
   "dependencies": {
     "@netstorm/net": "*",
     "@netstorm/sim": "*",
-    "mmdb-lib": "^3.0.5",
+    "mmdb-lib": "^3.0.7",
     "ws": "^8.23.4"
   },
   "devDependencies": {
