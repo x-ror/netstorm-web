@@ -628,12 +628,18 @@ try {
   // What was won in one browser is found in another by the code of the player's account.
   await serving;
   const online = `${url}?server=ws://127.0.0.1:${NET_PORT}/net`;
+  // The rules are agreed to once, before the first thing that is kept on the server.
+  const agree = async (page, check = /погоджуюся/, go = 'Продовжити') => {
+    await page.getByRole('checkbox', { name: check }).check();
+    await page.getByRole('button', { name: go }).click();
+  };
   const accountOf = async (prepare) => {
     const page = await (await browser.newContext({ locale: 'uk-UA' })).newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(prepare);
     await page.goto(online, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Акаунт/ }).click();
+    await agree(page);
     return page;
   };
   const winner = await accountOf(() => {
@@ -686,6 +692,7 @@ try {
 
   const host = await arrive(online);
   await host.getByRole('button', { name: /Гра через мережу/ }).click();
+  await agree(host);
   await host.getByRole('button', { name: 'Створити бій' }).click();
   const invitation = await host.getByLabel('Посилання на кімнату').inputValue();
   // The room is in the list of the open ones until its host takes it out, and again when he wishes.
@@ -709,6 +716,8 @@ try {
       return listen.call(this, type, type === 'message' ? late : heed, ...rest);
     };
   });
+  // Who comes by a link is asked as well.
+  await agree(guest, /agree to them/, 'Continue');
   await guest.getByLabel('Your name').fill('Marquis');
   await guest.getByLabel('Your name').press('Tab');
   // By the list, though the link has filled in the code: the host has no name but his colour.
@@ -758,6 +767,7 @@ try {
       }
     };
   });
+  await agree(third);
   await third.getByText('Marquis').waitFor();
   await third.getByRole('button', { name: 'Увійти', exact: true }).click();
   await third.getByRole('button', { name: 'Пересісти: Блакитний' }).click();
@@ -787,6 +797,7 @@ try {
     });
   });
   await spectator.getByRole('button', { name: /Гра через мережу/ }).click();
+  await agree(spectator);
   await spectator.getByLabel("Ваше ім'я").fill('Argus');
   await spectator.getByLabel("Ваше ім'я").press('Tab');
   named.resolve();

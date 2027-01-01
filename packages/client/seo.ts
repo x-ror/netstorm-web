@@ -116,6 +116,47 @@ export function pageOf(html: string, lang: Lang, texts: PageTexts): string {
     .replace('</body>', () => `  <noscript>${told}</noscript>\n  </body>`);
 }
 
+/** Where the players write to about their data, and where about errors of the game. */
+const CONTACT = 'andriitymchenko@protonmail.com';
+const ISSUES = 'https://github.com/x-ror/netstorm-web/issues';
+const POLICY_TITLES: Record<Lang, string> = {
+  uk: 'Правила й приватність · NetStorm Web',
+  en: 'Rules and privacy · NetStorm Web',
+};
+const POLICY_STYLE = `body{max-width:760px;margin:0 auto;padding:32px 20px 64px;background:#e9ede4;color:#2f3d5c;font:16px/1.6 system-ui,sans-serif}
+h1{font-size:28px;line-height:1.2}h2{margin-top:32px;font-size:20px}a{color:inherit}.date{color:#55617b}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px;border:1px solid #aeb5bb;text-align:left;vertical-align:top}`;
+
+/** Where the page of the rules is, from the root of the site. */
+export const policyPath = (lang: Lang): string => `${lang === 'uk' ? '' : 'en/'}policy/index.html`;
+
+/** The page of the rules and of privacy in a language, of its text in policy/. It needs no script. */
+export function policyOf(text: string, lang: Lang, date: string): string {
+  const other = LANGS.find((each) => each !== lang)!;
+  const up = lang === 'uk' ? '../' : '../../';
+  const game = lang === 'uk' ? up : `${up}en/`;
+  const said = text
+    .replaceAll('{date}', date)
+    .replaceAll('{contact}', CONTACT)
+    .replaceAll('{issues}', ISSUES);
+  return `<!doctype html>
+<html lang="${lang}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${POLICY_TITLES[lang]}</title>
+    <link rel="canonical" href="${SITE}${policyPath(lang).replace('index.html', '')}" />
+    <link rel="icon" href="${up}favicon.ico" />
+    <style>${POLICY_STYLE}</style>
+  </head>
+  <body>
+    <nav><a href="${game}">NetStorm Web</a> · <a href="${up}${policyPath(other).replace('index.html', '')}" hreflang="${other}">${other === 'uk' ? 'Українська' : 'English'}</a></nav>
+    ${said}
+  </body>
+</html>
+`;
+}
+
 export const ROBOTS = `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`;
 
 export function sitemap(): string {
