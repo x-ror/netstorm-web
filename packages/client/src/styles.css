@@ -1,8 +1,14 @@
-/* The rules of later files lie over those of earlier ones, so the order matters. */
-@import "./styles/base.css"; /* colours, type, buttons, the chart sheet */
-@import "./styles/windows.css"; /* dialogs over the map: the menu, a gift, the Knowledge */
-@import "./styles/start.css"; /* the start screen and its pages */
-@import "./styles/choices.css"; /* what is chosen there: Furies, missions, options */
-@import "./styles/panels.css"; /* the panels around the map */
-@import "./styles/unit-menu.css"; /* the menu of a unit and its article */
-@import "./styles/screens.css"; /* the log, the minimap, and small or touched screens */
+/* Classes are named by BEM: block__element--modifier. A rule of a later layer wins over those of the
+ * earlier ones whatever its selector, so a screen can place and size a shared block it is mixed with,
+ * and the order of the files within a layer does not matter. */
+@layer base, shared, screens;
+@import "./styles/base.css" layer(base); /* colours, type, bare elements */
+@import "./styles/shared.css" layer(shared); /* the chart sheet, pictures of units, marks */
+@import "./styles/controls.css" layer(shared); /* buttons, fields, sliders */
+@import "./styles/menu.css" layer(screens); /* the title screen and the frame of its pages */
+@import "./styles/missions.css" layer(screens); /* the campaign and its briefings */
+@import "./styles/lobby.css" layer(screens); /* rooms, seats, invitations, chat */
+@import "./styles/battle.css" layer(screens); /* the bar, the log, the minimap around the map */
+@import "./styles/panel.css" layer(screens); /* the left column: bridges, units, the one selected */
+@import "./styles/context.css" layer(screens); /* the menu of a unit */
+@import "./styles/dialog.css" layer(screens); /* windows over the map */

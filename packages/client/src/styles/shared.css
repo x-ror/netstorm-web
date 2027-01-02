@@ -1,0 +1,123 @@
+/* A chart sheet: paper and isobars. */
+.sheet {
+  border-top: 2px solid var(--cold);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--chart);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.muted {
+  color: var(--ink-soft);
+  font-weight: normal;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The Fury of what is under it, as a colour. */
+.theme--sun {
+  --fury: var(--sun);
+}
+.theme--wind {
+  --fury: var(--wind);
+}
+.theme--rain {
+  --fury: var(--rain);
+}
+.theme--thunder {
+  --fury: var(--thunder);
+}
+/* The colour of a side on the map. */
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ink);
+}
+.swatch--small {
+  width: 12px;
+  height: 12px;
+}
+.glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+/* The picture of a unit, cut out of the atlas in layers. */
+.icon {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  overflow: hidden;
+}
+.icon__picture {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.icon__layer {
+  position: absolute;
+  image-rendering: pixelated;
+}
+.icon--letter {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  font: 700 16px var(--font);
+}
+/* A unit is a station: its picture inside the circle, the ring in its side's colour. */
+.station {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 3px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper-hi);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fury, var(--ink)) 35%, transparent);
+
+  & > .icon {
+    border-radius: 50%;
+  }
+}
+.station--enemy {
+  border-color: var(--enemy);
+}
+.owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentcolor;
+  }
+}
+.owner--enemy {
+  color: var(--enemy);
+}
+.quote {
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+}
+.quote__text {
+  font-style: italic;
+  white-space: pre-line;
+}
+.quote__author {
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}

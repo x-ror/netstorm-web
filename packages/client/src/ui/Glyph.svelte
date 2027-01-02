@@ -17,7 +17,7 @@
   } = $props();
 </script>
 
-<svg viewBox="0 0 16 16" aria-hidden="true">
+<svg class="glyph" viewBox="0 0 16 16" aria-hidden="true">
   {#if name === 'storm'}
     <path d="M8 1 13 6 8 15 3 6Z" fill="currentColor" opacity=".35" />
     <path

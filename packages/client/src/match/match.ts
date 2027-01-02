@@ -408,7 +408,7 @@ export async function runMatch(
     toggleSound,
   });
   const minimapCanvas = document.createElement('canvas');
-  minimapCanvas.id = 'minimap';
+  minimapCanvas.className = 'sheet minimap';
   root.append(minimapCanvas);
   const minimap = createMinimap(minimapCanvas, view, () => ui.viewer, camera);
   const battleSounds = new BattleSounds({
@@ -770,7 +770,7 @@ function isElsewhere(event: KeyboardEvent): boolean {
   return (
     event.target instanceof HTMLInputElement
     || event.target instanceof HTMLSelectElement
-    || (event.code === 'Tab' && document.querySelector('#overlay') !== null)
+    || (event.code === 'Tab' && document.querySelector('.overlay') !== null)
   );
 }
 

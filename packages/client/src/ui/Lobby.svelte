@@ -650,25 +650,25 @@
 </script>
 
 {#snippet listing(checked: boolean, choose: (now: boolean) => void)}
-  <label class="listing">
-    <input type="checkbox" name="shown" bind:checked={() => checked, choose} />
+  <label class="check">
+    <input class="check__box" type="checkbox" name="shown" bind:checked={() => checked, choose} />
     {m.net_show()}
   </label>
 {/snippet}
 
 {#snippet friendJoin(highlighted: boolean)}
-  <section class={{ 'friend-join': true, invited: highlighted }}>
+  <section class={['invite', { 'invite--framed': highlighted }]}>
     <h3>{highlighted ? m.net_invited_title() : m.net_friend()}</h3>
     {#if highlighted}
       <p class="muted">{m.net_invited_note()}</p>
     {/if}
-    <div class="menu-form">
-      <label>
+    <div class="form">
+      <label class="form__field">
         {m.net_code()}
         <input
           name="room"
           type="text"
-          class="code"
+          class="input input--code"
           maxlength="12"
           autocomplete="off"
           autocapitalize="characters"
@@ -678,20 +678,26 @@
         />
       </label>
     </div>
-    <button type="button" class="primary" disabled={knocking || !code.trim()} onclick={join}>
+    <button
+      type="button"
+      class="button button--primary"
+      disabled={knocking || !code.trim()}
+      onclick={join}
+    >
       {m.net_join()}
     </button>
   </section>
 {/snippet}
 
-<div class="skirmish lobby">
-  <div class="column">
+<div class="columns">
+  <div class="columns__column">
     <h3>{m.menu_your_fury()}</h3>
     <Furies name="theme" {defs} {atlas} bind:value={options.theme} />
-    <div class="menu-form">
-      <label>
+    <div class="form">
+      <label class="form__field">
         {m.net_name()}
         <input
+          class="input"
           name="playerName"
           type="text"
           maxlength={MAX_NAME}
@@ -713,14 +719,14 @@
         {#if hall.online === 1}
           <p class="muted">{m.net_online_alone()}</p>
         {:else}
-          <ul class="online">
+          <ul class="people">
             {#each named as { name: known, doing, theme, standing: personStanding }, i (i)}
-              <li>
+              <li class="people__person">
                 {#if personStanding}
                   <span class="muted">{personStanding}</span>
                 {/if}
                 <b>{known}</b>
-                <small>
+                <small class="muted">
                   {#if theme}
                     {FURY_LABELS[theme]()},
                   {/if}
@@ -729,7 +735,9 @@
               </li>
             {/each}
             {#if hall.online > named.length}
-              <li class="muted">{m.net_online_nameless({ count: hall.online - named.length })}</li>
+              <li class="people__person muted">
+                {m.net_online_nameless({ count: hall.online - named.length })}
+              </li>
             {/if}
           </ul>
         {/if}
@@ -752,10 +760,11 @@
     {/if}
     {#if room}
       <h3>{m.net_players()}</h3>
-      <div class="menu-form">
-        <label>
+      <div class="form">
+        <label class="form__field">
           {m.menu_teams()}
           <select
+            class="input"
             name="netTeams"
             disabled={!host}
             value={battle.gameType}
@@ -769,9 +778,10 @@
           </select>
         </label>
         {#if hasRoomControls}
-          <label>
+          <label class="form__field">
             {m.net_room_size()}
             <select
+              class="input"
               name="netSize"
               disabled={!host}
               value={roomCap}
@@ -786,9 +796,10 @@
           </label>
         {/if}
         {#if hasComputers(battle.gameType)}
-          <label>
+          <label class="form__field">
             {m.menu_ai_difficulty()}
             <select
+              class="input"
               name="netDifficulty"
               disabled={!host}
               value={battle.difficulty}
@@ -807,31 +818,32 @@
       </div>
       {#each tables as table, i (i)}
         {#if i > 0}
-          <span class="versus">{m.menu_versus()}</span>
+          <span class="muted">{m.menu_versus()}</span>
         {/if}
-        <ul class="players">
+        <ul class="seats">
           {#each table as { id, entrant } (id)}
-            <li class={{ empty: !entrant }}>
-              <i style:background={cssColour(id)}></i>
+            <li class={['seat', { 'seat--free': !entrant }]}>
+              <i class="swatch" style:background={cssColour(id)}></i>
               {#if entrant}
-                <b>
+                <b class="seat__name">
                   {#if !entrant.computer}
                     <span class="muted">{standing(id)}</span>
                   {/if}
                   {sideName(entrant)}
                   {#if !entrant.computer && readySet.has(id)}
-                    <span class="ready-mark" title={m.net_ready()}>✓</span>
+                    <span class="seat__ready" title={m.net_ready()}>✓</span>
                   {/if}
                 </b>
-                <small>{rolesOf(entrant)}</small>
+                <small class="muted">{rolesOf(entrant)}</small>
                 {#if !entrant.computer && room.pings?.[id] !== undefined}
                   {const ms = $derived(room.pings[id]!)}
-                  <span class={['ping', pingBand(ms)]}>{m.net_ping({ ms })}</span>
+                  <span class="ping ping--{pingBand(ms)}">{m.net_ping({ ms })}</span>
                 {/if}
                 {#if host && hasRoomControls && !entrant.computer && id !== room.you}
-                  <span class="seat-actions">
+                  <span class="host-actions">
                     <button
                       type="button"
+                      class="button host-actions__button"
                       title={m.net_make_host()}
                       aria-label={m.net_make_host_name({ name: sideName(entrant) })}
                       onclick={() => link?.say({ t: 'host', seat: id })}
@@ -840,6 +852,7 @@
                     </button>
                     <button
                       type="button"
+                      class="button host-actions__button"
                       title={m.net_kick()}
                       aria-label={m.net_kick_name({ name: sideName(entrant) })}
                       onclick={() => link?.say({ t: 'kick', seat: id })}
@@ -849,10 +862,11 @@
                   </span>
                 {/if}
               {:else if spectating}
-                <span class="muted seat-free-label">{m.net_seat_free()}</span>
+                <span class="muted">{m.net_seat_free()}</span>
               {:else}
                 <button
                   type="button"
+                  class="button button--plain seat__take"
                   aria-label={m.net_seat_take({ colour: COLOUR_NAMES[colourOf(id)]() })}
                   onclick={() => link?.say({ t: 'sit', seat: id })}
                 >
@@ -864,18 +878,19 @@
         </ul>
       {/each}
       {#if room.spectators?.length}
-        <p class="muted spectators">
+        <p class="muted">
           {m.net_spectators({ count: room.spectators.length })}
         </p>
-        <ul class="spectator-list">
+        <ul class="spectators">
           {#each room.spectators as spec, i (spec.id ?? `nth ${i}`)}
             {const known = $derived(spec.name || m.net_chat_nameless())}
-            <li>
+            <li class="spectators__person">
               {known}
               {#if host && spec.id !== undefined}
-                <span class="seat-actions">
+                <span class="host-actions">
                   <button
                     type="button"
+                    class="button host-actions__button"
                     title={m.net_kick()}
                     aria-label={m.net_kick_name({ name: known })}
                     onclick={() => link?.say({ t: 'dismiss', spectator: spec.id! })}
@@ -888,11 +903,11 @@
           {/each}
         </ul>
       {/if}
-      <div class="room-actions">
+      <div class="actions">
         {#if spectating}
           <button
             type="button"
-            class="primary"
+            class="button button--primary actions__main"
             disabled={room.seats.length >= roomCap}
             onclick={() => link?.say({ t: 'role', spectator: false, kit: kit() })}
           >
@@ -901,7 +916,7 @@
         {:else if host}
           <button
             type="button"
-            class={room.countdown !== undefined ? '' : 'primary'}
+            class={['button', { 'button--primary actions__main': room.countdown === undefined }]}
             disabled={!ready && room.countdown === undefined}
             onclick={startOrCancel}
           >
@@ -912,38 +927,42 @@
         {:else if hasRoomControls}
           <button
             type="button"
-            class={{ primary: !amReady }}
+            class={['button', { 'button--primary actions__main': !amReady }]}
             onclick={() => link?.say({ t: 'ready', ready: !amReady })}
           >
             {amReady ? m.net_unready() : m.net_ready()}
           </button>
           {#if room.watchable}
-            <button type="button" onclick={() => link?.say({ t: 'role', spectator: true })}>
+            <button
+              type="button"
+              class="button"
+              onclick={() => link?.say({ t: 'role', spectator: true })}
+            >
               {m.net_spectate()}
             </button>
           {/if}
         {/if}
-        <button type="button" onclick={leaveRoom}>{m.net_leave_room()}</button>
+        <button type="button" class="button" onclick={leaveRoom}>{m.net_leave_room()}</button>
       </div>
       {#if room.countdown !== undefined}
         <p class="countdown" role="status">{m.net_starting_in({ seconds: room.countdown })}</p>
       {/if}
       {#if spectating}
-        <p class="awaiting">{m.net_you_spectator()}</p>
+        <p class="muted">{m.net_you_spectator()}</p>
       {:else if host}
         {#if !ready}
-          <p class="awaiting">
+          <p class="muted">
             {room.seats.length < MIN_ROOM_SIZE ? m.net_awaiting_player() : m.net_one_team()}
           </p>
         {:else if hasRoomControls && guests.length > 0}
-          <p class="awaiting">
+          <p class="muted">
             {allReady
               ? m.net_all_ready()
               : m.net_ready_count({ ready: readyCount, total: guests.length })}
           </p>
         {/if}
       {:else}
-        <p class="awaiting">{m.net_awaiting_host()}</p>
+        <p class="muted">{m.net_awaiting_host()}</p>
       {/if}
       {#if hasRoomControls}
         <h3>{m.net_chat_room()}</h3>
@@ -958,31 +977,40 @@
       {/if}
     {/if}
   </div>
-  <div class="column">
+  <div class="columns__column">
     {#if room}
       <h3>{m.net_room()}</h3>
       <p class="room-code">{room.room}</p>
       {#if room.seats.length < roomCap}
         <p>{m.net_invite()}</p>
-        <div class="invitation">
-          <input type="text" readonly value={invitation} aria-label={m.net_link()} />
-          <button type="button" onclick={copy}>{copied ? m.net_copied() : m.net_copy()}</button>
+        <div class="input-row">
+          <input
+            class="input input-row__input"
+            type="text"
+            readonly
+            value={invitation}
+            aria-label={m.net_link()}
+          />
+          <button type="button" class="button" onclick={copy}>
+            {copied ? m.net_copied() : m.net_copy()}
+          </button>
         </div>
         {#if freeOnline.length > 0}
-          <div class="invite-online">
-            <h4>{m.net_invite_online()}</h4>
-            <ul class="invite-list">
+          <div class="invitees">
+            <h4 class="invitees__title">{m.net_invite_online()}</h4>
+            <ul class="invitees__list">
               {#each freeOnline as person (person.id ?? person.name)}
-                <li>
+                <li class="invitees__person">
                   {#if person.standing}
                     <span class="muted">{person.standing}</span>
                   {/if}
-                  <b>{person.name}</b>
+                  <b class="invitees__name">{person.name}</b>
                   {#if person.theme}
-                    <small>{FURY_LABELS[person.theme]()}</small>
+                    <small class="muted">{FURY_LABELS[person.theme]()}</small>
                   {/if}
                   <button
                     type="button"
+                    class="button invitees__button"
                     disabled={person.id === undefined || sentInvites.has(person.id)}
                     onclick={() => sendInvite(person.id)}
                   >
@@ -1000,8 +1028,9 @@
         {@render listing(room.shown, (now) => link?.say({ t: 'show', shown: now }))}
       {/if}
       {#if host && room.watchable !== undefined}
-        <label class="listing">
+        <label class="check">
           <input
+            class="check__box"
             type="checkbox"
             name="watchable"
             checked={room.watchable}
@@ -1019,7 +1048,7 @@
       {/if}
     {:else}
       {#if incomingInvite}
-        <section class="direct-invite" role="status">
+        <section class="invite invite--framed invite--direct" role="status">
           <h3>{m.net_invited_by({ name: incomingInvite.from || m.net_chat_nameless() })}</h3>
           <p class="muted">
             {m.net_room_players({ players: incomingInvite.players, seats: incomingInvite.seats })}
@@ -1027,16 +1056,16 @@
               · {settingsMeta(incomingInvite.settings)}
             {/if}
           </p>
-          <div class="invite-actions">
+          <div class="actions">
             <button
               type="button"
-              class="primary"
+              class="button button--primary actions__main"
               disabled={knocking}
               onclick={() => enter(incomingInvite!.room)}
             >
               {m.net_invite_accept()}
             </button>
-            <button type="button" onclick={() => (incomingInvite = null)}>
+            <button type="button" class="button" onclick={() => (incomingInvite = null)}>
               {m.net_invite_decline()}
             </button>
           </div>
@@ -1051,13 +1080,13 @@
           <ul class="rooms">
             {#each open as entry (entry.room)}
               {const meta = $derived(settingsMeta(entry.settings))}
-              <li>
-                <i style:background={cssColour(entry.host.id)}></i>
-                <b>
+              <li class="room">
+                <i class="swatch room__colour" style:background={cssColour(entry.host.id)}></i>
+                <b class="room__name">
                   <span class="muted">{standingOf(defs, entry.host)}</span>
                   {sideName(entry.host)}
                 </b>
-                <small>
+                <small class="room__note muted">
                   {FURY_LABELS[entry.host.theme]()},
                   {m.net_room_players({
                     players: entry.players,
@@ -1065,11 +1094,12 @@
                   })}
                 </small>
                 {#if meta}
-                  <small class="room-meta">{meta}</small>
+                  <small class="room__meta muted">{meta}</small>
                 {/if}
-                <span class="room-buttons">
+                <span class="room__buttons">
                   <button
                     type="button"
+                    class="button"
                     disabled={knocking}
                     aria-label={m.net_room_join({ name: sideName(entry.host) })}
                     onclick={() => enter(entry.room)}
@@ -1077,7 +1107,12 @@
                     {m.net_join()}
                   </button>
                   {#if entry.watchable && hasHallExtras}
-                    <button type="button" disabled={knocking} onclick={() => spectate(entry.room)}>
+                    <button
+                      type="button"
+                      class="button"
+                      disabled={knocking}
+                      onclick={() => spectate(entry.room)}
+                    >
                       {m.net_watch()}
                     </button>
                   {/if}
@@ -1090,26 +1125,31 @@
         {/if}
         {#if live.length}
           <h3>{m.net_live_battles()}</h3>
-          <ul class="rooms live">
+          <ul class="rooms">
             {#each live as active (active.room)}
               {const meta = $derived(settingsMeta(active.settings))}
-              <li>
-                <span class="live-players">
+              <li class="room room--live">
+                <span class="room__players">
                   {#each active.players as fighter (fighter.id)}
-                    <span class="live-fighter">
-                      <i style:background={cssColour(fighter.id)}></i>
-                      <b>{sideName(fighter)}</b>
+                    <span class="room__player">
+                      <i class="swatch swatch--small" style:background={cssColour(fighter.id)}></i>
+                      <b class="room__name">{sideName(fighter)}</b>
                     </span>
                   {/each}
                 </span>
-                <small>
+                <small class="room__note muted">
                   {m.net_live_spectators({ count: active.spectators })}
                   {#if meta}
                     · {meta}
                   {/if}
                 </small>
-                <span class="room-buttons">
-                  <button type="button" disabled={knocking} onclick={() => spectate(active.room)}>
+                <span class="room__buttons">
+                  <button
+                    type="button"
+                    class="button"
+                    disabled={knocking}
+                    onclick={() => spectate(active.room)}
+                  >
                     {m.net_watch()}
                   </button>
                 </span>
@@ -1126,7 +1166,12 @@
       {#if hall}
         {@render listing(shown, (now) => (shown = now))}
       {/if}
-      <button type="button" class="primary" disabled={knocking} onclick={() => call({ t: 'open' })}>
+      <button
+        type="button"
+        class="button button--primary"
+        disabled={knocking}
+        onclick={() => call({ t: 'open' })}
+      >
         {m.net_open()}
       </button>
       {#if !inviteBanner}

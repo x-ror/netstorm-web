@@ -118,6 +118,10 @@
   );
   /** The network game and the accounts are for those who have agreed to the rules. */
   let agreed = $state(hasAgreed());
+  /** What the page opened shows: its own screen, or first the rules to be agreed to. */
+  const page = $derived(
+    (screen === 'network' || screen === 'account') && !agreed ? 'agreement' : screen,
+  );
   const policy = $derived(options.lang === 'en' ? 'en/policy/' : 'policy/');
   let summary: ServerSummary | null = $state.raw(null);
 
@@ -208,7 +212,7 @@
     }
 
     // Measured in the list's own layout: while the menu comes in, it is scaled on the screen.
-    const tabs = list.querySelector<HTMLElement>('.tabs')?.offsetHeight ?? 0;
+    const tabs = list.querySelector<HTMLElement>('.missions__levels')?.offsetHeight ?? 0;
     const top = row.offsetTop - tabs;
 
     // A hidden mission comes up to the top, so the list starts on a whole row.
@@ -246,12 +250,16 @@
 
 <svelte:window onkeydown={back} />
 
-<form class="start screen-{screen}" onsubmit={start} bind:this={form}>
+<form
+  class={['menu__screen', { 'menu__screen--opened': screen !== 'main' }]}
+  onsubmit={start}
+  bind:this={form}
+>
   {#key options.lang}
     <h1 class="visually-hidden">NetStorm: Islands At War</h1>
 
     {#if screen === 'main'}
-      <nav class="plate categories" aria-label={m.menu_title()}>
+      <nav class="sheet menu__sheet categories" aria-label={m.menu_title()}>
         {#if server}
           <Return
             {server}
@@ -259,7 +267,7 @@
           />
         {/if}
         <button type="button" class="category" onclick={() => (screen = 'missions')}>
-          {m.menu_missions()}<small>{m.menu_missions_note()}</small>
+          {m.menu_missions()}<small class="category__note">{m.menu_missions_note()}</small>
         </button>
         <button
           type="button"
@@ -270,7 +278,7 @@
             options.seed = newSeed();
           }}
         >
-          {m.menu_skirmish()}<small>{m.menu_skirmish_note()}</small>
+          {m.menu_skirmish()}<small class="category__note">{m.menu_skirmish_note()}</small>
         </button>
         {#if server}
           <button
@@ -281,29 +289,29 @@
               options.seed = newSeed();
             }}
           >
-            {m.menu_network()}<small>{networkNote}</small>
+            {m.menu_network()}<small class="category__note">{networkNote}</small>
           </button>
           <button type="button" class="category" onclick={() => (screen = 'account')}>
-            {m.menu_account()}<small>{m.menu_account_note()}</small>
+            {m.menu_account()}<small class="category__note">{m.menu_account_note()}</small>
           </button>
         {/if}
         <button type="button" class="category" onclick={() => (screen = 'settings')}>
-          {m.menu_settings()}<small>{m.menu_settings_note()}</small>
+          {m.menu_settings()}<small class="category__note">{m.menu_settings_note()}</small>
         </button>
         <button type="button" class="category" onclick={() => showMovie(true)}>
-          {m.menu_intro()}<small>{m.menu_intro_note()}</small>
+          {m.menu_intro()}<small class="category__note">{m.menu_intro_note()}</small>
         </button>
       </nav>
       {#if movie}
         <Intro lang={options.lang} {muted} onclose={() => showMovie(false)} />
       {/if}
     {:else}
-      <section class="plate page page-{screen}">
-        <header class="page-bar">
-          <button type="button" class="back" onclick={() => (screen = 'main')}>
+      <section class="sheet menu__sheet page page--{page}">
+        <header class="page__bar">
+          <button type="button" class="button page__back" onclick={() => (screen = 'main')}>
             ← {m.menu_back()} <kbd>Esc</kbd>
           </button>
-          <h2>
+          <h2 class="page__title">
             {#if screen === 'missions'}
               {m.menu_missions()}
             {:else if screen === 'skirmish'}
@@ -319,11 +327,12 @@
         </header>
 
         {#if screen === 'missions'}
-          <div class="mission-list" bind:this={list}>
-            <div class="segmented tabs levels">
+          <div class="missions" bind:this={list}>
+            <div class="segmented missions__levels">
               {#each CAMPAIGN_LEVELS as level (level)}
-                <label>
+                <label class="segmented__option">
                   <input
+                    class="visually-hidden"
                     type="radio"
                     name="campaignLevel"
                     value={level}
@@ -335,26 +344,27 @@
               {/each}
             </div>
             {#each chapters as chapter (chapter.id)}
-              <h4 class="chapter" title={chapter.text}>{chapter.name}</h4>
+              <h4 class="missions__chapter" title={chapter.text}>{chapter.name}</h4>
               {#each chapter.missions as step, i (step.id)}
                 {const entry = $derived(byId.get(step.id))}
                 {#if entry}
                   {const enemy = $derived(enemyOf(entry))}
-                  <label class={['mission', { locked: !open(step) }]}>
+                  <label class={['mission', { 'mission--locked': !open(step) }]}>
                     <input
+                      class="visually-hidden"
                       type="radio"
                       name="mission"
                       value={entry.id}
                       disabled={!open(step)}
                       bind:group={options.mission}
                     />
-                    <b
+                    <b class="mission__name"
                       >{i + 1}. {entry.title}{#if completed.has(entry.id)}
-                        <span class="done" title={m.menu_mission_done()}> ✓</span>
+                        <span class="mission__done" title={m.menu_mission_done()}> ✓</span>
                       {/if}</b
                     >
                     {#if enemy}
-                      <small>{enemy}</small>
+                      <small class="mission__enemy">{enemy}</small>
                     {/if}
                   </label>
                 {/if}
@@ -362,78 +372,115 @@
             {/each}
           </div>
           <div class="briefing">
-            <div class="segmented tabs">
-              <label>
-                <input type="radio" name="view" value="briefing" bind:group={view} />
+            <div class="segmented briefing__tabs">
+              <label class="segmented__option">
+                <input
+                  class="visually-hidden"
+                  type="radio"
+                  name="view"
+                  value="briefing"
+                  bind:group={view}
+                />
                 <span>{m.menu_briefing()}</span>
               </label>
-              <label>
-                <input type="radio" name="view" value="knowledge" bind:group={view} />
+              <label class="segmented__option">
+                <input
+                  class="visually-hidden"
+                  type="radio"
+                  name="view"
+                  value="knowledge"
+                  bind:group={view}
+                />
                 <span>{m.menu_knowledge()}</span>
               </label>
             </div>
-            <h3>{mission?.title ?? ''}</h3>
+            <h3 class="briefing__title">{mission?.title ?? ''}</h3>
             {#if view === 'briefing'}
-              <pre>{mission?.briefing ?? ''}</pre>
+              <pre class="briefing__text">{mission?.briefing ?? ''}</pre>
             {:else}
               <ul class="knowledge">
                 {#each known as { def, name, kind } (def.id)}
-                  <li>
+                  <li class="knowledge__unit">
                     <UnitIcon {atlas} type={def.id} {name} size={KNOWN_ICON} />
                     <b>{name}</b>
-                    <small
+                    <small class="knowledge__kind"
                       >{kind}{def.level ? ` · ${m.menu_level({ level: def.level })}` : ''}</small
                     >
-                    <span class="cost">{def.cost}</span>
+                    <span class="knowledge__cost">{def.cost}</span>
                   </li>
                 {/each}
               </ul>
             {/if}
-            <button type="submit" class="primary start-button">{m.menu_start()}</button>
+            <button type="submit" class="button button--primary button--large briefing__start">
+              {m.menu_start()}
+            </button>
           </div>
         {:else if screen === 'skirmish'}
-          <div class="skirmish">
-            <div class="column">
+          <div class="columns">
+            <div class="columns__column">
               <h3>{m.menu_your_fury()}</h3>
               <Furies name="theme" {defs} {atlas} bind:value={options.theme} />
               <p class="muted">{standingText(defs, won)}</p>
               <h3>{m.menu_opponent()}</h3>
               <Furies name="enemyTheme" {defs} {atlas} small bind:value={options.enemyTheme} />
               <div class="segmented">
-                <label>
-                  <input type="radio" name="opponent" value="ai" bind:group={options.opponent} />
+                <label class="segmented__option">
+                  <input
+                    class="visually-hidden"
+                    type="radio"
+                    name="opponent"
+                    value="ai"
+                    bind:group={options.opponent}
+                  />
                   <span>{m.menu_computer()}</span>
                 </label>
-                <label>
-                  <input type="radio" name="opponent" value="idle" bind:group={options.opponent} />
+                <label class="segmented__option">
+                  <input
+                    class="visually-hidden"
+                    type="radio"
+                    name="opponent"
+                    value="idle"
+                    bind:group={options.opponent}
+                  />
                   <span>{m.menu_idle()}</span>
                 </label>
-                <label>
-                  <input type="radio" name="opponent" value="watch" bind:group={options.opponent} />
+                <label class="segmented__option">
+                  <input
+                    class="visually-hidden"
+                    type="radio"
+                    name="opponent"
+                    value="watch"
+                    bind:group={options.opponent}
+                  />
                   <span>{m.menu_watch()}</span>
                 </label>
               </div>
-              <div class="menu-form">
-                <label>
+              <div class="form form--filled">
+                <label class="form__field">
                   {m.menu_sides()}
-                  <select name="sides" bind:value={options.sides}>
+                  <select class="input" name="sides" bind:value={options.sides}>
                     {#each SIDE_COUNTS as count (count)}
                       <option value={count}>{count}</option>
                     {/each}
                   </select>
                 </label>
-                <label>
+                <label class="form__field">
                   {m.menu_teams()}
-                  <select name="teams" disabled={options.sides === 2} bind:value={options.teams}>
+                  <select
+                    class="input"
+                    name="teams"
+                    disabled={options.sides === 2}
+                    bind:value={options.teams}
+                  >
                     {#each TEAM_MODES as id (id)}
                       <option value={id}>{TEAM_LABELS[id]()}</option>
                     {/each}
                   </select>
                 </label>
                 {#if options.opponent !== 'idle'}
-                  <label>
+                  <label class="form__field">
                     {m.menu_ai_difficulty()}
-                    <select name="difficulty" bind:value={options.difficulty}>
+                    <select class="input" name="difficulty" bind:value={options.difficulty}>
                       {#each DIFFICULTIES as id (id)}
                         <option value={id}>{DIFFICULTY_LABELS[id]()}</option>
                       {/each}
@@ -446,13 +493,15 @@
                 <LineUp entrants={lineUp(options)} />
               {/if}
             </div>
-            <div class="column">
+            <div class="columns__column">
               <h3>{m.menu_battle_options()}</h3>
               <BattleOptions bind:options />
-              <button type="submit" class="primary start-button">{m.menu_start()}</button>
+              <button type="submit" class="button button--primary button--large columns__start">
+                {m.menu_start()}
+              </button>
             </div>
           </div>
-        {:else if (screen === 'network' || screen === 'account') && server && !agreed}
+        {:else if page === 'agreement'}
           <Agreement {policy} onagree={() => (agreed = true)} />
         {:else if screen === 'network' && server}
           <Lobby
@@ -473,12 +522,24 @@
           <div class="settings">
             <h3>{m.menu_language()}</h3>
             <div class="segmented">
-              <label>
-                <input type="radio" name="lang" value="uk" bind:group={options.lang} />
+              <label class="segmented__option">
+                <input
+                  class="visually-hidden"
+                  type="radio"
+                  name="lang"
+                  value="uk"
+                  bind:group={options.lang}
+                />
                 <span>Українська</span>
               </label>
-              <label>
-                <input type="radio" name="lang" value="en" bind:group={options.lang} />
+              <label class="segmented__option">
+                <input
+                  class="visually-hidden"
+                  type="radio"
+                  name="lang"
+                  value="en"
+                  bind:group={options.lang}
+                />
                 <span>English</span>
               </label>
             </div>
@@ -491,7 +552,7 @@
 
     <!-- Where the network game is entered: a friend's link leads past the title screen. -->
     {#if server && (screen === 'main' || screen === 'network')}
-      <p class="credit records">
+      <p class="credit credit--records">
         {m.menu_records()} <a href={policy} target="_blank" rel="noopener">{m.menu_policy()}</a>
       </p>
     {/if}

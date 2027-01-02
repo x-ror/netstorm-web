@@ -19,12 +19,13 @@
 <div class="line-up">
   {#each groups as group, i (i)}
     {#if i > 0}
-      <span class="versus">{m.menu_versus()}</span>
+      <span class="muted">{m.menu_versus()}</span>
     {/if}
-    <ul>
+    <ul class="line-up__team">
       {#each group as { id, name, theme } (id)}
-        <li>
-          <i style:background={cssColour(id)}></i>{name} <small>{FURY_LABELS[theme]()}</small>
+        <li class="line-up__side">
+          <i class="swatch" style:background={cssColour(id)}></i>{name}
+          <small class="muted">{FURY_LABELS[theme]()}</small>
         </li>
       {/each}
     </ul>

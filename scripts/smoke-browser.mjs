@@ -250,7 +250,7 @@ try {
   assert.equal(await page.evaluate(() => window.ns.ui.selected), transport.id);
   // His menu tells why the Workshop of a Fury he has no Knowledge of cannot be built.
   await page.mouse.click(point.x, point.y, { button: 'right' });
-  const locked = page.locator('#context').getByRole('menuitem', { name: /Майстерня Вітру/ });
+  const locked = page.locator('.context').getByRole('menuitem', { name: /Майстерня Вітру/ });
   assert.ok(await locked.isDisabled());
   await locked.getByText('Потрібне Знання стихії «Вітер»').waitFor();
 
@@ -281,7 +281,7 @@ try {
   });
   point = await screenOf(geyser.x, geyser.y);
   await page.mouse.click(point.x, point.y);
-  await page.locator('#log').getByText('Збір: туди не дійти').waitFor();
+  await page.locator('.log').getByText('Збір: туди не дійти').waitFor();
 
   // Pause stops the simulation; Space resumes it.
   await page.keyboard.press(' ');
@@ -292,7 +292,7 @@ try {
 
   // The minimap moves the camera.
   const cameraBefore = await page.evaluate(() => window.ns.camera.x);
-  const minimap = await page.locator('#minimap').boundingBox();
+  const minimap = await page.locator('.minimap').boundingBox();
   await page.mouse.click(minimap.x + minimap.width * 0.8, minimap.y + minimap.height * 0.5);
   assert.notEqual(await page.evaluate(() => window.ns.camera.x), cameraBefore);
 
@@ -376,7 +376,7 @@ try {
   await page.getByRole('button', { name: 'Почати' }).click();
   await page.waitForFunction(() => window.ns?.world.tick > 0);
   await page.keyboard.press('F8');
-  const briefing = page.locator('#overlay');
+  const briefing = page.locator('.overlay');
   await briefing.getByRole('button', { name: 'Далі' }).click();
   await briefing.getByRole('button', { name: 'База знань' }).click();
   // A unit there opens its article, though none stands in the battle; Escape leads back a step.
@@ -407,9 +407,9 @@ try {
     return { x: 640, y: 290 };
   });
   await page.mouse.click(temple.x, temple.y, { button: 'right' });
-  await page.locator('#context').getByRole('menuitem', { name: 'Про юніта' }).click();
-  await page.locator('#context blockquote').getByText('Кров святих мужів').waitFor();
-  const menu = await page.locator('#context').boundingBox();
+  await page.locator('.context').getByRole('menuitem', { name: 'Про юніта' }).click();
+  await page.locator('.context blockquote').getByText('Кров святих мужів').waitFor();
+  const menu = await page.locator('.context').boundingBox();
   assert.ok(menu.y >= 0 && menu.y + menu.height <= 800, 'the menu of a unit stays in the window');
   assert.deepEqual(errors, []);
 
@@ -514,7 +514,7 @@ try {
     tablet.evaluate(
       () => window.ns.world.terrain.filter((cell) => cell === 2 || cell === 3).length,
     );
-  await tablet.locator('#hand button').first().tap();
+  await tablet.locator('.hand button').first().tap();
   await tablet.touchscreen.tap(600, 380);
   assert.deepEqual(await held(), { x: place.x, y: place.y, rot: 0 });
   assert.equal(await bridges(), 0, 'the first touch only tries the place');
@@ -530,11 +530,11 @@ try {
   );
   // Laid, it leaves the hand empty; the next one is put away. That is the one in the second slot: the
   // panel may still show the piece just laid in the first.
-  await tablet.locator('#fingers').waitFor({ state: 'detached' });
-  await tablet.locator('#hand button[title$="(2)"]').tap();
+  await tablet.locator('.fingers').waitFor({ state: 'detached' });
+  await tablet.locator('.hand button[title$="(2)"]').tap();
   await tablet.getByRole('button', { name: 'Скасувати' }).tap();
   await tablet.waitForFunction(() => window.ns.ui.tool.kind === 'select');
-  await tablet.locator('#fingers').waitFor({ state: 'detached' });
+  await tablet.locator('.fingers').waitFor({ state: 'detached' });
   await tablet.close();
   assert.deepEqual(errors, []);
 
@@ -721,7 +721,7 @@ try {
   await guest.getByLabel('Your name').fill('Marquis');
   await guest.getByLabel('Your name').press('Tab');
   // By the list, though the link has filled in the code: the host has no name but his colour.
-  const row = guest.locator('.rooms li');
+  const row = guest.locator('.room');
   await row.getByText('1 of 8 players').waitFor();
   await guest.getByText('Online: 2').waitFor();
   // Summary HTTP endpoint reports online and open room counts.
@@ -729,14 +729,14 @@ try {
   assert.equal(summary.online, 2);
   assert.equal(summary.open.length, 1);
   // Direct invite reaches a free named player and can be declined before joining via the list.
-  await host.locator('.invite-online').getByRole('button', { name: 'Запросити' }).click();
-  await guest.locator('.direct-invite').waitFor();
-  await guest.locator('.direct-invite').getByRole('button', { name: 'Decline' }).click();
+  await host.locator('.invitees').getByRole('button', { name: 'Запросити' }).click();
+  await guest.locator('.invite--direct').waitFor();
+  await guest.locator('.invite--direct').getByRole('button', { name: 'Decline' }).click();
   await listed.uncheck();
   await guest.getByText('No battles are open right now').waitFor();
   await listed.check();
   await row.getByRole('button', { name: 'Join' }).click();
-  await host.locator('.players').getByText('Marquis').waitFor();
+  await host.locator('.seats').getByText('Marquis').waitFor();
   // The Rank and Level are beside each name.
   assert.equal(await host.getByText('1.1', { exact: true }).count(), 2);
   // Ready check and room chat work before starting.
@@ -754,7 +754,7 @@ try {
   }
 
   await host.waitForFunction(() => {
-    const log = document.querySelector('.chat-log');
+    const log = document.querySelector('.chat__log');
     return log.scrollTop > 0 && log.scrollHeight - log.scrollTop - log.clientHeight < 2;
   });
   // The third can have his line cut.
@@ -777,11 +777,11 @@ try {
   await Promise.all(people.map((p) => p.waitForFunction(() => window.ns?.world.tick > 5)));
   // In-battle chat opens with F3 and delivers messages to the battle log.
   await guest.keyboard.press('F3');
-  await guest.locator('#battle-chat input[name=chat]').fill('battle hello');
-  await guest.locator('#battle-chat').getByRole('button', { name: 'Send' }).click();
-  await host.locator('#log').getByText('battle hello').waitFor();
-  await guest.locator('#battle-chat .chat-close').click();
-  await guest.locator('#battle-chat').waitFor({ state: 'hidden' });
+  await guest.locator('.battle-chat input[name=chat]').fill('battle hello');
+  await guest.locator('.battle-chat').getByRole('button', { name: 'Send' }).click();
+  await host.locator('.log').getByText('battle hello').waitFor();
+  await guest.locator('.battle-chat__close').click();
+  await guest.locator('.battle-chat').waitFor({ state: 'hidden' });
   // A fourth visitor can spectate the ongoing battle from the hall.
   const spectator = await arrive(online);
   people.pop();
@@ -801,8 +801,8 @@ try {
   await spectator.getByLabel('Ваше ім’я').fill('Argus');
   await spectator.getByLabel('Ваше ім’я').press('Tab');
   named.resolve();
-  await spectator.locator('.online').getByText('Argus').waitFor();
-  await spectator.locator('.rooms.live').getByRole('button', { name: 'Дивитися' }).click();
+  await spectator.locator('.people').getByText('Argus').waitFor();
+  await spectator.locator('.room--live').getByRole('button', { name: 'Дивитися' }).click();
   await spectator.waitForFunction(
     () => window.ns?.ui.watching === true && window.ns?.world.tick > 5,
   );

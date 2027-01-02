@@ -14,15 +14,17 @@
   }
 </script>
 
-<div class="settings agreement">
+<div class="agreement">
   <p>{m.agree_note()}</p>
-  <p><a href={policy} target="_blank" rel="noopener">{m.agree_read()}</a></p>
-  <label>
-    <input type="checkbox" name="agreed" bind:checked={agreed} />
+  <p>
+    <a class="agreement__link" href={policy} target="_blank" rel="noopener">{m.agree_read()}</a>
+  </p>
+  <label class="check check--long">
+    <input class="check__box" type="checkbox" name="agreed" bind:checked={agreed} />
     <span>{m.agree_check()}</span>
   </label>
   <div>
-    <button type="button" class="primary" disabled={!agreed} onclick={goOn}>
+    <button type="button" class="button button--primary" disabled={!agreed} onclick={goOn}>
       {m.agree_go_on()}
     </button>
   </div>

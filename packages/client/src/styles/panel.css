@@ -1,0 +1,295 @@
+/* --- the left column */
+.panel {
+  position: fixed;
+  top: var(--bar);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-width);
+  max-height: calc(100% - var(--bar));
+  overflow: auto;
+  box-shadow: var(--shadow);
+
+  @media (width <= 760px) {
+    inset: auto var(--edge) var(--edge);
+    width: auto;
+    max-height: var(--panel-height);
+  }
+}
+.panel__card {
+  flex: none;
+  padding: 9px 11px 11px;
+  background: var(--chart);
+
+  & + & {
+    border-top: 1px solid var(--rule);
+  }
+
+  /* A short window: the column packs closer so the selected unit's commands stay in view. */
+  @media (height <= 820px) {
+    padding: 7px 10px 9px;
+  }
+}
+.panel__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 9px;
+  font: 700 14px / 1.3 var(--font);
+
+  @media (height <= 820px) {
+    margin-bottom: 6px;
+  }
+}
+.panel__keys {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 500;
+}
+.panel__note {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.panel__tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 9px;
+}
+/* Two columns of three, as the bridge slots stand in the original's Production Window. */
+.hand {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+
+  @media (width <= 760px) {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  }
+
+  @media (height <= 820px) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.piece {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 58px;
+  padding: 4px;
+  border-radius: var(--radius);
+
+  @media (height <= 820px) {
+    height: 42px;
+  }
+}
+.piece--empty {
+  border: 1px dashed var(--rule);
+}
+.piece--cracked .planks {
+  opacity: 0.85;
+}
+.piece__key {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+}
+/* A piece is drawn with the frames of the bridge it will be: cells cut out of the atlas. */
+.planks {
+  position: relative;
+  display: block;
+}
+.planks__plank {
+  position: absolute;
+  image-rendering: pixelated;
+}
+/* Production is the chart's legend. The card under the cursor reads out; the rest recede. */
+.units {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+
+  &:has(.unit:is(:hover, :focus-visible)) .unit:not(:hover, :focus-visible) {
+    opacity: 0.55;
+  }
+
+  @media (width <= 760px) {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  }
+}
+.unit {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 16px 3px 5px;
+  overflow: hidden;
+  transition:
+    opacity 0.15s,
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+
+  &:is(:hover, :focus-visible) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgb(10 14 30 / 22%);
+  }
+}
+.unit--poor :is(.icon, .unit__name) {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.unit__mark {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--fury, var(--ink));
+  border-radius: 50%;
+  background: var(--fury, transparent);
+}
+.unit__name {
+  display: -webkit-box;
+  max-width: 100%;
+  min-height: 2.4em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+.unit__cost {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font: 700 12px / 1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.unit__cost--short {
+  color: var(--bad);
+}
+/* "Energy to Build": a dot of its Fury for each Energy the unit needs; Sun's is any. */
+.unit__needs {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: flex;
+  gap: 2px;
+}
+.unit__need {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fury);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+/* The Unit Rate running out: a wash that empties, and the seconds left stamped over it. */
+.unit__cooling {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(rgb(47 61 92 / 32%) var(--left), transparent 0);
+}
+/* A state is stamped on the card under its name, as a chart is stamped: picture and name stay
+ * readable, and the stamp says why. */
+.unit__stamp {
+  position: relative;
+  max-width: 100%;
+  margin-top: 1px;
+  padding: 0 4px;
+  border: 2px solid currentcolor;
+  border-radius: var(--radius);
+  background: rgb(246 248 242 / 85%);
+  color: var(--warm);
+  font: 800 9px / 1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+  pointer-events: none;
+}
+.unit__stamp--cooling {
+  color: var(--ink);
+}
+/* --- the unit selected */
+.info {
+  display: grid;
+  gap: 6px;
+}
+.info__hint {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.info__who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 2px;
+}
+.info__name {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.info__fact {
+  font-size: 12.5px;
+}
+.info__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+/* What cannot be had yet is dimmed, but why is there to be read. */
+.info__action--locked {
+  color: var(--ink-soft);
+  text-align: left;
+  opacity: 1;
+}
+.info__why {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.4;
+}
+.info__cost {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hp {
+  position: relative;
+  height: 17px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--paper-hi);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--hp);
+    background: var(--ink-wash);
+  }
+}
+.hp--mid::before {
+  background: repeating-linear-gradient(135deg, var(--ink-wash) 0 4px, transparent 4px 7px);
+}
+.hp--low::before {
+  background: #eb948c;
+}
+.hp__value {
+  position: relative;
+  display: block;
+  font: 700 10.5px / 13px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

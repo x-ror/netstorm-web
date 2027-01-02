@@ -22,19 +22,19 @@
   }
 </script>
 
-<div class={['furies', { small }]}>
+<div class="furies">
   {#each PLAYABLE_THEMES as id (id)}
-    <label class="fury theme-{id}">
-      <input type="radio" {name} value={id} bind:group={value} />
+    <label class={['fury', `theme--${id}`, { 'fury--small': small }]}>
+      <input class="visually-hidden" type="radio" {name} value={id} bind:group={value} />
       <UnitIcon
         {atlas}
         type="{id}vortex"
         name={FURIES[id].name()}
         size={small ? SMALL_ICON : ICON}
       />
-      <b>{FURIES[id].name()}</b>
+      <b class="fury__name">{FURIES[id].name()}</b>
       {#if !small}
-        <small>{noteOf(id)}</small>
+        <small class="fury__note">{noteOf(id)}</small>
       {/if}
     </label>
   {/each}

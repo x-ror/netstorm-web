@@ -56,10 +56,10 @@
 
 {#if ticket}
   <button type="button" class="category" onclick={back} disabled={line !== null}>
-    {m.menu_return()}<small role="status">
+    {m.menu_return()}<small class="category__note" role="status">
       {line ? m.net_connecting() : trouble || m.menu_return_note()}
     </small>
   </button>
 {:else if trouble}
-  <p class="category gone" role="status"><small>{trouble}</small></p>
+  <p class="category" role="status"><small class="category__note">{trouble}</small></p>
 {/if}

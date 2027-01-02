@@ -1,0 +1,364 @@
+/* --- the start screen: the original's title over the islands, and under it one sheet of the
+ * chart holding the menu, as the original hung its buttons under the logo. */
+.menu {
+  /* the picture covers the window: as wide as it, or as tall as it at its own 16:9 */
+  --title-width: max(100vw, 177.78vh);
+  --title-height: calc(var(--title-width) * 0.5625);
+  --ease-descent: cubic-bezier(0.33, 0, 0.15, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: start center;
+  overflow: auto;
+  /* under the moving picture, the islands of the same picture, still and dimmed: they fill a
+   * window the picture does not cover, a phone held upright */
+  background:
+    linear-gradient(rgb(14 18 34 / 60%), rgb(14 18 34 / 60%)),
+    url(../sprites/title.webp) 50% 100% / cover no-repeat,
+    #1d2a4a;
+
+  &::before,
+  &::after {
+    content: "";
+    position: fixed;
+    pointer-events: none;
+  }
+
+  /* The picture is a layer of its own, moved by transform alone: the compositor slides and scales
+   * it without painting it again each frame, so the descent stays smooth. */
+  &::before {
+    top: 0;
+    left: 50%;
+    width: var(--title-width);
+    height: var(--title-height);
+    background: url(../sprites/title.webp) center / 100% 100% no-repeat;
+    transform: translateX(-50%);
+    transform-origin: 50% 0;
+    transition:
+      transform 1.1s var(--ease-descent),
+      opacity 0.6s var(--ease-descent);
+    will-change: transform;
+  }
+
+  &::after {
+    inset: 0;
+    background: linear-gradient(transparent 45%, rgb(14 18 34 / 55%)), rgb(14 18 34 / 40%);
+    opacity: 0.35;
+    transition: opacity 1.1s var(--ease-descent);
+  }
+
+  /* Opening a category, the view comes down out of the sky onto the islands, the logo left
+   * above it, as the original's title gave way to its screens: twice the size, its foot on the
+   * foot of the window. */
+  &:has(.menu__screen--opened) {
+    &::before {
+      transform: translate(-50%, calc(100vh - 2 * var(--title-height))) scale(2);
+    }
+
+    &::after {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      transition: none;
+    }
+  }
+
+  /* A tall narrow window shows the whole picture across its width, the logo uncut. */
+  @media (aspect-ratio <= 1) {
+    --title-width: 100vw;
+    /* the islands under it are drawn so tall that their copy of the logo stays above the window */
+    background-size:
+      auto,
+      auto 190%,
+      auto;
+
+    /* where the picture ends above the window's foot, it fades into the islands under it */
+    &::before {
+      mask-image: linear-gradient(#000 75%, transparent);
+    }
+
+    /* too narrow to come down onto the islands: the picture fades out over them instead */
+    &:has(.menu__screen--opened)::before {
+      transform: translateX(-50%);
+      opacity: 0;
+    }
+  }
+}
+.menu__screen {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  width: 100%;
+  min-height: 100%;
+  /* below ISLANDS AT WAR, which ends at about 43% of the picture's height */
+  padding: calc(var(--title-height) * 0.46) 16px 56px;
+
+  @media (aspect-ratio <= 1) {
+    padding-top: calc(var(--title-height) * 0.5);
+  }
+
+  /* A phone held sideways: the menu comes up under the logo and packs closer. */
+  @media (height <= 520px) {
+    /* just under ISLANDS AT WAR, which ends at a little under half of the picture */
+    padding-top: calc(var(--title-height) * 0.44);
+    padding-bottom: 24px;
+  }
+
+  &:has(.credit--records) {
+    --page-room: 165px;
+    padding-bottom: 44px;
+  }
+}
+.menu__screen--opened {
+  padding-top: 48px;
+
+  @media (height <= 520px) {
+    padding-top: 16px;
+  }
+}
+.menu__sheet {
+  width: 100%;
+  min-width: 0;
+  animation: sheet-in 0.45s var(--ease-descent) 0.1s backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.categories {
+  display: grid;
+  max-width: 400px;
+  padding: 10px 0;
+
+  @media (height <= 520px) {
+    --category-room: 7px;
+    padding-block: 4px;
+  }
+
+  /* With a server there are more of them, and the last is still to be seen on a laptop. */
+  &:has(> :nth-child(6)) {
+    --category-room: 8px;
+  }
+}
+.category {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin: 0 10px;
+  padding: var(--category-room, 14px) 44px var(--category-room, 14px) 18px;
+  border-bottom: 1px solid var(--rule-soft);
+  font: 700 24px / 1.15 var(--font);
+  text-align: left;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &::after {
+    content: "▸";
+    position: absolute;
+    top: 50%;
+    right: 18px;
+    transform: translateY(-50%);
+    font-size: 18px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  &:is(:hover, :focus-visible) {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper-hi);
+    outline: none;
+
+    &::after {
+      opacity: 1;
+    }
+
+    & .category__note {
+      color: var(--on-ink-soft);
+    }
+  }
+
+  @media (height <= 520px) {
+    font-size: 19px;
+  }
+}
+.category__note {
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+}
+.credit {
+  max-width: 720px;
+  margin: 28px 0 0;
+  padding: 5px 12px;
+  background: rgb(14 18 34 / 62%);
+  color: #dfe4ec;
+  font-size: 12.5px;
+  text-align: center;
+
+  @media (height <= 520px) {
+    margin-top: 14px;
+  }
+}
+/* What the site records, and the credit right under it: the two take little more room than the
+ * credit alone, so that a page which fitted the window still does. */
+.credit--records {
+  margin-top: 10px;
+
+  & + .credit {
+    margin-top: 4px;
+  }
+}
+/* The introduction covers the window; its picture keeps its shape. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #fff;
+}
+.intro__video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.intro__skip {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+/* --- a page of the menu: its bar, and under it what it is about */
+.page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-width: 1000px;
+  /* what the window keeps for the rest: more where the line of the records stands under the page */
+  height: min(640px, calc(100vh - var(--page-room, 150px)));
+  min-height: 420px;
+
+  @media (width <= 760px) {
+    grid-template-rows: auto;
+  }
+
+  @media (width <= 760px), (height <= 520px) {
+    height: auto;
+    min-height: 0;
+  }
+}
+.page--missions {
+  grid-template-columns: minmax(240px, 330px) minmax(0, 1fr);
+
+  @media (width <= 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.page--settings,
+.page--agreement {
+  height: auto;
+  min-height: 0;
+}
+.page--settings {
+  max-width: 460px;
+}
+.page--agreement {
+  max-width: 560px;
+}
+.page__bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.page__title {
+  font: 750 22px / 1.2 var(--font);
+}
+.page__back {
+  padding-inline: 10px;
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 0;
+  overflow: auto;
+
+  @media (width <= 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.columns__column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 22px 20px;
+
+  & + & {
+    border: solid var(--rule);
+    border-width: 0 0 0 1px;
+
+    @media (width <= 760px) {
+      border-width: 1px 0 0;
+    }
+  }
+}
+.columns__start {
+  /* in view however many options there are above it */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+}
+.settings {
+  display: grid;
+  gap: 10px;
+  padding: 16px 22px 22px;
+}
+.agreement {
+  display: grid;
+  gap: 16px;
+  padding: 16px 22px 22px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.agreement__link {
+  font-weight: 600;
+}
+.line-up {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.line-up__team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.line-up__side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
