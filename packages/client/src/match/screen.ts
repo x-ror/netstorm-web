@@ -1,12 +1,15 @@
 import { Application, Assets, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { loudness, sideOf, type Sounds } from '../audio/sound.js';
-import { snapZoom } from '../render/camera.js';
+import { moveCamera, snapZoom } from '../render/camera.js';
 import { ZOOM } from '../render/projection.js';
 
 /** How much lighter a far-off thunder makes the sky, of the whole range of a colour, and the time it
  * takes to fade back: 64 of 255 in 64 steps, as with 256 colours (FUN_0048c980). */
 const SKY_FLASH = 0.25;
 const SKY_FLASH_MS = 500;
+/** The shorter side of a phone's screen is no longer than this: the battle opens from further off,
+ * or an Altar would fill it. */
+const PHONE = 520;
 
 /** The canvas of a match: the sky, and over it the map under the camera, layer on layer. Sounds are
  * heard from where they are on it. */
@@ -44,7 +47,8 @@ export async function openScreen(sounds: Sounds) {
 
   // What moves with the camera is moved on the graphics card.
   const camera = new Container({ isRenderGroup: true });
-  camera.scale.set(snapZoom(ZOOM));
+  const phone = Math.min(window.innerWidth, window.innerHeight) <= PHONE;
+  camera.scale.set(snapZoom(phone ? ZOOM / 2 : ZOOM));
   app.stage.addChild(camera);
   /** What is drawn of the map, from the bottom up. */
   const layers = {
@@ -80,6 +84,15 @@ export async function openScreen(sounds: Sounds) {
     flash.alpha = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SKY_FLASH;
   };
 
+  // A phone turned on its side, or a window drawn larger, goes on looking at the same place.
+  let size = { width: window.innerWidth, height: window.innerHeight };
+  const resized = () => {
+    const { innerWidth: width, innerHeight: height } = window;
+    moveCamera(camera, camera.x + (width - size.width) / 2, camera.y + (height - size.height) / 2);
+    size = { width, height };
+  };
+  window.addEventListener('resize', resized);
+
   return {
     app,
     camera,
@@ -94,6 +107,7 @@ export async function openScreen(sounds: Sounds) {
     },
     close(): void {
       sounds.thundered = () => {};
+      window.removeEventListener('resize', resized);
       app.destroy(true, { children: true });
     },
   };

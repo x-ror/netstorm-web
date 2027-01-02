@@ -108,6 +108,8 @@ export async function runMatch(
   const order = (command: Command): void => void commands.push(command);
   const ui = createUiState(me);
   ui.online = net !== undefined;
+  // Until the first press tells: what the panels say is for a finger on a phone or a tablet.
+  ui.touch = matchMedia('(pointer: coarse)').matches;
   // Watching, the computer plays every side and the screen only looks on, through one side's
   // eyes at a time.
   const opponent = opponentOf(options);
@@ -290,6 +292,7 @@ export async function runMatch(
       deliverSelected: () => controls.deliverSelected(),
       view: lookThrough,
       keys: () => toggleCard('keys'),
+      knowledge: () => toggleCard('knowledge'),
       copyAiLog: () => void copyAiLog(),
       toggleChat: () => {
         if (ui.online && net?.chat) {

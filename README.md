@@ -37,6 +37,6 @@ When the enemy Priest falls, send a transport to pick them up. Take the captive 
 | `F8` | Review mission objectives |
 | `F1` | Show keyboard shortcuts |
 
-On a **touchscreen**, tap the map to preview a bridge piece or building. Drag the preview to move it, then tap it again to place it. Press and hold a unit to see its commands.
+On a **touchscreen**, tap the map to preview a bridge piece or building. Drag the preview to move it, then tap it again to place it. Press and hold a unit to see its commands. Drag the map with one finger or two, and pinch to zoom. On a phone, tap the open tab of the panel to fold it.
 
 [Rules and privacy](https://netstorm.x-ror.win/en/policy/) · [Report a bug](https://github.com/x-ror/netstorm-web/issues/new) · [Run locally](docs/development.md) · [How the game works](docs/architecture.md)

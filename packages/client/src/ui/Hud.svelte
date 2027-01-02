@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { ChatLine } from '@netstorm/net';
   import { LOG_LINES, type HudModel, type LogLine, type Page } from './hud-model.js';
   import type { Card } from './knowledge-model.js';
@@ -49,6 +50,8 @@
   /** The menu of the selected unit, where it was opened; and whether it reads the unit's facts. */
   let menu: { x: number; y: number } | null = $state.raw(null);
   let about = $state(false);
+  /** The menu has been pressed since it opened. */
+  let menuPressed = false;
   /** Whether the sums of Storm Power to send are shown. */
   let sending = $state(false);
   let menuBox: HTMLElement | undefined = $state();
@@ -64,6 +67,48 @@
       chatAllies = false;
     }
   });
+
+  type Tab = 'bridges' | 'units' | 'unit';
+  const TABS: readonly { id: Tab; label: () => string }[] = [
+    { id: 'bridges', label: m.hud_bridges },
+    { id: 'units', label: m.hud_production },
+    { id: 'unit', label: m.hud_unit },
+  ];
+  /** On a phone the panel shows one of its cards at a time, or is folded to the names of them. */
+  let tab: Tab = $state('bridges');
+  let folded = $state(false);
+  /** The card to go back to when nothing is selected any more. */
+  let before: Tab = 'bridges';
+  const selectedId = $derived(model?.selected?.id ?? null);
+
+  // The unit picked is told of at once; a panel the player has folded stays so.
+  $effect(() => {
+    if (selectedId !== null) {
+      tab = 'unit';
+    } else if (untrack(() => tab) === 'unit') {
+      tab = before;
+    }
+  });
+
+  function openTab(id: Tab): void {
+    folded = id === tab && !folded;
+    tab = id;
+
+    if (id !== 'unit') {
+      before = id;
+    }
+  }
+
+  /** Not every phone can: Safari on an iPhone keeps its bars. */
+  const canFill = document.fullscreenEnabled;
+
+  function fillScreen(): void {
+    void (
+      document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+    ).catch(() => {});
+  }
 
   /** Bring the side watched into view where the names of all do not fit. */
   function intoView(button: HTMLElement): void {
@@ -129,6 +174,7 @@
 
   export function openContext(x: number, y: number): void {
     menu = { x, y };
+    menuPressed = false;
     about = false;
     sending = false;
   }
@@ -231,6 +277,14 @@
     } else if (step && items.length) {
       ev.preventDefault();
       items[(at + step + items.length) % items.length]?.focus();
+    }
+  }
+
+  /** The finger whose long press opened the menu comes up over it: that chooses nothing. */
+  function onlyPressed(ev: MouseEvent): void {
+    if (ev.detail > 0 && !menuPressed) {
+      ev.stopPropagation();
+      ev.preventDefault();
     }
   }
 
@@ -384,6 +438,16 @@
     >
       <Glyph name={model.muted ? 'muted' : 'sound'} />
     </button>
+    {#if canFill}
+      <button
+        class="button button--icon topbar__fullscreen"
+        aria-label={m.hud_fullscreen()}
+        title={m.hud_fullscreen()}
+        onclick={fillScreen}
+      >
+        <Glyph name="fullscreen" />
+      </button>
+    {/if}
     <button
       class="button button--icon topbar__keys"
       aria-label={m.hud_keys()}
@@ -402,8 +466,25 @@
     </button>
   </header>
 
-  <aside class="panel">
-    <section class="panel__card">
+  <aside
+    class={[
+      'panel',
+      `panel--${tab}`,
+      { 'panel--folded': folded, 'panel--holding': model.inFingers },
+    ]}
+  >
+    <div class="panel__tabs" role="group" aria-label={m.hud_panels()}>
+      {#each TABS as { id, label } (id)}
+        <button
+          class={['panel__tab', { 'panel__tab--open': id === tab && !folded }]}
+          aria-expanded={id === tab && !folded}
+          onclick={() => openTab(id)}
+        >
+          {label()}
+        </button>
+      {/each}
+    </div>
+    <section class="panel__card panel__card--bridges">
       <h3 class="panel__title" title={m.hud_bridges_hint()}>
         {m.hud_bridges()}
         <span class="panel__keys"
@@ -436,7 +517,7 @@
       </div>
     </section>
 
-    <section class="panel__card">
+    <section class="panel__card panel__card--units">
       <h3 class="panel__title">
         {m.hud_production()} <span class="panel__keys"><kbd>R</kbd> {m.hud_facing()}</span>
       </h3>
@@ -477,7 +558,7 @@
           </button>
         {/each}
         {#if !model.hasWorkshop}
-          <p class="panel__note muted">{m.hud_no_units()}</p>
+          <p class="panel__note muted">{model.noUnits}</p>
         {/if}
       </div>
       <div class="panel__tools">
@@ -494,10 +575,13 @@
         >
           {m.hud_salvage()}
         </button>
+        <button class="button panel__knowledge" onclick={actions.knowledge}>
+          {m.menu_knowledge()}
+        </button>
       </div>
     </section>
 
-    <section class="panel__card info">
+    <section class="panel__card panel__card--unit info">
       {#if model.selected}
         {const chosen = $derived(model.selected)}
         <div class={['info__who', chosen.theme && `theme--${chosen.theme}`]}>
@@ -649,6 +733,8 @@
     bind:this={menuBox}
     onkeydown={menuKey}
     oncontextmenu={(ev) => ev.preventDefault()}
+    onpointerdown={() => (menuPressed = true)}
+    onclickcapture={onlyPressed}
   >
     <div class="context__head">
       <span class={['station', { 'station--enemy': chosen.owner?.side === 'enemy' }]}>
