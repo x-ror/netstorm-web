@@ -132,7 +132,7 @@
   {/if}
   <div class="input-row">
     <input
-      class="input-row__input"
+      class="input input-row__input"
       type="text"
       name="chat"
       maxlength={MAX_CHAT}

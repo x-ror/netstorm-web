@@ -33,7 +33,14 @@ canvas,
   white-space: nowrap;
 
   @media (width <= 480px) {
-    padding-left: 8px;
+    gap: 2px;
+    padding-inline: 4px;
+
+    /* They give way a little before the last of them leaves the screen. */
+    & .button--icon {
+      flex-shrink: 1;
+      min-width: 36px;
+    }
   }
 }
 .topbar__label {
@@ -132,6 +139,11 @@ canvas,
     @media (width <= 480px) {
       display: none;
     }
+  }
+
+  /* Without it all the buttons stay on the narrowest phones. */
+  @media (width <= 380px) {
+    display: none;
   }
 }
 /* Energy read off a scale, as a barograph is: ticks, a long one each quarter, and a needle at
