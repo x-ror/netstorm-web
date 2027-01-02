@@ -282,9 +282,11 @@ export const TEXTURES: ReadonlyArray<readonly [string, string, string, number?]>
   ...SPELL_TYPES.map(
     (spell) => [`slot:${spell}:${MEDALLION}`, spell, SLOT_GIF, MEDALLION] as const,
   ),
-  ['sunwalker', 'sunwalker', 'golem'],
-  ['windwalker', 'windwalker', 'wwalker'],
-  ['rainwalker', 'rainwalker', 'rcrab'],
+  // By slot: the lists under the gifs of these three also hold pictures of other units, the Cloud
+  // among those of the Crab. The Crab's default frame is 2, as its .type file names it.
+  ['sunwalker', 'sunwalker', SLOT_GIF, 0],
+  ['windwalker', 'windwalker', SLOT_GIF, 0],
+  ['rainwalker', 'rainwalker', SLOT_GIF, 2],
   ['bulf', 'bulf', 'bulfwalk'],
   ['priest', 'priest', 'priest'],
   ['priest:down', 'priest', 'pchant'],

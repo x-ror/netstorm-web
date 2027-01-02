@@ -28,8 +28,8 @@ export interface IconLayer {
 }
 
 /** The picture of a unit for the panels, fitted into a square of `size` pixels: facing east where
- * it has facings, else the larger of its plain picture and its first slot (the plain one of a
- * Golem is a speck, the first slot of a Temple only its whirl), or its slots laid over one another
+ * it has facings, else the larger of its plain picture and its first slot (the first slot of a
+ * Temple is only its whirl), or its slots laid over one another
  * (ICON_LAYERS). Null for a unit with no picture of its own, a Spell or a Thunder Spire. */
 export function iconOf(
   atlas: Atlas,
