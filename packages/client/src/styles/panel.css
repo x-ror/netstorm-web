@@ -90,6 +90,21 @@
     display: grid;
   }
 }
+/* Beside the map the unit picked keeps its place at the foot of the column: where all do not fit, the
+ * list of production gives way first and is scrolled, and only then the unit's own card. */
+@media (width > 760px) and (height > 520px) {
+  .panel__card--units {
+    display: flex;
+    flex: 0 1000 auto;
+    flex-direction: column;
+    min-height: 170px;
+  }
+  .panel__card--unit {
+    flex: 0 1 auto;
+    min-height: 120px;
+    overflow: auto;
+  }
+}
 .panel__title {
   display: flex;
   align-items: baseline;
@@ -190,7 +205,12 @@
 .units {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: max-content;
   gap: 6px;
+  min-height: 0;
+  margin-top: -2px;
+  padding-top: 2px; /* for the card that lifts under the cursor */
+  overflow: auto;
 
   &:has(.unit:is(:hover, :focus-visible)) .unit:not(:hover, :focus-visible) {
     opacity: 0.55;
