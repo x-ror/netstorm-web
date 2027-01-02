@@ -609,8 +609,11 @@ try {
   assert.deepEqual(await standing(), [fromX + 40, fromY + 60]);
   // Turned on its side, it looks at the same place, and the panel stands beside the map.
   await phone.setViewportSize({ width: 844, height: 390 });
-  await phone.waitForFunction(() => window.innerWidth === 844);
-  assert.deepEqual(await standing(), [fromX + 40 + 227, fromY + 60 - 227]);
+  // The window has its new size a little before it tells of it.
+  await phone.waitForFunction(
+    ([x, y]) => Math.round(window.ns.camera.x) === x && Math.round(window.ns.camera.y) === y,
+    [fromX + 40 + 227, fromY + 60 - 227],
+  );
   assert.ok((await phone.locator('.panel').boundingBox()).width < 300);
   await phone.close();
   assert.deepEqual(errors, []);
