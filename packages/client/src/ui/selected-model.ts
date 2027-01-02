@@ -114,6 +114,7 @@ function lockedWorkshop(
 export type PactStep = 'ask' | 'asked' | 'agree' | 'break';
 
 export interface Selected {
+  id: number;
   type: string;
   /** What the encyclopedia is to tell of: the unit, or the spell an Obelisk holds. */
   about: string;
@@ -326,6 +327,7 @@ export function selected(world: WorldView, me: number, ui: UiState): Selected | 
   const share = 'hp' in entity && entity.hpMax > 0 ? entity.hp / entity.hpMax : 0;
   const type = 'type' in entity ? entity.type : entity.kind;
   return {
+    id: entity.id,
     type,
     about: entity.kind === 'obelisk' ? entity.spell : type,
     theme: 'type' in entity ? (world.defs.get(entity.type)?.theme ?? null) : null,

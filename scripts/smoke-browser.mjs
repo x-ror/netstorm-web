@@ -538,6 +538,86 @@ try {
   await tablet.close();
   assert.deepEqual(errors, []);
 
+  // A phone: one card of the panel at a time, the map free while a piece is placed, and the fingers.
+  const phone = await browser.newPage({
+    locale: 'uk-UA',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  phone.on('pageerror', (error) => errors.push(error.message));
+  await phone.goto(url, { waitUntil: 'networkidle' });
+  await phone.getByRole('button', { name: /Сутичка/ }).tap();
+  await phone.getByRole('button', { name: 'Почати' }).tap();
+  await phone.waitForFunction(
+    () => window.ns?.world.players.get(1).hand.filter(Boolean).length > 0,
+  );
+  const tabOf = (name) => phone.locator('.panel__tab', { hasText: name });
+  await tabOf('Мости').tap();
+  await phone.locator('.hand').waitFor({ state: 'hidden' });
+  await tabOf('Мости').tap();
+  await phone.locator('.hand button').first().tap();
+  await phone.locator('.panel').waitFor({ state: 'hidden' });
+
+  for (const name of ['Повернути', 'Поставити', 'Скасувати']) {
+    const button = phone.getByRole('button', { name });
+    const box = await button.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, name);
+    assert.ok(await button.evaluate((el) => el.scrollWidth <= el.clientWidth), `${name} is cut`);
+  }
+
+  await phone.getByRole('button', { name: 'Скасувати' }).tap();
+  await phone.locator('.hand').waitFor();
+  // The Priest, low on the screen: his menu opens under the finger that rests on him, and the finger
+  // coming up chooses nothing from it.
+  await phone.evaluate(() => {
+    const { world, camera } = window.ns;
+    const { x, y } = world.priestOf(1);
+    camera.position.set(
+      195 - (x + 0.5) * 16 * camera.scale.x,
+      480 - (y + 0.5) * 11 * camera.scale.y,
+    );
+  });
+  const fingers = await phone.context().newCDPSession(phone);
+  const touch = (type, ...touchPoints) =>
+    fingers.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', { x: 195, y: 480 });
+  await phone.locator('.context').waitFor();
+  await touch('touchEnd');
+  await phone.waitForTimeout(200);
+  assert.ok(await phone.locator('.context').isVisible());
+  assert.equal(await phone.evaluate(() => window.ns.ui.tool.kind), 'select');
+  await phone
+    .locator('.context')
+    .getByRole('menuitem', { name: /Збудувати: Вівтар/ })
+    .tap();
+  assert.equal(await phone.evaluate(() => window.ns.ui.tool.kind), 'build');
+  await phone.getByRole('button', { name: 'Скасувати' }).tap();
+  // He is still selected, and the panel tells of him.
+  await phone.locator('.info__name').waitFor();
+  assert.ok(await phone.locator('.hand').isHidden());
+  // Two fingers carry the map, and the one left goes on with it.
+  const standing = () =>
+    phone.evaluate(() => [window.ns.camera.x, window.ns.camera.y].map(Math.round));
+  const [fromX, fromY] = await standing();
+  await touch('touchStart', { x: 150, y: 300, id: 1 }, { x: 250, y: 300, id: 2 });
+  await touch('touchMove', { x: 180, y: 340, id: 1 }, { x: 280, y: 340, id: 2 });
+  assert.deepEqual(await standing(), [fromX + 30, fromY + 40]);
+  await touch('touchEnd', { x: 280, y: 340, id: 2 }); // the one lifted
+  await touch('touchMove', { x: 190, y: 360, id: 1 });
+  await touch('touchEnd');
+  assert.deepEqual(await standing(), [fromX + 40, fromY + 60]);
+  // Turned on its side, it looks at the same place, and the panel stands beside the map.
+  await phone.setViewportSize({ width: 844, height: 390 });
+  // The window has its new size a little before it tells of it.
+  await phone.waitForFunction(
+    ([x, y]) => Math.round(window.ns.camera.x) === x && Math.round(window.ns.camera.y) === y,
+    [fromX + 40 + 227, fromY + 60 - 227],
+  );
+  assert.ok((await phone.locator('.panel').boundingBox()).width < 300);
+  await phone.close();
+  assert.deepEqual(errors, []);
+
   // Actual emulated DPRs and each discrete physical-pixel zoom level, with reduced motion.
   for (const deviceScaleFactor of [1, 1.5, 2]) {
     const pixelPage = await browser.newPage({

@@ -10,12 +10,51 @@
   max-height: calc(100% - var(--bar));
   overflow: auto;
   box-shadow: var(--shadow);
+  /* A second tap on a button is another order, not the browser's zoom. */
+  touch-action: pan-y;
 
-  @media (width <= 760px) {
-    inset: auto var(--edge) var(--edge);
+  /* A phone held upright: along the foot, under the thumbs. */
+  @media (width <= 760px) and (height > 520px) {
+    inset: auto 0 0;
     width: auto;
     max-height: var(--panel-height);
   }
+}
+/* With a thing in the finger's hand the buttons for it take the panel's place. */
+.panel--holding {
+  @media (width <= 760px) and (height > 520px) {
+    display: none;
+  }
+}
+/* A phone has room for one card at a time: these are their names, and the open one's folds it. */
+.panel__tabs {
+  display: none;
+
+  @media (width <= 760px), (height <= 520px) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    background: var(--chart);
+  }
+}
+.panel__tab {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 6px;
+  border-bottom: 3px solid var(--rule);
+  color: var(--ink-soft);
+  font-weight: 600;
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+.panel__tab--open {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
 }
 .panel__card {
   flex: none;
@@ -24,11 +63,31 @@
 
   & + & {
     border-top: 1px solid var(--rule);
+
+    @media (width <= 760px), (height <= 520px) {
+      border-top: 0;
+    }
   }
 
   /* A short window: the column packs closer so the selected unit's commands stay in view. */
   @media (height <= 820px) {
     padding: 7px 10px 9px;
+  }
+}
+@media (width <= 760px), (height <= 520px) {
+  .panel__card--bridges,
+  .panel__card--units,
+  .panel .panel__card--unit {
+    display: none;
+  }
+  .panel--bridges:not(.panel--folded) .panel__card--bridges,
+  .panel--units:not(.panel--folded) .panel__card--units {
+    display: block;
+  }
+  /* What to do is told under the first card, until a unit is picked. */
+  .panel--unit:not(.panel--folded) .panel__card--unit,
+  .panel--bridges:not(.panel--folded) .panel__card--unit:has(.info__hint) {
+    display: grid;
   }
 }
 .panel__title {
@@ -42,11 +101,22 @@
   @media (height <= 820px) {
     margin-bottom: 6px;
   }
+
+  /* The tab has told it. */
+  @media (width <= 760px), (height <= 520px) {
+    display: none;
+  }
 }
 .panel__keys {
   color: var(--ink-soft);
   font-size: 11px;
   font-weight: 500;
+}
+/* A finger has no keys. */
+.panel :is(kbd, .panel__keys) {
+  @media (pointer: coarse) {
+    display: none;
+  }
 }
 .panel__note {
   grid-column: 1 / -1;
@@ -59,17 +129,22 @@
   gap: 6px;
   margin-top: 9px;
 }
+/* With a keyboard it is under F6. */
+.panel__knowledge {
+  display: none;
+  grid-column: 1 / -1;
+
+  @media (pointer: coarse) {
+    display: block;
+  }
+}
 /* Two columns of three, as the bridge slots stand in the original's Production Window. */
 .hand {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 
-  @media (width <= 760px) {
-    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  }
-
-  @media (height <= 820px) {
+  @media (width <= 760px), (height <= 820px) {
     grid-template-columns: repeat(3, 1fr);
   }
 }

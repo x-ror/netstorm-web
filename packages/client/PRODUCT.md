@@ -10,7 +10,7 @@ web
 
 Design for two groups in equal measure. Returning NetStorm players know where to look for a command and expect familiar behavior. First-time players need to see why a cannon stays put, how a bridge changes their options and why the Priest matters.
 
-Mouse and keyboard on desktop and touch on tablets are equally important. Phones are a lower priority.
+Mouse and keyboard on desktop and touch on tablets are equally important. Phones are a lower priority, but a battle can be played on one in either orientation.
 
 ## Product Purpose
 
@@ -25,7 +25,7 @@ The [simulation](../../docs/architecture.md) follows the original game’s rules
 - **Before a match**, players read briefings, inspect available units, pick a Fury and adjust the map, opponents and resources. A network host also manages seats, teams and invitations.
 - **In battle**, PixiJS draws the map. Svelte panels show Storm Power, energy, time, production, selected units, the event log and the minimap. Keep threats and placement previews visible while a panel is open.
 - **With an empty hand**, a right click or long press opens the unit menu. Show relevant commands, costs and unit information. A selected Priest can build, a Workshop can upgrade and a carrier can use its cargo.
-- **While placing a piece**, right-click or press `R` to rotate it. On touchscreens, let the player preview, drag, rotate, confirm or cancel before committing. Keep the help text consistent with [controls](src/input/controls.ts) and [hotkeys](src/input/hotkeys.ts).
+- **While placing a piece**, right-click or press `R` to rotate it. On touchscreens, let the player preview, drag, rotate, confirm or cancel before committing. On a phone the panel shows one card at a time and folds to its tabs; held upright, it makes way for the placement buttons. Keep the help text consistent with [controls](src/input/controls.ts) and [hotkeys](src/input/hotkeys.ts).
 
 ## Capabilities and Constraints
 

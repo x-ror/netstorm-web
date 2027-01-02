@@ -160,6 +160,37 @@ export function entityAt(world: WorldView, x: number, y: number, viewer: number)
   return building && !hiddenFrom(building, viewer) ? building : near;
 }
 
+/** What a finger put down on a cell means: what is there, else the nearest thing it covers, `slack`
+ * cells to each side. */
+export function entityUnderFinger(
+  world: WorldView,
+  { x, y }: { x: number; y: number },
+  viewer: number,
+  slack: { x: number; y: number },
+): View | undefined {
+  let found = entityAt(world, x, y, viewer);
+  let nearest = Infinity;
+
+  if (found) {
+    return found;
+  }
+
+  for (let dy = -slack.y; dy <= slack.y; dy++) {
+    for (let dx = -slack.x; dx <= slack.x; dx++) {
+      // As far as it is on the screen: a cell is not as high as it is wide.
+      const distance = Math.hypot(dx / slack.x, dy / slack.y);
+      const entity = distance < nearest ? entityAt(world, x + dx, y + dy, viewer) : undefined;
+
+      if (entity) {
+        found = entity;
+        nearest = distance;
+      }
+    }
+  }
+
+  return found;
+}
+
 function isPickable(entity: View): boolean {
   if (entity.kind === 'crystal') {
     return entity.carriedBy === null;

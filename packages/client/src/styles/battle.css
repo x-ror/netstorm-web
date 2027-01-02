@@ -3,7 +3,11 @@
   --bar: 44px; /* the height of the strip along the top */
   --edge: 10px; /* from a panel to the side of the window */
   --panel-width: 262px;
-  --panel-height: 38vh; /* on a narrow screen, where the panel lies along the foot */
+  --panel-height: 42vh; /* on a narrow screen, where the panel lies along the foot */
+
+  @media (height <= 520px) {
+    --panel-width: 236px;
+  }
 }
 /* In a battle the mouse and the finger give orders: dragged over the map or the panels, they mark
  * no text. */
@@ -69,6 +73,14 @@ canvas,
   /* A phone has no keys to list: the room is for the button that finds the Priest. */
   @media (width <= 480px) {
     display: none;
+  }
+}
+/* For the bars of a phone's browser: with a mouse the browser has its own key for it. */
+.topbar__fullscreen {
+  display: none;
+
+  @media (pointer: coarse) and (width > 480px) {
+    display: inline-grid;
   }
 }
 .topbar__chat {
@@ -291,9 +303,14 @@ canvas,
   image-rendering: pixelated;
   cursor: crosshair;
 
-  @media (width <= 760px) {
-    bottom: calc(var(--panel-height) + 20px);
-    width: 148px;
+  @media (height <= 520px) {
+    width: 128px;
+  }
+
+  /* Over the panel, which folds and unfolds, it would jump: it is across from the log instead. */
+  @media (width <= 760px) and (height > 520px) {
+    inset: calc(var(--bar) + var(--edge)) auto auto var(--edge);
+    width: 128px;
   }
 }
 /* What the battle is held up by, clear of the panel on the left and the map's corner. */
@@ -318,22 +335,36 @@ canvas,
   gap: 8px;
   transform: translateX(-50%);
 
-  /* Beside the map's corner. */
-  @media (width <= 760px) {
-    right: 160px;
-    bottom: calc(var(--panel-height) + 20px);
-    left: var(--edge);
+  /* Between the panel and the map's corner. */
+  @media (width <= 1100px) {
+    right: 236px;
+    left: calc(var(--panel-width) + var(--edge));
+    justify-content: center;
     transform: none;
+  }
+
+  @media (height <= 520px) {
+    right: 148px;
+    bottom: var(--edge);
+  }
+
+  @media (width <= 760px) and (height > 520px) {
+    inset: auto var(--edge) var(--edge);
   }
 }
 .fingers__button {
   min-width: 96px;
   min-height: 48px;
 
-  @media (width <= 760px) {
-    flex: 1;
+  @media (width <= 1100px) {
+    flex: 0 1 120px;
     min-width: 0;
     padding: 0 4px;
+  }
+
+  @media (width <= 760px) and (height > 520px) {
+    flex: 1;
+    min-height: 56px;
   }
 }
 .battle-chat {
@@ -349,7 +380,6 @@ canvas,
 
   @media (width <= 760px) {
     right: var(--edge);
-    bottom: calc(var(--panel-height) + 16px);
     left: var(--edge);
     width: auto;
   }

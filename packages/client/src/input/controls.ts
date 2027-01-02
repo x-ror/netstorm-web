@@ -14,7 +14,14 @@ import { Held } from './held.js';
 import { MapOverlay, type MapOverlayOptions } from './map-overlay.js';
 import { cursorOf, orderAt, signAt } from './orders.js';
 import { Pointer } from './pointer.js';
-import { anchorFor, entityAt, fingerOn, hasFacing, type Tool } from './ui-state.js';
+import {
+  anchorFor,
+  entityAt,
+  entityUnderFinger,
+  fingerOn,
+  hasFacing,
+  type Tool,
+} from './ui-state.js';
 
 const FINGER = 22; // screen pixels to each side of a touch that it still means
 const HELD_DOWN = 0.33; // of the screen's height: where a thing taken with a finger is first held
@@ -76,7 +83,7 @@ export function createControls(options: ControlsOptions) {
     grabbed: (x, y) => (overHeld(x, y) ? ui.hover : null),
     hover: hold,
     tap,
-    menu: secondary,
+    menu: (x, y) => secondary(x, y, ui.touch),
   });
   /** What the cursor was last chosen for. */
   let signed = '';
@@ -133,12 +140,16 @@ export function createControls(options: ControlsOptions) {
     }
   }
 
-  function overHeld(clientX: number, clientY: number): boolean {
-    const slack = {
+  /** How many cells to each side a finger covers. */
+  function fingertip(): Cell {
+    return {
       x: Math.ceil(FINGER / (TW * camera.scale.x)),
       y: Math.ceil(FINGER / (TH * camera.scale.y)),
     };
-    return held.any && fingerOn(held.cells(), cellAt(camera, clientX, clientY), slack);
+  }
+
+  function overHeld(clientX: number, clientY: number): boolean {
+    return held.any && fingerOn(held.cells(), cellAt(camera, clientX, clientY), fingertip());
   }
 
   /** Hold what is in hand over a cell. */
@@ -181,11 +192,11 @@ export function createControls(options: ControlsOptions) {
     }
 
     ui.hover = cell;
-    primary(cell);
+    primary(cell, touch);
   }
 
   /** A left click or tap on a cell of the map. */
-  function primary({ x, y }: Cell): void {
+  function primary({ x, y }: Cell, touch = false): void {
     const { tool } = ui;
 
     if (tool.kind === 'piece') {
@@ -209,8 +220,22 @@ export function createControls(options: ControlsOptions) {
     } else {
       const target = entityAt(world, x, y, ui.viewer);
 
+      // What is salvaged is gone: only what the finger is right on.
       if (tool.kind === 'salvage') {
         salvage(target);
+        return;
+      }
+
+      // A finger that gives no order where it is means what it nearly touched.
+      const selected = commanded();
+      const ordered = selected && orderAt(world, ui.viewer, selected, x, y, target);
+      const near =
+        touch && !target && !ordered
+          ? entityUnderFinger(world, { x, y }, ui.viewer, fingertip())
+          : undefined;
+
+      if (near) {
+        point(near.x, near.y, near);
       } else {
         point(x, y, target);
       }
@@ -313,15 +338,16 @@ export function createControls(options: ControlsOptions) {
    * "Right Click on a window or unit to get a menu of commands" of the original. Anywhere else it
    * cancels.
    */
-  function secondary(clientX: number, clientY: number): void {
+  function secondary(clientX: number, clientY: number, touch: boolean): void {
     if (held.turns) {
       turn();
       return;
     }
 
     const cell = cellAt(camera, clientX, clientY);
+    const slack = touch ? fingertip() : { x: 0, y: 0 };
     const target =
-      ui.tool.kind === 'select' ? entityAt(world, cell.x, cell.y, ui.viewer) : undefined;
+      ui.tool.kind === 'select' ? entityUnderFinger(world, cell, ui.viewer, slack) : undefined;
 
     if (!target) {
       cancel();

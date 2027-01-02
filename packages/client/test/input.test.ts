@@ -4,7 +4,14 @@ import { createMatchWorld, ENEMY, ME } from '../src/game/setup.js';
 import { DEFAULT_OPTIONS } from '../src/game/options.js';
 import { Held } from '../src/input/held.js';
 import { createHotkeys, hotkeyOf } from '../src/input/hotkeys.js';
-import { anchorFor, createUiState, entityAt, fingerOn, type Tool } from '../src/input/ui-state.js';
+import {
+  anchorFor,
+  createUiState,
+  entityAt,
+  entityUnderFinger,
+  fingerOn,
+  type Tool,
+} from '../src/input/ui-state.js';
 import { hudModel } from '../src/ui/hud-model.js';
 import { defs, maps, skirmish, missions } from './data.js';
 
@@ -23,6 +30,20 @@ test('a click picks the unit on the cell, then the building, then a unit next to
   const temple = world.buildingsOf(ME).find((b) => b.type === 'windvortex')!;
   assert.equal(entityAt(view, temple.x + 1, temple.y + 1, ME)?.id, temple.id);
   assert.equal(entityAt(view, -1, -1, ME), undefined);
+});
+
+test('a finger means the nearest thing it covers', () => {
+  const world = skirmish();
+  const view = world.view();
+  const geyser = [...world.entities.values()].find(
+    (e) => e.kind === 'geyser' && !entityAt(view, e.x - 3, e.y, ME),
+  )!;
+  const beside = { x: geyser.x - 3, y: geyser.y };
+  assert.equal(entityUnderFinger(view, beside, ME, { x: 0, y: 0 }), undefined);
+  assert.equal(entityUnderFinger(view, beside, ME, { x: 3, y: 4 })?.id, geyser.id);
+  // What is right under it comes before all around it.
+  const priest = world.priestOf(ME)!;
+  assert.equal(entityUnderFinger(view, priest, ME, { x: 3, y: 4 })?.id, priest.id);
 });
 
 test('an invisible unit is under the cursor of its owner alone', () => {

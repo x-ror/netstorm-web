@@ -47,6 +47,8 @@ export interface HudModel {
   selected: Selected | null;
   /** What the tool in hand does, shown when nothing is selected. */
   hint: string;
+  /** How to get units to make, told while there is no Workshop. */
+  noUnits: string;
   /** The computer plays every side; the panels show the side looked through and give no orders. */
   watching: boolean;
   /** The sides that can be looked through when watching, the one looked through marked. */
@@ -79,6 +81,8 @@ export interface HudActions {
   findPriest(): void;
   /** Open the card of the keys, or put it away. */
   keys(): void;
+  /** Open the card of the player's Knowledge, or put it away. */
+  knowledge(): void;
   salvageSelected(): void;
   /** Put a unit into a free Production Slot of the selected Workshop. */
   produceSelected(type: string): void;
@@ -216,6 +220,7 @@ export function hudModel(
     inFingers: inFingers(world, ui),
     selected: selected(world, me, ui),
     hint: ui.watching ? watchingHint(ui) : hint(world, ui),
+    noUnits: ui.touch ? m.hud_no_units_fingers() : m.hud_no_units(),
     watching: ui.watching,
     gift: giftWindow(world, me, ui),
     aiLog,
@@ -353,7 +358,7 @@ function hint(world: WorldView, ui: UiState): string {
             hasFacing(world.def(ui.tool.type)) ? ` ${m.hint_build_facing()}` : ''
           }`;
     case 'salvage':
-      return m.hint_salvage();
+      return ui.touch ? m.hint_salvage_fingers() : m.hint_salvage();
     case 'select':
       return ui.touch ? m.hint_select_fingers() : m.hint_select();
   }

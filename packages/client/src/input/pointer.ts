@@ -42,7 +42,9 @@ interface Press {
 export class Pointer {
   private readonly down = new Map<number, Point>();
   private press: Press | null = null;
-  private pinch: number | null = null; // distance between two touches
+  /** Two fingers on the map: how far apart they were at the last zoom level, and the point between
+   * them, with where the camera was then. */
+  private pinch: { spread: number; middle: Point; camera: Point } | null = null;
   private rest: ReturnType<typeof setTimeout> | undefined;
   /** Where the cursor is, if there is one over the map. */
   private cursor: Point | undefined;
@@ -80,9 +82,10 @@ export class Pointer {
     this.down.set(ev.pointerId, { x, y });
     clearTimeout(this.rest);
 
-    if (this.down.size === 2) {
-      this.pinch = this.spread();
+    // A third finger, or a palm, changes nothing.
+    if (this.down.size > 1) {
       this.press = null;
+      this.pinch ??= this.hold();
       return;
     }
 
@@ -122,8 +125,11 @@ export class Pointer {
       this.cursor = touch ? undefined : at;
     }
 
-    if (this.pinch !== null && this.down.size === 2) {
-      this.zoomByPinch(this.pinch);
+    if (this.pinch) {
+      if (this.down.has(ev.pointerId)) {
+        this.carry(this.pinch);
+      }
+
       return;
     }
 
@@ -159,8 +165,10 @@ export class Pointer {
   private release(ev: PointerEvent): void {
     this.down.delete(ev.pointerId);
 
-    if (this.down.size < 2) {
-      this.pinch = null;
+    if (this.pinch) {
+      this.pinch = this.down.size > 1 ? this.hold() : null;
+      this.goOn();
+      return;
     }
 
     const { press } = this;
@@ -193,21 +201,44 @@ export class Pointer {
     zoomAt(camera, ev.clientX, ev.clientY, ev.deltaY < 0 ? ZOOM_IN : ZOOM_OUT);
   }
 
-  /** The distance between two fingers. */
-  private spread(): number {
-    const [a, b] = [...this.down.values()];
-    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  /** One finger of two was lifted: the other drags the map on from where it is, and is no tap. */
+  private goOn(): void {
+    const [left] = this.down;
+
+    if (this.down.size === 1 && left) {
+      const [id, { x, y }] = left;
+      const { camera } = this.options;
+      const at = { x: camera.x, y: camera.y };
+      this.press = { id, button: 0, x, y, camera: at, moved: true, drags: null };
+    }
   }
 
-  /** The zoom goes by levels: a step each time the fingers have moved far enough apart. */
-  private zoomByPinch(before: number): void {
-    const now = this.spread();
-    const [a, b] = [...this.down.values()];
-    const ratio = now / (before || now);
+  /** The first two fingers as they are now. */
+  private hold(): NonNullable<Pointer['pinch']> {
+    const [a, b] = [...this.down.values()] as [Point, Point];
+    const { camera } = this.options;
+    return {
+      spread: Math.hypot(a.x - b.x, a.y - b.y),
+      middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      camera: { x: camera.x, y: camera.y },
+    };
+  }
+
+  /** Two fingers carry the map along. The zoom goes by levels: a step each time they have moved far
+   * enough apart or together. */
+  private carry(from: NonNullable<Pointer['pinch']>): void {
+    const { camera } = this.options;
+    const { spread, middle } = this.hold();
+    moveCamera(
+      camera,
+      from.camera.x + middle.x - from.middle.x,
+      from.camera.y + middle.y - from.middle.y,
+    );
+    const ratio = spread / (from.spread || spread || 1);
 
     if (ratio > PINCH_STEP || ratio < 1 / PINCH_STEP) {
-      zoomAt(this.options.camera, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2, ratio);
-      this.pinch = now;
+      zoomAt(camera, middle.x, middle.y, ratio);
+      this.pinch = this.hold();
     }
   }
 }

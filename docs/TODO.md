@@ -2,7 +2,7 @@
 
 ## Playtesting
 
-- [ ] Test touch controls on a physical tablet. Check placement, rotation, cancellation, long presses and camera movement. Chromium emulation covers only part of the experience.
+- [ ] Test touch controls on a physical tablet and phone. Check placement, rotation, cancellation, long presses, one- and two-finger camera movement, full screen, and turning the phone in a battle. Chromium emulation covers only part of the experience.
 
 ## Multiplayer
 

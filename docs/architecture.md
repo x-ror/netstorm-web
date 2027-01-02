@@ -63,7 +63,7 @@ When diagnosing a stalled opponent, trace the whole chain. A full hand can preve
 
 [Projection](../packages/client/src/render/projection.ts) maps one cell to a 16 × 11 pixel rectangle, normally drawn at 2× with nearest-neighbor sampling. This interpretation comes from the grass tiles, straight island rims and visible front edges of bridge planks. Route both drawing and hit testing through `project` and `unproject`.
 
-The camera moves on frame time. Dragging, the minimap and discrete zoom respond immediately. Round the final offset to physical pixels for crisp edges. Placement, selection and path checks use simulation cells even when a sprite is between cells. A touch previews a placement before confirmation. A long press gives access to the context menu. See the [client brief](../packages/client/PRODUCT.md).
+The camera moves on frame time. Dragging, the minimap and discrete zoom respond immediately. Round the final offset to physical pixels for crisp edges. Placement, selection and path checks use simulation cells even when a sprite is between cells. A touch previews a placement before confirmation. A long press gives access to the context menu. Two fingers pan the map and change the zoom level. A tap that gives no order where it lands means the nearest unit a fingertip covers. See the [client brief](../packages/client/PRODUCT.md).
 
 ### Motion and depth
 
