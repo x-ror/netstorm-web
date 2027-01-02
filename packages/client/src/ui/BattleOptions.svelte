@@ -48,10 +48,10 @@
   }
 </script>
 
-<fieldset class="menu-form" disabled={fixed}>
-  <label>
+<fieldset class={['form', { 'form--filled': !shared }]} disabled={fixed}>
+  <label class="form__field">
     {m.menu_map_mode()}
-    <select name="mapMode" bind:value={options.mapMode}>
+    <select class="input" name="mapMode" bind:value={options.mapMode}>
       {#each MAP_MODES as id (id)}
         <option value={id}>
           {MAP_MODE_LABELS[id]()}
@@ -60,9 +60,9 @@
     </select>
     <small>{MAP_MODE_NOTES[options.mapMode]()}</small>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_map_size()}
-    <select name="mapSize" bind:value={options.mapSize}>
+    <select class="input" name="mapSize" bind:value={options.mapSize}>
       {#each MAP_SIZES as size, i (size)}
         <option value={size}>
           {MAP_SIZE_LABELS[i]?.()}
@@ -70,9 +70,10 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_map_density()}
     <select
+      class="input"
       name="mapDensity"
       bind:value={options.mapDensity}
       disabled={options.mapMode === 'single'}
@@ -84,9 +85,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_generator_range()}
-    <select name="generatorRange" bind:value={options.generatorRange}>
+    <select class="input" name="generatorRange" bind:value={options.generatorRange}>
       {#each GENERATOR_RANGES as cells, i (cells)}
         <option value={cells}>
           {m.menu_range_option({ name: GENERATOR_RANGE_LABELS[i]?.() ?? '', cells })}
@@ -94,9 +95,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_spells()}
-    <select name="spells" bind:value={options.spells}>
+    <select class="input" name="spells" bind:value={options.spells}>
       {#each SPELL_OPTIONS as id (id)}
         <option value={id}>
           {SPELL_LABELS[id]()}
@@ -104,9 +105,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_geysers()}
-    <select name="startGeysers" bind:value={options.startGeysers}>
+    <select class="input" name="startGeysers" bind:value={options.startGeysers}>
       {#each STARTING_GEYSERS as share, i (share)}
         <option value={share}>
           {STARTING_GEYSER_LABELS[i]?.()}
@@ -114,9 +115,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_geyser_placement()}
-    <select name="geyserPlacement" bind:value={options.geyserPlacement}>
+    <select class="input" name="geyserPlacement" bind:value={options.geyserPlacement}>
       {#each GEYSER_PLACEMENTS as id (id)}
         <option value={id}>
           {GEYSER_PLACEMENT_LABELS[id]()}
@@ -124,9 +125,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_geyser_interval()}
-    <select name="geyserInterval" bind:value={options.geyserInterval}>
+    <select class="input" name="geyserInterval" bind:value={options.geyserInterval}>
       {#each GEYSER_INTERVALS as seconds (seconds)}
         <option value={seconds}>
           {seconds ? m.menu_geyser_interval_option({ seconds }) : m.menu_none()}
@@ -134,9 +135,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_geyser_respawn()}
-    <select name="geyserRespawn" bind:value={options.geyserRespawn}>
+    <select class="input" name="geyserRespawn" bind:value={options.geyserRespawn}>
       {#each GEYSER_RESPAWNS as share (share)}
         <option value={share}>
           {m.menu_geyser_respawn_option({ share: Math.round(share * PER_CENT) })}
@@ -144,9 +145,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_injections()}
-    <select name="injections" bind:value={options.injections}>
+    <select class="input" name="injections" bind:value={options.injections}>
       {#each INJECTION_INTERVALS as seconds (seconds)}
         <option value={seconds}>
           {seconds ? m.menu_injections_option({ time: lasting(seconds) }) : m.menu_none()}
@@ -154,9 +155,14 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_injection()}
-    <select name="injection" bind:value={options.injection} disabled={options.injections === 0}>
+    <select
+      class="input"
+      name="injection"
+      bind:value={options.injection}
+      disabled={options.injections === 0}
+    >
       {#each INJECTION_VALUES as value (value)}
         <option {value}>
           {value}
@@ -164,32 +170,32 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_sending()}
-    <select name="sending" bind:value={options.sending}>
+    <select class="input" name="sending" bind:value={options.sending}>
       <option value="yes">{m.menu_sending_yes()}</option>
       <option value="no">{m.menu_sending_no()}</option>
     </select>
   </label>
   {#if shared}
-    <label>
+    <label class="form__field">
       {m.menu_alliances()}
-      <select name="alliances" bind:value={options.alliances}>
+      <select class="input" name="alliances" bind:value={options.alliances}>
         <option value="yes">{m.menu_sending_yes()}</option>
         <option value="no">{m.menu_sending_no()}</option>
       </select>
     </label>
-    <label>
+    <label class="form__field">
       {m.menu_breakable()}
-      <select name="breakable" bind:value={options.breakable}>
+      <select class="input" name="breakable" bind:value={options.breakable}>
         <option value="yes">{m.menu_sending_yes()}</option>
         <option value="no">{m.menu_sending_no()}</option>
       </select>
     </label>
   {/if}
-  <label>
+  <label class="form__field">
     {m.menu_bridges()}
-    <select name="bridges" bind:value={options.bridges}>
+    <select class="input" name="bridges" bind:value={options.bridges}>
       {#each BRIDGE_SETS as id (id)}
         <option value={id}>
           {BRIDGE_LABELS[id]()}
@@ -197,9 +203,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_bridge_slots()}
-    <select name="slots" bind:value={options.slots}>
+    <select class="input" name="slots" bind:value={options.slots}>
       {#each BRIDGE_SLOTS as slots (slots)}
         <option value={slots}>
           {slots}
@@ -207,9 +213,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_unit_rate()}
-    <select name="unitRate" bind:value={options.unitRate}>
+    <select class="input" name="unitRate" bind:value={options.unitRate}>
       {#each UNIT_RATES as seconds, i (seconds)}
         <option value={seconds}>
           {m.menu_unit_rate_option({ name: UNIT_RATE_LABELS[i]?.() ?? '', seconds })}
@@ -217,9 +223,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_kill_reward()}
-    <select name="killReward" bind:value={options.killReward}>
+    <select class="input" name="killReward" bind:value={options.killReward}>
       {#each KILL_REWARDS as share (share)}
         <option value={share}>
           {m.menu_kill_reward_option({ share })}
@@ -227,9 +233,9 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_geyser_stock()}
-    <select name="geyserStock" bind:value={options.geyserStock}>
+    <select class="input" name="geyserStock" bind:value={options.geyserStock}>
       {#each GEYSER_STOCKS as stock (stock)}
         <option value={stock}>
           {stock}
@@ -237,9 +243,10 @@
       {/each}
     </select>
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_storm()}
     <input
+      class="input"
       name="storm"
       type="number"
       min="0"
@@ -248,13 +255,21 @@
       bind:value={options.storm}
     />
   </label>
-  <label>
+  <label class="form__field">
     {m.menu_seed()}
-    <div class="seed-field">
-      <input name="seed" type="number" min="0" max={MAX_SEED} bind:value={options.seed} />
+    <div class="input-row">
+      <input
+        class="input input-row__input"
+        name="seed"
+        type="number"
+        min="0"
+        max={MAX_SEED}
+        bind:value={options.seed}
+      />
       {#if !fixed}
         <button
           type="button"
+          class="button input-row__sign"
           title={m.menu_seed_random()}
           aria-label={m.menu_seed_random()}
           onclick={() => (options.seed = Math.floor(Math.random() * MAX_SEED) + 1)}

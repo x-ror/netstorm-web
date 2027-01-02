@@ -28,9 +28,10 @@
 
 <div class="volumes">
   {#each VOLUME_KINDS as kind (kind)}
-    <label class={{ master: kind === 'master' }}>
+    <label class={['volumes__kind', { 'volumes__kind--master': kind === 'master' }]}>
       <span>{LABELS[kind]()}</span>
       <input
+        class="volumes__slider"
         type="range"
         min="0"
         max={PER_CENT}
@@ -38,7 +39,7 @@
         value={Math.round(shown[kind] * PER_CENT)}
         oninput={(ev) => set(kind, ev.currentTarget.valueAsNumber)}
       />
-      <output>{Math.round(shown[kind] * PER_CENT)}%</output>
+      <output class="volumes__value">{Math.round(shown[kind] * PER_CENT)}%</output>
     </label>
   {/each}
 </div>

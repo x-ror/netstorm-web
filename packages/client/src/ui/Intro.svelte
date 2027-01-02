@@ -24,6 +24,7 @@
   {:else}
     <!-- The first tap of the menu lets it play with its sound. -->
     <video
+      class="intro__video"
       src="movie/intro.mp4"
       autoplay
       playsinline
@@ -43,5 +44,7 @@
       {/each}
     </video>
   {/if}
-  <button type="button" bind:this={skip} onclick={onclose}>{m.intro_skip()} <kbd>Esc</kbd></button>
+  <button type="button" class="button intro__skip" bind:this={skip} onclick={onclose}>
+    {m.intro_skip()} <kbd>Esc</kbd>
+  </button>
 </div>

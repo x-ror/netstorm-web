@@ -21,10 +21,10 @@
   const PER_CENT = 100;
   const EDGE = 8; // pixels the menu keeps from the sides of the window
   const MAX_BATTLE_CHAT = 100;
-  const CARDS: Record<Card['kind'], { style: string; title: () => string }> = {
-    keys: { style: 'keys', title: m.hud_keys },
-    sound: { style: 'sound', title: m.hud_sound },
-    knowledge: { style: 'known', title: m.menu_knowledge },
+  const CARD_TITLES: Record<Card['kind'], () => string> = {
+    keys: m.hud_keys,
+    sound: m.hud_sound,
+    knowledge: m.menu_knowledge,
   };
   /** Actions that destroy what they act on: kept apart at the foot of the menu. */
   const DESTRUCTIVE: ReadonlySet<SelectedAction['kind']> = new Set(['salvage', 'meltdown']);
@@ -284,18 +284,26 @@
 </script>
 
 {#if model}
-  <header id="topbar">
-    <span class="stat storm" title={m.hud_storm()}>
-      <Glyph name="storm" /><span class="label">{m.hud_storm()}</span
+  <header class={['topbar', { 'topbar--watching': model.watching }]}>
+    <span class="stat" title={m.hud_storm()}>
+      <Glyph name="storm" /><span class="topbar__label">{m.hud_storm()}</span
       ><b
         data-testid="storm"
-        class={{ low: storm.level === 'low', bad: storm.level === 'very low', out: storm.out }}
+        class={[
+          'stat__value stat__value--storm',
+          {
+            'stat__value--low': storm.level === 'low',
+            'stat__value--bad': storm.level === 'very low',
+            'stat__value--out': storm.out,
+          },
+        ]}
         >{storm.amount}</b
       >
     </span>
-    <span class="stat energy" title={m.hud_energy()}>
-      <Glyph name="energy" /><span class="label">{m.hud_energy_label()}</span
-      ><b>{model.energy.own}</b><small>/ {model.energy.total}</small>
+    <span class="stat" title={m.hud_energy()}>
+      <Glyph name="energy" /><span class="topbar__label">{m.hud_energy_label()}</span
+      ><b class="stat__value">{model.energy.own}</b
+      ><small class="stat__total">/ {model.energy.total}</small>
       <span
         class="meter"
         style:--share="{model.energy.total
@@ -303,15 +311,17 @@
           : 0}%"
       ></span>
     </span>
-    <span class="stat clock" title={m.hud_clock()}
-      ><Glyph name="clock" /><span class="label">{m.hud_clock_label()}</span>{model.clock}</span
+    <span class="stat stat--clock" title={m.hud_clock()}
+      ><Glyph name="clock" /><span class="topbar__label"
+        >{m.hud_clock_label()}</span
+      >{model.clock}</span
     >
     {#if model.watching}
       <span class="sides" role="group" aria-label={m.hud_watching()}>
-        <span class="label">{m.hud_watching()}</span>
+        <span class="topbar__label sides__label">{m.hud_watching()}</span>
         {#each model.sides as side (side.id)}
           <button
-            class={{ on: side.on }}
+            class={['button', 'sides__button', { 'button--on': side.on }]}
             aria-pressed={side.on}
             title="{side.name} (Tab)"
             onclick={() => actions.view(side.id)}
@@ -322,20 +332,20 @@
         {/each}
       </span>
       <!-- On a narrow screen: the side watched alone, and a tap goes on to the next. -->
-      <button class="next-side" title="{m.hud_watching()} (Tab)" onclick={nextSide}>
+      <button class="button next-side" title="{m.hud_watching()} (Tab)" onclick={nextSide}>
         {#each model.sides.filter(({ on }) => on) as side (side.id)}
-          <span>{side.name}</span><b>{side.id}</b>
+          <span class="next-side__name">{side.name}</span><b class="next-side__number">{side.id}</b>
         {/each}
       </button>
     {/if}
     {#if model.aiLog}
-      <button class="ai-log" title={m.hud_ai_log_hint()} onclick={actions.copyAiLog}>
+      <button class="button topbar__ai-log" title={m.hud_ai_log_hint()} onclick={actions.copyAiLog}>
         {m.hud_ai_log()}
       </button>
     {/if}
-    <span class="sep"></span>
+    <span class="topbar__spacer"></span>
     <button
-      class="icon-button"
+      class="button button--icon"
       aria-label={m.hud_find_priest()}
       title="{m.hud_find_priest()} (P)"
       disabled={!model.hasPriest}
@@ -345,20 +355,20 @@
     </button>
     {#if model.online && model.canChat}
       <button
-        class={['icon-button', 'chat-button', { on: chatOpen, unread: chatUnread > 0 }]}
+        class={['button', 'button--icon', 'topbar__chat', { 'button--on': chatOpen }]}
         aria-label={m.hud_chat()}
         title="{m.hud_chat()} (F3)"
         onclick={actions.toggleChat}
       >
         <Glyph name="chat" />
         {#if chatUnread > 0}
-          <span class="badge">{chatUnread}</span>
+          <span class="topbar__unread">{chatUnread}</span>
         {/if}
       </button>
     {/if}
     {#if !model.online}
       <button
-        class={['icon-button', { on: model.paused }]}
+        class={['button', 'button--icon', { 'button--on': model.paused }]}
         aria-label={model.paused ? m.hud_resume() : m.hud_pause()}
         title="{model.paused ? m.hud_resume() : m.hud_pause()} (Space)"
         onclick={actions.togglePause}
@@ -367,7 +377,7 @@
       </button>
     {/if}
     <button
-      class="icon-button"
+      class="button button--icon"
       aria-label={m.hud_sound()}
       title={m.hud_sound()}
       onclick={actions.soundCard}
@@ -375,7 +385,7 @@
       <Glyph name={model.muted ? 'muted' : 'sound'} />
     </button>
     <button
-      class="icon-button keys-button"
+      class="button button--icon topbar__keys"
       aria-label={m.hud_keys()}
       title="{m.hud_keys()} (F1)"
       onclick={actions.keys}
@@ -383,7 +393,7 @@
       ?
     </button>
     <button
-      class="icon-button"
+      class="button button--icon"
       aria-label={m.hud_menu()}
       title={m.hud_menu()}
       onclick={actions.exit}
@@ -392,86 +402,93 @@
     </button>
   </header>
 
-  <aside id="panel">
-    <section class="card">
-      <h3 title={m.hud_bridges_hint()}>
+  <aside class="panel">
+    <section class="panel__card">
+      <h3 class="panel__title" title={m.hud_bridges_hint()}>
         {m.hud_bridges()}
-        <span class="keys"
+        <span class="panel__keys"
           ><kbd>1</kbd>–<kbd>{model.bridgeSlots}</kbd> <kbd>R</kbd>
           {m.hud_rotate()}</span
         >
       </h3>
-      <div id="hand">
+      <div class="hand">
         {#each model.slots as slot (slot.index)}
           {#if slot.piece}
             <button
-              class={['piece', { on: slot.active, cracked: slot.cracked }]}
+              class={[
+                'button',
+                'piece',
+                { 'button--on': slot.active, 'piece--cracked': slot.cracked },
+              ]}
               title={slot.title}
               disabled={model.watching}
               onclick={() => actions.setTool({ kind: 'piece', hand: slot.index })}
             >
-              <kbd>{slot.index + 1}</kbd><Planks piece={slot.piece} />
+              <kbd class="piece__key">{slot.index + 1}</kbd><Planks piece={slot.piece} />
             </button>
           {:else}
-            <span class="piece empty"><kbd>{slot.index + 1}</kbd></span>
+            <span class="piece piece--empty"><kbd class="piece__key">{slot.index + 1}</kbd></span>
           {/if}
         {/each}
         {#if !model.hasTemple}
-          <p class="muted note">{m.hud_no_temple()}</p>
+          <p class="panel__note muted">{m.hud_no_temple()}</p>
         {/if}
       </div>
     </section>
 
-    <section class="card">
-      <h3>
-        {m.hud_production()} <span class="keys"><kbd>R</kbd> {m.hud_facing()}</span>
+    <section class="panel__card">
+      <h3 class="panel__title">
+        {m.hud_production()} <span class="panel__keys"><kbd>R</kbd> {m.hud_facing()}</span>
       </h3>
-      <div id="units">
+      <div class="units">
         {#each model.units as card (card.id)}
           <button
             class={[
+              'button',
               'unit',
-              `theme-${card.theme}`,
-              { on: card.active, poor: card.poor, short: card.short },
+              card.theme && `theme--${card.theme}`,
+              { 'button--on': card.active, 'unit--poor': card.poor },
             ]}
             aria-label={card.name}
             title={card.title}
             disabled={model.watching}
             onclick={() => actions.setTool({ kind: 'build', type: card.id })}
           >
-            <span class="mark"></span>
+            <span class="unit__mark"></span>
             <UnitIcon {atlas} type={card.id} name={card.name} size={CARD_ICON} />
-            <span class="name">{card.name}{card.facing ? ` · ${card.facing}` : ''}</span>
-            <span class="cost">{card.cost}</span>
-            <span class="needs" title={m.hud_energy()}>
+            <span class="unit__name">{card.name}{card.facing ? ` · ${card.facing}` : ''}</span>
+            <span class={['unit__cost', { 'unit__cost--short': card.short }]}>{card.cost}</span>
+            <span class="unit__needs" title={m.hud_energy()}>
               {#each card.energy as fury, i (i)}
-                <i class="theme-{fury}"></i>
+                <i class="unit__need theme--{fury}"></i>
               {/each}
             </span>
             {#if card.cooling}
               <span
-                class="cooling"
+                class="unit__cooling"
                 style:--left="{Math.round(card.cooling.left * PER_CENT)}%"
               ></span>
-              <span class="stamp">{m.hud_stamp_cooling({ seconds: card.cooling.seconds })}</span>
+              <span class="unit__stamp unit__stamp--cooling"
+                >{m.hud_stamp_cooling({ seconds: card.cooling.seconds })}</span
+              >
             {:else if card.short}
-              <span class="stamp">{m.hud_short()}</span>
+              <span class="unit__stamp">{m.hud_short()}</span>
             {/if}
           </button>
         {/each}
         {#if !model.hasWorkshop}
-          <p class="muted note">{m.hud_no_units()}</p>
+          <p class="panel__note muted">{m.hud_no_units()}</p>
         {/if}
       </div>
-      <div id="tools">
+      <div class="panel__tools">
         <button
-          class={{ on: model.tool === 'select' }}
+          class={['button', { 'button--on': model.tool === 'select' }]}
           onclick={() => actions.setTool({ kind: 'select' })}
         >
           {m.hud_select()} <kbd>Esc</kbd>
         </button>
         <button
-          class={{ on: model.tool === 'salvage' }}
+          class={['button', { 'button--on': model.tool === 'salvage' }]}
           disabled={model.watching}
           onclick={() => actions.setTool({ kind: 'salvage' })}
         >
@@ -480,38 +497,47 @@
       </div>
     </section>
 
-    <section class="card" id="info">
+    <section class="panel__card info">
       {#if model.selected}
         {const chosen = $derived(model.selected)}
-        <div class="who theme-{chosen.theme ?? 'none'}">
-          <span class="station {chosen.owner?.side ?? ''}">
+        <div class={['info__who', chosen.theme && `theme--${chosen.theme}`]}>
+          <span class={['station', { 'station--enemy': chosen.owner?.side === 'enemy' }]}>
             <UnitIcon {atlas} type={chosen.type} name={chosen.name} size={PORTRAIT} />
           </span>
           <div>
-            <b>{chosen.name}</b>
+            <b class="info__name">{chosen.name}</b>
             {#if chosen.owner}
-              <span class="owner {chosen.owner.side}">{chosen.owner.name}</span>
+              <span class={['owner', { 'owner--enemy': chosen.owner.side === 'enemy' }]}
+                >{chosen.owner.name}</span
+              >
             {/if}
           </div>
         </div>
         {#if chosen.hp}
-          <div class="hp {chosen.hp.band}" style:--hp="{Math.round(chosen.hp.share * PER_CENT)}%">
-            <span>{chosen.hp.value} / {chosen.hp.max}</span>
+          <div
+            class="hp hp--{chosen.hp.band}"
+            style:--hp="{Math.round(chosen.hp.share * PER_CENT)}%"
+          >
+            <span class="hp__value">{chosen.hp.value} / {chosen.hp.max}</span>
           </div>
         {/if}
         {#each chosen.facts as fact, i (i)}
-          <div class={['fact', { muted: fact.muted }]}>{fact.text}</div>
+          <div class={['info__fact', { muted: fact.muted }]}>{fact.text}</div>
         {/each}
         {#if chosen.actions.length}
-          <div class="actions">
+          <div class="info__actions">
             {#each chosen.actions as action, i (i)}
-              <button disabled={action.kind === 'locked'} onclick={() => act(action)}>
+              <button
+                class={['button', { 'info__action--locked': action.kind === 'locked' }]}
+                disabled={action.kind === 'locked'}
+                onclick={() => act(action)}
+              >
                 {action.label}
                 {#if 'why' in action}
-                  <span class="why">{action.why}</span>
+                  <span class="info__why">{action.why}</span>
                 {/if}
                 {#if 'cost' in action}
-                  <small>{action.cost}</small>
+                  <small class="info__cost">{action.cost}</small>
                 {/if}
                 {#if 'key' in action}
                   <kbd>{action.key}</kbd>
@@ -521,45 +547,59 @@
           </div>
         {/if}
       {:else}
-        <p class="hint">{model.hint}</p>
+        <p class="info__hint">{model.hint}</p>
       {/if}
     </section>
   </aside>
 {/if}
 
 {#if log.length}
-  <div id="log" aria-live="polite">
+  <div class="sheet log" aria-live="polite">
     {#each log as line (line.id)}
-      <div class={line.tone}><time>{line.time}</time> {line.text}</div>
+      <div class="log__line log__line--{line.tone}">
+        <time class="log__time">{line.time}</time> {line.text}
+      </div>
     {/each}
   </div>
 {/if}
 
 {#if model?.holdup}
-  <p id="holdup" role="status">{model.holdup}</p>
+  <p class="holdup" role="status">{model.holdup}</p>
 {/if}
 
 {#if chatOpen && model?.online && model?.canChat}
-  <section id="battle-chat" class="card" aria-label={m.net_chat_battle()}>
-    <header>
-      <b>{m.net_chat_battle()}</b>
+  <section class="sheet battle-chat" aria-label={m.net_chat_battle()}>
+    <header class="battle-chat__bar">
+      <b class="battle-chat__title">{m.net_chat_battle()}</b>
       {#if model.watching}
         <small class="muted">{m.net_chat_observers_only()}</small>
       {:else if model.hasAllies}
-        <div class="segmented chat-scope">
-          <label>
-            <input type="radio" name="chatScope" value={false} bind:group={chatAllies} />
+        <div class="segmented segmented--small battle-chat__scope">
+          <label class="segmented__option">
+            <input
+              class="visually-hidden"
+              type="radio"
+              name="chatScope"
+              value={false}
+              bind:group={chatAllies}
+            />
             <span>{m.net_chat_all()}</span>
           </label>
-          <label>
-            <input type="radio" name="chatScope" value={true} bind:group={chatAllies} />
+          <label class="segmented__option">
+            <input
+              class="visually-hidden"
+              type="radio"
+              name="chatScope"
+              value={true}
+              bind:group={chatAllies}
+            />
             <span>{m.net_chat_allies()}</span>
           </label>
         </div>
       {/if}
       <button
         type="button"
-        class="chat-close"
+        class="button battle-chat__close"
         aria-label={m.hud_close()}
         onclick={() => (chatOpen = false)}
       >
@@ -580,22 +620,29 @@
 {/if}
 
 {#if model?.inFingers}
-  <div id="fingers" role="toolbar" aria-label={m.fingers()}>
+  <div class="fingers" role="toolbar" aria-label={m.fingers()}>
     {#if model.inFingers.turns}
-      <button onclick={actions.turn}>{m.fingers_turn()}</button>
+      <button class="button fingers__button" onclick={actions.turn}>{m.fingers_turn()}</button>
     {/if}
-    <button class="primary" onclick={actions.lay}>{m.fingers_lay()}</button>
-    <button onclick={actions.cancel}>{m.fingers_cancel()}</button>
+    <button class="button button--primary fingers__button" onclick={actions.lay}>
+      {m.fingers_lay()}
+    </button>
+    <button class="button fingers__button" onclick={actions.cancel}>{m.fingers_cancel()}</button>
   </div>
 {/if}
 
 {#if menu && model?.selected}
   {const chosen = $derived(model.selected)}
   {const plain = $derived(chosen.actions.filter((action) => !DESTRUCTIVE.has(action.kind)))}
+  {const article = $derived(encyclopedia[chosen.about.toLowerCase()])}
   {const harsh = $derived(chosen.actions.filter((action) => DESTRUCTIVE.has(action.kind)))}
   <div
-    id="context"
-    class="theme-{chosen.theme ?? 'none'}"
+    class={[
+      'sheet',
+      'context',
+      chosen.theme && `theme--${chosen.theme}`,
+      { 'context--reading': about && article },
+    ]}
     role="menu"
     tabindex="-1"
     aria-label={m.ctx_menu({ name: chosen.name })}
@@ -603,67 +650,100 @@
     onkeydown={menuKey}
     oncontextmenu={(ev) => ev.preventDefault()}
   >
-    <div class="head">
-      <span class="station {chosen.owner?.side ?? ''}">
+    <div class="context__head">
+      <span class={['station', { 'station--enemy': chosen.owner?.side === 'enemy' }]}>
         <UnitIcon {atlas} type={chosen.type} name={chosen.name} size={MENU_ICON} />
       </span>
       <div>
-        <b>{chosen.name}</b>
+        <b class="context__name">{chosen.name}</b>
         {#if chosen.owner}
-          <span class="owner {chosen.owner.side}">{chosen.owner.name}</span>
+          <span class={['owner', { 'owner--enemy': chosen.owner.side === 'enemy' }]}
+            >{chosen.owner.name}</span
+          >
         {/if}
       </div>
       {#if chosen.hp}
-        <span class="hp-figure">{chosen.hp.value}<small>/{chosen.hp.max}</small></span>
+        <span class="context__hp"
+          >{chosen.hp.value}<small class="context__hp-max">/{chosen.hp.max}</small></span
+        >
       {/if}
     </div>
     {#each plain as action, i (i)}
-      <button role="menuitem" disabled={action.kind === 'locked'} onclick={() => choose(action)}>
+      <button
+        class={['context__item', { 'context__item--locked': action.kind === 'locked' }]}
+        role="menuitem"
+        disabled={action.kind === 'locked'}
+        onclick={() => choose(action)}
+      >
         <span>
           {action.label}
           {#if 'why' in action}
-            <span class="why">{action.why}</span>
+            <span class="context__why">{action.why}</span>
           {/if}
         </span>
         {#if 'cost' in action}
-          <span class="cost">{action.cost}</span>
+          <span class="context__cost">{action.cost}</span>
         {/if}
       </button>
     {/each}
     {#if chosen.pact}
       {const pact = $derived(chosen.pact)}
-      <button role="menuitem" disabled={pact.step === 'asked'} onclick={() => treat(pact)}>
+      <button
+        class="context__item"
+        role="menuitem"
+        disabled={pact.step === 'asked'}
+        onclick={() => treat(pact)}
+      >
         <span>{PACT_LABELS[pact.step]()}</span>
       </button>
     {/if}
     {#if chosen.send}
       {const send = $derived(chosen.send)}
-      <button role="menuitem" aria-expanded={sending} onclick={() => (sending = !sending)}>
+      <button
+        class="context__item"
+        role="menuitem"
+        aria-expanded={sending}
+        onclick={() => (sending = !sending)}
+      >
         <span>{m.ctx_send()}</span>
       </button>
       {#if sending}
         <div
-          class="send"
+          class="context__sums"
           role="group"
           aria-label={m.ctx_send_to({ name: chosen.owner?.name ?? '' })}
         >
           {#each send.amounts as { amount, short } (amount)}
-            <button role="menuitem" disabled={short} onclick={() => give(send.to, amount)}>
+            <button
+              class="context__item context__item--sum"
+              role="menuitem"
+              disabled={short}
+              onclick={() => give(send.to, amount)}
+            >
               {amount}
             </button>
           {/each}
-          <button role="menuitem" disabled={send.all < 1} onclick={() => give(send.to, send.all)}>
+          <button
+            class="context__item context__item--sum"
+            role="menuitem"
+            disabled={send.all < 1}
+            onclick={() => give(send.to, send.all)}
+          >
             {m.ctx_send_all()}
           </button>
         </div>
       {/if}
     {/if}
-    <button role="menuitem" aria-expanded={about} onclick={() => (about = !about)}>
+    <button
+      class="context__item"
+      role="menuitem"
+      aria-expanded={about}
+      onclick={() => (about = !about)}
+    >
       <span>{m.ctx_about()}</span>
     </button>
     {#if about}
-      {const article = $derived(encyclopedia[chosen.about.toLowerCase()])}
-      <div class="about" tabindex="-1">
+      <div class="context__about" tabindex="-1">
         {#each chosen.facts as fact, i (i)}
           <p class={{ muted: fact.muted }}>{fact.text}</p>
         {/each}
@@ -673,9 +753,13 @@
       </div>
     {/if}
     {#if harsh.length}
-      <div class="harsh">
+      <div class="context__harsh">
         {#each harsh as action, i (i)}
-          <button role="menuitem" class="danger" onclick={() => choose(action)}>
+          <button
+            class="context__item context__item--danger"
+            role="menuitem"
+            onclick={() => choose(action)}
+          >
             <span>{action.label}</span>
             {#if 'key' in action}
               <kbd>{action.key}</kbd>
@@ -689,16 +773,18 @@
 
 {#if model?.gift}
   {const gift = $derived(model.gift)}
-  <div id="overlay">
-    <div class="menu-card gift" role="dialog" aria-label={gift.text}>
-      <p>{gift.text} <span class="muted">{m.gift_closes({ seconds: gift.seconds })}</span></p>
-      <div class="gift-furies">
+  <div class="overlay">
+    <div class="sheet dialog" role="dialog" aria-label={gift.text}>
+      <p class="gift__text">
+        {gift.text} <span class="muted">{m.gift_closes({ seconds: gift.seconds })}</span>
+      </p>
+      <div class="gift__furies">
         {#each gift.furies as fury (fury.name)}
           <div>
-            <h3>{fury.name}</h3>
+            <h3 class="gift__fury">{fury.name}</h3>
             {#each fury.units as unit (unit.id)}
               <button
-                class={{ chosen: gift.chosen === unit.id }}
+                class={['button', 'gift__unit', { 'button--chosen': gift.chosen === unit.id }]}
                 disabled={unit.known}
                 onclick={() => actions.gift(unit.id)}
               >
@@ -709,15 +795,22 @@
           </div>
         {/each}
       </div>
-      <div class="gift-more">
+      <div>
         <button
-          class={{ chosen: gift.chosen === gift.upgrade.gift }}
+          class={[
+            'button',
+            'dialog__button',
+            { 'button--chosen': gift.chosen === gift.upgrade.gift },
+          ]}
           disabled={!gift.upgrade.open}
           onclick={() => actions.gift(gift.upgrade.gift)}
         >
           {gift.upgrade.label}
         </button>
-        <button class={{ primary: gift.chosen === 'storm' }} onclick={() => actions.gift('storm')}>
+        <button
+          class={['button', 'dialog__button', { 'button--primary': gift.chosen === 'storm' }]}
+          onclick={() => actions.gift('storm')}
+        >
           {gift.storm}
         </button>
       </div>
@@ -729,45 +822,45 @@
 
 {#snippet told(article: Article)}
   {#if article.quote}
-    <blockquote>
-      <p>{article.quote}</p>
+    <blockquote class="quote">
+      <p class="quote__text">{article.quote}</p>
       {#if article.by}
-        <footer>{article.by}</footer>
+        <footer class="quote__author">{article.by}</footer>
       {/if}
     </blockquote>
   {/if}
   {#each article.text as part, i (i)}
     {#if typeof part === 'string'}
-      <p>{part}</p>
+      <p class="article__text">{part}</p>
     {:else}
-      <h3>{part.head}</h3>
+      <h3 class="article__heading">{part.head}</h3>
     {/if}
   {/each}
 {/snippet}
 
 {#if card}
-  <div id="overlay">
-    <div
-      class={['menu-card', CARDS[card.kind].style]}
-      role="dialog"
-      aria-label={CARDS[card.kind].title()}
-    >
+  <div class="overlay">
+    <div class="sheet dialog" role="dialog" aria-label={CARD_TITLES[card.kind]()}>
       {#if card.kind === 'keys'}
-        <h2>{m.hud_keys()}</h2>
-        <dl>
+        <h2 class="dialog__title">{m.hud_keys()}</h2>
+        <dl class="keys">
           {#each card.rows as row (row.keys)}
-            <dt><kbd>{row.keys}</kbd></dt>
+            <dt class="keys__key"><kbd>{row.keys}</kbd></dt>
             <dd>{row.what}</dd>
           {/each}
         </dl>
       {:else if card.kind === 'sound'}
-        <h2>{m.hud_sound()}</h2>
-        <button aria-pressed={model?.muted} onclick={actions.toggleSound}>
+        <h2 class="dialog__title">{m.hud_sound()}</h2>
+        <button
+          class="button dialog__button"
+          aria-pressed={model?.muted}
+          onclick={actions.toggleSound}
+        >
           {model?.muted ? m.hud_sound_on() : m.hud_sound_off()} <kbd>M</kbd>
         </button>
         <Volume volumes={card.volumes} onvolume={actions.setVolume} />
       {:else if reading}
-        <h2>
+        <h2 class="dialog__title">
           {#if !encyclopedia[reading.id]?.title}
             <UnitIcon {atlas} type={reading.id} name={reading.name} size={PORTRAIT} />
           {/if}
@@ -777,46 +870,60 @@
           {@render told(encyclopedia[reading.id]!)}
         </div>
       {:else}
-        <h2>{m.menu_knowledge()}</h2>
+        <h2 class="dialog__title">{m.menu_knowledge()}</h2>
         {#each card.rows as row (row.fury)}
-          <div class="known-row theme-{row.fury}">
-            <b>{row.name}</b>
+          <div class="known">
+            <b class="known__fury">{row.name}</b>
             {#each row.units as unit (unit.id)}
               <button
-                class={{ unknown: !unit.known }}
+                class={['button', 'known__unit', { 'known__unit--unknown': !unit.known }]}
                 disabled={!encyclopedia[unit.id]}
                 onclick={() => (reading = unit)}
               >
                 <UnitIcon {atlas} type={unit.id} name={unit.name} size={CARD_ICON} />
-                <small>{unit.name}</small>
+                <small class="known__name">{unit.name}</small>
               </button>
             {/each}
           </div>
         {/each}
-        <h3>{m.hud_how_to_play()}</h3>
-        <div class="pages">
+        <h3 class="handbook__title">{m.hud_how_to_play()}</h3>
+        <div class="handbook">
           {#each pages as { id, name } (id)}
-            <button onclick={() => (reading = { id, name })}>{name}</button>
+            <button class="button handbook__page" onclick={() => (reading = { id, name })}>
+              {name}
+            </button>
           {/each}
         </div>
       {/if}
       {#if reading}
-        <button class="primary" onclick={() => (reading = null)}>← {m.menu_back()}</button>
+        <button class="button button--primary dialog__button" onclick={() => (reading = null)}>
+          ← {m.menu_back()}
+        </button>
       {/if}
-      <button class={{ primary: !reading }} onclick={closeCard}>{m.page_continue()}</button>
+      <button
+        class={['button', 'dialog__button', { 'button--primary': !reading }]}
+        onclick={closeCard}
+      >
+        {m.page_continue()}
+      </button>
     </div>
   </div>
 {/if}
 
 {#if page && !card}
-  <div id="overlay">
-    <div class="menu-card">
+  <div class="overlay">
+    <div class="sheet dialog">
       {#if page.title}
-        <h2>{page.title}</h2>
+        <h2 class="dialog__title">{page.title}</h2>
       {/if}
-      <pre>{page.text}</pre>
+      <pre class="dialog__text">{page.text}</pre>
       {#each page.buttons as label, i (i)}
-        <button class={{ primary: i === 0 }} onclick={() => actions.page(i)}>{label}</button>
+        <button
+          class={['button', 'dialog__button', { 'button--primary': i === 0 }]}
+          onclick={() => actions.page(i)}
+        >
+          {label}
+        </button>
       {/each}
     </div>
   </div>

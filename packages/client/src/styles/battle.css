@@ -1,0 +1,363 @@
+/* --- around the map */
+.battle {
+  --bar: 44px; /* the height of the strip along the top */
+  --edge: 10px; /* from a panel to the side of the window */
+  --panel-width: 262px;
+  --panel-height: 38vh; /* on a narrow screen, where the panel lies along the foot */
+}
+/* In a battle the mouse and the finger give orders: dragged over the map or the panels, they mark
+ * no text. */
+canvas,
+.topbar,
+.panel,
+.log,
+.fingers,
+.holdup,
+.context {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* --- the top strip is the chart's title band, and the blocks of the left column hang from it as
+ * one sheet. */
+.topbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--bar);
+  padding: 0 8px 0 14px;
+  background: var(--chart);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+
+  @media (width <= 480px) {
+    padding-left: 8px;
+  }
+}
+.topbar__label {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+
+  @media (width <= 760px) {
+    display: none;
+  }
+}
+.topbar__ai-log {
+  flex: none;
+  height: 30px;
+  margin-left: 8px;
+  padding: 0 10px;
+
+  @media (width <= 760px) {
+    display: none;
+  }
+}
+.topbar__spacer {
+  flex: 1;
+}
+.topbar__keys {
+  /* A phone has no keys to list: the room is for the button that finds the Priest. */
+  @media (width <= 480px) {
+    display: none;
+  }
+}
+.topbar__chat {
+  position: relative;
+}
+.topbar__unread {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--warm);
+  color: var(--paper-hi);
+  font: 700 10px / 15px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.stat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  padding-right: 14px;
+  border-right: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+
+  @media (width <= 760px) {
+    margin-right: 4px;
+    padding-right: 8px;
+  }
+
+  /* A phone held upright: the numbers alone, so that the bar's buttons keep their size. */
+  @media (width <= 480px) {
+    margin-right: 2px;
+    padding-right: 5px;
+  }
+}
+.stat__value {
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.stat__value--storm {
+  font-size: 22px;
+}
+.stat__value--low {
+  color: var(--low);
+}
+.stat__value--bad {
+  color: var(--bad);
+}
+.stat__value--out {
+  opacity: 0;
+}
+.stat__total {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.stat--clock {
+  border-right: 0;
+  color: var(--ink-soft);
+  font-weight: 600;
+
+  & .glyph {
+    @media (width <= 480px) {
+      display: none;
+    }
+  }
+}
+/* Energy read off a scale, as a barograph is: ticks, a long one each quarter, and a needle at
+ * the share of it that is the player's own Fury. */
+.meter {
+  position: relative;
+  width: 72px;
+  height: 15px;
+  margin-left: 4px;
+  border-bottom: 1.5px solid var(--ink);
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 18px) left bottom / 100% 10px
+    no-repeat,
+    repeating-linear-gradient(90deg, var(--ink-soft) 0 1px, transparent 1px 6px) left bottom / 100%
+    5px no-repeat;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px auto -1.5px var(--share);
+    width: 2px;
+    margin-left: -1px;
+    background: var(--warm);
+  }
+
+  @media (width <= 760px) {
+    width: 40px;
+  }
+
+  @media (width <= 480px) {
+    display: none;
+  }
+}
+/* Watching the computer: whose eyes the screen looks through. Up to eight sides, so their names
+ * scroll, and the buttons at the end of the bar, the menu among them, stay on the screen. */
+.sides {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.sides__label {
+  margin-right: 4px;
+}
+.sides__button {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+}
+.next-side {
+  display: none;
+  flex: none;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+}
+.next-side__number {
+  display: none;
+}
+.topbar--watching {
+  @media (width <= 1000px) {
+    & :is(.sides, .topbar__ai-log, .topbar__label) {
+      display: none;
+    }
+
+    & .next-side {
+      display: block;
+    }
+  }
+
+  @media (width <= 480px) {
+    & :is(.stat--clock, .next-side__name) {
+      display: none;
+    }
+
+    & .next-side__number {
+      display: inline;
+    }
+  }
+}
+/* --- events */
+.log {
+  position: fixed;
+  top: calc(var(--bar) + var(--edge));
+  right: var(--edge);
+  z-index: 2;
+  width: 290px;
+  max-height: calc(33vh + 10px);
+  padding: 4px 0;
+  overflow: auto;
+  font-size: 12.5px;
+
+  @media (width <= 760px) {
+    width: 220px;
+    max-height: calc(20vh + 10px);
+  }
+}
+.log__line {
+  position: relative;
+  padding: 4px 12px 4px 24px;
+
+  & + & {
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: 10px;
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--tone, var(--ink-soft));
+    border-radius: 50%;
+    background: var(--tone, transparent);
+  }
+}
+.log__line--good {
+  --tone: var(--good);
+  color: var(--tone);
+}
+.log__line--bad {
+  --tone: var(--bad);
+  color: var(--tone);
+}
+.log__line--chat {
+  --tone: var(--cold);
+}
+.log__time {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.minimap {
+  position: fixed;
+  right: var(--edge);
+  bottom: var(--edge);
+  z-index: 2;
+  padding: 4px;
+  /* Dark as the original's: a white side has to be seen on it. */
+  background: var(--ink);
+  image-rendering: pixelated;
+  cursor: crosshair;
+
+  @media (width <= 760px) {
+    bottom: calc(var(--panel-height) + 20px);
+    width: 148px;
+  }
+}
+/* What the battle is held up by, clear of the panel on the left and the map's corner. */
+.holdup {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: var(--ink);
+  color: var(--paper-hi);
+  font-weight: 600;
+}
+/* What a finger does with the thing in hand. */
+.fingers {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+
+  /* Beside the map's corner. */
+  @media (width <= 760px) {
+    right: 160px;
+    bottom: calc(var(--panel-height) + 20px);
+    left: var(--edge);
+    transform: none;
+  }
+}
+.fingers__button {
+  min-width: 96px;
+  min-height: 48px;
+
+  @media (width <= 760px) {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
+  }
+}
+.battle-chat {
+  position: fixed;
+  bottom: var(--edge);
+  left: calc(var(--panel-width) + var(--edge));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  padding: 8px 10px 10px;
+
+  @media (width <= 760px) {
+    right: var(--edge);
+    bottom: calc(var(--panel-height) + 16px);
+    left: var(--edge);
+    width: auto;
+  }
+}
+.battle-chat__bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.battle-chat__title {
+  font: 700 13px / 1.2 var(--font);
+}
+.battle-chat__scope {
+  justify-self: end;
+}
+.battle-chat__close {
+  grid-column: 3;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+}

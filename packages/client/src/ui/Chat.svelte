@@ -85,26 +85,29 @@
 </script>
 
 <div class="chat">
-  <ul class="chat-log" role="log" aria-live="polite" bind:this={log}>
+  <ul class="chat__log" role="log" aria-live="polite" bind:this={log}>
     {#if visible.length === 0}
-      <li class="muted chat-empty">{m.net_chat_empty()}</li>
+      <li class="chat__line muted">{m.net_chat_empty()}</li>
     {:else}
       {#each visible as line, i (i)}
-        <li class={{ ignored: ignored.has(line.from) }}>
+        <li class={['chat__line', { 'chat__line--ignored': ignored.has(line.from) }]}>
           {#if line.seat !== undefined}
-            <i style:background={cssColour(line.seat)}></i>
+            <i
+              class="swatch swatch--small chat__colour"
+              style:background={cssColour(line.seat)}
+            ></i>
           {/if}
-          <b>{senderOf(line)}:</b>
+          <b class="chat__name">{senderOf(line)}:</b>
           {#if line.observer}
-            <em class="chat-allies">{m.net_chat_observer_tag()}</em>
+            <em class="chat__tag">{m.net_chat_observer_tag()}</em>
           {:else if line.allies}
-            <em class="chat-allies">{m.net_chat_allies_tag()}</em>
+            <em class="chat__tag">{m.net_chat_allies_tag()}</em>
           {/if}
-          <span>{line.text}</span>
+          <span class="chat__text">{line.text}</span>
           {#if me !== null && line.from !== me}
             <button
               type="button"
-              class="chat-ignore"
+              class="button button--plain chat__ignore"
               title={ignored.has(line.from) ? m.net_chat_unignore() : m.net_chat_ignore()}
               aria-label={ignored.has(line.from)
                 ? m.net_chat_unignore_name({ name: senderOf(line) })
@@ -119,12 +122,17 @@
     {/if}
   </ul>
   {#if hiddenCount > 0}
-    <button type="button" class="chat-toggle" onclick={() => (showIgnored = !showIgnored)}>
+    <button
+      type="button"
+      class="button button--plain chat__toggle"
+      onclick={() => (showIgnored = !showIgnored)}
+    >
       {showIgnored ? m.net_chat_hide_ignored() : m.net_chat_show_ignored({ count: hiddenCount })}
     </button>
   {/if}
-  <div class="chat-input">
+  <div class="input-row">
     <input
+      class="input-row__input"
       type="text"
       name="chat"
       maxlength={MAX_CHAT}
@@ -135,7 +143,7 @@
       bind:value={draft}
       onkeydown={onKey}
     />
-    <button type="button" disabled={!draft.trim()} onclick={submit}>
+    <button type="button" class="button" disabled={!draft.trim()} onclick={submit}>
       {m.net_chat_send()}
     </button>
   </div>

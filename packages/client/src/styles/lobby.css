@@ -1,0 +1,264 @@
+/* --- who is about */
+.people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  max-height: 260px;
+  overflow: auto;
+
+  @media (width <= 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.people__person {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* --- the open rooms and the battles going on. However many there are, the ways into a battle of
+ * one's own stay in sight. */
+.rooms {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+.room {
+  display: grid;
+  grid-template:
+    "colour name buttons"
+    "colour note buttons"
+    ".      meta buttons" / auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--rule);
+}
+.room--live {
+  grid-template:
+    "name buttons"
+    "note buttons" / minmax(0, 1fr) auto;
+}
+.room__colour {
+  grid-area: colour;
+}
+.room__name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room__note {
+  grid-area: note;
+}
+.room__meta {
+  grid-area: meta;
+  font-size: 12px;
+}
+.room__buttons {
+  grid-area: buttons;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.room__players {
+  grid-area: name;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.room__player {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* --- the room one is in */
+.room-code {
+  font: 800 34px / 1.1 var(--font);
+  letter-spacing: 0.12em;
+}
+.seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.seat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+}
+.seat--free {
+  min-height: 36px;
+  padding-block: 0;
+  padding-right: 0;
+}
+.seat__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seat__ready {
+  font-weight: 800;
+}
+.seat__take {
+  flex: 1;
+  align-self: stretch;
+  padding-block: 4px;
+  font: inherit;
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+.ping {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ping--good {
+  color: var(--good);
+}
+.ping--mid {
+  color: var(--low);
+}
+.ping--bad {
+  color: var(--bad);
+}
+/* What the host may do with somebody in his room. */
+.host-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.host-actions__button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  line-height: 1;
+}
+.spectators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.spectators__person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.countdown {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.trouble {
+  min-height: 1.4em;
+  font-weight: 600;
+}
+/* --- a way into a friend's room */
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* The player was asked for by name or by a link. */
+.invite--framed {
+  padding: 12px;
+  border: 2px solid var(--ink);
+  background: var(--paper-hi);
+}
+.invite--direct {
+  gap: 8px;
+}
+/* --- who can be asked into one's own */
+.invitees {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.invitees__title {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font: 700 13px / 1.2 var(--font);
+}
+.invitees__list {
+  display: grid;
+  gap: 4px;
+  max-height: 120px;
+  overflow: auto;
+}
+.invitees__person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--rule);
+}
+.invitees__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invitees__button {
+  min-height: 28px;
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 12.5px;
+}
+/* --- the chat of the hall, a room or a battle */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 102px;
+  max-height: 178px;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  font-size: 13px;
+}
+.chat__line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.chat__line--ignored {
+  opacity: 0.55;
+}
+.chat__colour {
+  align-self: center;
+}
+.chat__name {
+  flex: none;
+}
+.chat__tag {
+  flex: none;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+.chat__text {
+  flex: 1;
+  min-width: 0;
+}
+.chat__ignore {
+  flex: none;
+  min-width: 22px;
+  min-height: 22px;
+  line-height: 1;
+}
+.chat__toggle {
+  align-self: flex-start;
+  padding: 2px 6px;
+  font-size: 12px;
+  text-decoration: underline;
+}

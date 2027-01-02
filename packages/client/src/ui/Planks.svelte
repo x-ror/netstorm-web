@@ -8,6 +8,7 @@
 <span class="planks" style:width="{piece.width}px" style:height="{piece.height}px">
   {#each piece.planks as plank, i (i)}
     <i
+      class="planks__plank"
       style:left="{plank.left}px"
       style:top="{plank.top}px"
       style:width="{plank.width}px"

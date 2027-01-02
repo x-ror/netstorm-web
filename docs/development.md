@@ -71,6 +71,8 @@ For a single opponent against an idle side, use `SEEDS=7 IDLE=1 MINUTES=30 npm r
 
 `npm ci` installs Husky through the `prepare` script. The pre-commit hook runs Biome on staged source files. Markdown, generated data, public assets and build output need separate review.
 
+The [style sheets](../packages/client/src/styles.css) name classes by BEM: `block__element--modifier`. Style a class. Use an id only to find an element from a script. The sheets are in three cascade layers, `base`, `shared` and `screens`, and a later layer wins whatever the selector. Mix a shared block such as `button` or `sheet` with an element of the screen that places it. Keep the media queries of a class inside its rule. Use the colors and sizes declared in [base.css](../packages/client/src/styles/base.css).
+
 Use `npm run lint:fix` for safe fixes and `npm run format` for formatting. The [Biome configuration](../biome.json) and [blank-line rule](../scripts/blank-lines.js) define the style. Leave a blank line around control-flow blocks and between methods. Name constants that explain a game value. Document any narrow lint suppression where it applies.
 
 Write a Conventional Commit such as `fix(client): keep the bridge preview visible on touch screens`. The scope is optional. The commit hook checks the message, and CI checks the pull request range or the latest push.

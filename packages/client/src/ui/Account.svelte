@@ -74,18 +74,26 @@
   });
 </script>
 
-<div class="skirmish lobby">
+<div class="columns">
   {#if code}
-    <div class="column">
+    <div class="columns__column">
       <h3>{m.account_yours()}</h3>
-      <div class="invitation">
-        <input type="text" class="code" readonly value={code} aria-label={m.account_code()} />
-        <button type="button" onclick={copy}>{copied ? m.net_copied() : m.net_copy()}</button>
+      <div class="input-row">
+        <input
+          type="text"
+          class="input input--code input-row__input"
+          readonly
+          value={code}
+          aria-label={m.account_code()}
+        />
+        <button type="button" class="button" onclick={copy}>
+          {copied ? m.net_copied() : m.net_copy()}
+        </button>
       </div>
       <p>{m.account_yours_note()}</p>
       <p class="trouble" role="status">{asking ? m.account_asking() : trouble}</p>
     </div>
-    <div class="column">
+    <div class="columns__column">
       <h3>{m.account_progress()}</h3>
       <p>{m.account_missions({ count: won.done.length })}</p>
       <p>{standingText(defs, won)}</p>
@@ -94,49 +102,59 @@
       <h3>{m.menu_account()}</h3>
       {#if sure}
         <p>{m.account_delete_note()}</p>
-        <div class="choices">
-          <button type="button" disabled={asking} onclick={() => tell(deleteAccount(server))}>
+        <div>
+          <button
+            type="button"
+            class="button"
+            disabled={asking}
+            onclick={() => tell(deleteAccount(server))}
+          >
             {m.account_sure()}
           </button>
-          <button type="button" disabled={asking} onclick={() => (sure = false)}>
+          <button type="button" class="button" disabled={asking} onclick={() => (sure = false)}>
             {m.account_keep()}
           </button>
         </div>
       {:else}
         <p>{m.account_leave_note()}</p>
-        <div class="choices">
-          <button type="button" disabled={asking} onclick={() => tell(leaveAccount(server))}>
+        <div>
+          <button
+            type="button"
+            class="button"
+            disabled={asking}
+            onclick={() => tell(leaveAccount(server))}
+          >
             {m.account_leave()}
           </button>
-          <button type="button" disabled={asking} onclick={() => (sure = true)}>
+          <button type="button" class="button" disabled={asking} onclick={() => (sure = true)}>
             {m.account_delete()}
           </button>
         </div>
       {/if}
     </div>
   {:else}
-    <div class="column">
+    <div class="columns__column">
       <h3>{m.account_new()}</h3>
       <p>{m.account_new_note()}</p>
       <button
         type="button"
-        class="primary"
+        class="button button--primary"
         disabled={asking}
         onclick={() => tell(createAccount(server), { done: m.account_done })}
       >
         {m.account_open()}
       </button>
     </div>
-    <div class="column">
+    <div class="columns__column">
       <h3>{m.account_have()}</h3>
       <p>{m.account_have_note()}</p>
-      <div class="menu-form">
-        <label>
+      <div class="form">
+        <label class="form__field">
           {m.account_code()}
           <input
             name="account"
             type="text"
-            class="code"
+            class="input input--code"
             maxlength="32"
             autocomplete="off"
             autocapitalize="characters"
@@ -146,7 +164,12 @@
           />
         </label>
       </div>
-      <button type="button" class="primary" disabled={asking || !typed.trim()} onclick={enter}>
+      <button
+        type="button"
+        class="button button--primary"
+        disabled={asking || !typed.trim()}
+        onclick={enter}
+      >
         {m.account_enter()}
       </button>
       <p class="trouble" role="status">{asking ? m.account_asking() : trouble}</p>
