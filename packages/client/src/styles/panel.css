@@ -77,12 +77,12 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: 58px;
-  padding: 4px;
+  height: 58px; /* the tallest piece, of four cells, and the edges of the slot */
+  padding: 2px 4px;
   border-radius: var(--radius);
 
   @media (height <= 820px) {
-    height: 48px; /* the tallest piece and the edge of its slot */
+    height: 48px;
   }
 }
 .piece--empty {
@@ -101,6 +101,11 @@
 .planks {
   position: relative;
   display: block;
+
+  /* In the lower slots of a short window the tallest would stick out. */
+  @media (height <= 820px) {
+    zoom: 0.84;
+  }
 }
 .planks__plank {
   position: absolute;
