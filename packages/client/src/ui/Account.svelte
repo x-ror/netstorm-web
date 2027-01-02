@@ -102,7 +102,7 @@
       <h3>{m.menu_account()}</h3>
       {#if sure}
         <p>{m.account_delete_note()}</p>
-        <div>
+        <div class="actions">
           <button
             type="button"
             class="button"
@@ -117,7 +117,7 @@
         </div>
       {:else}
         <p>{m.account_leave_note()}</p>
-        <div>
+        <div class="actions">
           <button
             type="button"
             class="button"
@@ -148,7 +148,7 @@
     <div class="columns__column">
       <h3>{m.account_have()}</h3>
       <p>{m.account_have_note()}</p>
-      <div class="form">
+      <div class="form form--filled">
         <label class="form__field">
           {m.account_code()}
           <input

@@ -27,13 +27,19 @@
   margin-block: 14px;
   overflow: auto;
 }
-/* In as many rows as they need. */
+.dialog--narrow {
+  max-width: 512px; /* the sliders of the sound and the padding */
+}
+/* In as many rows as they need, the main one as high as the rest. */
 .dialog__button {
+  min-height: 36px;
+  padding-inline: 16px;
+  vertical-align: middle;
   margin: 4px 8px 4px 0;
 }
 /* --- a Sacrifice's gift: a column of units for each Fury, then the other gifts */
 .gift__text {
-  margin-block: 13px;
+  margin-bottom: 13px;
 }
 .gift__furies {
   display: grid;
@@ -71,7 +77,7 @@
 .known {
   display: grid;
   grid-template-columns: 72px repeat(7, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 6px;
   margin-bottom: 8px;
 
@@ -80,6 +86,8 @@
   }
 }
 .known__fury {
+  align-self: center;
+
   @media (width <= 600px) {
     grid-column: 1 / -1;
   }

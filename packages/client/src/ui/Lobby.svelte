@@ -658,11 +658,11 @@
 
 {#snippet friendJoin(highlighted: boolean)}
   <section class={['invite', { 'invite--framed': highlighted }]}>
-    <h3>{highlighted ? m.net_invited_title() : m.net_friend()}</h3>
+    <h3 class="invite__title">{highlighted ? m.net_invited_title() : m.net_friend()}</h3>
     {#if highlighted}
       <p class="muted">{m.net_invited_note()}</p>
     {/if}
-    <div class="form">
+    <div class="form form--filled">
       <label class="form__field">
         {m.net_code()}
         <input
@@ -693,7 +693,7 @@
   <div class="columns__column">
     <h3>{m.menu_your_fury()}</h3>
     <Furies name="theme" {defs} {atlas} bind:value={options.theme} />
-    <div class="form">
+    <div class="form form--filled">
       <label class="form__field">
         {m.net_name()}
         <input
@@ -708,7 +708,7 @@
           onchange={rename}
         />
         {#if hall}
-          <small>{m.net_name_seen()}</small>
+          <small class="form__note">{m.net_name_seen()}</small>
         {/if}
       </label>
     </div>
@@ -719,7 +719,7 @@
         {#if hall.online === 1}
           <p class="muted">{m.net_online_alone()}</p>
         {:else}
-          <ul class="people">
+          <ul class="people fading">
             {#each named as { name: known, doing, theme, standing: personStanding }, i (i)}
               <li class="people__person">
                 {#if personStanding}
@@ -812,7 +812,7 @@
                 <option value={id}>{DIFFICULTY_LABELS[id]()}</option>
               {/each}
             </select>
-            <small>{rankNote(battle.difficulty)}</small>
+            <small class="form__note">{rankNote(battle.difficulty)}</small>
           </label>
         {/if}
       </div>
@@ -825,20 +825,24 @@
             <li class={['seat', { 'seat--free': !entrant }]}>
               <i class="swatch" style:background={cssColour(id)}></i>
               {#if entrant}
-                <b class="seat__name">
-                  {#if !entrant.computer}
-                    <span class="muted">{standing(id)}</span>
-                  {/if}
-                  {sideName(entrant)}
-                  {#if !entrant.computer && readySet.has(id)}
-                    <span class="seat__ready" title={m.net_ready()}>✓</span>
-                  {/if}
-                </b>
-                <small class="muted">{rolesOf(entrant)}</small>
-                {#if !entrant.computer && room.pings?.[id] !== undefined}
-                  {const ms = $derived(room.pings[id]!)}
-                  <span class="ping ping--{pingBand(ms)}">{m.net_ping({ ms })}</span>
-                {/if}
+                <div class="seat__who">
+                  <b>
+                    {#if !entrant.computer}
+                      <span class="muted">{standing(id)}</span>
+                    {/if}
+                    {sideName(entrant)}
+                    {#if !entrant.computer && readySet.has(id)}
+                      <span class="seat__ready" title={m.net_ready()}>✓</span>
+                    {/if}
+                  </b>
+                  <div class="seat__note">
+                    <small class="muted">{rolesOf(entrant)}</small>
+                    {#if !entrant.computer && room.pings?.[id] !== undefined}
+                      {const ms = $derived(room.pings[id]!)}
+                      <span class="ping ping--{pingBand(ms)}">{m.net_ping({ ms })}</span>
+                    {/if}
+                  </div>
+                </div>
                 {#if host && hasRoomControls && !entrant.computer && id !== room.you}
                   <span class="host-actions">
                     <button
@@ -998,7 +1002,7 @@
         {#if freeOnline.length > 0}
           <div class="invitees">
             <h4 class="invitees__title">{m.net_invite_online()}</h4>
-            <ul class="invitees__list">
+            <ul class="invitees__list fading">
               {#each freeOnline as person (person.id ?? person.name)}
                 <li class="invitees__person">
                   {#if person.standing}
@@ -1049,7 +1053,9 @@
     {:else}
       {#if incomingInvite}
         <section class="invite invite--framed invite--direct" role="status">
-          <h3>{m.net_invited_by({ name: incomingInvite.from || m.net_chat_nameless() })}</h3>
+          <h3 class="invite__title">
+            {m.net_invited_by({ name: incomingInvite.from || m.net_chat_nameless() })}
+          </h3>
           <p class="muted">
             {m.net_room_players({ players: incomingInvite.players, seats: incomingInvite.seats })}
             {#if settingsMeta(incomingInvite.settings)}
@@ -1077,7 +1083,7 @@
       {#if hall}
         <h3>{m.net_rooms()}</h3>
         {#if open.length}
-          <ul class="rooms">
+          <ul class="rooms fading">
             {#each open as entry (entry.room)}
               {const meta = $derived(settingsMeta(entry.settings))}
               <li class="room">
@@ -1125,7 +1131,7 @@
         {/if}
         {#if live.length}
           <h3>{m.net_live_battles()}</h3>
-          <ul class="rooms">
+          <ul class="rooms fading">
             {#each live as active (active.room)}
               {const meta = $derived(settingsMeta(active.settings))}
               <li class="room room--live">

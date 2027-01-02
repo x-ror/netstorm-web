@@ -24,7 +24,7 @@
 .context__head {
   display: grid;
   flex: none;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   margin-bottom: 4px;
@@ -35,6 +35,7 @@
   display: block;
   font-size: 14px;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .context__hp {
   font-weight: 750;
