@@ -238,6 +238,8 @@
 }
 .chat__name {
   flex: none;
+  /* Safari rounds the width down and would break the name */
+  white-space: nowrap;
 }
 .chat__tag {
   flex: none;
