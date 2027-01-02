@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { ARM_BUILT, discSpin, REGROW_FRAMES, REGROW_TICKS } from '@netstorm/sim';
 import { createMatchWorld, ENEMY, ME } from '../src/game/setup.js';
 import { DEFAULT_OPTIONS } from '../src/game/options.js';
-import { FACING_FRAMES, TEXTURES, parsePath } from '../src/render/texture-selection.js';
+import {
+  FACING_FRAMES,
+  TEXTURES,
+  parsePath,
+  selectFrame,
+} from '../src/render/texture-selection.js';
 import {
   cargoSlot,
   heading,
@@ -128,6 +133,26 @@ test('a gun is drawn whole at every moment of a fight, whichever way it aims', (
         assert.notEqual(gun.target, null, `${type} ${way} fires at nobody`);
       }
     }
+  }
+});
+
+test('the plain picture of a transport is one of its own slots, not of another unit', () => {
+  const manifest = read('../packages/client/public/data/sprites') as Record<
+    string,
+    Record<string, Record<string, string>>
+  >;
+  const pictureAt = (path: string) =>
+    readFileSync(new URL(`../public/${parsePath(path).file}`, import.meta.url), 'base64');
+
+  // The Bulf is left out: its plain picture is a frame of its walk that no slot shows.
+  for (const type of [
+    ...['sunwalker', 'windwalker', 'rainwalker'],
+    ...['sunballoon', 'windballoon', 'rainballoon'],
+  ]) {
+    const [, of, gif, frame] = TEXTURES.find(([key]) => key === type)!;
+    const plain = pictureAt(selectFrame(manifest, of, gif, frame)![1]);
+    const own = Object.values(manifest[type]!['@']!).map(pictureAt);
+    assert.ok(own.includes(plain), `${type} is drawn as another unit`);
   }
 });
 
