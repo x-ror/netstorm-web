@@ -521,7 +521,7 @@
       <h3 class="panel__title">
         {m.hud_production()} <span class="panel__keys"><kbd>R</kbd> {m.hud_facing()}</span>
       </h3>
-      <div class="units">
+      <div class="units fading">
         {#each model.units as card (card.id)}
           <button
             class={[
