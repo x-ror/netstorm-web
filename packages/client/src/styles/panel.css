@@ -82,7 +82,7 @@
   border-radius: var(--radius);
 
   @media (height <= 820px) {
-    height: 42px;
+    height: 48px; /* the tallest piece and the edge of its slot */
   }
 }
 .piece--empty {
@@ -93,6 +93,7 @@
 }
 .piece__key {
   position: absolute;
+  z-index: 1; /* over a piece as wide as the slot */
   top: 4px;
   left: 4px;
 }
@@ -221,6 +222,7 @@
 /* --- the unit selected */
 .info {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .info__hint {
@@ -229,7 +231,8 @@
   line-height: 1.5;
 }
 .info__who {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   margin-bottom: 2px;
@@ -238,20 +241,32 @@
   display: block;
   font-size: 15px;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .info__fact {
   font-size: 12.5px;
 }
+/* One under another, as wide as the panel: what each costs and its key stand in a column. */
 .info__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 5px;
   margin-top: 6px;
 }
+.info__action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+
+  & > :is(.info__cost, kbd) {
+    flex: none;
+    margin-left: auto;
+  }
+}
 /* What cannot be had yet is dimmed, but why is there to be read. */
 .info__action--locked {
+  display: block;
   color: var(--ink-soft);
-  text-align: left;
   opacity: 1;
 }
 .info__why {
@@ -289,7 +304,7 @@
 .hp__value {
   position: relative;
   display: block;
-  font: 700 10.5px / 13px var(--font);
+  font: 700 10.5px / 15px var(--font);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

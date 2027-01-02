@@ -454,7 +454,9 @@
             disabled={model.watching}
             onclick={() => actions.setTool({ kind: 'build', type: card.id })}
           >
-            <span class="unit__mark"></span>
+            {#if !card.energy.length}
+              <span class="unit__mark"></span>
+            {/if}
             <UnitIcon {atlas} type={card.id} name={card.name} size={CARD_ICON} />
             <span class="unit__name">{card.name}{card.facing ? ` · ${card.facing}` : ''}</span>
             <span class={['unit__cost', { 'unit__cost--short': card.short }]}>{card.cost}</span>
@@ -528,7 +530,10 @@
           <div class="info__actions">
             {#each chosen.actions as action, i (i)}
               <button
-                class={['button', { 'info__action--locked': action.kind === 'locked' }]}
+                class={[
+                  'button info__action',
+                  { 'info__action--locked': action.kind === 'locked' },
+                ]}
                 disabled={action.kind === 'locked'}
                 onclick={() => act(action)}
               >
@@ -840,7 +845,11 @@
 
 {#if card}
   <div class="overlay">
-    <div class="sheet dialog" role="dialog" aria-label={CARD_TITLES[card.kind]()}>
+    <div
+      class={['sheet', 'dialog', { 'dialog--narrow': card.kind === 'sound' }]}
+      role="dialog"
+      aria-label={CARD_TITLES[card.kind]()}
+    >
       {#if card.kind === 'keys'}
         <h2 class="dialog__title">{m.hud_keys()}</h2>
         <dl class="keys">
