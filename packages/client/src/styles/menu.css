@@ -251,7 +251,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   max-width: 1000px;
   /* what the window keeps for the rest: more where the line of the records stands under the page */
-  height: min(640px, calc(100vh - var(--page-room, 150px)));
+  max-height: min(860px, calc(100vh - var(--page-room, 150px)));
   min-height: 420px;
 
   @media (width <= 760px) {
@@ -259,7 +259,7 @@
   }
 
   @media (width <= 760px), (height <= 520px) {
-    height: auto;
+    max-height: none;
     min-height: 0;
   }
 }
@@ -271,8 +271,9 @@
   }
 }
 .page--settings,
+.page--account,
 .page--agreement {
-  height: auto;
+  max-height: none;
   min-height: 0;
 }
 .page--settings {
@@ -323,12 +324,16 @@
     }
   }
 }
-.columns__start {
-  /* in view however many options there are above it */
+.columns__foot {
+  /* in view however many options there are above it, which pass under it */
   position: sticky;
   bottom: 0;
   z-index: 1;
-  margin-top: auto;
+  display: grid;
+  margin: auto 0 -20px; /* over the padding of the column */
+  padding: 12px 0 20px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
 }
 .settings {
   display: grid;

@@ -107,6 +107,8 @@
     }
   }
 
+  /** Pixels at the edge of the list in which its rows may fade out. */
+  const FADED_EDGE = 28;
   let list: HTMLElement | undefined = $state();
   /** The briefing, or the Knowledge the mission gives ("Review Knowledge"). */
   let view: 'briefing' | 'knowledge' = $state('briefing');
@@ -203,7 +205,7 @@
   $effect(() => {
     const chosen = options.mission;
     const label = list?.querySelector(`input[value="${CSS.escape(chosen)}"]`)?.closest('label');
-    // The first mission of a chapter is shown with the chapter's name, under the sticky tabs.
+    // The first mission of a chapter is shown with the chapter's name, clear of the list's faded edge.
     const heading = label?.previousElementSibling;
     const row = heading?.matches('h4') ? (heading as HTMLElement) : label;
 
@@ -212,11 +214,13 @@
     }
 
     // Measured in the list's own layout: while the menu comes in, it is scaled on the screen.
-    const tabs = list.querySelector<HTMLElement>('.missions__levels')?.offsetHeight ?? 0;
-    const top = row.offsetTop - tabs;
+    const top = row.offsetTop - FADED_EDGE;
 
-    // A hidden mission comes up to the top, so the list starts on a whole row.
-    if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) {
+    // A hidden mission comes up to the top.
+    if (
+      top < list.scrollTop
+      || row.offsetTop + row.offsetHeight + FADED_EDGE > list.scrollTop + list.clientHeight
+    ) {
       list.scrollTop = top;
     }
   });
@@ -327,7 +331,7 @@
         </header>
 
         {#if screen === 'missions'}
-          <div class="missions" bind:this={list}>
+          <div class="missions">
             <div class="segmented missions__levels">
               {#each CAMPAIGN_LEVELS as level (level)}
                 <label class="segmented__option">
@@ -343,33 +347,35 @@
                 </label>
               {/each}
             </div>
-            {#each chapters as chapter (chapter.id)}
-              <h4 class="missions__chapter" title={chapter.text}>{chapter.name}</h4>
-              {#each chapter.missions as step, i (step.id)}
-                {const entry = $derived(byId.get(step.id))}
-                {#if entry}
-                  {const enemy = $derived(enemyOf(entry))}
-                  <label class={['mission', { 'mission--locked': !open(step) }]}>
-                    <input
-                      class="visually-hidden"
-                      type="radio"
-                      name="mission"
-                      value={entry.id}
-                      disabled={!open(step)}
-                      bind:group={options.mission}
-                    />
-                    <b class="mission__name"
-                      >{i + 1}. {entry.title}{#if completed.has(entry.id)}
-                        <span class="mission__done" title={m.menu_mission_done()}> ✓</span>
-                      {/if}</b
-                    >
-                    {#if enemy}
-                      <small class="mission__enemy">{enemy}</small>
-                    {/if}
-                  </label>
-                {/if}
+            <div class="missions__list fading" bind:this={list}>
+              {#each chapters as chapter (chapter.id)}
+                <h4 class="missions__chapter" title={chapter.text}>{chapter.name}</h4>
+                {#each chapter.missions as step, i (step.id)}
+                  {const entry = $derived(byId.get(step.id))}
+                  {#if entry}
+                    {const enemy = $derived(enemyOf(entry))}
+                    <label class={['mission', { 'mission--locked': !open(step) }]}>
+                      <input
+                        class="visually-hidden"
+                        type="radio"
+                        name="mission"
+                        value={entry.id}
+                        disabled={!open(step)}
+                        bind:group={options.mission}
+                      />
+                      <b class="mission__name"
+                        >{i + 1}. {entry.title}{#if completed.has(entry.id)}
+                          <span class="mission__done" title={m.menu_mission_done()}> ✓</span>
+                        {/if}</b
+                      >
+                      {#if enemy}
+                        <small class="mission__enemy">{enemy}</small>
+                      {/if}
+                    </label>
+                  {/if}
+                {/each}
               {/each}
-            {/each}
+            </div>
           </div>
           <div class="briefing">
             <div class="segmented briefing__tabs">
@@ -396,9 +402,9 @@
             </div>
             <h3 class="briefing__title">{mission?.title ?? ''}</h3>
             {#if view === 'briefing'}
-              <pre class="briefing__text">{mission?.briefing ?? ''}</pre>
+              <pre class="briefing__text fading">{mission?.briefing ?? ''}</pre>
             {:else}
-              <ul class="knowledge">
+              <ul class="knowledge fading">
                 {#each known as { def, name, kind } (def.id)}
                   <li class="knowledge__unit">
                     <UnitIcon {atlas} type={def.id} {name} size={KNOWN_ICON} />
@@ -485,7 +491,7 @@
                         <option value={id}>{DIFFICULTY_LABELS[id]()}</option>
                       {/each}
                     </select>
-                    <small>{rankNote(options.difficulty)}</small>
+                    <small class="form__note">{rankNote(options.difficulty)}</small>
                   </label>
                 {/if}
               </div>
@@ -496,9 +502,11 @@
             <div class="columns__column">
               <h3>{m.menu_battle_options()}</h3>
               <BattleOptions bind:options />
-              <button type="submit" class="button button--primary button--large columns__start">
-                {m.menu_start()}
-              </button>
+              <div class="columns__foot">
+                <button type="submit" class="button button--primary button--large">
+                  {m.menu_start()}
+                </button>
+              </div>
             </div>
           </div>
         {:else if page === 'agreement'}

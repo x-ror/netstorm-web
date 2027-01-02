@@ -6,6 +6,45 @@
   color: var(--ink);
   box-shadow: var(--shadow);
 }
+/* A list that scrolls: its rows fade out at an edge only while there are more of them past it. A
+ * browser without scroll timelines cuts them off. */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-start {
+  to {
+    --fade-start: 24px;
+  }
+}
+@keyframes fade-end {
+  from {
+    --fade-end: 24px;
+  }
+}
+.fading {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+    animation:
+      fade-start linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self);
+    animation-range:
+      0 48px,
+      calc(100% - 48px) 100%;
+  }
+}
 .muted {
   color: var(--ink-soft);
   font-weight: normal;
@@ -96,9 +135,11 @@
   gap: 5px;
   font-size: 12px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 
   &::before {
     content: "";
+    flex: none;
     width: 7px;
     height: 7px;
     border-radius: 50%;

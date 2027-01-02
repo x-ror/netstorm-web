@@ -91,19 +91,21 @@
     {:else}
       {#each visible as line, i (i)}
         <li class={['chat__line', { 'chat__line--ignored': ignored.has(line.from) }]}>
-          {#if line.seat !== undefined}
-            <i
-              class="swatch swatch--small chat__colour"
-              style:background={cssColour(line.seat)}
-            ></i>
-          {/if}
-          <b class="chat__name">{senderOf(line)}:</b>
-          {#if line.observer}
-            <em class="chat__tag">{m.net_chat_observer_tag()}</em>
-          {:else if line.allies}
-            <em class="chat__tag">{m.net_chat_allies_tag()}</em>
-          {/if}
-          <span class="chat__text">{line.text}</span>
+          <span class="chat__message">
+            {#if line.seat !== undefined}
+              <i
+                class="swatch swatch--small chat__colour"
+                style:background={cssColour(line.seat)}
+              ></i>
+            {/if}
+            <b>{senderOf(line)}:</b>
+            {#if line.observer}
+              <em class="chat__tag">{m.net_chat_observer_tag()}</em>
+            {:else if line.allies}
+              <em class="chat__tag">{m.net_chat_allies_tag()}</em>
+            {/if}
+            <span>{line.text}</span>
+          </span>
           {#if me !== null && line.from !== me}
             <button
               type="button"

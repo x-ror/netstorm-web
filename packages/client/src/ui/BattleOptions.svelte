@@ -58,7 +58,7 @@
         </option>
       {/each}
     </select>
-    <small>{MAP_MODE_NOTES[options.mapMode]()}</small>
+    <small class="form__note">{MAP_MODE_NOTES[options.mapMode]()}</small>
   </label>
   <label class="form__field">
     {m.menu_map_size()}
